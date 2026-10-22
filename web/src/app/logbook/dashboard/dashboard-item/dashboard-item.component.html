@@ -4,6 +4,16 @@
   </span>
   <span class="flexExpand"></span>
   <span>
+    @if (config?.general.type === 'tasks') {
+      <button
+        mat-icon-button
+        aria-label="Export tasks"
+        matTooltip="Export Tasks"
+        (click)="exportTasksFromHeader()"
+      >
+        <mat-icon>arrow_forward</mat-icon>
+      </button>
+    }
     @if (config?.general.type === 'logbook') {
       <button
         mat-icon-button

@@ -18,10 +18,10 @@
   />
 </mat-form-field>
 
-<div class="task-container">
-  @for (task of tasks; track task) {
-    <div>
+<mat-card appearance="outlined" class="task-list-card">
+  <mat-card-content class="task-list-content">
+    @for (task of tasks; track task.id) {
       <app-task [task]="task"></app-task>
-    </div>
-  }
-</div>
+    }
+  </mat-card-content>
+</mat-card>
