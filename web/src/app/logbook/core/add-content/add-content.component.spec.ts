@@ -4,7 +4,6 @@ import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/materia
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AddContentComponent } from './add-content.component';
 import { AddContentService } from '@shared/add-content.service';
-import { of } from 'rxjs';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { LinkType, Paragraphs } from '@model/paragraphs';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -14,8 +13,7 @@ import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 
 class AddContentServiceMock {
-  currentMessage = of({});
-  changeMessage(notification: ChangeStreamNotification) {}
+  changeMessage = vi.fn();
 }
 
 const getConfig = () => ({});
@@ -110,8 +108,7 @@ describe('AddContentComponent', () => {
     ],
   };
 
-  beforeEach(async () => configureTestingModule({}));
-
+  beforeEach(async () => configureTestingModule({ originId: 'widget-1' }));
   beforeEach(() => {
     fixture = TestBed.createComponent(AddContentComponent);
     component = fixture.componentInstance;
@@ -154,6 +151,24 @@ describe('AddContentComponent', () => {
     expect(component.addButtonLabel).toBe('Done');
     expect(component.sendMessage).toHaveBeenCalledTimes(1);
     expect(setFromLocalStorageSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should publish edit cleanup only once', () => {
+    component.dialogTitle = 'Modify data snippet';
+    component.originId = 'editor-origin-91';
+
+    const changeMessageSpy = vi.spyOn(component['dataService'], 'changeMessage');
+    changeMessageSpy.mockClear();
+
+    component.sendEditDelitionMessage();
+    component.sendEditDelitionMessage();
+
+    expect(changeMessageSpy).toHaveBeenCalledTimes(1);
+    expect(changeMessageSpy).toHaveBeenCalledWith(
+      component.notification,
+      'editor-origin-91',
+    );
+    expect(component.notification.toDelete).toBe(true);
   });
 
   it('should get data from editor before sending', () => {
@@ -252,9 +267,20 @@ describe('AddContentComponent', () => {
   });
 
   it('should send message', () => {
-    vi.spyOn(component['dataService'], 'changeMessage').mockReturnValue(undefined);
+    const changeMessageSpy = vi
+      .spyOn(component['dataService'], 'changeMessage')
+      .mockReturnValue(undefined);
+
+    changeMessageSpy.mockClear();
+    component.originId = 'editor-origin-42';
+
     component.sendMessage();
-    expect(component['dataService'].changeMessage).toHaveBeenCalledWith(component.notification);
+
+    expect(changeMessageSpy).toHaveBeenCalledTimes(1);
+    expect(changeMessageSpy).toHaveBeenCalledWith(
+      component.notification,
+      'editor-origin-42',
+    );
   });
 
   it('should include every attached file, not just the most recent, when preparing a message', () => {
@@ -360,6 +386,24 @@ describe('AddContentComponent', () => {
     expect(component.notification.toDelete).toEqual(true);
   });
 
+  it('should publish edit cleanup only once', () => {
+    component.dialogTitle = 'Modify data snippet';
+    component.originId = 'editor-origin-91';
+
+    const changeMessageSpy = vi.spyOn(component['dataService'], 'changeMessage');
+    changeMessageSpy.mockClear();
+
+    component.sendEditDelitionMessage();
+    component.sendEditDelitionMessage();
+
+    expect(changeMessageSpy).toHaveBeenCalledTimes(1);
+    expect(changeMessageSpy).toHaveBeenCalledWith(
+      component.notification,
+      'editor-origin-91',
+    );
+    expect(component.notification.toDelete).toBe(true);
+  });
+
   it('should not mark for deletion and send message', () => {
     vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
     component.sendEditDelitionMessage();
@@ -442,7 +486,11 @@ describe('AddContentComponent', () => {
 
 describe('AddContentComponent opened for editing', () => {
   beforeEach(async () =>
-    configureTestingModule({ snippet: { id: '123' }, content: '<p>message</p>' }),
+    configureTestingModule({
+      snippet: { id: '123' },
+      content: '<p>message</p>',
+      originId: 'widget-1',
+    }),
   );
 
   it('should give the editor the message content', () => {
