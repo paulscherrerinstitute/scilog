@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { SnackbarService } from './snackbar.service';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { Subject } from 'rxjs';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 
 describe('SnackbarService', () => {
@@ -19,6 +20,45 @@ describe('SnackbarService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('keeps the warning until every disconnected subscription recovers', () => {
+    const dismissed = new Subject<any>();
+    const warning = {
+      afterDismissed: () => dismissed,
+      dismiss: jasmine.createSpy('dismiss'),
+    };
+    (matSnackbar.open as jasmine.Spy).and.returnValue(warning);
+    const first = Symbol();
+    const second = Symbol();
+    service.showServerMessage(first);
+    service.showServerMessage(second);
+    expect(matSnackbar.open).toHaveBeenCalledTimes(1);
+    service.hideServerMessage(first);
+    expect(warning.dismiss).not.toHaveBeenCalled();
+    service.hideServerMessage(second);
+    expect(warning.dismiss).toHaveBeenCalledTimes(1);
+    expect(matSnackbar.open).toHaveBeenCalledWith(
+      'Successfully connected to server.',
+      'Dismiss',
+      jasmine.objectContaining({ panelClass: ['resolved-snackbar'] }),
+    );
+    dismissed.complete();
+  });
+
+  it('dismisses the final disconnected subscription without reporting recovery on close', () => {
+    const dismissed = new Subject<any>();
+    const warning = {
+      afterDismissed: () => dismissed,
+      dismiss: jasmine.createSpy('dismiss'),
+    };
+    (matSnackbar.open as jasmine.Spy).and.returnValue(warning);
+    const connection = Symbol();
+    service.showServerMessage(connection);
+    service.hideServerMessage(connection, false);
+    expect(warning.dismiss).toHaveBeenCalledTimes(1);
+    expect(matSnackbar.open).toHaveBeenCalledTimes(1);
+    dismissed.complete();
   });
 
   describe('showSnackbarMessage', () => {

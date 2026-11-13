@@ -5,27 +5,32 @@ import { MatSnackBar, TextOnlySnackBar, MatSnackBarRef } from '@angular/material
   providedIn: 'root',
 })
 export class SnackbarService {
-  private serverMessageShown = false;
-  private serverMessage: MatSnackBarRef<TextOnlySnackBar>;
+  private readonly disconnected = new Set<symbol>();
+  private serverMessage: MatSnackBarRef<TextOnlySnackBar> | undefined;
 
   constructor(private matSnackbar: MatSnackBar) {}
 
-  async showServerMessage() {
-    if (this.serverMessageShown) {
-      return;
-    }
-    this.serverMessageShown = true;
-    this.serverMessage = this.showSnackbarMessage('Lost connection to server.', 'warning', null);
-    await this.serverMessage.afterDismissed().toPromise();
-    this.serverMessageShown = false;
+  showServerMessage(connection: symbol) {
+    this.disconnected.add(connection);
+    if (this.serverMessage) return;
+
+    const warning = this.showSnackbarMessage('Lost connection to server.', 'warning', null);
+    this.serverMessage = warning;
+    warning.afterDismissed().subscribe(() => {
+      if (this.serverMessage === warning) this.serverMessage = undefined;
+    });
   }
 
-  hideServerMessage() {
-    if (!this.serverMessageShown) {
-      return;
+  hideServerMessage(connection: symbol, reconnected = true) {
+    if (!this.disconnected.delete(connection) || this.disconnected.size > 0) return;
+    const warning = this.serverMessage;
+    if (!warning) return;
+
+    this.serverMessage = undefined;
+    warning.dismiss();
+    if (reconnected) {
+      this.showSnackbarMessage('Successfully connected to server.', 'resolved');
     }
-    this.serverMessage = this.showSnackbarMessage('Successfully connected to server.', 'resolved');
-    this.serverMessageShown = false;
   }
 
   // Set a `null` duration for sticky notifications that stay until Dismissed
