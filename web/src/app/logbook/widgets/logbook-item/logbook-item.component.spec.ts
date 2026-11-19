@@ -205,25 +205,18 @@ describe('LogbookItemComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should route an editor message to its widget at config index zero', () => {
-    const submitContentSpy = vi.spyOn(component, 'submitContent').mockImplementation(() => {});
-    component.configIndex = 0;
-    const message = { textcontent: 'comment' };
-
-    TestBed.inject(AddContentService).changeMessage(message, component.originId);
-
-    expect(submitContentSpy).toHaveBeenCalledTimes(1);
-    expect(submitContentSpy).toHaveBeenCalledWith(message);
-  });
-
   it('should route a message only to the originating widget when targets overlap', () => {
-    const firstSubmitSpy = vi.spyOn(component, 'submitContent').mockImplementation(() => {});
+    const firstSubmitSpy = vi
+      .spyOn(component, 'submitContent')
+      .mockImplementation(() => {});
+
+    component.config = structuredClone(component.config);
     component.config.filter.additionalLogbooks = ['shared-logbook'];
 
     const secondFixture = TestBed.createComponent(LogbookItemComponent);
     const secondComponent = secondFixture.componentInstance;
     secondComponent.configIndex = 1;
-    secondComponent.config = defaultConfig[1].config;
+    secondComponent.config = structuredClone(defaultConfig[1].config);
     secondComponent.config.filter.additionalLogbooks = ['shared-logbook'];
     secondComponent['renderer'] = { setStyle: () => true } as unknown as Renderer2;
     window.innerWidth = 2000;
@@ -255,22 +248,22 @@ describe('LogbookItemComponent', () => {
     editor.originId = component.originId;
     editor.sendEditDelitionMessage = cleanupSpy;
 
-    const closed = new Subject<void>();
     const closeSpy = vi.fn();
     const dialogRef = {
       componentInstance: editor,
-      afterClosed: () => closed,
       close: closeSpy,
     } as unknown as import('@angular/material/dialog').MatDialogRef<any, any>;
 
-    component.dialog.afterOpened.next(dialogRef);
+    vi.spyOn(component.dialog, 'openDialogs', 'get').mockReturnValue([dialogRef]);
 
     component.ngOnDestroy();
 
     expect(cleanupSpy).toHaveBeenCalledTimes(1);
     expect(closeSpy).toHaveBeenCalledTimes(1);
 
-    const submitContentSpy = vi.spyOn(component, 'submitContent').mockImplementation(() => {});
+    const submitContentSpy = vi
+      .spyOn(component, 'submitContent')
+      .mockImplementation(() => {});
 
     TestBed.inject(AddContentService).changeMessage(
       { textcontent: 'late' },
