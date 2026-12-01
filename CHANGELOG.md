@@ -1,3 +1,10 @@
+# [5.2.0](https://github.com/paulscherrerinstitute/scilog/compare/v5.1.0...v5.2.0) (2026-12-01)
+
+
+### Features
+
+* **web:** connect to SciCat on demand instead of auto redirect ([#934](https://github.com/paulscherrerinstitute/scilog/issues/934)) ([20e5d66](https://github.com/paulscherrerinstitute/scilog/commit/20e5d66b2dfe806e3d724baa2cbd0ff5681fe08e))
+
 # [5.1.0](https://github.com/paulscherrerinstitute/scilog/compare/v5.0.0...v5.1.0) (2026-11-26)
 
 
