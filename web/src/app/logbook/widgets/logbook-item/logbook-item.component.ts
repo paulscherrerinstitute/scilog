@@ -193,7 +193,10 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('searchSnippets') searchSnippetsRef: ElementRef;
 
   public Editor = ClassicEditor;
-  public editorConfig = CKeditorConfig;
+  public editorConfig = {
+    ...CKeditorConfig,
+    toolbar: { items: CKeditorConfig.toolbar, shouldNotGroupWhenFull: true },
+  };
   dataEditor: any;
 
   constructor(
