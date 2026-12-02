@@ -1,4 +1,12 @@
-import { Component, Input, OnInit, QueryList, ViewChildren, OnDestroy } from '@angular/core';
+import {
+  Component,
+  Input,
+  OnInit,
+  QueryList,
+  ViewChildren,
+  OnDestroy,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -11,6 +19,7 @@ import { NgFor } from '@angular/common';
 import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snippet.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-viewer',
   templateUrl: './snippet-viewer.component.html',
   styleUrls: ['./snippet-viewer.component.css'],

@@ -1,4 +1,4 @@
-import { Component, Inject } from '@angular/core';
+import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
 import {
   MatDialogRef,
   MAT_DIALOG_DATA,
@@ -12,6 +12,7 @@ import { SnippetInfoSectionComponent } from './snippet-info-section/snippet-info
 import { MatButton } from '@angular/material/button';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-info',
   templateUrl: './snippet-info.component.html',
   styleUrls: ['./snippet-info.component.css'],

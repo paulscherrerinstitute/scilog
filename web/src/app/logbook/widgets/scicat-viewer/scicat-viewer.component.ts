@@ -1,4 +1,4 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { MatSelectChange, MatSelect, MatOption } from '@angular/material/select';
 import {
   type Dataset,
@@ -21,6 +21,7 @@ import { FormsModule } from '@angular/forms';
 import { SnackbarService } from '@shared/snackbar.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-scicat-viewer',
   templateUrl: './scicat-viewer.component.html',
   styleUrls: ['./scicat-viewer.component.css'],

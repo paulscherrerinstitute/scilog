@@ -4,5 +4,6 @@
   "compilerOptions": {
     "types": []
   },
-  "files": ["src/main.ts"]
+  "files": ["src/main.ts"],
+  "include": ["src/**/*.d.ts"]
 }

@@ -1,4 +1,4 @@
-import { Component, ElementRef, Inject, ViewChild } from '@angular/core';
+import { Component, ElementRef, Inject, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogContent } from '@angular/material/dialog';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { DatePipe } from '@angular/common';
@@ -11,6 +11,7 @@ import { AppConfigService } from 'src/app/app-config.service';
 import { ScicatExportComponent } from './scicat-export/scicat-export.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-export-dialog',
   templateUrl: './export-dialog.component.html',
   styleUrls: ['./export-dialog.component.css'],

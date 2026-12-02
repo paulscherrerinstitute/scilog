@@ -11,7 +11,7 @@ import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { AppConfigService } from '../app-config.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { ToolbarComponent } from '@shared/toolbar/toolbar.component';
 import { OverviewScrollComponent } from './overview-scroll/overview-scroll.component';
 import { WidgetItemConfig } from '@model/config';
@@ -24,10 +24,18 @@ class UserPreferencesMock {
   currentCollectionsConfig = of({});
 }
 
-@Component({ selector: 'app-toolbar', template: '' })
+@Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  selector: 'app-toolbar',
+  template: '',
+})
 class ToolbarStubComponent {}
 
-@Component({ selector: 'app-overview-scroll', template: '' })
+@Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  selector: 'app-overview-scroll',
+  template: '',
+})
 class OverviewScrollStubComponent {
   @Input() config: WidgetItemConfig;
 }

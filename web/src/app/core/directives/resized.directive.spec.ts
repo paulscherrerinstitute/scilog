@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, DebugElement } from '@angular/core';
+import { Component, DebugElement, ChangeDetectionStrategy } from '@angular/core';
 
 import { ResizedDirective } from './resized.directive';
 import { By } from '@angular/platform-browser';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<div style="width: 10px" (appResized)="hasBeenResized()"></div>`,
   imports: [ResizedDirective],
 })

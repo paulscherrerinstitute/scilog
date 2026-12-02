@@ -6,7 +6,6 @@ import { WidgetPreferencesComponent } from './widget-preferences.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { WidgetPreferencesDataService, LogbookDataService } from '@shared/remote-data.service';
-import { of } from 'rxjs';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -26,7 +25,8 @@ describe('WidgetPreferencesComponent', () => {
   const returnEmpty = () => ({});
 
   logbookSpy = jasmine.createSpyObj('LogbookInfoService', ['logbookInfo', 'getAvailLogbooks']);
-  logbookSpy.logbookInfo.and.returnValue([]);
+  logbookSpy.logbookInfo = { id: 'book-1', ownerGroup: 'scientists' };
+  logbookSpy.availLogbooks = [{ id: '12345parentID', name: 'Test logbook' }];
 
   logbookDataSpy = jasmine.createSpyObj('LogbookDataService', [
     'getLogbookInfo',
@@ -38,8 +38,8 @@ describe('WidgetPreferencesComponent', () => {
     'getSnippetsForLogbook',
     'getPlotSnippets',
   ]);
-  widgetPreferencesSpy.getSnippetsForLogbook.and.returnValue(of({}));
-  widgetPreferencesSpy.getPlotSnippets.and.returnValue(of({}));
+  widgetPreferencesSpy.getSnippetsForLogbook.and.resolveTo([]);
+  widgetPreferencesSpy.getPlotSnippets.and.resolveTo([]);
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
