@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { IDatasource, Datasource } from 'ngx-ui-scroll';
+import { IDatasource, Datasource, SizeStrategy } from 'ngx-ui-scroll';
 import { WidgetItemConfig } from '@model/config';
 
 @Injectable()
@@ -28,35 +28,24 @@ export class ScrollBaseService {
     // })
   }
 
+  protected readonly preserveItemSizesOnJump: boolean = false;
+
   protected setupDatasource() {
-    if (this.datasource != null) {
-      this.datasource.adapter.reset(
-        new Datasource({
-          get: async (index: number, count: number) => {
-            return this.getDataBuffer(index, count, this.config);
-          },
-
-          settings: {
-            minIndex: 0,
-            startIndex: this.startIndex,
-            bufferSize: 50,
-            padding: 3,
-          },
-        }),
-      );
+    const datasource = new Datasource({
+      get: async (index: number, count: number) => this.getDataBuffer(index, count, this.config),
+      settings: {
+        minIndex: 0,
+        startIndex: this.startIndex,
+        bufferSize: 50,
+        padding: 3,
+        sizeStrategy: this.preserveItemSizesOnJump ? SizeStrategy.Frequent : SizeStrategy.Average,
+      },
+      devSettings: { cacheOnReload: this.preserveItemSizesOnJump },
+    });
+    if (this.datasource) {
+      this.datasource.adapter.reset(datasource);
     } else {
-      this.datasource = new Datasource({
-        get: async (index: number, count: number) => {
-          return this.getDataBuffer(index, count, this.config);
-        },
-
-        settings: {
-          minIndex: 0,
-          startIndex: this.startIndex,
-          bufferSize: 50,
-          padding: 3,
-        },
-      });
+      this.datasource = datasource;
     }
   }
 
@@ -132,8 +121,12 @@ export class ScrollBaseService {
   async goToSnippetIndex(index: number, _cb_after_relax: (...args: any[]) => void = () => {}) {
     // jump to index in viewport, starting with index 0
     this.startIndex = index;
-    this.setupDatasource();
-    await this.datasource.adapter.reload();
+    if (this.preserveItemSizesOnJump) {
+      await this.datasource.adapter.reload(index);
+    } else {
+      this.setupDatasource();
+      await this.datasource.adapter.reload();
+    }
     await this.datasource.adapter.relax();
     _cb_after_relax(this.startIndex + 1, ...arguments);
   }
