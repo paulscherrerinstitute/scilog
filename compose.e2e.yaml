@@ -1,0 +1,42 @@
+# Overlay for full-stack browser tests, run from the repository root:
+#   export COMPOSE_PROJECT_NAME=scilog-e2e COMPOSE_FILE=compose.yaml:compose.e2e.yaml
+#   docker compose up --build -d --wait api-production web-production
+#   npm --prefix web run test:e2e:live
+#   docker compose down
+services:
+  mongo:
+    container_name: !reset null
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status() } catch(e) { rs.initiate({_id:'rs0', members:[{_id:0, host:'mongo:27017'}]}) }; if (!db.hello().isWritablePrimary) quit(1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  mongo-seed:
+    container_name: !reset null
+  api-production:
+    container_name: !reset null
+    profiles: !reset []
+    depends_on:
+      mongo-seed:
+        condition: service_completed_successfully
+    ports: !override
+      - "127.0.0.1:3300:3000"
+    volumes: !override
+      - ./api/datasource.example.json:/home/node/app/datasource.json:ro
+      - ./api/functionalAccounts.example.json:/home/node/app/functionalAccounts.json:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/v1/health').then(r => { if (!r.ok) process.exit(1) })"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  web-production:
+    container_name: !reset null
+    profiles: !reset []
+    depends_on:
+      api-production:
+        condition: service_healthy
+    ports: !override
+      - "127.0.0.1:8081:8080"
+    volumes: !override
+      - ./web/e2e/live-config.json:/usr/share/nginx/html/assets/config.json:ro
