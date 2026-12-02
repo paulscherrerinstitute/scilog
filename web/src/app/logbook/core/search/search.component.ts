@@ -10,7 +10,6 @@ import { SearchScrollService } from 'src/app/core/search-scroll.service';
 import { ScrollToElementService } from '../scroll-to-element.service';
 import { WidgetItemConfig } from 'src/app/core/model/config';
 import { animate, style, transition, trigger } from '@angular/animations';
-import { NgIf } from '@angular/common';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { UiScrollModule } from 'ngx-ui-scroll';
 import { SnippetComponent } from '../snippet/snippet.component';
@@ -28,7 +27,7 @@ import { SnippetComponent } from '../snippet/snippet.component';
       ]),
     ]),
   ],
-  imports: [NgIf, MatProgressSpinner, UiScrollModule, SnippetComponent],
+  imports: [MatProgressSpinner, UiScrollModule, SnippetComponent],
 })
 export class SearchComponent implements OnInit {
   @Input()

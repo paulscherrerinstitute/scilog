@@ -16,7 +16,7 @@ import {
   MatCardContent,
   MatCardActions,
 } from '@angular/material/card';
-import { NgIf } from '@angular/common';
+
 import { MatButton } from '@angular/material/button';
 
 @Component({
@@ -27,7 +27,6 @@ import { MatButton } from '@angular/material/button';
   imports: [
     MatCard,
     MatCardHeader,
-    NgIf,
     MatCardTitle,
     MatCardImage,
     MatCardContent,

@@ -26,7 +26,6 @@ import {
 } from '@angular/cdk/scrolling';
 import { Subscription } from 'rxjs';
 import { ResizedDirective } from '../../core/directives/resized.directive';
-import { NgFor } from '@angular/common';
 
 type Sizes = {
   width: number;
@@ -43,7 +42,6 @@ type Sizes = {
     CdkFixedSizeVirtualScroll,
     ResizedDirective,
     CdkVirtualForOf,
-    NgFor,
     LogbookWidgetComponent,
   ],
 })

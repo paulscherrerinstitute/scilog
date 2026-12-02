@@ -14,15 +14,15 @@
                 placeholder="Title of the view"
                 [formControl]="viewFormGroup.get('name')"
               />
-              <mat-error *ngIf="viewFormGroup.get('name').hasError('required')"
-                >Please specify a name.</mat-error
-              >
-              <mat-error *ngIf="viewFormGroup.get('name').hasError('forbiddenName')"
-                >_personal is a protected suffix.
-              </mat-error>
-              <mat-error *ngIf="viewFormGroup.get('name').hasError('existingName')"
-                >A view with this name already exists.
-              </mat-error>
+              @if (viewFormGroup.get('name').hasError('required')) {
+                <mat-error>Please specify a name.</mat-error>
+              }
+              @if (viewFormGroup.get('name').hasError('forbiddenName')) {
+                <mat-error>_personal is a protected suffix. </mat-error>
+              }
+              @if (viewFormGroup.get('name').hasError('existingName')) {
+                <mat-error>A view with this name already exists. </mat-error>
+              }
             </mat-form-field>
             <div class="advancedSlider">
               <mat-slide-toggle [formControl]="viewFormGroup.get('enableAdvanced')">
@@ -30,86 +30,90 @@
               </mat-slide-toggle>
             </div>
             <mat-divider></mat-divider>
-            <div
-              class="sharingSettings"
-              *ngIf="viewFormGroup.get('enableAdvanced').value; else elseBlock"
-            >
-              <div>
-                <mat-form-field>
-                  <mat-label>Location</mat-label>
-                  <mat-select
-                    [formControl]="viewFormGroup.get('location')"
-                    (selectionChange)="selectLocation($event)"
-                  >
-                    <ng-container *ngFor="let location of availLocations">
-                      <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
-                    </ng-container>
-                  </mat-select>
-                  <mat-error *ngIf="viewFormGroup.get('location').hasError('required')"
-                    >Please select a location.
-                  </mat-error>
-                </mat-form-field>
-              </div>
-              <div>
-                <mat-form-field required>
-                  <mat-label>ownerGroup</mat-label>
-                  <input
-                    matInput
-                    placeholder="ownerGroup"
-                    [matAutocomplete]="autoOwnerGroup"
-                    [formControl]="viewFormGroup.get('ownerGroup')"
-                  />
-                  <mat-error *ngIf="viewFormGroup.get('ownerGroup').hasError('required')"
-                    >Please specify the owner group.
-                  </mat-error>
-                  <mat-error *ngIf="viewFormGroup.get('ownerGroup').hasError('forbiddenGroup')"
-                    >You are not a member of this group.
-                  </mat-error>
-                  <mat-autocomplete #autoOwnerGroup="matAutocomplete">
-                    <mat-option *ngFor="let group of filteredAccessGroups | async" [value]="group">
-                      {{ group }}
-                    </mat-option>
-                  </mat-autocomplete>
-                </mat-form-field>
-              </div>
-              <div>
-                <mat-form-field>
-                  <mat-chip-grid #accessGroupsChipList aria-label="AccessGroups selection">
-                    <mat-chip-row
-                      *ngFor="let group of accessGroupsSelected"
-                      [selectable]="selectable"
-                      [removable]="removable"
-                      (removed)="removeAccessGroup(group)"
+            @if (viewFormGroup.get('enableAdvanced').value) {
+              <div class="sharingSettings">
+                <div>
+                  <mat-form-field>
+                    <mat-label>Location</mat-label>
+                    <mat-select
+                      [formControl]="viewFormGroup.get('location')"
+                      (selectionChange)="selectLocation($event)"
                     >
-                      {{ group }}
-                      <mat-icon matChipRemove *ngIf="removable">cancel</mat-icon>
-                    </mat-chip-row>
+                      @for (location of availLocations; track location) {
+                        <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
+                      }
+                    </mat-select>
+                    @if (viewFormGroup.get('location').hasError('required')) {
+                      <mat-error>Please select a location. </mat-error>
+                    }
+                  </mat-form-field>
+                </div>
+                <div>
+                  <mat-form-field required>
+                    <mat-label>ownerGroup</mat-label>
                     <input
-                      placeholder="accessGroups"
-                      #accessGroupsInput
-                      [formControl]="viewFormGroup.get('accessGroupsCtrl')"
-                      [matAutocomplete]="autoAccessGroups"
-                      [matChipInputFor]="accessGroupsChipList"
-                      [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-                      (matChipInputTokenEnd)="addAccessGroup($event)"
+                      matInput
+                      placeholder="ownerGroup"
+                      [matAutocomplete]="autoOwnerGroup"
+                      [formControl]="viewFormGroup.get('ownerGroup')"
                     />
-                    <mat-error
-                      *ngIf="viewFormGroup.get('accessGroupsCtrl').hasError('forbiddenGroup')"
-                      >You are not a member of this group.
-                    </mat-error>
-                  </mat-chip-grid>
-                  <mat-autocomplete
-                    #autoAccessGroups="matAutocomplete"
-                    (optionSelected)="selectedAccessGroup($event)"
-                  >
-                    <mat-option *ngFor="let group of filteredAccessGroups | async" [value]="group">
-                      {{ group }}
-                    </mat-option>
-                  </mat-autocomplete>
-                </mat-form-field>
+                    @if (viewFormGroup.get('ownerGroup').hasError('required')) {
+                      <mat-error>Please specify the owner group. </mat-error>
+                    }
+                    @if (viewFormGroup.get('ownerGroup').hasError('forbiddenGroup')) {
+                      <mat-error>You are not a member of this group. </mat-error>
+                    }
+                    <mat-autocomplete #autoOwnerGroup="matAutocomplete">
+                      @for (group of filteredAccessGroups | async; track group) {
+                        <mat-option [value]="group">
+                          {{ group }}
+                        </mat-option>
+                      }
+                    </mat-autocomplete>
+                  </mat-form-field>
+                </div>
+                <div>
+                  <mat-form-field>
+                    <mat-chip-grid #accessGroupsChipList aria-label="AccessGroups selection">
+                      @for (group of accessGroupsSelected; track group) {
+                        <mat-chip-row
+                          [selectable]="selectable"
+                          [removable]="removable"
+                          (removed)="removeAccessGroup(group)"
+                        >
+                          {{ group }}
+                          @if (removable) {
+                            <mat-icon matChipRemove>cancel</mat-icon>
+                          }
+                        </mat-chip-row>
+                      }
+                      <input
+                        placeholder="accessGroups"
+                        #accessGroupsInput
+                        [formControl]="viewFormGroup.get('accessGroupsCtrl')"
+                        [matAutocomplete]="autoAccessGroups"
+                        [matChipInputFor]="accessGroupsChipList"
+                        [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+                        (matChipInputTokenEnd)="addAccessGroup($event)"
+                      />
+                      @if (viewFormGroup.get('accessGroupsCtrl').hasError('forbiddenGroup')) {
+                        <mat-error>You are not a member of this group. </mat-error>
+                      }
+                    </mat-chip-grid>
+                    <mat-autocomplete
+                      #autoAccessGroups="matAutocomplete"
+                      (optionSelected)="selectedAccessGroup($event)"
+                    >
+                      @for (group of filteredAccessGroups | async; track group) {
+                        <mat-option [value]="group">
+                          {{ group }}
+                        </mat-option>
+                      }
+                    </mat-autocomplete>
+                  </mat-form-field>
+                </div>
               </div>
-            </div>
-            <ng-template #elseBlock>
+            } @else {
               <div>
                 <mat-slide-toggle
                   [formControl]="viewFormGroup.get('shareWithLogbook')"
@@ -131,16 +135,19 @@
                   Share with all users of the location {{ currentLocation.location }}
                 </mat-slide-toggle>
               </div>
-            </ng-template>
+            }
+
             <mat-divider></mat-divider>
             <div class="saveButton">
               <button mat-button (click)="saveLogbook()">Save</button>
             </div>
-            <div *ngIf="showSaveMessage" class="saveMessage">
-              <div>
-                {{ saveMessage }}
+            @if (showSaveMessage) {
+              <div class="saveMessage">
+                <div>
+                  {{ saveMessage }}
+                </div>
               </div>
-            </div>
+            }
           </form>
         </div>
       </mat-tab>

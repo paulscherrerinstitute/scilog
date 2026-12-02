@@ -10,7 +10,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '@shared/auth-services/auth.service';
 import { afterLoginUrl, safeReturnUrl } from '@shared/auth-services/return-url';
 import { AppConfig, AppConfigService, Oauth2Endpoint } from '../app-config.service';
-import { DOCUMENT, NgIf } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import { MatCard, MatCardTitle, MatCardImage, MatCardContent } from '@angular/material/card';
 import { MatTabGroup, MatTab, MatTabLabel } from '@angular/material/tabs';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -30,7 +30,6 @@ import { MatIcon } from '@angular/material/icon';
     MatCardImage,
     MatCardContent,
     MatTabGroup,
-    NgIf,
     MatTab,
     MatTabLabel,
     MatTooltip,

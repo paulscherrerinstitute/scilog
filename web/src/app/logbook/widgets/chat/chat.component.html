@@ -1,13 +1,15 @@
 <ng-container>
   <div class="messages-container">
-    <div *ngFor="let snippet of array; let i = index">
-      <app-snippet
-        [snippet]="snippet"
-        [isLogbook]="false"
-        [updatedAt]="snippet.updatedAt"
-        [index]="i + 1"
-      ></app-snippet>
-    </div>
+    @for (snippet of array; track snippet; let i = $index) {
+      <div>
+        <app-snippet
+          [snippet]="snippet"
+          [isLogbook]="false"
+          [updatedAt]="snippet.updatedAt"
+          [index]="i + 1"
+        ></app-snippet>
+      </div>
+    }
   </div>
   <div class="input">
     <textarea matInput class="message-text"></textarea>

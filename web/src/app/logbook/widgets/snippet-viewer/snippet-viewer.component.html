@@ -1,10 +1,12 @@
 <div class="snippetViewerContainer">
-  <div *ngFor="let snippet of snippetData" class="snippets">
-    <app-snippet
-      [snippet]="snippet"
-      [updatedAt]="snippet.updatedAt"
-      [hideMetadata]="true"
-      [showEditButtonsMenu]="false"
-    ></app-snippet>
-  </div>
+  @for (snippet of snippetData; track snippet) {
+    <div class="snippets">
+      <app-snippet
+        [snippet]="snippet"
+        [updatedAt]="snippet.updatedAt"
+        [hideMetadata]="true"
+        [showEditButtonsMenu]="false"
+      ></app-snippet>
+    </div>
+  }
 </div>

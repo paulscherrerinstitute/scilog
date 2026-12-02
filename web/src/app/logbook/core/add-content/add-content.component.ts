@@ -28,7 +28,6 @@ import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent } from '../tag-editor/tag-editor.component';
 import { MatTooltip } from '@angular/material/tooltip';
-import { NgIf } from '@angular/common';
 import { MatButton } from '@angular/material/button';
 
 interface editorDataInput {
@@ -51,7 +50,6 @@ interface editorDataInput {
     TagEditorComponent,
     MatTooltip,
     MatDialogActions,
-    NgIf,
     MatButton,
     MatDialogClose,
   ],

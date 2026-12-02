@@ -1,6 +1,5 @@
 import { Component, Input, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { Subscription } from 'rxjs';
-import { NgFor } from '@angular/common';
 import { SnippetComponent } from '../../core/snippet/snippet.component';
 import { MatInput } from '@angular/material/input';
 import { MatIconButton } from '@angular/material/button';
@@ -11,7 +10,7 @@ import { MatIcon } from '@angular/material/icon';
   selector: 'app-chat',
   templateUrl: './chat.component.html',
   styleUrls: ['./chat.component.css'],
-  imports: [NgFor, SnippetComponent, MatInput, MatIconButton, MatIcon],
+  imports: [SnippetComponent, MatInput, MatIconButton, MatIcon],
 })
 export class ChatComponent implements OnDestroy {
   @Input()
