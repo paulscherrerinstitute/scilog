@@ -39,6 +39,7 @@ export class ExportService {
   attachmentsFolder = 'attachments';
   authorizationHeader: {authorization?: string};
   createTar = tarCreate;
+  launchBrowser = puppeteerLaunc;
 
   constructor(
     @inject(RestBindings.SERVER)
@@ -293,24 +294,32 @@ export class ExportService {
     title?: string,
   ) {
     this.authorizationHeader = authorizationHeader;
-    const browser = await puppeteerLaunc({
+    const browser = await this.launchBrowser({
       executablePath: process.env.CHROME_BIN,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--no-zygote'],
     });
     const exportFile = exportPath.exportFile;
     const chunks = Math.ceil(snippets.length / this.batchSize);
-    const pdfs = [...Array(chunks).keys()].map(async c => {
-      this.createDocumentBody();
-      const snippetChunk = snippets.slice(
-        c * this.batchSize,
-        (c + 1) * this.batchSize,
-      );
-      if (c === 0) this.addTitle(title);
-      snippetChunk.map((s: Paragraph) => this.paragraphToHTML(s));
-      await this.htmlToPDF(browser, `${exportFile}.${c}`, this.body.outerHTML);
-    });
-    await Promise.all(pdfs);
-    await browser.close();
+    try {
+      const pdfs = [...Array(chunks).keys()].map(async c => {
+        this.createDocumentBody();
+        const snippetChunk = snippets.slice(
+          c * this.batchSize,
+          (c + 1) * this.batchSize,
+        );
+        if (c === 0) this.addTitle(title);
+        snippetChunk.map((s: Paragraph) => this.paragraphToHTML(s));
+        await this.htmlToPDF(
+          browser,
+          `${exportFile}.${c}`,
+          this.body.outerHTML,
+        );
+      });
+      // A failed chunk must close Chromium even if another page is stuck.
+      await Promise.all(pdfs);
+    } finally {
+      await browser.close();
+    }
     await this.mergePDFs(chunks, exportFile);
     return this.zipAttachments(exportPath);
   }

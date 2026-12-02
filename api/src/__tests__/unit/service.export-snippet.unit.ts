@@ -6,7 +6,6 @@ import {ExportService} from '../../services/export-snippets.service';
 import {LinkType, Paragraph} from '../../models';
 import {Server} from '@loopback/rest';
 import PDFMerger from 'pdf-merger-js';
-import puppeteer from 'puppeteer';
 import type {Browser, Page} from 'puppeteer';
 import fspromise from 'fs/promises';
 import fs from 'fs';
@@ -228,7 +227,9 @@ describe('Export service unit', function (this: Suite) {
     it(`exportToPdf ${i}`, async () => {
       exportService.batchSize = i;
       const paragraphs = Array.from({length: 18}, () => paragraph).flat();
-      sandbox.stub(puppeteer, 'launch');
+      sandbox
+        .stub(exportService, 'launchBrowser')
+        .resolves({close: sandbox.stub().resolves()} as unknown as Browser);
       const htmlToPDF = sandbox.stub(
         exportService,
         <keyof ExportService>'htmlToPDF',
@@ -251,6 +252,67 @@ describe('Export service unit', function (this: Suite) {
       expect(htmlToPDF.callCount).to.be.eql(o);
       expect(exportFile).to.be.eql('dir/file.pdf');
     });
+  });
+
+  it('closes Chromium when PDF rendering fails', async () => {
+    const close = sandbox.stub().resolves();
+    sandbox
+      .stub(exportService, 'launchBrowser')
+      .resolves({close} as unknown as Browser);
+    const failure = new Error('PDF rendering failed');
+    sandbox
+      .stub(exportService, <keyof ExportService>'htmlToPDF')
+      .rejects(failure);
+    let caught: unknown;
+    try {
+      await exportService.exportToPdf(
+        [paragraph],
+        {exportFile: 'unused.pdf', exportDir: 'unused'},
+        {},
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).to.equal(failure);
+    expect(close.callCount).to.equal(1);
+  });
+
+  it('closes Chromium after a chunk fails while another chunk is blocked', async () => {
+    const close = sandbox.stub().resolves();
+    sandbox
+      .stub(exportService, 'launchBrowser')
+      .resolves({close} as unknown as Browser);
+    exportService.batchSize = 1;
+    const failure = new Error('first chunk failed');
+    const render = sandbox.stub(
+      exportService,
+      <keyof ExportService>'htmlToPDF',
+    );
+    render.onFirstCall().rejects(failure);
+    render.onSecondCall().returns(new Promise<void>(() => {}));
+    const outcome = exportService
+      .exportToPdf(
+        [paragraph, paragraph],
+        {exportFile: 'unused.pdf', exportDir: 'unused'},
+        {},
+      )
+      .then(
+        () => 'resolved',
+        error => error,
+      );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        outcome,
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve('blocked'), 100);
+        }),
+      ]);
+      expect(result).to.equal(failure);
+      expect(close.callCount).to.equal(1);
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   it('htmlToPDF loads pdf.css anchored at the module, not the cwd', async () => {
