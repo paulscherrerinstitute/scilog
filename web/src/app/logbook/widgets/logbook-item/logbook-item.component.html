@@ -16,8 +16,17 @@
       <mat-icon>close</mat-icon>
     </button>
   </mat-form-field> -->
-  <div #snippetContainer class="logbook-content">
-    <div *uiScroll="let snippet of logbookScrollService.datasource; let i = index">
+  <div
+    #snippetContainer
+    class="logbook-content"
+    (wheel)="cancelSearchJump()"
+    (pointerdown)="cancelSearchJump()"
+    (keydown)="cancelSearchJump()"
+  >
+    <div
+      *uiScroll="let snippet of logbookScrollService.datasource; let i = index"
+      (appResized)="logbookScrollService.onEntryResized()"
+    >
       <app-snippet
         [snippet]="snippet"
         [updatedAt]="snippet.updatedAt"

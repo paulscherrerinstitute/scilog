@@ -1112,7 +1112,14 @@ describe('LogbookItemComponent', () => {
       );
       const scrollWindowToSpy = spyOn<any>(component, 'scrollWindowTo').and.callFake(() => true);
       const scrollToSpy = spyOn<any>(component, 'scrollTo').and.callFake(() => true);
+      const scroll = component['logbookScrollService'];
+      const align = spyOn<any>(scroll, 'alignSearchAnchor').and.resolveTo();
+      void scroll.anchorSearchResult('selected');
+      align.calls.reset();
+      const clearAnchor = spyOn(scroll, 'clearSearchAnchor').and.callThrough();
       component.scrollOnClickTo(t.position as 'end' | 'start');
+      expect(clearAnchor).toHaveBeenCalledTimes(1);
+      expect(scroll['searchAnchor']).toBeNull();
       if (t.scrollPosition) expect(scrollWindowToSpy).toHaveBeenCalledOnceWith(t.position);
       else expect(scrollToSpy).toHaveBeenCalledOnceWith(t.position);
     });
@@ -1143,4 +1150,112 @@ describe('LogbookItemComponent', () => {
     fixture.detectChanges();
     expect(getIndexSpy).toHaveBeenCalledWith(_id, componentConfig);
   });
+
+  it('ignores a superseded search index lookup', fakeAsync(() => {
+    const selections = new Subject();
+    component['scrollToElementService'].$selectedItem = selections;
+    let resolveOlder!: (index: number) => void;
+    const older = new Promise<number>((resolve) => (resolveOlder = resolve));
+    spyOn(component['logbookItemDataService'], 'getIndex').and.returnValues(
+      older,
+      Promise.resolve(119),
+    );
+    const jump = spyOn(component, 'goToSnippetIndex').and.resolveTo();
+    const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    component['scrollToElement']();
+
+    selections.next({ event: { id: 'older' }, config: component.config });
+    selections.next({ event: { id: 'newer' }, config: component.config });
+    flushMicrotasks();
+    resolveOlder(248);
+    flushMicrotasks();
+
+    expect(jump.calls.allArgs().map(([index]) => index)).toEqual([119]);
+    expect(anchor.calls.allArgs()).toEqual([['newer']]);
+  }));
+
+  ['wheel', 'pointerdown', 'keydown', 'other timeline'].forEach((reason) => {
+    it(`cancels a pending lookup on ${reason}`, fakeAsync(() => {
+      const selections = new Subject();
+      component['scrollToElementService'].$selectedItem = selections;
+      let finish!: (index: number) => void;
+      spyOn(component['logbookItemDataService'], 'getIndex').and.returnValue(
+        new Promise<number>((resolve) => (finish = resolve)),
+      );
+      const jump = spyOn(component, 'goToSnippetIndex').and.resolveTo();
+      const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+      component['scrollToElement']();
+      selections.next({ event: { id: 'selected' }, config: component.config });
+      if (reason === 'other timeline') {
+        selections.next({ event: { id: 'other' }, config: { general: { title: 'Other' } } });
+      } else {
+        component.snippetContainerRef.nativeElement.dispatchEvent(new Event(reason));
+      }
+      finish(119);
+      flushMicrotasks();
+      expect(jump).not.toHaveBeenCalled();
+      expect(anchor).not.toHaveBeenCalled();
+    }));
+  });
+
+  it('does not restore an anchor after interaction during a pending jump', fakeAsync(() => {
+    const selections = new Subject();
+    component['scrollToElementService'].$selectedItem = selections;
+    spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(119);
+    let finish!: () => void;
+    spyOn(component, 'goToSnippetIndex').and.returnValue(
+      new Promise<void>((resolve) => (finish = resolve)),
+    );
+    const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    component['scrollToElement']();
+    selections.next({ event: { id: 'selected' }, config: component.config });
+    flushMicrotasks();
+    component.cancelSearchJump();
+    finish();
+    flushMicrotasks();
+    expect(anchor).not.toHaveBeenCalled();
+  }));
+
+  it('does not start an old end jump after a newer search selection', fakeAsync(() => {
+    let finishCount!: (value: { count: number }) => void;
+    spyOn(component['logbookItemDataService'], 'getCount').and.returnValue(
+      new Promise<{ count: number }>((resolve) => (finishCount = resolve)),
+    );
+    const jump = spyOn(component['logbookScrollService'], 'goToSnippetIndex').and.resolveTo();
+    void component['scrollTo']('end');
+    const selections = new Subject();
+    component['scrollToElementService'].$selectedItem = selections;
+    spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(119);
+    spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    component['scrollToElement']();
+    selections.next({ event: { id: 'newer' }, config: component.config });
+    flushMicrotasks();
+    finishCount({ count: 320 });
+    flushMicrotasks();
+    expect(jump.calls.allArgs().map(([index]) => index)).toEqual([119]);
+  }));
+
+  it('does not restore an older anchor when its jump completes last', fakeAsync(() => {
+    const selections = new Subject();
+    component['scrollToElementService'].$selectedItem = selections;
+    spyOn(component['logbookItemDataService'], 'getIndex').and.returnValues(
+      Promise.resolve(248),
+      Promise.resolve(119),
+    );
+    let finishOlder!: () => void;
+    const older = new Promise<void>((resolve) => (finishOlder = resolve));
+    const jump = spyOn(component, 'goToSnippetIndex').and.returnValues(older, Promise.resolve());
+    const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    component['scrollToElement']();
+
+    selections.next({ event: { id: 'older' }, config: component.config });
+    flushMicrotasks();
+    selections.next({ event: { id: 'newer' }, config: component.config });
+    flushMicrotasks();
+    finishOlder();
+    flushMicrotasks();
+
+    expect(jump.calls.allArgs().map(([index]) => index)).toEqual([248, 119]);
+    expect(anchor.calls.allArgs()).toEqual([['newer']]);
+  }));
 });
