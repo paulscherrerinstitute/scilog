@@ -8,6 +8,7 @@ import {
   ViewChild,
   afterNextRender,
   OnDestroy,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Subscription } from 'rxjs';
@@ -27,6 +28,7 @@ import { SearchComponent } from '../search/search.component';
 import { MatDivider } from '@angular/material/divider';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-search-window',
   templateUrl: './search-window.component.html',
   styleUrls: ['./search-window.component.css'],

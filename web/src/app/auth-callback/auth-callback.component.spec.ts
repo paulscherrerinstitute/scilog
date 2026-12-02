@@ -2,9 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AuthCallbackComponent } from './auth-callback.component';
 import { ScicatAuthService } from '@shared/auth-services/scicat-auth.service';
 import { provideRouter, Router } from '@angular/router';
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 
-@Component({})
+@Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+})
 class DummyComponent {}
 
 describe('AuthCallbackComponent', () => {

@@ -6,7 +6,7 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { of } from 'rxjs';
 import { Logbooks } from '@model/logbooks';
 import { provideRouter } from '@angular/router';
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 
 class UserPreferencesMock {
   userInfo = {
@@ -14,7 +14,9 @@ class UserPreferencesMock {
   };
 }
 
-@Component({})
+@Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+})
 class DummyComponent {}
 
 describe('LogbookWidgetComponent', () => {

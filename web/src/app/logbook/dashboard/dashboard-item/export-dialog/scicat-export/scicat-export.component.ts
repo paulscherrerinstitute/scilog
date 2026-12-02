@@ -1,4 +1,11 @@
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnInit,
+  Output,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatAnchor, MatButton } from '@angular/material/button';
@@ -14,6 +21,7 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ScicatAuthService } from '@shared/auth-services/scicat-auth.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-scicat-export',
   templateUrl: './scicat-export.component.html',
   imports: [

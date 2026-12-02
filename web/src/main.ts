@@ -1,8 +1,19 @@
-import { enableProdMode, provideAppInitializer, inject, importProvidersFrom } from '@angular/core';
+import {
+  enableProdMode,
+  provideAppInitializer,
+  inject,
+  importProvidersFrom,
+  provideZoneChangeDetection,
+} from '@angular/core';
 
 import { environment } from './environments/environment';
 import { AppConfigService } from './app/app-config.service';
-import { HTTP_INTERCEPTORS, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import {
+  HTTP_INTERCEPTORS,
+  provideHttpClient,
+  withInterceptorsFromDi,
+  withXhr,
+} from '@angular/common/http';
 import { AuthInterceptor } from '@shared/auth-services/auth.interceptor';
 import { ConditionalHeadersInterceptor } from '@shared/auth-services/conditional-headers.interceptor';
 import { CookieService } from 'ngx-cookie-service';
@@ -27,6 +38,7 @@ if (environment.production) {
 
 bootstrapApplication(AppComponent, {
   providers: [
+    provideZoneChangeDetection(),
     importProvidersFrom(BrowserModule, AppRoutingModule, ApiModule),
     AppConfigService,
     provideAppInitializer(() => {
@@ -44,7 +56,7 @@ bootstrapApplication(AppComponent, {
       multi: true,
     },
     CookieService,
-    provideHttpClient(withInterceptorsFromDi()),
+    provideHttpClient(withXhr(), withInterceptorsFromDi()),
     provideAnimations(),
     {
       provide: Configuration,

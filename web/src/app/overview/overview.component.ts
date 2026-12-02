@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild, OnDestroy } from '@angular/core';
+import { Component, OnInit, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { Logbooks } from '@model/logbooks';
 import { Subscription } from 'rxjs';
 import { UserPreferencesService } from '@shared/user-preferences.service';
@@ -29,6 +29,7 @@ enum ContentType {
 export type MatCardType = 'logbook-module' | 'logbook-headline';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview',
   templateUrl: './overview.component.html',
   styleUrls: ['./overview.component.css'],

@@ -2,7 +2,6 @@
 {
   "compileOnSave": false,
   "compilerOptions": {
-    "baseUrl": "./",
     "outDir": "./dist/out-tsc",
     "sourceMap": true,
     "esModuleInterop": true,
@@ -14,14 +13,19 @@
     "module": "ES2022",
     "useDefineForClassFields": false,
     "paths": {
-      "@model/*": ["src/app/core/model/*"],
+      "@model/*": ["./src/app/core/model/*"],
       "@shared/*": [
-        "src/app/core/*",
-        "src/app/logbook/core/*",
-        "src/app/overview/core/*",
-        "src/app/login/core/*"
+        "./src/app/core/*",
+        "./src/app/logbook/core/*",
+        "./src/app/overview/core/*",
+        "./src/app/login/core/*"
       ],
-      "@widgets/*": ["src/app/core/logbook/widgets/*"]
-    }
+      "@widgets/*": ["./src/app/core/logbook/widgets/*"],
+      "src/*": ["./src/*"]
+    },
+    "strict": false
+  },
+  "angularCompilerOptions": {
+    "strictTemplates": false
   }
 }

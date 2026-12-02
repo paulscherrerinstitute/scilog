@@ -1,5 +1,5 @@
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
-import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import {
   AbstractControl,
   AsyncValidator,
@@ -83,6 +83,7 @@ export function accessGroupsMemberValidator(groups: string[], chips: string[]): 
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-view-settings',
   templateUrl: './view-settings.component.html',
   styleUrls: ['./view-settings.component.css'],

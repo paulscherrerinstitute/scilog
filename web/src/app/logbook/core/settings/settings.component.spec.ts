@@ -3,13 +3,15 @@ import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
 import { SettingsComponent } from './settings.component';
 import { provideRouter, Router } from '@angular/router';
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 
 describe('SettingsComponent', () => {
   let component: SettingsComponent;
   let fixture: ComponentFixture<SettingsComponent>;
 
-  @Component({})
+  @Component({
+    changeDetection: ChangeDetectionStrategy.Eager,
+  })
   class DummyComponent {}
 
   beforeEach(waitForAsync(() => {

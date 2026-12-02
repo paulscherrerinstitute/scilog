@@ -12,6 +12,7 @@ import {
   AfterContentInit,
   AfterViewChecked,
   OnDestroy,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
 import { MatDialogConfig, MatDialog, MatDialogRef } from '@angular/material/dialog';
@@ -36,6 +37,7 @@ import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet',
   templateUrl: './snippet.component.html',
   styleUrls: ['./snippet.component.scss'],
