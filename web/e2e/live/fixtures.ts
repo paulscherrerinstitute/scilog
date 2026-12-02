@@ -1,0 +1,313 @@
+import {
+  test as base,
+  expect,
+  type APIRequestContext,
+  type BrowserContext,
+  type Frame,
+  type Page,
+  type Request,
+  type WebSocket,
+} from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import liveConfig from '../live-config.json';
+import functionalAccounts from '../../../api/functionalAccounts.example.json';
+
+export { expect };
+
+export const frontendURL = liveConfig.frontendBaseURL;
+export const apiURL = liveConfig.lbBaseURL;
+const reloadingPages = new WeakSet<Page>();
+
+const { username, email: principal, password } = functionalAccounts[0];
+export { principal, password };
+
+export type LiveBook = {
+  id: string;
+  api: APIRequestContext;
+  token: string;
+  newContext: () => Promise<BrowserContext>;
+};
+
+export async function signInAsAdmin(context: BrowserContext, token: string) {
+  await context.addInitScript(
+    ({ origin, token, sessionId }) => {
+      if (window.location.origin !== origin) return;
+      localStorage.setItem('id_token', token);
+      localStorage.setItem('id_session', sessionId);
+    },
+    { origin: frontendURL, token, sessionId: randomUUID() },
+  );
+}
+
+export const test = base.extend<{ book: LiveBook }>({
+  book: async ({ playwright, context, browser }, use, testInfo) => {
+    const unauthenticated = await playwright.request.newContext({ baseURL: apiURL });
+    const login = await unauthenticated.post('users/login', { data: { principal, password } });
+    expect(login.ok(), await login.text()).toBeTruthy();
+    const { token } = await login.json();
+    await unauthenticated.dispose();
+    const api = await playwright.request.newContext({
+      baseURL: apiURL,
+      extraHTTPHeaders: { Authorization: `Bearer ${token}` },
+    });
+    const errors: string[] = [];
+    const contexts: BrowserContext[] = [];
+    const observeErrors = (browserContext: BrowserContext) => {
+      const observePage = (page: Page) =>
+        page.on('pageerror', (error) => {
+          // Intentional navigation tears down the old document. Resume the
+          // strict error check as soon as the replacement document commits.
+          if (reloadingPages.has(page)) return;
+          errors.push(error.message);
+        });
+      browserContext.pages().forEach(observePage);
+      browserContext.on('page', observePage);
+    };
+    const newContext = async () => {
+      const browserContext = await browser.newContext({ baseURL: frontendURL });
+      contexts.push(browserContext);
+      observeErrors(browserContext);
+      return browserContext;
+    };
+    let id: string | undefined;
+    try {
+      const locations = await api.get('locations', {
+        params: { filter: JSON.stringify({ where: { name: 'test' } }) },
+      });
+      expect(locations.ok(), await locations.text()).toBeTruthy();
+      const seededLocations = await locations.json();
+      expect(seededLocations, 'The Compose seed provides exactly one test location').toHaveLength(
+        1,
+      );
+      const location = seededLocations[0].id;
+      const name = `Browser regression ${testInfo.testId} ${Date.now()}`;
+      const created = await api.post('logbooks', {
+        data: {
+          name,
+          location,
+          ownerGroup: 'admin',
+          accessGroups: [],
+          description: 'Isolated real-backend browser test',
+        },
+      });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      ({ id } = await created.json());
+      const widgets = [
+        {
+          cols: 2,
+          rows: 4,
+          x: 1,
+          y: 0,
+          config: {
+            general: { type: 'logbook', title: 'Logbook view' },
+            filter: { targetId: id, additionalLogbooks: [], tags: [], excludeTags: [] },
+            view: { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false },
+          },
+        },
+        {
+          cols: 1,
+          rows: 4,
+          x: 0,
+          y: 0,
+          config: {
+            general: { type: 'tasks', title: 'Tasks' },
+            filter: { targetId: id },
+            view: {},
+          },
+        },
+      ];
+      const view = await api.post('views', {
+        data: {
+          name: `${username}_personal`,
+          ownerGroup: username,
+          parentId: id,
+          configuration: { isTemplate: false, widgetConfig: widgets },
+        },
+      });
+      expect(view.ok(), await view.text()).toBeTruthy();
+      await signInAsAdmin(context, token);
+      observeErrors(context);
+      await use({ id, api, token, newContext });
+      expect(errors, 'No uncaught browser errors').toEqual([]);
+    } finally {
+      try {
+        await Promise.all(contexts.map((browserContext) => browserContext.close()));
+        if (id) await expect(await api.delete(`logbooks/${id}`)).toBeOK();
+      } finally {
+        await api.dispose();
+      }
+    }
+  },
+});
+
+// Verify an actual insertion frame and its rendered result, rather than assuming
+// that an open socket, heartbeat or initial HTTP snapshot means the join is ready.
+export async function waitForTimelineSubscription(
+  page: Page,
+  book: LiveBook,
+  sockets: Set<WebSocket>,
+  tags: string[] = [],
+) {
+  // A live probe is newer than the existing entries. Bring that end of the
+  // virtual timeline into view before requiring the probe to be rendered.
+  const newestEntries = page.locator('app-logbook-item button.float').filter({
+    has: page.locator('mat-icon', { hasText: /^keyboard_double_arrow_(down|up)$/ }),
+  });
+  await expect(async () => {
+    await withTimelineBuffers(page, async () => {
+      if (await newestEntries.isVisible()) {
+        await newestEntries.click();
+        await expect(newestEntries).toBeHidden();
+      }
+    });
+    const text = `Subscription readiness ${randomUUID()}`;
+    const content = `<p>${text}</p>`;
+    let delivered = false;
+    let id: string | undefined;
+    const receive = ({ payload }: { payload: string | Buffer }) => {
+      const event = JSON.parse(String(payload))['new-notification'];
+      if (event?.operationType === 'insert' && event?.fullDocument?.textcontent === content) {
+        delivered = true;
+      }
+    };
+    const observed = [...sockets].filter((socket) => !socket.isClosed());
+    observed.forEach((socket) => socket.on('framereceived', receive));
+    try {
+      const created = await book.api.post('basesnippets', {
+        data: {
+          snippetType: 'paragraph',
+          parentId: book.id,
+          ownerGroup: 'admin',
+          textcontent: content,
+          linkType: 'paragraph',
+          tags,
+        },
+      });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      ({ id } = await created.json());
+      await expect.poll(() => delivered, { timeout: 1000 }).toBe(true);
+      await expect(page.getByText(text, { exact: true }).first()).toBeVisible({ timeout: 1000 });
+    } finally {
+      observed.forEach((socket) => socket.off('framereceived', receive));
+      if (id) await expect(await book.api.delete(`basesnippets/${id}`)).toBeOK();
+    }
+    await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+  }).toPass({ timeout: 15_000 });
+}
+
+function isBufferRequest(request: Request) {
+  const url = new URL(request.url());
+  if (request.method() !== 'GET' || url.href.split('?')[0] !== `${apiURL}basesnippets`) {
+    return false;
+  }
+  const filter = url.searchParams.get('filter');
+  // Buffer requests use an order array; metadata lookups use an order string.
+  return !!filter && Array.isArray(JSON.parse(filter).order);
+}
+
+async function loadTimeline(page: Page, url: string) {
+  await withTimelineBuffers(page, async () => {
+    const initialBuffer = page.waitForResponse((response) => isBufferRequest(response.request()));
+    const [, response] = await Promise.all([page.goto(url), initialBuffer]);
+    expect(response.ok(), 'Initial timeline buffer loaded').toBeTruthy();
+    const snippets = await response.json();
+    if (snippets.length) {
+      await expect(page.locator('app-logbook-item app-snippet').first()).toBeVisible();
+    }
+    await expect(page.locator('.ck-editor__editable[contenteditable=true]')).toBeVisible();
+  });
+}
+
+async function withTimelineBuffers(page: Page, action: () => Promise<void>) {
+  const pendingBuffers = new Set<Request>();
+  let bufferVersion = 0;
+  const started = (request: Request) => {
+    if (isBufferRequest(request)) {
+      pendingBuffers.add(request);
+      bufferVersion++;
+    }
+  };
+  const finished = (request: Request) => pendingBuffers.delete(request);
+  page.on('request', started);
+  page.on('requestfinished', finished);
+  page.on('requestfailed', finished);
+  try {
+    await action();
+    // Navigation may reload the buffer more than once. Wait for those reads
+    // and for ui-scroll to bind and measure their rendered items before inserting.
+    await expect
+      .poll(
+        async () => {
+          if (pendingBuffers.size) return false;
+          const version = bufferVersion;
+          await page.evaluate(
+            () =>
+              new Promise<void>((resolve) => {
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+              }),
+          );
+          return pendingBuffers.size === 0 && bufferVersion === version;
+        },
+        { message: 'Timeline buffers finished rendering' },
+      )
+      .toBe(true);
+  } finally {
+    page.off('request', started);
+    page.off('requestfinished', finished);
+    page.off('requestfailed', finished);
+  }
+}
+
+export async function openTimeline(
+  page: Page,
+  book: LiveBook,
+  widgetIndex = 0,
+  tags: string[] = [],
+) {
+  const sockets = new Set<WebSocket>();
+  const socketURL = new URL(apiURL);
+  socketURL.protocol = 'ws:';
+  const observe = (socket: WebSocket) => {
+    if (socket.url() === socketURL.href) sockets.add(socket);
+  };
+  page.on('websocket', observe);
+  try {
+    await loadTimeline(page, `/logbooks/${book.id}/dashboard-item?id=${widgetIndex}`);
+    await waitForTimelineSubscription(page, book, sockets, tags);
+  } finally {
+    page.off('websocket', observe);
+  }
+}
+
+export async function submitEntry(page: Page, content: string) {
+  const editor = page.locator('app-logbook-item .ck-editor__editable[contenteditable=true]');
+  await editor.fill(content);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),
+  );
+  await page
+    .locator('app-logbook-item button')
+    .filter({ has: page.locator('mat-icon', { hasText: /^send$/ }) })
+    .click();
+  const response = await saved;
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return response.json();
+}
+
+// Stop checking the departing document at teardown; resume at navigation commit.
+// Waiting for load here preserves page.reload()'s usual readiness guarantee.
+export async function reloadTimeline(page: Page) {
+  const resume = (frame: Frame) => {
+    if (frame === page.mainFrame()) reloadingPages.delete(page);
+  };
+  page.on('framenavigated', resume);
+  reloadingPages.add(page);
+  try {
+    await page.reload({ waitUntil: 'commit' });
+  } finally {
+    page.off('framenavigated', resume);
+    reloadingPages.delete(page);
+  }
+  await page.waitForLoadState('load');
+}

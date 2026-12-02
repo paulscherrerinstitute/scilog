@@ -14,7 +14,9 @@
     "lint:fix": "ng lint --fix",
     "format": "prettier . --check",
     "format:fix": "prettier . --write",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
+    "test:e2e:live": "playwright test --config playwright.live.config.ts",
+    "typecheck:e2e": "tsc --noEmit -p tsconfig.e2e.json"
   },
   "private": true,
   "dependencies": {
@@ -50,6 +52,7 @@
     "@angular-eslint/template-parser": "19.8.1",
     "@angular/cli": "19.2.27",
     "@angular/compiler-cli": "19.2.25",
+    "@playwright/test": "1.64.1",
     "@scicatproject/scicat-sdk-ts-angular": "5.3.2",
     "@types/jasmine": "5.1.15",
     "@typescript-eslint/eslint-plugin": "8.70.1",

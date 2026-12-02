@@ -67,3 +67,7 @@ typings/
 .vscode
 src/assets/config.json
 /config.json
+
+# Browser test artifacts
+playwright-report/
+test-results/
