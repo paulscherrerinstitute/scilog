@@ -283,6 +283,49 @@ describe('LogbookItemComponent', () => {
     expect(component['logbookScrollService'].updateViewportEstimate).toHaveBeenCalledTimes(1);
   });
 
+  it('does not publish the editor object graph to the console', () => {
+    const log = spyOn(console, 'log');
+    const editable = { parentElement: { insertBefore: jasmine.createSpy('insertBefore') } };
+    const repository = {};
+    const plugins = { get: () => repository };
+    const editor = {
+      plugins,
+      ui: {
+        componentFactory: { names: () => [] },
+        getEditableElement: () => editable,
+        view: { toolbar: { element: {} } },
+      },
+      editing: { view: { focus: () => {} } },
+    };
+    component.onEditorReady(editor);
+    expect(log.calls.allArgs().some((args) => args.includes(plugins))).toBeFalse();
+    expect(repository['createUploadAdapter']).toEqual(jasmine.any(Function));
+  });
+
+  it('does not publish rendered components during a live insertion', async () => {
+    const log = spyOn(console, 'log');
+    const children = [
+      { snippet: { id: 'first', defaultOrder: 1 } },
+      { snippet: { id: 'last', defaultOrder: 3 } },
+    ];
+    spyOn(component.childSnippets, 'toArray').and.returnValue(children as any);
+    spyOn(component['logbookScrollService'], 'appendToEOF').and.resolveTo();
+    component.forceScrollToEnd = false;
+    await component.parseNotification({
+      operationType: 'insert',
+      content: {
+        id: 'new',
+        parentId: '12345parentID',
+        snippetType: 'paragraph',
+        linkType: 'paragraph',
+        defaultOrder: 2,
+        textcontent: 'new',
+      },
+    });
+    expect(log.calls.allArgs().some((args) => args.includes(children))).toBeFalse();
+    expect(component['logbookScrollService'].appendToEOF).toHaveBeenCalled();
+  });
+
   it('should parse new paragraph insert notification', () => {
     spyOn(component['logbookScrollService'], 'appendToEOF');
     let notificationMock: ChangeStreamNotification[] = [

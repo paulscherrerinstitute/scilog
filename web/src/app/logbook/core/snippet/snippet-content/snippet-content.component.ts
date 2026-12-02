@@ -45,9 +45,7 @@ export class SnippetContentComponent implements OnInit, AfterViewInit, AfterView
     private appConfigService: AppConfigService,
     private prismservice: PrismService,
     private htmlSanitizer: HtmlSanitizerService,
-  ) {
-    console.log(this);
-  }
+  ) {}
 
   ngOnInit(): void {
     if (this.snippet) {
