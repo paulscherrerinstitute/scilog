@@ -1,0 +1,84 @@
+import type { WebSocket } from '@playwright/test';
+import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
+import {
+  test,
+  expect,
+  apiURL,
+  openTimeline,
+  submitEntry,
+  waitForTimelineSubscription,
+} from './fixtures';
+
+const composeFile = resolve(__dirname, '../../../compose.e2e.yaml');
+
+test('API restart preserves data and the open timeline reconnects without reload', async ({
+  page,
+  book,
+}) => {
+  test.setTimeout(120_000);
+  await openTimeline(page, book);
+  const entry = await submitEntry(page, 'Persisted before backend restart');
+  await expect(page.getByText('Persisted before backend restart', { exact: true })).toBeVisible();
+
+  const socketURL = new URL(apiURL);
+  socketURL.protocol = 'ws:';
+  const readySockets = new Set<WebSocket>();
+  const observeReplacement = (socket: WebSocket) => {
+    if (socket.url() !== socketURL.href) return;
+    // A retry can open while the API is still down. Only a live heartbeat counts.
+    socket.on('framereceived', ({ payload }) => {
+      if (String(payload) === '{"ping":"ping"}') readySockets.add(socket);
+    });
+    const forget = () => readySockets.delete(socket);
+    socket.once('socketerror', forget);
+    socket.once('close', forget);
+  };
+  page.on('websocket', observeReplacement);
+  try {
+    // This command targets only the isolated stack created by compose.e2e.yaml.
+    await promisify(execFile)('docker', [
+      'compose',
+      '-p',
+      'scilog-e2e',
+      '-f',
+      composeFile,
+      'restart',
+      'api',
+    ]);
+    await expect
+      .poll(
+        async () => (await book.api.get('health', { timeout: 2_000 }).catch(() => null))?.status(),
+        {
+          timeout: 40_000,
+        },
+      )
+      .toBe(200);
+    const persisted = await book.api.get(`basesnippets/${entry.id}`);
+    expect(persisted.ok()).toBeTruthy();
+    expect(await persisted.text()).toContain('Persisted before backend restart');
+    await expect
+      .poll(() => [...readySockets].some((socket) => !socket.isClosed()), {
+        message: 'A replacement API WebSocket receives a heartbeat',
+        timeout: 45_000,
+      })
+      .toBe(true);
+    await waitForTimelineSubscription(page, book, readySockets);
+  } finally {
+    page.off('websocket', observeReplacement);
+  }
+  const added = await book.api.post('basesnippets', {
+    data: {
+      snippetType: 'paragraph',
+      parentId: book.id,
+      ownerGroup: 'admin',
+      textcontent: '<p>Live delivery after backend restart</p>',
+      linkType: 'paragraph',
+    },
+  });
+  expect(added.ok(), await added.text()).toBeTruthy();
+  await expect(
+    page.getByText('Live delivery after backend restart', { exact: true }),
+  ).toBeVisible();
+});

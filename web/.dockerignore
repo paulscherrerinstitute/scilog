@@ -24,3 +24,7 @@ coverage/
 config.json
 config.example.json
 src/assets/config.json
+
+# Browser test artifacts
+playwright-report/
+test-results/
