@@ -1,4 +1,12 @@
-import { Component, Input, OnInit, ViewChild, OnDestroy } from '@angular/core';
+import {
+  Component,
+  Input,
+  OnInit,
+  ViewChild,
+  OnDestroy,
+  AfterViewInit,
+  ElementRef,
+} from '@angular/core';
 import { Subscription } from 'rxjs';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ChangeStreamService } from '@shared/change-stream.service';
@@ -6,7 +14,7 @@ import { Basesnippets } from '@model/basesnippets';
 import { ViewsService } from '@shared/views.service';
 import { PlotDataService } from '@shared/remote-data.service';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
-import { NgChartsModule } from 'ng2-charts';
+import { NgChartsModule, BaseChartDirective } from 'ng2-charts';
 
 @Component({
   selector: 'app-chart',
@@ -14,9 +22,13 @@ import { NgChartsModule } from 'ng2-charts';
   styleUrls: ['./chart.component.css'],
   imports: [NgChartsModule],
 })
-export class ChartComponent implements OnInit, OnDestroy {
+export class ChartComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input()
   configIndex: number;
+
+  @ViewChild(BaseChartDirective) chart: BaseChartDirective;
+  @ViewChild('graph') graph: ElementRef<HTMLDivElement>;
+  private resizeObserver: ResizeObserver;
 
   config: WidgetItemConfig;
   snippetId: string;
@@ -90,6 +102,16 @@ export class ChartComponent implements OnInit, OnDestroy {
     );
   }
 
+  ngAfterViewInit(): void {
+    // Gridster can lay out the widget after Chart.js has measured a zero-sized
+    // container. Resize from the final container bounds, also when widgets move.
+    this.resizeObserver = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) this.chart?.chart?.resize(width, height);
+    });
+    this.resizeObserver.observe(this.graph.nativeElement);
+  }
+
   startNotificationManager() {
     if (this.notificationSubscription != null) {
       this.notificationSubscription.unsubscribe();
@@ -134,6 +156,7 @@ export class ChartComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.resizeObserver?.disconnect();
     //Called once, before the instance is destroyed.
     //Add 'implements OnDestroy' to the class.
     console.log('destroy snippetViewerComponent');
