@@ -1,11 +1,16 @@
 import { Injectable, ElementRef, OnDestroy } from '@angular/core';
-import { Subscription, Subject } from 'rxjs';
+import { Subscription, Subject, auditTime, concatMap, filter } from 'rxjs';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { ScrollBaseService } from './scroll-base.service';
-import _ from 'lodash';
+import { Basesnippets } from '@model/basesnippets';
 
 @Injectable()
 export class LogbookScrollService extends ScrollBaseService implements OnDestroy {
+  // Tall entries should retain their measured heights without skewing the estimate for unseen entries.
+  protected override readonly preserveItemSizesOnJump = true;
+  private searchAnchor: { id: string } | null = null;
+  private resizeAlignmentQueued = false;
+  private readonly entryResized = new Subject<void>();
   currentViewSubscription: Subscription = null;
   private itemsStatus = new Map();
   isLoadedSubject: Subject<void> = new Subject();
@@ -16,10 +21,60 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
 
   constructor(private logbookItemDataService: LogbookItemDataService) {
     super();
+    this.subscriptions.push(
+      this.entryResized
+        .pipe(
+          auditTime(0),
+          filter(() => {
+            if (this.resizeAlignmentQueued) return false;
+            this.resizeAlignmentQueued = true;
+            return true;
+          }),
+          concatMap(() => {
+            this.resizeAlignmentQueued = false;
+            return this.alignSearchAnchor();
+          }),
+        )
+        .subscribe(),
+    );
   }
 
   getDataBuffer(index: number, count: number, config: any) {
     return this.logbookItemDataService.getDataBuffer(index, count, config);
+  }
+
+  async anchorSearchResult(id: string) {
+    this.searchAnchor = { id };
+    await this.alignSearchAnchor();
+  }
+
+  clearSearchAnchor() {
+    this.searchAnchor = null;
+  }
+
+  onEntryResized() {
+    if (this.searchAnchor) this.entryResized.next();
+  }
+
+  private async alignSearchAnchor() {
+    const anchor = this.searchAnchor;
+    const adapter = this.datasource?.adapter;
+    if (!anchor || !adapter) return;
+    await adapter.relax();
+    if (this.searchAnchor !== anchor || this.datasource?.adapter !== adapter) return;
+    await adapter.check();
+    await adapter.relax();
+    if (this.searchAnchor !== anchor || this.datasource?.adapter !== adapter) return;
+    const viewport: HTMLElement | undefined = this.containerRef?.nativeElement;
+    if (!viewport) return;
+    await adapter.fix({
+      updater: ({ data, element }) => {
+        if (!element || (data as Basesnippets).id !== anchor.id || this.searchAnchor !== anchor)
+          return;
+        const offset = element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+        viewport.scrollTop += offset - viewport.clientTop;
+      },
+    });
   }
 
   async setupStart() {
@@ -59,6 +114,7 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
     return _isLoading;
   }
   ngOnDestroy() {
+    this.clearSearchAnchor();
     this.subscriptions.forEach((element) => {
       element.unsubscribe();
     });

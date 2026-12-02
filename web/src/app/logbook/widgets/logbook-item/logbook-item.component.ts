@@ -281,21 +281,24 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.scrollToElement();
   }
 
+  private searchJumpRequest = 0;
+
   private scrollToElement() {
     this.subscriptions.push(
-      this.scrollToElementService.$selectedItem.subscribe(async (event) => {
-        if (this.config?.general?.title !== event?.config?.general?.title) return;
-        const element = event.event;
-        if (element != null) {
-          if (typeof element.id == 'string') {
-            let index = await this.logbookItemDataService.getIndex(element.id, this.config);
-            console.log('snippet:', element);
-            console.log('index: ', index);
-            console.log(this.config);
-            if (index >= 0) {
-              this.goToSnippetIndex(index);
-            }
-          }
+      this.scrollToElementService.$selectedItem.subscribe(async (selection) => {
+        const config = this.config;
+        const id = selection?.event?.id;
+        if (typeof id !== 'string' || config?.general?.title !== selection.config?.general?.title) {
+          return;
+        }
+
+        const request = ++this.searchJumpRequest;
+        this.logbookScrollService.clearSearchAnchor();
+        const index = await this.logbookItemDataService.getIndex(id, config);
+        if (request !== this.searchJumpRequest || !(index >= 0)) return;
+        await this.goToSnippetIndex(index, () => request === this.searchJumpRequest);
+        if (request === this.searchJumpRequest) {
+          await this.logbookScrollService.anchorSearchResult(id);
         }
       }),
     );
@@ -309,6 +312,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe(async (config) => {
       // console.log(config[this.configIndex].config);
       if (config != null) {
+        ++this.searchJumpRequest;
+        this.logbookScrollService.clearSearchAnchor();
         this.pendingSubsnippets.clear();
         this.config = config[this.configIndex].config;
         this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
@@ -910,8 +915,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.searchSnippetsRef.nativeElement.focus();
   }
 
-  async goToSnippetIndex(index: number) {
-    this.logbookScrollService.goToSnippetIndex(index, (index: number) => {
+  async goToSnippetIndex(index: number, isCurrent = () => true) {
+    await this.logbookScrollService.goToSnippetIndex(index, (index: number) => {
+      if (!isCurrent()) return;
       this.childSnippets.toArray().forEach((element) => {
         if (element.index == index) {
           element.highlightSnippetBorder();
@@ -935,6 +941,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   scrollOnClickTo(position: 'end' | 'start') {
+    ++this.searchJumpRequest;
+    this.logbookScrollService.clearSearchAnchor();
     const scrollServicePosition = position === 'end' ? 'isEOF' : 'isBOF';
     if (this.logbookScrollService[scrollServicePosition]) this.scrollWindowTo(position);
     else this.scrollTo(position);
@@ -1000,6 +1008,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    ++this.searchJumpRequest;
     this.destroyed = true;
     this.pendingSubsnippets.clear();
     if (this.currentViewSubscription != null) {

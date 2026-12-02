@@ -1,4 +1,10 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  fakeAsync,
+  flushMicrotasks,
+  TestBed,
+  waitForAsync,
+} from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { LogbookItemComponent } from './logbook-item.component';
@@ -10,7 +16,7 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { SnackbarService } from '@shared/snackbar.service';
 import { ActivatedRoute } from '@angular/router';
-import { Observable, BehaviorSubject } from 'rxjs';
+import { Observable, BehaviorSubject, Subject } from 'rxjs';
 import { of } from 'rxjs';
 import { ParamMap } from '@angular/router';
 import { WidgetConfig } from '@model/config';
@@ -901,7 +907,9 @@ describe('LogbookItemComponent', () => {
       );
       const scrollWindowToSpy = spyOn<any>(component, 'scrollWindowTo').and.callFake(() => true);
       const scrollToSpy = spyOn<any>(component, 'scrollTo').and.callFake(() => true);
+      const clearAnchor = spyOn(component['logbookScrollService'], 'clearSearchAnchor');
       component.scrollOnClickTo(t.position as 'end' | 'start');
+      expect(clearAnchor).toHaveBeenCalledTimes(1);
       if (t.scrollPosition) expect(scrollWindowToSpy).toHaveBeenCalledOnceWith(t.position);
       else expect(scrollToSpy).toHaveBeenCalledOnceWith(t.position);
     });
@@ -932,4 +940,51 @@ describe('LogbookItemComponent', () => {
     fixture.detectChanges();
     expect(getIndexSpy).toHaveBeenCalledWith(_id, componentConfig);
   });
+
+  it('ignores a superseded search index lookup', fakeAsync(() => {
+    const selections = new Subject();
+    component['scrollToElementService'].$selectedItem = selections;
+    let resolveOlder!: (index: number) => void;
+    const older = new Promise<number>((resolve) => (resolveOlder = resolve));
+    spyOn(component['logbookItemDataService'], 'getIndex').and.returnValues(
+      older,
+      Promise.resolve(119),
+    );
+    const jump = spyOn(component, 'goToSnippetIndex').and.resolveTo();
+    const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    component['scrollToElement']();
+
+    selections.next({ event: { id: 'older' }, config: component.config });
+    selections.next({ event: { id: 'newer' }, config: component.config });
+    flushMicrotasks();
+    resolveOlder(248);
+    flushMicrotasks();
+
+    expect(jump.calls.allArgs().map(([index]) => index)).toEqual([119]);
+    expect(anchor.calls.allArgs()).toEqual([['newer']]);
+  }));
+
+  it('does not restore an older anchor when its jump completes last', fakeAsync(() => {
+    const selections = new Subject();
+    component['scrollToElementService'].$selectedItem = selections;
+    spyOn(component['logbookItemDataService'], 'getIndex').and.returnValues(
+      Promise.resolve(248),
+      Promise.resolve(119),
+    );
+    let finishOlder!: () => void;
+    const older = new Promise<void>((resolve) => (finishOlder = resolve));
+    const jump = spyOn(component, 'goToSnippetIndex').and.returnValues(older, Promise.resolve());
+    const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    component['scrollToElement']();
+
+    selections.next({ event: { id: 'older' }, config: component.config });
+    flushMicrotasks();
+    selections.next({ event: { id: 'newer' }, config: component.config });
+    flushMicrotasks();
+    finishOlder();
+    flushMicrotasks();
+
+    expect(jump.calls.allArgs().map(([index]) => index)).toEqual([248, 119]);
+    expect(anchor.calls.allArgs()).toEqual([['newer']]);
+  }));
 });
