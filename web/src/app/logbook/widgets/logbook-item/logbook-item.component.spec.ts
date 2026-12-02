@@ -1,4 +1,11 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  TestBed,
+  waitForAsync,
+  fakeAsync,
+  flushMicrotasks,
+  tick,
+} from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { LogbookItemComponent } from './logbook-item.component';
@@ -10,7 +17,7 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { SnackbarService } from '@shared/snackbar.service';
 import { ActivatedRoute } from '@angular/router';
-import { Observable, BehaviorSubject } from 'rxjs';
+import { Observable, BehaviorSubject, Subject } from 'rxjs';
 import { of } from 'rxjs';
 import { ParamMap } from '@angular/router';
 import { WidgetConfig } from '@model/config';
@@ -351,6 +358,223 @@ describe('LogbookItemComponent', () => {
     component.parseNotification(notificationMock[0]);
     expect(component['logbookScrollService'].appendToEOF).toHaveBeenCalledTimes(0);
   });
+
+  it('waits for a reply to render before attaching its quote, without duplicates', fakeAsync(() => {
+    const stream = new Subject<ChangeStreamNotification>();
+    component['notificationService'].getNotification = () => stream;
+    const scroll = component['logbookScrollService'];
+    spyOn(scroll, 'relax').and.resolveTo();
+    component.childSnippets.reset([]);
+    let finishAppend: () => void;
+    const reply = {
+      parentId: component.config.filter.targetId,
+      id: 'reply',
+      snippetType: 'paragraph',
+      linkType: 'paragraph',
+      subsnippets: [],
+    };
+    spyOn(scroll, 'appendToEOF').and.callFake(
+      () =>
+        new Promise<void>((resolve) => {
+          finishAppend = () => {
+            component.childSnippets.reset([{ snippet: reply } as any]);
+            resolve();
+          };
+        }),
+    );
+    component.startNotificationManager();
+    stream.next({ operationType: 'insert', id: reply.id, content: reply });
+    const quote = { id: 'quote', parentId: reply.id, snippetType: 'paragraph', linkType: 'quote' };
+    stream.next({ operationType: 'insert', id: quote.id, content: quote });
+    stream.next({ operationType: 'insert', id: quote.id, content: quote });
+    expect(scroll.relax).not.toHaveBeenCalled();
+    finishAppend();
+    flushMicrotasks();
+    expect(reply.subsnippets).toEqual([quote]);
+  }));
+
+  it('attaches an early quote once, with updates and buffered deletion applied', fakeAsync(() => {
+    const stream = new Subject<ChangeStreamNotification>();
+    component['notificationService'].getNotification = () => stream;
+    spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
+    const append = spyOn(component['logbookScrollService'], 'appendToEOF').and.resolveTo();
+    component.childSnippets.reset([]);
+    component.startNotificationManager();
+    const child = {
+      id: 'quote',
+      parentId: 'reply',
+      snippetType: 'paragraph',
+      linkType: 'quote',
+      textcontent: 'v1',
+    };
+    stream.next({ operationType: 'insert', id: child.id, content: child });
+    stream.next({ operationType: 'update', id: child.id, content: { textcontent: 'v2' } });
+    stream.next({ operationType: 'insert', id: child.id, content: { ...child } });
+    stream.next({ operationType: 'insert', id: 'deleted', content: { ...child, id: 'deleted' } });
+    stream.next({ operationType: 'update', id: 'deleted', content: { deleted: true } });
+    const parent = {
+      id: 'reply',
+      parentId: component.config.filter.targetId,
+      snippetType: 'paragraph',
+      linkType: 'paragraph',
+      subsnippets: [],
+    };
+    stream.next({ operationType: 'insert', id: parent.id, content: parent });
+    flushMicrotasks();
+    expect(append).toHaveBeenCalledOnceWith(parent);
+    expect(parent.subsnippets).toEqual([
+      jasmine.objectContaining({ id: 'quote', textcontent: 'v2' }),
+    ]);
+    expect(component['pendingSubsnippets'].size).toBe(0);
+  }));
+
+  it('caps early children at 50 and expires them after five seconds without more notifications', fakeAsync(() => {
+    spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
+    component.childSnippets.reset([]);
+    const insert = (id: string) =>
+      component.parseNotification({
+        operationType: 'insert',
+        id,
+        content: {
+          id,
+          parentId: 'missing',
+          snippetType: 'paragraph',
+          linkType: 'comment',
+        },
+      });
+    for (let index = 0; index < 50; index++) void insert(`child-${index}`);
+    flushMicrotasks();
+    tick(1000);
+    void insert('newest');
+    flushMicrotasks();
+    expect(component['pendingSubsnippets'].size).toBe(50);
+    expect(component['pendingSubsnippets'].has('child-0')).toBeFalse();
+    tick(3999);
+    expect(component['pendingSubsnippets'].size).toBe(50);
+    void insert('child-1'); // Duplicate delivery must not extend retention.
+    flushMicrotasks();
+    tick(1);
+    expect([...component['pendingSubsnippets'].keys()]).toEqual(['newest']);
+    tick(1000);
+    expect(component['pendingSubsnippets'].size).toBe(0);
+  }));
+
+  it('clears pending children and their timers on view change and destruction', fakeAsync(() => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    spyOn(component, 'startNotificationManager');
+    logbookItemDataServiceSpy.getCount.and.resolveTo({ count: 0 });
+    component.updateViewSubscription();
+    const remove = spyOn<any>(component, 'removePendingSubsnippet').and.callThrough();
+    component['bufferSubsnippet']({ id: 'old', parentId: 'missing' });
+    configs.next(defaultConfig);
+    flushMicrotasks();
+    expect(component['pendingSubsnippets'].size).toBe(0);
+    component['bufferSubsnippet']({ id: 'new', parentId: 'missing' });
+    component.ngOnDestroy();
+    expect(component['pendingSubsnippets'].size).toBe(0);
+    remove.calls.reset();
+    tick(5000);
+    expect(remove).not.toHaveBeenCalled();
+  }));
+
+  it('fetches and attaches a buffered child moved to a rendered parent', async () => {
+    spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
+    component.childSnippets.reset([]);
+    const child = {
+      id: 'moving-comment',
+      parentId: 'offscreen-parent',
+      snippetType: 'paragraph',
+      linkType: 'comment',
+      textcontent: 'old',
+    };
+    await component.parseNotification({ operationType: 'insert', id: child.id, content: child });
+    const parent = { id: 'rendered-parent', subsnippets: [] };
+    component.childSnippets.reset([{ snippet: parent } as any]);
+    const savedChild = { ...child, parentId: parent.id, textcontent: 'current' };
+    const fetchChild = spyOn(component['logbookItemDataService'], 'getBasesnippet').and.resolveTo(
+      savedChild,
+    );
+
+    await component.parseNotification({
+      operationType: 'update',
+      id: child.id,
+      content: { parentId: parent.id },
+    });
+
+    expect(fetchChild).toHaveBeenCalledOnceWith(child.id);
+    expect(parent.subsnippets).toEqual([savedChild]);
+    expect(component['pendingSubsnippets'].size).toBe(0);
+  });
+
+  it('updates and deletes an offscreen comment after its parent is loaded from the database', async () => {
+    spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
+    spyOn(component['logbookScrollService'], 'updateViewportEstimate').and.resolveTo();
+    component.childSnippets.reset([]);
+    const child = {
+      id: 'early-comment',
+      parentId: 'offscreen-parent',
+      snippetType: 'paragraph',
+      linkType: 'comment',
+      textcontent: 'v1',
+      tags: [],
+    };
+    await component.parseNotification({ operationType: 'insert', id: child.id, content: child });
+    // The database supplies a separate copy while the early notification is buffered.
+    const renderedChild = { ...child };
+    const parent = { id: child.parentId, subsnippets: [renderedChild] };
+    component.childSnippets.reset([{ snippet: parent } as any]);
+    await component.parseNotification({
+      operationType: 'update',
+      id: child.id,
+      content: { textcontent: 'v2' },
+    });
+    expect(renderedChild.textcontent).toBe('v2');
+    expect(component['pendingSubsnippets'].size).toBe(0);
+    await component.parseNotification({
+      operationType: 'update',
+      id: child.id,
+      content: { deleted: true },
+    });
+    expect(parent.subsnippets).toEqual([]);
+  });
+
+  it('serializes two logbook streams and continues after a rejected handler', fakeAsync(() => {
+    const first = new Subject<ChangeStreamNotification>();
+    const second = new Subject<ChangeStreamNotification>();
+    component.config = {
+      ...component.config,
+      filter: { ...component.config.filter, targetId: 'first', additionalLogbooks: ['second'] },
+    };
+    const notifications = jasmine
+      .createSpy('getNotification')
+      .and.callFake((id: string) => (id === 'first' ? first : second));
+    component['notificationService'].getNotification = notifications;
+    const events: string[] = [];
+    let rejectFirst: (error: Error) => void;
+    spyOn(console, 'error');
+    spyOn(component, 'parseNotification').and.callFake((notification) => {
+      events.push(notification.id);
+      return notification.id === 'one'
+        ? new Promise<void>((_resolve, reject) => {
+            rejectFirst = reject;
+          })
+        : Promise.resolve();
+    });
+    component.startNotificationManager();
+    first.next({ id: 'one' });
+    second.next({ id: 'two' });
+    first.next({ id: 'three' });
+    expect(events).toEqual(['one']);
+    rejectFirst(new Error('handler failed'));
+    flushMicrotasks();
+    expect(events).toEqual(['one', 'two', 'three']);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    component.ngOnDestroy();
+    second.next({ id: 'after-destroy' });
+    flushMicrotasks();
+    expect(events).toEqual(['one', 'two', 'three']);
+  }));
 
   // FILTER
   it('should not filter comments', () => {
