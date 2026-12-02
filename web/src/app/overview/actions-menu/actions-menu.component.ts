@@ -1,4 +1,11 @@
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnInit,
+  Output,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { IsAllowedService } from '../is-allowed.service';
 import { Logbooks } from 'src/app/core/model/logbooks';
 import { MatIconButton } from '@angular/material/button';
@@ -7,6 +14,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-actions-menu',
   templateUrl: './actions-menu.component.html',
   providers: [IsAllowedService],

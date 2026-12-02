@@ -6,6 +6,7 @@ import {
   OnDestroy,
   AfterViewInit,
   ElementRef,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -17,6 +18,7 @@ import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { NgChartsModule, BaseChartDirective } from 'ng2-charts';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-chart',
   templateUrl: './chart.component.html',
   styleUrls: ['./chart.component.css'],

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
+import { By, EventManager } from '@angular/platform-browser';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AddContentComponent } from './add-content.component';
@@ -9,7 +9,7 @@ import { ChangeStreamNotification } from '@shared/changestreamnotification.model
 import { LinkType, Paragraphs } from '@model/paragraphs';
 import { AppConfigService } from 'src/app/app-config.service';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 
@@ -20,11 +20,19 @@ class AddContentServiceMock {
 
 const getConfig = () => ({});
 
-@Component({ selector: 'app-tag-editor', template: '' })
+@Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  selector: 'app-tag-editor',
+  template: '',
+})
 class TagEditorStubComponent {}
 
-// eslint-disable-next-line @angular-eslint/component-selector
-@Component({ selector: 'ckeditor', template: '' })
+@Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  // eslint-disable-next-line @angular-eslint/component-selector
+  selector: 'ckeditor',
+  template: '',
+})
 class CKEditorStubComponent {
   data = input<string>();
 }
@@ -321,13 +329,6 @@ describe('AddContentComponent', () => {
     expect(component.sendMessage).toHaveBeenCalledTimes(0);
   });
 
-  it('should unset the logbook on unload', () => {
-    spyOn(component, 'sendEditDelitionMessage');
-    const unloadEvent = new Event('unload');
-    window.dispatchEvent(unloadEvent);
-    expect(component.sendEditDelitionMessage).toHaveBeenCalledTimes(1);
-  });
-
   it('should unset the logbook on destroy', () => {
     spyOn(component, 'sendEditDelitionMessage');
     component.ngOnDestroy();
@@ -406,4 +407,41 @@ describe('AddContentComponent opened for editing', () => {
 
     expect(getEditorStub(fixture).data()).toBe('<p>message</p>');
   });
+});
+
+describe('AddContentComponent window lifecycle events', () => {
+  beforeEach(waitForAsync(() => configureTestingModule({})));
+
+  for (const eventName of ['beforeunload', 'unload']) {
+    it(`should release the edit lock through the registered window ${eventName} listener`, () => {
+      const eventManager = TestBed.inject(EventManager);
+      const addEventListener = eventManager.addEventListener.bind(eventManager);
+      const handlers = new Map<string, (event: Event) => unknown>();
+      spyOn(eventManager, 'addEventListener').and.callFake((target, name, handler, options) => {
+        if (Object.is(target, window) && ['beforeunload', 'unload'].includes(name)) {
+          // Capture Angular's bindings without invoking Karma's window lifecycle listeners.
+          handlers.set(name, handler as (event: Event) => unknown);
+          return () => {};
+        }
+        return addEventListener(target, name, handler, options);
+      });
+
+      const fixture = TestBed.createComponent(AddContentComponent);
+      try {
+        fixture.detectChanges();
+        const component = fixture.componentInstance;
+        component.dialogTitle = 'Modify data snippet';
+        const sendMessage = spyOn(component, 'sendMessage');
+
+        expect(handlers.has(eventName)).toBeTrue();
+        handlers.get(eventName)?.(new Event(eventName));
+
+        expect(component.notification.snippetType).toBe('edit');
+        expect(component.notification.toDelete).toBeTrue();
+        expect(sendMessage).toHaveBeenCalledTimes(1);
+      } finally {
+        fixture.destroy();
+      }
+    });
+  }
 });

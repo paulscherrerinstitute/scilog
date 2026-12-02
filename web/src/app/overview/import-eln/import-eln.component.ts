@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import {
   MatDialogRef,
   MatDialogTitle,
@@ -30,6 +30,7 @@ const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = ['.eln', '.zip'];
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-import-eln',
   templateUrl: './import-eln.component.html',
   styleUrls: ['./import-eln.component.css'],

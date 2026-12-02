@@ -12,6 +12,7 @@ import {
   AfterViewInit,
   OnDestroy,
   afterNextRender,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { ResizedEvent } from 'src/app/core/directives/resized.directive';
 import { WidgetItemConfig } from 'src/app/core/model/config';
@@ -33,6 +34,7 @@ type Sizes = {
 };
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview-scroll',
   templateUrl: './overview-scroll.component.html',
   styleUrls: ['./overview-scroll.component.css'],
@@ -174,7 +176,7 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   }
 
   @HostListener('window:resize')
-  async onResized(event: ResizedEvent) {
+  async onResized(event?: ResizedEvent) {
     if (!event) return;
     await this.compareAndRefreshSizes(event.newRect);
   }
