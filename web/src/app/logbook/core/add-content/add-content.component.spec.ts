@@ -277,6 +277,22 @@ describe('AddContentComponent', () => {
     expect(files.map((file) => file.fileHash)).toEqual(['hashA', 'hashB']);
   });
 
+  it('keeps rendered attachment references when an edited entry is saved', () => {
+    component.notification = notificationMock;
+    const savedFile = { fileHash: 'savedHash', fileId: 'savedId' };
+    component.message = { id: '123', files: [savedFile] };
+    component.editor = { fileAttachments: [{ fileHash: 'newHash' }] };
+    component.data = `<p><a class="fileLink" href="${new URL('download/savedId', document.baseURI).href}">saved.txt</a> <a href="file:newHash">new.txt</a></p>`;
+    const sendMessage = spyOn(component, 'sendMessage');
+
+    component['sendEditMessage']();
+
+    const sent = sendMessage.calls.mostRecent().args[0];
+    expect(sent.files.map((file) => file.fileHash)).toEqual(['savedHash', 'newHash']);
+    expect(sent.textcontent).toContain('href="file:savedHash"');
+    expect(sent.textcontent).toContain('href="file:newHash"');
+  });
+
   it('should prepare subsnippets container for quotes', () => {
     component.notification = notificationMock;
     component.prepareSubsnippetsQuoteContainer();

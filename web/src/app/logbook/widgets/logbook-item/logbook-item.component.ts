@@ -950,6 +950,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     const content = entryContentFromEditorHtml(
       this.editorContentRef.editorInstance.getData(),
       this.editorContentRef.editorInstance.fileAttachments,
+      document.baseURI,
     );
 
     if (content != null) {
