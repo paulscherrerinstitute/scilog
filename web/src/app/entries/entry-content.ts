@@ -20,6 +20,10 @@ export interface EntryContent {
  * - For every image with a file, its `title` is set to the file's `fileHash`.
  * - A link adds the known file whose `fileHash` is the link's path without
  *   the leading `/`, as in `file:<fileHash>`. The scheme is not checked.
+ * - When `webBaseUrl` is supplied, a download link under that application's
+ *   base URL also matches a known file by its `fileId`. Its href is restored
+ *   to `file:<fileHash>` so rendered URLs do not replace stored references.
+ *   External links and references to files outside `knownFiles` are unchanged.
  * - `files` lists the images in document order, then the links. A file can
  *   appear more than once. Known files are the same objects as in
  *   `knownFiles`.
@@ -27,10 +31,12 @@ export interface EntryContent {
 export function entryContentFromEditorHtml(
   html: string,
   knownFiles: Filecontainer[] = [],
+  webBaseUrl?: string,
 ): EntryContent | null {
   if (html == '') return null;
 
   const span = parseInertHtml(html);
+  const downloadBaseUrl = webBaseUrl ? new URL('download/', webBaseUrl) : undefined;
 
   let imgCollection = span.getElementsByTagName('img');
 
@@ -70,6 +76,25 @@ export function entryContentFromEditorHtml(
     let f = knownFiles.find((file) => {
       return file.fileHash == link.pathname.substring(1);
     });
+    if (!f && downloadBaseUrl) {
+      try {
+        const url = new URL(link.getAttribute('href'), webBaseUrl);
+        if (url.origin === downloadBaseUrl.origin) {
+          f = knownFiles.find(
+            (file) =>
+              file.fileId &&
+              file.fileHash &&
+              url.pathname === downloadBaseUrl.pathname + file.fileId,
+          );
+        }
+      } catch {
+        // Invalid links are left untouched, just like other unrelated links.
+      }
+      if (f) {
+        link.setAttribute('href', `file:${f.fileHash}`);
+        link.classList.add('fileLink');
+      }
+    }
     if (typeof f != 'undefined') {
       snippetFiles.push(f);
     }
