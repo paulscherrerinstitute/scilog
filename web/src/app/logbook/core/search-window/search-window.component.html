@@ -1,15 +1,17 @@
 <div class="windowContainer">
   <div class="searchBarTop">
     <span class="searchInput">
-      <mat-form-field *ngIf="searchStringFromConfig" class="searchConfigField">
-        <input
-          matInput
-          class="searchConfig"
-          [ngModel]="searchStringFromConfig"
-          disabled="true"
-          matTooltip="Remove from widget preferences"
-        />
-      </mat-form-field>
+      @if (searchStringFromConfig) {
+        <mat-form-field class="searchConfigField">
+          <input
+            matInput
+            class="searchConfig"
+            [ngModel]="searchStringFromConfig"
+            disabled="true"
+            matTooltip="Remove from widget preferences"
+          />
+        </mat-form-field>
+      }
       <mat-form-field subscriptSizing="dynamic">
         <input
           placeholder="Search"
@@ -29,37 +31,47 @@
       </button>
     </span>
   </div>
-  <app-search *ngIf="logbookId && searched" [config]="config" (closed)="closeSearch()"></app-search>
-  <div class="searchHelp" *ngIf="!logbookId || !searched">
-    <mat-divider></mat-divider>
-    <div class="header">
-      Suggestions...
-      <div>
-        Created by (prepend "-" to negate):
-        <button class="suggestion-button" (click)="addToSearch('@' + _sample_user)">
-          &#64;{{ _sample_user }}
-        </button>
-      </div>
-      <div *ngIf="tags[0]">
-        Tag (prepend "-" to negate):
-        <span *ngFor="let tag of tags.slice(0, 3)">
-          <button class="suggestion-button" (click)="addToSearch('#' + tag)">#{{ tag }}</button>
-        </span>
-      </div>
+  @if (logbookId && searched) {
+    <app-search [config]="config" (closed)="closeSearch()"></app-search>
+  }
+  @if (!logbookId || !searched) {
+    <div class="searchHelp">
       <mat-divider></mat-divider>
       <div class="header">
-        Examples:
+        Suggestions...
         <div>
-          Search everywhere for entries created by "{{ _sample_user }}" that contain the word
-          "alignment" {{ tags[0] ? 'and have a tag "' + tags[0] + '"' : '' }}:
-          <button
-            class="suggestion-button"
-            (click)="addToSearch('#' + tags[0] + ' @' + _sample_user + ' alignment')"
-          >
-            {{ tags[0] ? '#' + tags[0] : '' }} &#64;{{ _sample_user }} alignment
+          Created by (prepend "-" to negate):
+          <button class="suggestion-button" (click)="addToSearch('@' + _sample_user)">
+            &#64;{{ _sample_user }}
           </button>
+        </div>
+        @if (tags[0]) {
+          <div>
+            Tag (prepend "-" to negate):
+            @for (tag of tags.slice(0, 3); track tag) {
+              <span>
+                <button class="suggestion-button" (click)="addToSearch('#' + tag)">
+                  #{{ tag }}
+                </button>
+              </span>
+            }
+          </div>
+        }
+        <mat-divider></mat-divider>
+        <div class="header">
+          Examples:
+          <div>
+            Search everywhere for entries created by "{{ _sample_user }}" that contain the word
+            "alignment" {{ tags[0] ? 'and have a tag "' + tags[0] + '"' : '' }}:
+            <button
+              class="suggestion-button"
+              (click)="addToSearch('#' + tags[0] + ' @' + _sample_user + ' alignment')"
+            >
+              {{ tags[0] ? '#' + tags[0] : '' }} &#64;{{ _sample_user }} alignment
+            </button>
+          </div>
         </div>
       </div>
     </div>
-  </div>
+  }
 </div>

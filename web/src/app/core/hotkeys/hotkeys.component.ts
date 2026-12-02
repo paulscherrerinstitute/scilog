@@ -2,14 +2,13 @@ import { Component, Inject, OnInit, ChangeDetectionStrategy } from '@angular/cor
 import { MAT_DIALOG_DATA, MatDialogContent } from '@angular/material/dialog';
 import { AppConfigService } from 'src/app/app-config.service';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { NgFor } from '@angular/common';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-hotkeys',
   templateUrl: './hotkeys.component.html',
   styleUrls: ['./hotkeys.component.css'],
-  imports: [CdkScrollable, MatDialogContent, NgFor],
+  imports: [CdkScrollable, MatDialogContent],
 })
 export class HotkeysComponent implements OnInit {
   hotkeys = Array.from(this.data);

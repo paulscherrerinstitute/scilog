@@ -17,7 +17,6 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TagService } from '@shared/tag.service';
 import { Hotkeys } from '@shared/hotkeys.service';
 import { SearchScrollService } from 'src/app/core/search-scroll.service';
-import { NgIf, NgFor } from '@angular/common';
 import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { FormsModule } from '@angular/forms';
@@ -33,7 +32,6 @@ import { MatDivider } from '@angular/material/divider';
   templateUrl: './search-window.component.html',
   styleUrls: ['./search-window.component.css'],
   imports: [
-    NgIf,
     MatFormField,
     MatInput,
     FormsModule,
@@ -42,7 +40,6 @@ import { MatDivider } from '@angular/material/divider';
     MatIcon,
     SearchComponent,
     MatDivider,
-    NgFor,
   ],
 })
 export class SearchWindowComponent implements OnInit, OnDestroy {

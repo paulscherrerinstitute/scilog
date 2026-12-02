@@ -6,7 +6,7 @@ import {
   type ScicatUser,
   type DatasetSummary,
 } from '@shared/scicat.service';
-import { NgIf, DatePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatCardModule } from '@angular/material/card';
 import { MatAnchor, MatButton } from '@angular/material/button';
@@ -26,7 +26,6 @@ import { SnackbarService } from '@shared/snackbar.service';
   templateUrl: './scicat-viewer.component.html',
   styleUrls: ['./scicat-viewer.component.css'],
   imports: [
-    NgIf,
     FormsModule,
     MatFormField,
     MatLabel,

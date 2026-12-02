@@ -17,18 +17,22 @@
       <button mat-menu-item (click)="importEln()">Import from ELN</button>
     </mat-menu>
     <br />
-    <mat-spinner *ngIf="!overviewComponent?.isLoaded" [@spinner] class="spinner"></mat-spinner>
-    <app-overview-table
-      *ngIf="matCardType === 'logbook-headline'"
-      [config]="config"
-      (logbookEdit)="editLogbook($event)"
-      (logbookSelection)="logbookSelected($event)"
-    ></app-overview-table>
-    <app-overview-scroll
-      *ngIf="matCardType === 'logbook-module'"
-      [config]="config"
-      (logbookEdit)="editLogbook($event)"
-      (logbookSelection)="logbookSelected($event)"
-    ></app-overview-scroll>
+    @if (!overviewComponent?.isLoaded) {
+      <mat-spinner [@spinner] class="spinner"></mat-spinner>
+    }
+    @if (matCardType === 'logbook-headline') {
+      <app-overview-table
+        [config]="config"
+        (logbookEdit)="editLogbook($event)"
+        (logbookSelection)="logbookSelected($event)"
+      ></app-overview-table>
+    }
+    @if (matCardType === 'logbook-module') {
+      <app-overview-scroll
+        [config]="config"
+        (logbookEdit)="editLogbook($event)"
+        (logbookSelection)="logbookSelected($event)"
+      ></app-overview-scroll>
+    }
   </div>
 </div>

@@ -14,15 +14,14 @@
   </button>
   <mat-form-field [floatLabel]="'auto'" subscriptSizing="dynamic">
     <mat-chip-grid #chipList aria-label="Tag selection">
-      <mat-chip-row
-        *ngFor="let tagItem of tag"
-        [removable]="removable"
-        (removed)="remove(tagItem)"
-        class="tag"
-      >
-        {{ tagItem.name }}
-        <mat-icon matChipRemove *ngIf="removable">cancel</mat-icon>
-      </mat-chip-row>
+      @for (tagItem of tag; track tagItem) {
+        <mat-chip-row [removable]="removable" (removed)="remove(tagItem)" class="tag">
+          {{ tagItem.name }}
+          @if (removable) {
+            <mat-icon matChipRemove>cancel</mat-icon>
+          }
+        </mat-chip-row>
+      }
       <input
         matInput
         placeholder="Add tags"
@@ -35,9 +34,11 @@
       />
     </mat-chip-grid>
     <mat-autocomplete #auto="matAutocomplete" (optionSelected)="selectedTags($event)">
-      <mat-option *ngFor="let tag of filteredTags | async" [value]="tag" class="tagOption">
-        {{ tag.name }}
-      </mat-option>
+      @for (tag of filteredTags | async; track tag) {
+        <mat-option [value]="tag" class="tagOption">
+          {{ tag.name }}
+        </mat-option>
+      }
     </mat-autocomplete>
   </mat-form-field>
 </ng-container>

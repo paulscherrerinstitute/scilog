@@ -1,4 +1,4 @@
-<div [ngSwitch]="viewOption" class="logbook-container" (resized)="onResized()">
+<div class="logbook-container" (resized)="onResized()">
   <!-- <div #searchBar>
     <button (click)="toggleSearch()" >
       Search <mat-icon>search</mat-icon>
@@ -39,88 +39,80 @@
     </div>
   </div>
 
-  <button
-    mat-mini-fab
-    class="float"
-    (click)="scrollOnClickTo('end')"
-    [@scrollButton]
-    *ngIf="!isAt('end') && !isDescending"
-  >
-    <mat-icon>keyboard_double_arrow_down</mat-icon>
-  </button>
-  <button
-    mat-mini-fab
-    class="float"
-    (click)="scrollOnClickTo('start')"
-    [@scrollButton]
-    *ngIf="!isAt('start') && isDescending"
-  >
-    <mat-icon>keyboard_double_arrow_up</mat-icon>
-  </button>
-  <div
-    *ngIf="!isReadOnly"
-    [style.display]="mobile ? 'none' : null"
-    [ngClass]="isLightMode ? 'editor-container' : 'editor-container-no-border'"
-  >
+  @if (!isAt('end') && !isDescending) {
+    <button mat-mini-fab class="float" (click)="scrollOnClickTo('end')" [@scrollButton]>
+      <mat-icon>keyboard_double_arrow_down</mat-icon>
+    </button>
+  }
+  @if (!isAt('start') && isDescending) {
+    <button mat-mini-fab class="float" (click)="scrollOnClickTo('start')" [@scrollButton]>
+      <mat-icon>keyboard_double_arrow_up</mat-icon>
+    </button>
+  }
+  @if (!isReadOnly) {
     <div
-      #editor
-      class="content-editor"
-      [ngStyle]="{
-        'padding-left': dashboardView === true ? '0px' : '78px',
-        width: dashboardView === true ? '97%' : '92%',
-      }"
-      (appResized)="onResized()"
+      [style.display]="mobile ? 'none' : null"
+      [ngClass]="isLightMode ? 'editor-container' : 'editor-container-no-border'"
     >
-      <div class="accessSettings">
-        <span [ngStyle]="{ flex: '1 1 auto' }"></span>
-        <span matTooltip="ownerGroup">
-          <span [ngStyle]="{ 'vertical-align': 'middle' }">
-            <mat-icon [inline]="true">person</mat-icon>
+      <div
+        #editor
+        class="content-editor"
+        [ngStyle]="{
+          'padding-left': dashboardView === true ? '0px' : '78px',
+          width: dashboardView === true ? '97%' : '92%',
+        }"
+        (appResized)="onResized()"
+      >
+        <div class="accessSettings">
+          <span [ngStyle]="{ flex: '1 1 auto' }"></span>
+          <span matTooltip="ownerGroup">
+            <span [ngStyle]="{ 'vertical-align': 'middle' }">
+              <mat-icon [inline]="true">person</mat-icon>
+            </span>
+            <span>{{ logbookInfo.logbookInfo.ownerGroup }}</span>
           </span>
-          <span>{{ logbookInfo.logbookInfo.ownerGroup }}</span>
-        </span>
-        <span *ngIf="logbookInfo.logbookInfo.accessGroups.length > 0" matTooltip="accessGroups">
-          <span> / </span>
-          <span [ngStyle]="{ 'vertical-align': 'middle' }">
-            <mat-icon [inline]="true">group</mat-icon>
+          @if (logbookInfo.logbookInfo.accessGroups.length > 0) {
+            <span matTooltip="accessGroups">
+              <span> / </span>
+              <span [ngStyle]="{ 'vertical-align': 'middle' }">
+                <mat-icon [inline]="true">group</mat-icon>
+              </span>
+              <span> {{ logbookInfo.logbookInfo.accessGroups }}</span>
+            </span>
+          }
+        </div>
+        <ckeditor
+          #contentEditor
+          [config]="editorConfig"
+          [editor]="Editor"
+          [data]="dataEditor"
+          (ready)="onEditorReady($event)"
+        ></ckeditor>
+        <div class="tagsContainer">
+          <span class="tagEditor">
+            <app-tag-editor
+              [ngStyle]="{ width: '100%' }"
+              #tagEditor
+              [tagIn]="tag"
+              [configIndex]="configIndex"
+            ></app-tag-editor>
           </span>
-          <span> {{ logbookInfo.logbookInfo.accessGroups }}</span>
-        </span>
-      </div>
-      <ckeditor
-        #contentEditor
-        [config]="editorConfig"
-        [editor]="Editor"
-        [data]="dataEditor"
-        (ready)="onEditorReady($event)"
-      ></ckeditor>
-      <div class="tagsContainer">
-        <span class="tagEditor">
-          <app-tag-editor
-            [ngStyle]="{ width: '100%' }"
-            #tagEditor
-            [tagIn]="tag"
-            [configIndex]="configIndex"
-          ></app-tag-editor>
-        </span>
-        <span class="addButton">
-          <button mat-mini-fab (click)="addContent()" matTooltip="Send">
-            <mat-icon>send</mat-icon>
-          </button>
-          <button
-            mat-mini-fab
-            (click)="addMessage()"
-            *ngIf="messagesEnabled"
-            matTooltip="Send as message"
-          >
-            <mat-icon>message</mat-icon>
-          </button>
-        </span>
+          <span class="addButton">
+            <button mat-mini-fab (click)="addContent()" matTooltip="Send">
+              <mat-icon>send</mat-icon>
+            </button>
+            @if (messagesEnabled) {
+              <button mat-mini-fab (click)="addMessage()" matTooltip="Send as message">
+                <mat-icon>message</mat-icon>
+              </button>
+            }
+          </span>
+        </div>
       </div>
     </div>
-  </div>
+  }
 </div>
-<ng-container *ngIf="mobile && !isReadOnly">
+@if (mobile && !isReadOnly) {
   <button
     mat-fab
     color="accent"
@@ -166,4 +158,4 @@
     [@buttonFile]="isOpen ? 'end' : 'start'" (click)="addSnippet($event)">
     <mat-icon>attach_file</mat-icon>
   </button> -->
-</ng-container>
+}

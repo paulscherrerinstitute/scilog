@@ -4,24 +4,26 @@
   </span>
   <span class="flexExpand"></span>
   <span>
-    <button
-      mat-icon-button
-      aria-label="Export"
-      (click)="exportLogbook()"
-      *ngIf="config?.general.type === 'logbook'"
-      matTooltip="Export logbook"
-    >
-      <mat-icon>save_alt</mat-icon>
-    </button>
-    <button
-      mat-icon-button
-      aria-label="Edit"
-      (click)="requestFullscreen()"
-      *ngIf="dashboardView"
-      matTooltip="Switch to full screen mode"
-    >
-      <mat-icon>fullscreen</mat-icon>
-    </button>
+    @if (config?.general.type === 'logbook') {
+      <button
+        mat-icon-button
+        aria-label="Export"
+        (click)="exportLogbook()"
+        matTooltip="Export logbook"
+      >
+        <mat-icon>save_alt</mat-icon>
+      </button>
+    }
+    @if (dashboardView) {
+      <button
+        mat-icon-button
+        aria-label="Edit"
+        (click)="requestFullscreen()"
+        matTooltip="Switch to full screen mode"
+      >
+        <mat-icon>fullscreen</mat-icon>
+      </button>
+    }
     <button
       mat-icon-button
       aria-label="Edit"
@@ -32,19 +34,28 @@
     </button>
   </span>
 </div>
-<ng-container [ngSwitch]="config?.general.type" class="item-container">
-  <app-logbook-item
-    *ngSwitchCase="'logbook'"
-    [config]="config"
-    [configIndex]="configIndex"
-  ></app-logbook-item>
-  <app-chat *ngSwitchCase="'chat'" [configIndex]="configIndex"></app-chat>
-  <app-chart *ngSwitchCase="'graph'" [configIndex]="configIndex"></app-chart>
-  <app-todos *ngSwitchCase="'tasks'" [configIndex]="configIndex"></app-todos>
-  <app-snippet-viewer
-    *ngSwitchCase="'snippetViewer'"
-    [configIndex]="configIndex"
-  ></app-snippet-viewer>
-  <app-scicat-viewer *ngSwitchCase="'scicatViewer'"></app-scicat-viewer>
-  <div *ngSwitchDefault>No content specified.</div>
+<ng-container class="item-container">
+  @switch (config?.general.type) {
+    @case ('logbook') {
+      <app-logbook-item [config]="config" [configIndex]="configIndex"></app-logbook-item>
+    }
+    @case ('chat') {
+      <app-chat [configIndex]="configIndex"></app-chat>
+    }
+    @case ('graph') {
+      <app-chart [configIndex]="configIndex"></app-chart>
+    }
+    @case ('tasks') {
+      <app-todos [configIndex]="configIndex"></app-todos>
+    }
+    @case ('snippetViewer') {
+      <app-snippet-viewer [configIndex]="configIndex"></app-snippet-viewer>
+    }
+    @case ('scicatViewer') {
+      <app-scicat-viewer></app-scicat-viewer>
+    }
+    @default {
+      <div>No content specified.</div>
+    }
+  }
 </ng-container>
