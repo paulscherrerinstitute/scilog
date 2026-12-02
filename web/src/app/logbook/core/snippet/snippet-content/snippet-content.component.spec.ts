@@ -4,6 +4,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 
 import { SnippetContentComponent } from './snippet-content.component';
 import { AppConfigService } from 'src/app/app-config.service';
+import { entryContentFromEditorHtml } from '../../../../entries/entry-content';
 
 const getConfig = () => ({});
 
@@ -26,6 +27,22 @@ describe('SnippetContentComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('renders a canonicalized relative attachment link as a usable download after sanitization', () => {
+    const content = entryContentFromEditorHtml(
+      '<p><a href="download/attachment-id">notes.txt</a></p>',
+      [{ fileId: 'attachment-id', fileHash: 'attachment-hash' }],
+      document.baseURI,
+    );
+    component.snippet = content;
+
+    component.prepareContent();
+
+    const rendered = TestBed.inject(DomSanitizer).sanitize(SecurityContext.HTML, component.html);
+    const link = new DOMParser().parseFromString(rendered, 'text/html').querySelector('a');
+    expect(link.href).toBe(new URL('download/attachment-id', document.baseURI).href);
+    expect(link.textContent).toBe('notes.txt');
   });
 
   it('should load image with fileId', () => {
