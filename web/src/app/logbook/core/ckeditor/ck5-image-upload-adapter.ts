@@ -16,19 +16,15 @@ export class CK5ImageUploadAdapter {
   constructor(loader, private http: HttpClient) {
     this.loader = loader;
     // this.url = this.serverSettings.getServerAddress()+"files/";
-    console.log('Upload Adapter Constructor', this.loader, this.url);
   }
 
   upload() {
     return this.loader.file
       .then((data: File) => new Promise((resolve, reject) => {
-        console.log(data);
         this.createImageFromBlob(data).then(result => {
-          console.log(result);
           let resolveVal = {
             default: result
           };
-          console.log(JSON.stringify(resolveVal));
           resolve(resolveVal)
         })
       }
@@ -53,7 +49,6 @@ export class CK5ImageUploadAdapter {
   // }
 
   abort() {
-    console.log('UploadAdapter abort');
   }
 
   createImageFromBlob(image: Blob) {
@@ -61,7 +56,6 @@ export class CK5ImageUploadAdapter {
       let reader = new FileReader();
       reader.onload = () => {
         resolve(reader.result)
-        console.log(reader)
       };
       reader.readAsDataURL(image);
     })
