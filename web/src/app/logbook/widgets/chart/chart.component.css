@@ -1,5 +1,13 @@
-.graph {
+:host {
+  display: block;
   height: calc(100% - 70px);
+  min-height: 120px;
+}
+
+.graph {
+  height: 100%;
+  min-height: 120px;
+  position: relative;
   /* overflow: scroll; */
   /* padding-bottom:20px */
 }
