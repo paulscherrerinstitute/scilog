@@ -352,6 +352,57 @@ describe('LogbookItemComponent', () => {
     expect(component['logbookScrollService'].appendToEOF).toHaveBeenCalledTimes(0);
   });
 
+  it('keeps a quote received before its reply and attaches it only once', async () => {
+    const scroll = component['logbookScrollService'];
+    spyOn(scroll, 'relax').and.resolveTo();
+    spyOn(scroll, 'updateViewportEstimate').and.resolveTo();
+    const append = spyOn(scroll, 'appendToEOF').and.resolveTo();
+    spyOnProperty(scroll, 'isBOF', 'get').and.returnValue(false);
+    spyOnProperty(scroll, 'isEOF', 'get').and.returnValue(true);
+    spyOn(component, 'isAt').and.returnValue(false);
+    component.childSnippets.reset([
+      { snippet: { id: 'source', defaultOrder: 1, subsnippets: [] } } as any,
+    ]);
+    const quote = {
+      id: 'quote',
+      parentId: 'reply',
+      snippetType: 'paragraph',
+      linkType: 'quote',
+      textcontent: '<p>Original source</p>',
+      tags: [],
+    };
+    await component.parseNotification({ operationType: 'insert', id: quote.id, content: quote });
+    await component.parseNotification({ operationType: 'insert', id: quote.id, content: quote });
+    await component.parseNotification({
+      operationType: 'update',
+      id: quote.id,
+      content: { textcontent: '<p>Updated source</p>' },
+    });
+    expect(append).not.toHaveBeenCalled();
+
+    await component.parseNotification({
+      operationType: 'insert',
+      id: 'reply',
+      content: {
+        id: 'reply',
+        parentId: '12345parentID',
+        defaultOrder: 2,
+        snippetType: 'paragraph',
+        linkType: 'paragraph',
+        textcontent: '<p>Reply</p>',
+        tags: [],
+      },
+    });
+    expect(append).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        id: 'reply',
+        subsnippets: [
+          jasmine.objectContaining({ id: 'quote', textcontent: '<p>Updated source</p>' }),
+        ],
+      }),
+    );
+  });
+
   // FILTER
   it('should not filter comments', () => {
     let notificationMock: ChangeStreamNotification[] = [
