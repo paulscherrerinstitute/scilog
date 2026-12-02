@@ -22,7 +22,7 @@ import { SettingsComponent } from '@shared/settings/settings.component';
 import { WidgetConfig } from '@model/config';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
-import { NgIf, NgClass, NgFor, NgStyle } from '@angular/common';
+import { NgClass, NgStyle } from '@angular/common';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -37,7 +37,6 @@ import { MatDivider } from '@angular/material/divider';
   templateUrl: './toolbar.component.html',
   styleUrls: ['./toolbar.component.scss'],
   imports: [
-    NgIf,
     MatToolbar,
     NgClass,
     MatIconButton,
@@ -46,7 +45,6 @@ import { MatDivider } from '@angular/material/divider';
     MatTooltip,
     MatMenuTrigger,
     MatMenu,
-    NgFor,
     MatMenuItem,
     NgStyle,
     MatDivider,

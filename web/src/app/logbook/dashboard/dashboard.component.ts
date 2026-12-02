@@ -14,7 +14,7 @@ import { WidgetConfig } from '@model/config';
 import { Hotkeys } from '@shared/hotkeys.service';
 import { ComponentCanDeactivate } from '../core/navigation-guard-service';
 import { ResizedDirective } from '../../core/directives/resized.directive';
-import { NgIf, NgStyle, NgClass, NgFor } from '@angular/common';
+import { NgStyle, NgClass } from '@angular/common';
 import { MatIconButton, MatButton, MatMiniFabButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
@@ -27,7 +27,6 @@ import { DashboardItemComponent } from './dashboard-item/dashboard-item.componen
   styleUrls: ['./dashboard.component.scss'],
   imports: [
     ResizedDirective,
-    NgIf,
     MatIconButton,
     MatTooltip,
     MatIcon,
@@ -35,7 +34,6 @@ import { DashboardItemComponent } from './dashboard-item/dashboard-item.componen
     NgStyle,
     Gridster,
     NgClass,
-    NgFor,
     GridsterItem,
     DashboardItemComponent,
     MatMiniFabButton,

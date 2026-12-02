@@ -1,6 +1,8 @@
 <div class="searchResults">
   <div class="header">Logbook view:</div>
-  <mat-spinner *ngIf="!searchScrollService.isLoaded" [@spinner] class="spinner"></mat-spinner>
+  @if (!searchScrollService.isLoaded) {
+    <mat-spinner [@spinner] class="spinner"></mat-spinner>
+  }
   <div class="searchContainer">
     <div *uiScroll="let snippet of searchScrollService.datasource; let i = index">
       <app-snippet

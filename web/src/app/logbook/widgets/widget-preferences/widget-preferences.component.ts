@@ -50,7 +50,7 @@ import { MatDivider } from '@angular/material/divider';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSelect, MatOption } from '@angular/material/select';
-import { NgIf, NgSwitch, NgSwitchCase, NgFor, AsyncPipe } from '@angular/common';
+import { AsyncPipe } from '@angular/common';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatAutocompleteTrigger, MatAutocomplete } from '@angular/material/autocomplete';
@@ -74,15 +74,11 @@ import { MatButton } from '@angular/material/button';
     MatInput,
     MatSelect,
     MatOption,
-    NgIf,
-    NgSwitch,
-    NgSwitchCase,
     MatSlideToggle,
     MatTooltip,
     CdkTextareaAutosize,
     MatAutocompleteTrigger,
     MatAutocomplete,
-    NgFor,
     MatChipGrid,
     MatChipRow,
     MatIcon,

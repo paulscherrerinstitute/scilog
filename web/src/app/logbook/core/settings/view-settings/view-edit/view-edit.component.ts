@@ -38,7 +38,7 @@ import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-
 import { ViewDataService } from '@shared/remote-data.service';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatSelect, MatOption } from '@angular/material/select';
-import { NgFor, NgIf, AsyncPipe } from '@angular/common';
+import { AsyncPipe } from '@angular/common';
 import { MatDivider } from '@angular/material/divider';
 import { MatInput } from '@angular/material/input';
 import { MatIcon } from '@angular/material/icon';
@@ -56,11 +56,9 @@ import { MatButton } from '@angular/material/button';
     MatFormField,
     MatLabel,
     MatSelect,
-    NgFor,
     MatOption,
     MatDivider,
     MatInput,
-    NgIf,
     MatError,
     MatAutocompleteTrigger,
     MatAutocomplete,

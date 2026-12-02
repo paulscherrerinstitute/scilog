@@ -23,7 +23,6 @@ import {
 } from '@angular/material/card';
 import { MatTooltip } from '@angular/material/tooltip';
 import { ActionsMenuComponent } from '../actions-menu/actions-menu.component';
-import { NgIf } from '@angular/common';
 import { MatDivider } from '@angular/material/divider';
 import { MatButton } from '@angular/material/button';
 
@@ -39,7 +38,6 @@ import { MatButton } from '@angular/material/button';
     MatTooltip,
     MatCardSubtitle,
     ActionsMenuComponent,
-    NgIf,
     RouterLink,
     MatCardContent,
     MatDivider,

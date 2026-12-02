@@ -18,7 +18,7 @@ import { Subscription } from 'rxjs';
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
 import { WidgetItemConfig } from '@model/config';
 import { ComponentCanDeactivate } from '../../core/navigation-guard-service';
-import { NgStyle, NgIf, NgSwitch, NgSwitchCase, NgSwitchDefault } from '@angular/common';
+import { NgStyle } from '@angular/common';
 import { MatIconButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
@@ -35,19 +35,15 @@ import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer
   styleUrls: ['./dashboard-item.component.scss'],
   imports: [
     NgStyle,
-    NgIf,
     MatIconButton,
     MatTooltip,
     MatIcon,
-    NgSwitch,
-    NgSwitchCase,
     LogbookItemComponent,
     ChatComponent,
     ChartComponent,
     TodosComponent,
     SnippetViewerComponent,
     ScicatViewerComponent,
-    NgSwitchDefault,
   ],
 })
 export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, OnDestroy {

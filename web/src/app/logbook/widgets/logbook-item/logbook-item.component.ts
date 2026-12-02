@@ -21,7 +21,6 @@ import { AddContentService } from '@shared/add-content.service';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
 import { v4 as uuid } from 'uuid';
 import { trigger, state, style, animate, transition } from '@angular/animations';
-
 import { Basesnippets, Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -42,7 +41,7 @@ import { CKeditorConfig } from '@shared/ckeditor/ckeditor-config';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
 import { ScrollToElementService } from '@shared/scroll-to-element.service';
 import { LinkType } from 'src/app/core/model/paragraphs';
-import { NgSwitch, NgIf, NgClass, NgStyle } from '@angular/common';
+import { NgClass, NgStyle } from '@angular/common';
 import { ResizedDirective } from '../../../core/directives/resized.directive';
 import { UiScrollModule } from 'ngx-ui-scroll';
 import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snippet.component';
@@ -115,11 +114,9 @@ import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-edito
     ]),
   ],
   imports: [
-    NgSwitch,
     ResizedDirective,
     UiScrollModule,
     SnippetComponent_1,
-    NgIf,
     MatMiniFabButton,
     MatIcon,
     NgClass,

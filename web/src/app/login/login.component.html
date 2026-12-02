@@ -6,33 +6,33 @@
     </mat-card-title>
     <mat-card-content>
       <mat-tab-group mat-align-tabs="center" dynamicHeight="true">
-        <mat-tab label="{{ oAuth2Endpoint.displayText }}" *ngIf="oAuth2Endpoint">
-          <ng-template mat-tab-label>
-            <label
-              matTooltip="{{ oAuth2Endpoint.tooltipText }}"
-              matTooltipClass="example-tooltip-red1"
-              [matTooltipPosition]="'above'"
-            >
-              {{ oAuth2Endpoint.displayText }}
-            </label>
-          </ng-template>
-          <div style="padding: 20px">
-            <button
-              class="oauth-login-button"
-              mat-raised-button
-              type="submit"
-              color="primary"
-              (click)="redirectOIDC(oAuth2Endpoint.authURL)"
-            >
-              <img
-                class="oauth-login-image"
-                *ngIf="oAuth2Endpoint.displayImage"
-                [src]="oAuth2Endpoint.displayImage"
-              />
-              Login
-            </button>
-          </div>
-        </mat-tab>
+        @if (oAuth2Endpoint) {
+          <mat-tab label="{{ oAuth2Endpoint.displayText }}">
+            <ng-template mat-tab-label>
+              <label
+                matTooltip="{{ oAuth2Endpoint.tooltipText }}"
+                matTooltipClass="example-tooltip-red1"
+                [matTooltipPosition]="'above'"
+              >
+                {{ oAuth2Endpoint.displayText }}
+              </label>
+            </ng-template>
+            <div style="padding: 20px">
+              <button
+                class="oauth-login-button"
+                mat-raised-button
+                type="submit"
+                color="primary"
+                (click)="redirectOIDC(oAuth2Endpoint.authURL)"
+              >
+                @if (oAuth2Endpoint.displayImage) {
+                  <img class="oauth-login-image" [src]="oAuth2Endpoint.displayImage" />
+                }
+                Login
+              </button>
+            </div>
+          </mat-tab>
+        }
         <mat-tab label="Admin">
           <ng-template mat-tab-label>
             <label

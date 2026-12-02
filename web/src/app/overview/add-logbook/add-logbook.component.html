@@ -15,9 +15,9 @@
               [formControl]="optionsFormGroup.get('title')"
               matTooltip="{{ isActionAllowed.tooltips.expired }}"
             />
-            <mat-error *ngIf="optionsFormGroup.get('title').hasError('required')"
-              >Please specify the title.</mat-error
-            >
+            @if (optionsFormGroup.get('title').hasError('required')) {
+              <mat-error>Please specify the title.</mat-error>
+            }
           </mat-form-field>
         </div>
         <div>
@@ -28,13 +28,13 @@
               (selectionChange)="selectLocation($event)"
               matTooltip="{{ isActionAllowed.tooltips.expired }}"
             >
-              <ng-container *ngFor="let location of availLocations">
+              @for (location of availLocations; track location) {
                 <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
-              </ng-container>
+              }
             </mat-select>
-            <mat-error *ngIf="optionsFormGroup.get('location').hasError('required')"
-              >Please select a location.
-            </mat-error>
+            @if (optionsFormGroup.get('location').hasError('required')) {
+              <mat-error>Please select a location. </mat-error>
+            }
           </mat-form-field>
         </div>
         <div>
@@ -52,19 +52,23 @@
               [formControl]="optionsFormGroup.get('ownerGroup')"
               matTooltip="{{ isActionAllowed.tooltips.ownerGroup }}"
             />
-            <mat-error *ngIf="optionsFormGroup.get('ownerGroup').hasError('required')"
-              >Please specify the owner group.
-            </mat-error>
-            <mat-error *ngIf="optionsFormGroup.get('ownerGroup').hasError('forbiddenGroup')"
-              >You are not a member of this group.
-            </mat-error>
-            <mat-error *ngIf="optionsFormGroup.get('ownerGroup').hasError('anyAuthGroup')"
-              >Please set any-authenticated-user later when editing the logbook.
-            </mat-error>
+            @if (optionsFormGroup.get('ownerGroup').hasError('required')) {
+              <mat-error>Please specify the owner group. </mat-error>
+            }
+            @if (optionsFormGroup.get('ownerGroup').hasError('forbiddenGroup')) {
+              <mat-error>You are not a member of this group. </mat-error>
+            }
+            @if (optionsFormGroup.get('ownerGroup').hasError('anyAuthGroup')) {
+              <mat-error
+                >Please set any-authenticated-user later when editing the logbook.
+              </mat-error>
+            }
             <mat-autocomplete #autoOwnerGroup="matAutocomplete">
-              <mat-option *ngFor="let group of filteredOwnerGroups | async" [value]="group">
-                {{ group }}
-              </mat-option>
+              @for (group of filteredOwnerGroups | async; track group) {
+                <mat-option [value]="group">
+                  {{ group }}
+                </mat-option>
+              }
             </mat-autocomplete>
           </mat-form-field>
         </div>
@@ -75,15 +79,18 @@
               aria-label="AccessGroups selection"
               formControlName="accessGroups"
             >
-              <mat-chip-row
-                *ngFor="let group of accessGroups.value"
-                [selectable]="selectable"
-                [removable]="removable"
-                (removed)="removeAccessGroup(group)"
-              >
-                {{ group }}
-                <mat-icon matChipRemove *ngIf="removable">cancel</mat-icon>
-              </mat-chip-row>
+              @for (group of accessGroups.value; track group) {
+                <mat-chip-row
+                  [selectable]="selectable"
+                  [removable]="removable"
+                  (removed)="removeAccessGroup(group)"
+                >
+                  {{ group }}
+                  @if (removable) {
+                    <mat-icon matChipRemove>cancel</mat-icon>
+                  }
+                </mat-chip-row>
+              }
               <input
                 placeholder="accessGroups"
                 #accessGroupsInput
@@ -94,16 +101,20 @@
                 (matChipInputTokenEnd)="addAccessGroup($event)"
               />
             </mat-chip-grid>
-            <mat-error *ngIf="accessGroups.hasError('anyAuthGroup')"
-              >Please set any-authenticated-user later when editing the logbook.
-            </mat-error>
+            @if (accessGroups.hasError('anyAuthGroup')) {
+              <mat-error
+                >Please set any-authenticated-user later when editing the logbook.
+              </mat-error>
+            }
             <mat-autocomplete
               #auto="matAutocomplete"
               (optionSelected)="selectedAccessGroup($event)"
             >
-              <mat-option *ngFor="let group of filteredAccessGroups | async" [value]="group">
-                {{ group }}
-              </mat-option>
+              @for (group of filteredAccessGroups | async; track group) {
+                <mat-option [value]="group">
+                  {{ group }}
+                </mat-option>
+              }
             </mat-autocomplete>
           </mat-form-field>
         </div>
@@ -128,7 +139,9 @@
       </form>
     </gridster-item>
     <gridster-item [item]="{ cols: 1, rows: 1, y: 0, x: 1 }" class="gridster-item">
-      <img mat-card-image [src]="imageToShow" alt="" *ngIf="imageLoaded" />
+      @if (imageLoaded) {
+        <img mat-card-image [src]="imageToShow" alt="" />
+      }
       <div>
         <input style="display: none" type="file" (change)="onFileChanged($event)" #fileInput />
         <button
@@ -141,17 +154,18 @@
         >
           {{ thumbnailText }}
         </button>
-        <button
-          color="accent"
-          aria-label="RemoveThumbnail"
-          class="mat-fab-bottom-right"
-          (click)="removeThumbnail()"
-          disabled="{{ isActionAllowed.tooltips.expired }}"
-          matTooltip="{{ isActionAllowed.tooltips.expired }}"
-          *ngIf="imageLoaded"
-        >
-          Delete
-        </button>
+        @if (imageLoaded) {
+          <button
+            color="accent"
+            aria-label="RemoveThumbnail"
+            class="mat-fab-bottom-right"
+            (click)="removeThumbnail()"
+            disabled="{{ isActionAllowed.tooltips.expired }}"
+            matTooltip="{{ isActionAllowed.tooltips.expired }}"
+          >
+            Delete
+          </button>
+        }
       </div>
     </gridster-item>
   </gridster>

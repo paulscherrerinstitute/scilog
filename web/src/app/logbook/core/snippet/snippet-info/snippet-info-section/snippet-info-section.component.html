@@ -1,5 +1,5 @@
 <div>
-  <ng-container *ngFor="let info of infoSnippets">
+  @for (info of infoSnippets; track info) {
     <mat-form-field>
       <mat-label>{{ info }}</mat-label>
       <textarea
@@ -12,5 +12,5 @@
         disabled
       ></textarea>
     </mat-form-field>
-  </ng-container>
+  }
 </div>
