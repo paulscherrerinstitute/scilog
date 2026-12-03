@@ -15,14 +15,16 @@ import { Basesnippets } from '@model/basesnippets';
 import { ViewsService } from '@shared/views.service';
 import { PlotDataService } from '@shared/remote-data.service';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
-import { NgChartsModule, BaseChartDirective } from 'ng2-charts';
+import { BaseChartDirective, provideCharts, withDefaultRegisterables } from 'ng2-charts';
+import { ChartConfiguration } from 'chart.js';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-chart',
   templateUrl: './chart.component.html',
   styleUrls: ['./chart.component.css'],
-  imports: [NgChartsModule],
+  imports: [BaseChartDirective],
+  providers: [provideCharts(withDefaultRegisterables())],
 })
 export class ChartComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input()
@@ -41,35 +43,21 @@ export class ChartComponent implements OnInit, AfterViewInit, OnDestroy {
     { data: [], label: '' },
     // {data: [90, 150, 200, 45], label: '2018'}
   ];
-  public lineChartType = 'line';
+  public lineChartType = 'line' as const;
 
   subscriptions: Subscription[] = [];
 
-  lineChartOptions = {
+  lineChartOptions: ChartConfiguration<'line'>['options'] = {
     responsive: true,
     maintainAspectRatio: false,
-    maxTicksLimit: 5,
     scales: {
-      yAxes: [
-        {
-          scaleLabel: {
-            display: true,
-            labelString: 'Counts',
-          },
-          type: 'logarithmic',
-        },
-      ],
-      xAxes: [
-        {
-          ticks: {
-            maxTicksLimit: 5,
-          },
-        },
-      ],
+      y: {
+        title: { display: true, text: 'Counts' },
+        type: 'logarithmic',
+      },
+      x: { ticks: { maxTicksLimit: 5 } },
     },
-    animation: {
-      duration: 50,
-    },
+    animation: { duration: 50 },
   };
   snippetSubscription: any;
   notificationSubscription: any;

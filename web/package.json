@@ -35,7 +35,7 @@
     "chart.js": "4.6.2",
     "ckeditor5": "48.5.2",
     "dompurify": "3.5.1",
-    "ng2-charts": "4.1.1",
+    "ng2-charts": "11.0.0",
     "ngx-cookie-service": "22.2.0",
     "ngx-ui-scroll": "4.2.0",
     "prismjs": "1.30.0",

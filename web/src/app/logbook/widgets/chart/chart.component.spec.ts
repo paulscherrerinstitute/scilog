@@ -51,4 +51,36 @@ describe('ChartComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('renders plot updates with logarithmic counts and the registered chart components', () => {
+    component.snippetData = {
+      name: 'Intensity',
+      plottable: [
+        { x: 1, y: 10 },
+        { x: 2, y: 100 },
+      ],
+    } as any;
+    component.updateChartData();
+    fixture.detectChanges();
+
+    const chart = component.chart.chart;
+    expect(chart.data.datasets[0].label).toBe('Intensity');
+    expect(chart.data.datasets[0].data).toEqual([10, 100]);
+    expect(chart.data.labels).toEqual([1, 2]);
+    expect(chart.scales['y'].type).toBe('logarithmic');
+    expect(chart.options.scales['y']).toEqual(
+      jasmine.objectContaining({ title: jasmine.objectContaining({ text: 'Counts' }) }),
+    );
+    expect(chart.options.scales['x'].ticks.maxTicksLimit).toBe(5);
+
+    component.snippetData = {
+      name: 'Updated intensity',
+      plottable: [{ x: 3, y: 1000 }],
+    } as any;
+    component.updateChartData();
+    fixture.detectChanges();
+    expect(chart.data.datasets[0].label).toBe('Updated intensity');
+    expect(chart.data.datasets[0].data).toEqual([1000]);
+    expect(chart.data.labels).toEqual([3]);
+  });
 });
