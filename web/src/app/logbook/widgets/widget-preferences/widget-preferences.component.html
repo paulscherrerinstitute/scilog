@@ -15,7 +15,6 @@
         <mat-select (selectionChange)="selectedWidgetType($event)" [formControl]="widgetType">
           <mat-option value="logbook">Logbook</mat-option>
           <!-- <mat-option value="chat">Chat</mat-option> -->
-          <mat-option value="graph">Graph</mat-option>
           <mat-option value="tasks">Tasks</mat-option>
           <mat-option value="snippetViewer">Snippet viewer</mat-option>
           @if (scicatWidgetEnabled) {
@@ -204,31 +203,6 @@
           }
           @case ('chat') {
             <div>Chat</div>
-          }
-          @case ('graph') {
-            <div>
-              <mat-form-field class="example-full-width">
-                <input
-                  type="text"
-                  placeholder="Select plot"
-                  aria-label="Name"
-                  matInput
-                  [formControl]="plotControl"
-                  [matAutocomplete]="auto"
-                />
-                <mat-autocomplete
-                  autoActiveFirstOption
-                  #auto="matAutocomplete"
-                  [displayWith]="displayFnSnippetSelectionPlot"
-                >
-                  @for (plot of filteredOptionsPlot | async; track plot) {
-                    <mat-option [value]="plot">
-                      {{ plot['name'] }}
-                    </mat-option>
-                  }
-                </mat-autocomplete>
-              </mat-form-field>
-            </div>
           }
           @case ('snippetViewer') {
             <div>

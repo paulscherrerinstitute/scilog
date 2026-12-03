@@ -544,19 +544,6 @@ export class WidgetPreferencesDataService extends RemoteDataService {
       params: params,
     }).toPromise();
   }
-
-  getPlotSnippets(logbookId: string): Promise<Basesnippets[]> {
-    let params = new HttpParams();
-    let httpFilter: Object = {};
-    httpFilter['where'] = { parentId: logbookId, snippetType: 'plot' };
-    params = params.set('filter', JSON.stringify(httpFilter));
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.getSnippets<Basesnippets[]>('basesnippets', {
-      headers: headers,
-      params: params,
-    }).toPromise();
-  }
 }
 
 @Injectable({
@@ -564,24 +551,6 @@ export class WidgetPreferencesDataService extends RemoteDataService {
 })
 export class SnippetViewerDataService extends RemoteDataService {
   getSnippetViewerData(snippetId: string): Promise<Basesnippets[]> {
-    let params = new HttpParams();
-    let httpFilter: Object = {};
-    httpFilter['where'] = { id: snippetId };
-    params = params.set('filter', JSON.stringify(httpFilter));
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.getSnippets<Basesnippets[]>('basesnippets', {
-      headers: headers,
-      params: params,
-    }).toPromise();
-  }
-}
-
-@Injectable({
-  providedIn: 'root',
-})
-export class PlotDataService extends RemoteDataService {
-  getPlotSnippets(snippetId: string): Promise<Basesnippets[]> {
     let params = new HttpParams();
     let httpFilter: Object = {};
     httpFilter['where'] = { id: snippetId };

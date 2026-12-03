@@ -18,27 +18,29 @@
     [ngClass]="editMode ? 'gridster-edit' : 'gridster'"
   >
     @for (item of dashboard; track item; let i = $index) {
-      <gridster-item [item]="item" class="gridster-item">
-        @if (!editMode) {
-          <div class="dashboard-item">
-            <app-dashboard-item
-              [configIndex]="i"
-              (openFullscreen)="openFullscreen($event)"
-            ></app-dashboard-item>
-          </div>
-        }
-        @if (editMode) {
-          <button
-            mat-mini-fab
-            color="primary"
-            (mousedown)="removeItem($event, item)"
-            (touchstart)="removeItem($event, item)"
-            matTooltip="Remove widget"
-          >
-            <mat-icon>delete</mat-icon>
-          </button>
-        }
-      </gridster-item>
+      @if (editMode || item.config.general.type !== 'graph') {
+        <gridster-item [item]="item" class="gridster-item">
+          @if (!editMode) {
+            <div class="dashboard-item">
+              <app-dashboard-item
+                [configIndex]="i"
+                (openFullscreen)="openFullscreen($event)"
+              ></app-dashboard-item>
+            </div>
+          }
+          @if (editMode) {
+            <button
+              mat-mini-fab
+              color="primary"
+              (mousedown)="removeItem($event, item)"
+              (touchstart)="removeItem($event, item)"
+              matTooltip="Remove widget"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          }
+        </gridster-item>
+      }
     }
   </gridster>
 </div>

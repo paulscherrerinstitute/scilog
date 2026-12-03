@@ -23,7 +23,6 @@ import { MatIconButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { ChatComponent } from '../../widgets/chat/chat.component';
-import { ChartComponent } from '../../widgets/chart/chart.component';
 import { TodosComponent } from '../../widgets/todos/todos.component';
 import { SnippetViewerComponent } from '../../widgets/snippet-viewer/snippet-viewer.component';
 import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer.component';
@@ -40,7 +39,6 @@ import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer
     MatIcon,
     LogbookItemComponent,
     ChatComponent,
-    ChartComponent,
     TodosComponent,
     SnippetViewerComponent,
     ScicatViewerComponent,

@@ -8,7 +8,6 @@ import { ChatComponent } from './logbook/widgets/chat/chat.component';
 import { LoginComponent } from './login/login.component';
 import { OverviewComponent } from './overview/overview.component';
 import { LogbookComponent } from './logbook/logbook.component';
-import { ChartComponent } from './logbook/widgets/chart/chart.component';
 import { DashboardItemComponent } from './logbook/dashboard/dashboard-item/dashboard-item.component';
 import { SnippetViewerComponent } from './logbook/widgets/snippet-viewer/snippet-viewer.component';
 import { ViewSettingsComponent } from '@shared/settings/view-settings/view-settings.component';
@@ -43,7 +42,7 @@ export const routes: Routes = [
           { path: 'logbook', component: LogbookItemComponent },
           { path: 'snippetViewer', component: SnippetViewerComponent },
           { path: 'chat', component: ChatComponent },
-          { path: 'graph', component: ChartComponent },
+          { path: 'graph', redirectTo: 'dashboard', pathMatch: 'full' },
           {
             path: 'dashboard-item',
             component: DashboardItemComponent,
