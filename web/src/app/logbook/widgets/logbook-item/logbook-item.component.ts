@@ -24,7 +24,7 @@ import { trigger, state, style, animate, transition } from '@angular/animations'
 import { Basesnippets, Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { Subject, Subscription, BehaviorSubject, concatMap, merge } from 'rxjs';
+import { Subject, Subscription, BehaviorSubject, concatMap, merge, catchError, EMPTY } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
 import { ClassicEditor } from '@shared/ckeditor/editor';
@@ -330,7 +330,16 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       let logbooks = [this.config.filter.targetId, ...this.config.filter?.additionalLogbooks];
       console.log('Subscribing to the following logbooks: ', logbooks);
       this.changeStreamSubscriptions.push(
-        merge(...logbooks.map((log) => this.notificationService.getNotification(log, this.config)))
+        merge(
+          ...logbooks.map((log) =>
+            this.notificationService.getNotification(log, this.config).pipe(
+              catchError((error) => {
+                console.error('Logbook notification stream failed', log, error);
+                return EMPTY;
+              }),
+            ),
+          ),
+        )
           .pipe(
             // Finish each scroller mutation before processing the next notification.
             concatMap(async (notification) => {

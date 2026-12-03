@@ -576,6 +576,44 @@ describe('LogbookItemComponent', () => {
     expect(events).toEqual(['one', 'two', 'three']);
   }));
 
+  it('keeps healthy logbook notifications queued when another source errors', fakeAsync(() => {
+    const first = new Subject<ChangeStreamNotification>();
+    const second = new Subject<ChangeStreamNotification>();
+    component.config = {
+      ...component.config,
+      filter: { ...component.config.filter, targetId: 'first', additionalLogbooks: ['second'] },
+    };
+    component['notificationService'].getNotification = (id: string) =>
+      id === 'first' ? first : second;
+    let finishFirst!: () => void;
+    const events: string[] = [];
+    spyOn(component, 'parseNotification').and.callFake((notification) => {
+      events.push(notification.id);
+      return notification.id === 'one'
+        ? new Promise<void>((resolve) => (finishFirst = resolve))
+        : Promise.resolve();
+    });
+    spyOn(console, 'error');
+    component.startNotificationManager();
+    first.next({ id: 'one' });
+    second.next({ id: 'two' });
+    const error = new Error('source failed');
+    first.error(error);
+    second.next({ id: 'three' });
+    expect(events).toEqual(['one']);
+    finishFirst();
+    flushMicrotasks();
+    expect(events).toEqual(['one', 'two', 'three']);
+    expect(console.error).toHaveBeenCalledOnceWith(
+      'Logbook notification stream failed',
+      'first',
+      error,
+    );
+    second.next({ id: 'four' });
+    flushMicrotasks();
+    expect(events).toEqual(['one', 'two', 'three', 'four']);
+  }));
+
   // FILTER
   it('should not filter comments', () => {
     let notificationMock: ChangeStreamNotification[] = [
