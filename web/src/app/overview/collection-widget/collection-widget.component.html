@@ -1,8 +1,12 @@
 <mat-card appearance="outlined" class="collection-card">
   <mat-card-header>
-    <mat-card-title *ngIf="collection">{{ collection.name }}</mat-card-title>
+    @if (collection) {
+      <mat-card-title>{{ collection.name }}</mat-card-title>
+    }
   </mat-card-header>
-  <img mat-card-image [src]="imageToShow" alt="" *ngIf="!isImageLoading" />
+  @if (!isImageLoading) {
+    <img mat-card-image [src]="imageToShow" alt="" />
+  }
   <mat-card-content>
     <p>
       {{ collection?.description }}

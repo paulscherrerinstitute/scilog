@@ -57,7 +57,7 @@ import { CdkScrollable } from '@angular/cdk/scrolling';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatTooltip } from '@angular/material/tooltip';
-import { NgIf, NgFor, AsyncPipe } from '@angular/common';
+import { AsyncPipe } from '@angular/common';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { MatIcon } from '@angular/material/icon';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
@@ -99,10 +99,8 @@ function groupCreationValidator(
     MatLabel,
     MatInput,
     MatTooltip,
-    NgIf,
     MatError,
     MatSelect,
-    NgFor,
     MatOption,
     MatAutocompleteTrigger,
     MatAutocomplete,

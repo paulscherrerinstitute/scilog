@@ -25,10 +25,5 @@ export default [
     },
   },
   ...angular.configs.templateRecommended.map((config) => ({ ...config, files: ['**/*.html'] })),
-  {
-    files: ['**/*.html'],
-    // Keep the existing templates; structural directives remain supported in Angular 22.
-    rules: { '@angular-eslint/template/prefer-control-flow': 'off' },
-  },
   prettier,
 ];

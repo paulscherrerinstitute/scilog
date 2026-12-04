@@ -36,7 +36,7 @@ import { MatSidenavContainer } from '@angular/material/sidenav';
 import { MatTabGroup, MatTab } from '@angular/material/tabs';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { NgIf, NgFor, AsyncPipe } from '@angular/common';
+import { AsyncPipe } from '@angular/common';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatDivider } from '@angular/material/divider';
 import { MatSelect, MatOption } from '@angular/material/select';
@@ -96,12 +96,10 @@ export function accessGroupsMemberValidator(groups: string[], chips: string[]): 
     MatFormField,
     MatLabel,
     MatInput,
-    NgIf,
     MatError,
     MatSlideToggle,
     MatDivider,
     MatSelect,
-    NgFor,
     MatOption,
     MatAutocompleteTrigger,
     MatAutocomplete,

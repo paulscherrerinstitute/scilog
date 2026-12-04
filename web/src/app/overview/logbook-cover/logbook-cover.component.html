@@ -16,13 +16,14 @@
     ></app-actions-menu>
   </mat-card-header>
   <div class="image-container">
-    <img
-      (click)="selection()"
-      [src]="imageToShow"
-      alt=""
-      [routerLink]="['/logbooks', logbook?.id, 'dashboard']"
-      *ngIf="!isImageLoading"
-    />
+    @if (!isImageLoading) {
+      <img
+        (click)="selection()"
+        [src]="imageToShow"
+        alt=""
+        [routerLink]="['/logbooks', logbook?.id, 'dashboard']"
+      />
+    }
   </div>
   <mat-card-content>
     <p>

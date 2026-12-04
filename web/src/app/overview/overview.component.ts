@@ -18,7 +18,6 @@ import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatButton } from '@angular/material/button';
 import { FormsModule } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
-import { NgIf } from '@angular/common';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
 enum ContentType {
@@ -51,7 +50,6 @@ export type MatCardType = 'logbook-module' | 'logbook-headline';
     FormsModule,
     MatButtonToggle,
     MatIcon,
-    NgIf,
     MatProgressSpinner,
     OverviewTableComponent,
     OverviewScrollComponent,
