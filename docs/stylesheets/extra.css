@@ -1,0 +1,23 @@
+/* Center the landing page brand mark above the title. */
+.md-typeset .scilog-landing-logo {
+  display: block;
+  width: 6rem;
+  height: 6rem;
+  object-fit: contain;
+  margin: 0 auto 1.5rem;
+  border-radius: 0.75rem;
+  box-shadow: 0 0.3rem 1rem rgb(0 37 54 / 12%);
+}
+
+.md-typeset .scilog-landing-logo ~ h2 {
+  clear: both;
+}
+
+@media (max-width: 40rem) {
+  .md-typeset .scilog-landing-logo {
+    width: 4.25rem;
+    height: 4.25rem;
+    margin: 0 auto 1.25rem;
+    border-radius: 0.5rem;
+  }
+}
