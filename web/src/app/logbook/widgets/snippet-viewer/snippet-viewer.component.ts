@@ -6,7 +6,6 @@ import {
   untracked,
   QueryList,
   ViewChildren,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { Subscription, catchError, EMPTY } from 'rxjs';
 import { ChangeStreamService } from '@shared/change-stream.service';
@@ -23,7 +22,6 @@ import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snipp
   selector: 'app-snippet-viewer',
   templateUrl: './snippet-viewer.component.html',
   styleUrls: ['./snippet-viewer.component.css'],
-  changeDetection: ChangeDetectionStrategy.Eager,
   imports: [SnippetComponent_1],
 })
 export class SnippetViewerComponent {

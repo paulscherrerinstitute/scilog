@@ -96,8 +96,8 @@ describe('OverviewComponent', () => {
     fixture = TestBed.createComponent(OverviewComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
-    component.overviewTable = tableSpy;
-    component.overviewSroll = scrollSpy;
+    spyOnProperty(component, 'overviewTable', 'get').and.returnValue(tableSpy);
+    spyOnProperty(component, 'overviewSroll', 'get').and.returnValue(scrollSpy);
   });
 
   it('should create', () => {

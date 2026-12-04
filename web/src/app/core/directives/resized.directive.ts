@@ -1,12 +1,4 @@
-import {
-  Directive,
-  ElementRef,
-  EventEmitter,
-  NgZone,
-  OnDestroy,
-  OnInit,
-  Output,
-} from '@angular/core';
+import { Directive, ElementRef, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 
 export class ResizedEvent {
   public newRect: DOMRectReadOnly;
@@ -29,16 +21,13 @@ export class ResizedDirective implements OnInit, OnDestroy {
   @Output()
   public readonly appResized: EventEmitter<ResizedEvent>;
 
-  public constructor(
-    private readonly element: ElementRef,
-    private readonly zone: NgZone,
-  ) {
+  public constructor(private readonly element: ElementRef) {
     this.appResized = new EventEmitter<ResizedEvent>();
     this.observer = new ResizeObserver((entries) => {
       if (this.frame !== undefined) cancelAnimationFrame(this.frame);
       this.frame = requestAnimationFrame(() => {
         this.frame = undefined;
-        this.zone.run(() => this.observe(entries));
+        this.observe(entries);
       });
     });
   }

@@ -1,4 +1,4 @@
-import { Component, Input, SecurityContext, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Input, SecurityContext } from '@angular/core';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import {
@@ -18,7 +18,6 @@ import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-table',
   templateUrl: './snippet-table.component.html',
   styleUrls: ['./snippet-table.component.css'],

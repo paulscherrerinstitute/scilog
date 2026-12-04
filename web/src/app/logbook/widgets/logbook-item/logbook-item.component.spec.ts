@@ -550,6 +550,30 @@ describe('LogbookItemComponent', () => {
     expect(notifications).not.toHaveBeenCalled();
   });
 
+  it('notifies the owning snippet when a remote comment lock changes', async () => {
+    const comment = { id: 'comment', snippetType: 'paragraph', subsnippets: [] };
+    const refreshChildren = jasmine.createSpy('refreshChildren');
+    component.childSnippets.reset([
+      { snippet: { id: 'entry', subsnippets: [comment] }, refreshChildren } as any,
+    ]);
+    const lock = {
+      id: 'lock',
+      parentId: 'comment',
+      snippetType: 'edit',
+      linkType: 'comment',
+      toDelete: false,
+    };
+    await component.fireEditCondition({ operationType: 'insert', id: 'lock', content: lock });
+    expect(comment.subsnippets).toEqual([lock]);
+    await component.fireEditCondition({
+      operationType: 'insert',
+      id: 'unlock',
+      content: { ...lock, toDelete: true },
+    });
+    expect(comment.subsnippets).toEqual([{ ...lock, toDelete: true }]);
+    expect(refreshChildren).toHaveBeenCalledTimes(2);
+  });
+
   it('clears pending children and their timers on view change and destruction', fakeAsync(() => {
     const configs = (component['views'] as any).widgets;
     spyOn(component, 'startNotificationManager');
@@ -1097,11 +1121,9 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should append grand subsnippets', async () => {
-    const snippetMock = jasmine.createSpyObj(
-      'SnippetComponent',
-      {},
-      { snippet: { subsnippets: [{}] } },
-    );
+    const snippetMock = jasmine.createSpyObj('SnippetComponent', ['refreshChildren'], {
+      snippet: { subsnippets: [{}] },
+    });
     spyOn(component, 'findPos').and.returnValue([0, 0]);
     spyOn(component['childSnippets'], 'toArray').and.returnValue([snippetMock]);
     const notificationMock: ChangeStreamNotification = {

@@ -1,8 +1,7 @@
-import { Component, EventEmitter, Output, Input, ChangeDetectionStrategy } from '@angular/core';
+import { Component, EventEmitter, Output, Input } from '@angular/core';
 import { Views } from '@model/views';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-view-widget',
   templateUrl: './view-widget.component.html',
   styleUrls: ['./view-widget.component.css'],

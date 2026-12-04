@@ -9,7 +9,6 @@ import {
   OnDestroy,
   ElementRef,
   ViewChild,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { Subscription } from 'rxjs';
@@ -33,7 +32,6 @@ import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-toolbar',
   templateUrl: './toolbar.component.html',
   styleUrls: ['./toolbar.component.scss'],

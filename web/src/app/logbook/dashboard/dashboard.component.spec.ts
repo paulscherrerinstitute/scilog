@@ -50,7 +50,7 @@ describe('DashboardComponent', () => {
       .queryAll(By.directive(DashboardItemComponent))
       .map((item) => item.componentInstance.configIndex);
     expect(visibleIndices).toEqual([0, 2]);
-    component.editMode = true;
+    fixture.nativeElement.querySelector('.dashboard-edit button').click();
     fixture.detectChanges();
     expect(fixture.debugElement.queryAll(By.css('gridster-item')).length).toBe(3);
   });

@@ -59,6 +59,16 @@ for (const submit of ['click', 'Enter'] as const) {
         }),
       );
       await openTimeline(page, book);
+      const newestEntries = page.locator('app-logbook-item button.float').filter({
+        has: page.locator('mat-icon', { hasText: /^keyboard_double_arrow_down$/ }),
+      });
+      // Native scrolling must refresh the controls without another Angular interaction.
+      await page.locator('app-logbook-item .logbook-content').evaluate((element) => {
+        element.scrollTop -= 150;
+      });
+      await expect(newestEntries).toBeVisible();
+      await newestEntries.click();
+      await expect(newestEntries).toBeHidden();
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Runtime.enable');
       const samples: { heapBytes: number; nodes: number }[] = [];

@@ -241,14 +241,14 @@ describe('SnippetComponent', () => {
       fixture.nativeElement.querySelector('mat-card-subtitle').textContent as string;
 
     it('should show "edited" when nobody is editing', () => {
-      component.snippet = editedSnippet;
+      fixture.componentRef.setInput('snippet', editedSnippet);
       fixture.detectChanges();
       expect(subtitle()).toContain('· edited');
       expect(subtitle()).not.toContain('is editing');
     });
 
     it('should show who is editing instead of "edited"', () => {
-      component.snippet = editedSnippet;
+      fixture.componentRef.setInput('snippet', editedSnippet);
       component.editingBy = 'alice@psi.ch';
       component.snippetIsAccessedByAnotherUser = true;
       fixture.detectChanges();

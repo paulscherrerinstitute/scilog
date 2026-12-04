@@ -15,7 +15,6 @@ import {
   ViewChildren,
   AfterViewInit,
   OnDestroy,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
@@ -56,7 +55,6 @@ import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-logbook-item',
   templateUrl: './logbook-item.component.html',
   styleUrls: ['./logbook-item.component.scss'],
@@ -373,6 +371,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                 await this.parseNotification(notification);
               } catch (error) {
                 console.error('Failed to apply logbook update', error);
+              } finally {
+                if (!this.destroyed) this.cdr.markForCheck();
               }
             }),
           )
@@ -506,6 +506,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                   const config = this.config;
                   await this.logbookScrollService.relax();
                   if (this.destroyed || this.config !== config) return;
+                  this.cdr.detectChanges();
                   pos = this.findPos(notification.content, 'id', 'parentId')[0];
                   if (pos < this.childSnippets.toArray().length) {
                     this.removePendingSubsnippet(notification.content.id);
@@ -644,6 +645,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   private scrollWindowTo(position: 'end' | 'start') {
     this.snippetContainerRef.nativeElement.scrollTop =
       position === 'end' ? this.snippetContainerRef.nativeElement.scrollHeight : 0;
+    this.cdr.markForCheck();
+  }
+
+  onTimelineScroll() {
+    this.cdr.markForCheck();
   }
 
   private updateSnippetValues(content: Basesnippets, snippet: Basesnippets) {
@@ -752,7 +758,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       'parentId',
       notification.content.linkType === LinkType.COMMENT,
     );
-    let posChild: SnippetComponent | Basesnippets = this.childSnippets.toArray()[pos[0]];
+    const parent = this.childSnippets.toArray()[pos[0]];
+    if (!parent) return;
+    let posChild: SnippetComponent | Basesnippets = parent;
     if (pos.length === 2) {
       posChild = (posChild as SnippetComponent).snippet.subsnippets[pos[1]] as Basesnippets;
       posChild.snippetType = 'paragraph';
@@ -761,6 +769,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       ...(posChild.subsnippets ?? []).filter((s) => s.snippetType !== 'edit'),
       notification.content,
     ];
+    if (pos.length === 2) parent.refreshChildren();
   }
 
   applyFilters(snippets: Basesnippets[]) {

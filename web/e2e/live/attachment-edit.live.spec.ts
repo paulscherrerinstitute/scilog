@@ -74,9 +74,7 @@ for (const resize of [false, true]) {
     expect(beforeResponse.ok()).toBeTruthy();
     const before = await beforeResponse.json();
     expect(before.files).toHaveLength(3);
-    const card = page
-      .locator('app-snippet')
-      .filter({ has: page.getByText(marker, { exact: true }) });
+    const card = page.locator('app-snippet').filter({ hasText: marker });
 
     let imageWidth: string | undefined;
     for (let editNumber = 0; editNumber < 2; editNumber++) {

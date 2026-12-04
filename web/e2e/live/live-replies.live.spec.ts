@@ -40,4 +40,18 @@ test('comments and quoted replies arrive in another open logbook', async ({ page
   ).toBeOK();
   await expect(observer.getByText('Updated alignment comment', { exact: true })).toBeVisible();
   await expect(observer.getByText('Live alignment comment', { exact: true })).toHaveCount(0);
+  const authorComment = page.locator('app-snippet app-snippet').filter({
+    has: page.getByText('Updated alignment comment', { exact: true }),
+  });
+  const observerComment = observer.locator('app-snippet app-snippet').filter({
+    has: observer.getByText('Updated alignment comment', { exact: true }),
+  });
+  await authorComment.getByRole('button', { name: 'Entry actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await expect(observerComment.locator('.editing')).toContainText('is editing');
+  await observerComment.getByRole('button', { name: 'Entry actions' }).click();
+  await expect(observer.getByRole('menuitem', { name: 'Edit', exact: true })).toBeDisabled();
+  await observer.keyboard.press('Escape');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(observerComment.locator('.editing')).toHaveCount(0);
 });

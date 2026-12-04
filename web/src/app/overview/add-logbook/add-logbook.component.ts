@@ -1,13 +1,5 @@
 import { ChangeDetectorRef, inject } from '@angular/core';
-import {
-  Component,
-  ElementRef,
-  Inject,
-  OnInit,
-  ViewChild,
-  OnDestroy,
-  ChangeDetectionStrategy,
-} from '@angular/core';
+import { Component, ElementRef, Inject, OnInit, ViewChild, OnDestroy } from '@angular/core';
 import {
   AbstractControl,
   UntypedFormBuilder,
@@ -83,7 +75,6 @@ function groupCreationValidator(
 }
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-add-logbook',
   templateUrl: './add-logbook.component.html',
   styleUrls: ['./add-logbook.component.css'],

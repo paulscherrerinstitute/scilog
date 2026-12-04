@@ -3,7 +3,7 @@ import {
   provideAppInitializer,
   inject,
   importProvidersFrom,
-  provideZoneChangeDetection,
+  provideZonelessChangeDetection,
 } from '@angular/core';
 
 import { environment } from './environments/environment';
@@ -38,7 +38,7 @@ if (environment.production) {
 
 bootstrapApplication(AppComponent, {
   providers: [
-    provideZoneChangeDetection(),
+    provideZonelessChangeDetection(),
     importProvidersFrom(BrowserModule, AppRoutingModule, ApiModule),
     AppConfigService,
     provideAppInitializer(() => {

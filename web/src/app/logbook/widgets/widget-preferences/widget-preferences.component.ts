@@ -7,7 +7,6 @@ import {
   ChangeDetectorRef,
   AfterViewInit,
   OnDestroy,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   UntypedFormArray,
@@ -57,7 +56,6 @@ import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-widget-preferences',
   templateUrl: './widget-preferences.component.html',
   styleUrls: ['./widget-preferences.component.scss'],

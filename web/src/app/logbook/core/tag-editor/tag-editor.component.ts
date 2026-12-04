@@ -13,7 +13,6 @@ import {
   ElementRef,
   SimpleChange,
   OnChanges,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   MatChipInputEvent,
@@ -43,7 +42,6 @@ import { MatInput } from '@angular/material/input';
 import { MatOption } from '@angular/material/select';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-tag-editor',
   templateUrl: './tag-editor.component.html',
   styleUrls: ['./tag-editor.component.scss'],

@@ -19,6 +19,7 @@
   <div
     #snippetContainer
     class="logbook-content"
+    (scroll)="onTimelineScroll()"
     (wheel)="cancelSearchJump()"
     (pointerdown)="cancelSearchJump()"
     (keydown)="cancelSearchJump()"

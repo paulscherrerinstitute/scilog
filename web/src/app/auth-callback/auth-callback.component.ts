@@ -1,10 +1,9 @@
-import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ScicatAuthService } from '@shared/auth-services/scicat-auth.service';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-auth-callback',
   template: '',
   styles: [],

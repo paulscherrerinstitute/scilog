@@ -7,7 +7,6 @@ import {
   Output,
   ViewChild,
   AfterViewInit,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   MatTableDataSource,
@@ -33,7 +32,6 @@ import { ActionsMenuComponent } from '../actions-menu/actions-menu.component';
 import { DatePipe } from '@angular/common';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview-table',
   templateUrl: './overview-table.component.html',
   styleUrls: ['./overview-table.component.scss'],

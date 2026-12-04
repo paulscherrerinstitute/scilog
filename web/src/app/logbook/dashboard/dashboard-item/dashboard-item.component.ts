@@ -9,7 +9,6 @@ import {
   ViewChild,
   HostListener,
   OnDestroy,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
 import { WidgetPreferencesComponent } from '../../widgets/widget-preferences/widget-preferences.component';
@@ -29,7 +28,6 @@ import { SnippetViewerComponent } from '../../widgets/snippet-viewer/snippet-vie
 import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-dashboard-item',
   templateUrl: './dashboard-item.component.html',
   styleUrls: ['./dashboard-item.component.scss'],

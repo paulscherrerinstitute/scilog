@@ -24,6 +24,14 @@ Run `ng generate component component-name` to generate a new component. You can 
 
 Run `ng build` to build the project. The build artifacts will be stored in the `dist/` directory. Use the `--prod` flag for a production build.
 
+## Rendering updates
+
+The application uses Angular's default OnPush change detection with explicit zoneless configuration. Zone.js is not loaded by the application build.
+
+Publish rendering state through signals, use the async pipe for observable values, or call `markForCheck()` when asynchronous code updates ordinary fields. Keep ordered events, including WebSocket notifications and search selections, as observable streams. Replace signal values instead of mutating them in place.
+
+Karma retains its Zone.js testing harness. Browser tests exercise the production application without Zone.js.
+
 ## Running unit tests
 
 Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).

@@ -1,13 +1,6 @@
 import { DestroyRef, inject, signal } from '@angular/core';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
-import {
-  Component,
-  ElementRef,
-  Input,
-  OnInit,
-  ViewChild,
-  ChangeDetectionStrategy,
-} from '@angular/core';
+import { Component, ElementRef, Input, OnInit, ViewChild } from '@angular/core';
 import {
   UntypedFormBuilder,
   UntypedFormControl,
@@ -47,7 +40,6 @@ import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatButton } from '@angular/material/button';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-view-edit',
   templateUrl: './view-edit.component.html',
   styleUrls: ['./view-edit.component.css'],

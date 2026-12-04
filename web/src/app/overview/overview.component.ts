@@ -1,11 +1,4 @@
-import {
-  Component,
-  effect,
-  OnInit,
-  ViewChild,
-  OnDestroy,
-  ChangeDetectionStrategy,
-} from '@angular/core';
+import { Component, effect, OnInit, viewChild, OnDestroy } from '@angular/core';
 import { Logbooks } from '@model/logbooks';
 import { Subscription } from 'rxjs';
 import { UserPreferencesService } from '@shared/user-preferences.service';
@@ -35,7 +28,6 @@ enum ContentType {
 export type MatCardType = 'logbook-module' | 'logbook-headline';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview',
   templateUrl: './overview.component.html',
   styleUrls: ['./overview.component.css'],
@@ -71,8 +63,14 @@ export class OverviewComponent implements OnInit, OnDestroy {
   fileToUpload: File = null;
 
   subscriptions: Subscription[] = [];
-  @ViewChild(OverviewTableComponent) overviewTable: OverviewTableComponent;
-  @ViewChild(OverviewScrollComponent) overviewSroll: OverviewScrollComponent;
+  private readonly tableQuery = viewChild(OverviewTableComponent);
+  get overviewTable() {
+    return this.tableQuery();
+  }
+  private readonly scrollQuery = viewChild(OverviewScrollComponent);
+  get overviewSroll() {
+    return this.scrollQuery();
+  }
   matCardType: MatCardType = 'logbook-module';
 
   constructor(
