@@ -40,7 +40,6 @@ export class Hotkeys {
     console.log(event);
     return new Observable((observer) => {
       const handler = (e) => {
-        console.log(e);
         e.preventDefault();
         observer.next(e);
       };

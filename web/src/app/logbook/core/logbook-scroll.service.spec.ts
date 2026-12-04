@@ -23,6 +23,15 @@ describe('LogbookScrollService', () => {
     service = TestBed.inject(LogbookScrollService);
   });
 
+  it('releases completed entry loading records', () => {
+    for (let index = 0; index < 1000; index++) {
+      service.setItemStatus(String(index), true);
+      service.setItemStatus(String(index), false);
+    }
+    expect(service.itemsLoading()).toBeFalse();
+    expect(service['itemsStatus'].size).toBe(0);
+  });
+
   it('should be created', () => {
     expect(service).toBeTruthy();
   });

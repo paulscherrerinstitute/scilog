@@ -95,7 +95,8 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
   }
 
   setItemStatus(id: string, isLoading: boolean) {
-    this.itemsStatus.set(id, isLoading);
+    if (isLoading) this.itemsStatus.set(id, true);
+    else this.itemsStatus.delete(id);
 
     if (!isLoading) {
       this.isLoadedSubject.next();

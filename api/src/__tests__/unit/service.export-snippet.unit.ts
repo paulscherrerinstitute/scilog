@@ -6,7 +6,6 @@ import {ExportService} from '../../services/export-snippets.service';
 import {LinkType, Paragraph} from '../../models';
 import {Server} from '@loopback/rest';
 import PDFMerger from 'pdf-merger-js';
-import puppeteer from 'puppeteer';
 import type {Browser, Page} from 'puppeteer';
 import fspromise from 'fs/promises';
 import fs from 'fs';
@@ -226,9 +225,14 @@ describe('Export service unit', function (this: Suite) {
   ];
   testsExport.forEach(([i, o]) => {
     it(`exportToPdf ${i}`, async () => {
+      const clock = sandbox.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      });
       exportService.batchSize = i;
       const paragraphs = Array.from({length: 18}, () => paragraph).flat();
-      sandbox.stub(puppeteer, 'launch');
+      sandbox
+        .stub(exportService, 'launchBrowser')
+        .resolves({close: sandbox.stub().resolves()} as unknown as Browser);
       const htmlToPDF = sandbox.stub(
         exportService,
         <keyof ExportService>'htmlToPDF',
@@ -250,23 +254,188 @@ describe('Export service unit', function (this: Suite) {
       });
       expect(htmlToPDF.callCount).to.be.eql(o);
       expect(exportFile).to.be.eql('dir/file.pdf');
+      expect(clock.countTimers()).to.equal(0);
     });
+  });
+
+  it('closes Chromium when PDF rendering fails', async () => {
+    const clock = sandbox.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    });
+    const close = sandbox.stub().resolves();
+    sandbox
+      .stub(exportService, 'launchBrowser')
+      .resolves({close} as unknown as Browser);
+    const failure = new Error('PDF rendering failed');
+    sandbox
+      .stub(exportService, <keyof ExportService>'htmlToPDF')
+      .rejects(failure);
+    let caught: unknown;
+    try {
+      await exportService.exportToPdf(
+        [paragraph],
+        {exportFile: 'unused.pdf', exportDir: 'unused'},
+        {},
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).to.equal(failure);
+    expect(close.callCount).to.equal(1);
+    expect(clock.countTimers()).to.equal(0);
+  });
+
+  it('preserves rendering failure when Chromium cleanup also fails', async () => {
+    const failure = new Error('PDF rendering failed');
+    const cleanupFailure = new Error('Chromium cleanup failed');
+    const close = sandbox.stub().rejects(cleanupFailure);
+    const report = sandbox.stub(console, 'error');
+    sandbox
+      .stub(exportService, 'launchBrowser')
+      .resolves({close} as unknown as Browser);
+    sandbox
+      .stub(exportService, <keyof ExportService>'htmlToPDF')
+      .rejects(failure);
+
+    let caught: unknown;
+    try {
+      await exportService.exportToPdf(
+        [paragraph],
+        {exportFile: 'unused.pdf', exportDir: 'unused'},
+        {},
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).to.equal(failure);
+    expect(close.callCount).to.equal(1);
+    expect(
+      report.calledOnceWithExactly(
+        'Failed to close Chromium after PDF rendering failed',
+        cleanupFailure,
+      ),
+    ).to.be.true();
+  });
+
+  it('propagates Chromium cleanup failure after successful rendering', async () => {
+    const failure = new Error('Chromium cleanup failed');
+    const close = sandbox.stub().rejects(failure);
+    sandbox
+      .stub(exportService, 'launchBrowser')
+      .resolves({close} as unknown as Browser);
+    sandbox.stub(exportService, <keyof ExportService>'htmlToPDF').resolves();
+    const merge = sandbox.stub(exportService, <keyof ExportService>'mergePDFs');
+
+    let caught: unknown;
+    try {
+      await exportService.exportToPdf(
+        [paragraph],
+        {exportFile: 'unused.pdf', exportDir: 'unused'},
+        {},
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).to.equal(failure);
+    expect(close.callCount).to.equal(1);
+    expect(merge.called).to.be.false();
+  });
+
+  it('closes Chromium after a chunk fails while another chunk is blocked', async () => {
+    const close = sandbox.stub().resolves();
+    sandbox
+      .stub(exportService, 'launchBrowser')
+      .resolves({close} as unknown as Browser);
+    exportService.batchSize = 1;
+    const failure = new Error('first chunk failed');
+    const render = sandbox.stub(
+      exportService,
+      <keyof ExportService>'htmlToPDF',
+    );
+    render.onFirstCall().rejects(failure);
+    render.onSecondCall().returns(new Promise<void>(() => {}));
+    const outcome = exportService
+      .exportToPdf(
+        [paragraph, paragraph],
+        {exportFile: 'unused.pdf', exportDir: 'unused'},
+        {},
+      )
+      .then(
+        () => 'resolved',
+        error => error,
+      );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        outcome,
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve('blocked'), 100);
+        }),
+      ]);
+      expect(result).to.equal(failure);
+      expect(close.callCount).to.equal(1);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  it('closes Chromium when a PDF render exceeds twelve minutes', async () => {
+    const clock = sandbox.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    });
+    const close = sandbox.stub().resolves();
+    sandbox
+      .stub(exportService, 'launchBrowser')
+      .resolves({close} as unknown as Browser);
+    sandbox
+      .stub(exportService, <keyof ExportService>'htmlToPDF')
+      .returns(new Promise<void>(() => {}));
+    const merge = sandbox.stub(exportService, <keyof ExportService>'mergePDFs');
+    const outcome = exportService
+      .exportToPdf(
+        [paragraph],
+        {exportFile: 'unused.pdf', exportDir: 'unused'},
+        {},
+      )
+      .then(
+        () => undefined,
+        error => error,
+      );
+
+    await clock.tickAsync(12 * 60 * 1000 - 1);
+    expect(close.called).to.be.false();
+    await clock.tickAsync(1);
+    const failure = await outcome;
+    expect(failure).to.be.instanceOf(Error);
+    expect(failure.message).to.equal(
+      'PDF rendering exceeded the 12-minute timeout',
+    );
+    expect(close.callCount).to.equal(1);
+    expect(merge.called).to.be.false();
+    expect(clock.countTimers()).to.equal(0);
   });
 
   it('htmlToPDF loads pdf.css anchored at the module, not the cwd', async () => {
     const addStyleTag = sandbox.stub().resolves();
+    const setNavigationTimeout = sandbox.stub();
+    const pdf = sandbox.stub().resolves();
     const page: Partial<Page> = {
-      setDefaultNavigationTimeout: sandbox.stub(),
+      setDefaultNavigationTimeout: setNavigationTimeout,
       setContent: sandbox.stub().resolves(),
       addStyleTag,
       emulateMediaType: sandbox.stub().resolves(),
-      pdf: sandbox.stub().resolves(),
+      pdf,
     };
     const browser = {
       newPage: sandbox.stub().resolves(page),
     } as unknown as Browser;
 
     await exportService['htmlToPDF'](browser, 'file.pdf', '<html></html>');
+
+    expect(
+      setNavigationTimeout.calledOnceWithExactly(12 * 60 * 1000),
+    ).to.be.true();
+    expect(pdf.firstCall.args[0].timeout).to.equal(12 * 60 * 1000);
 
     const cssPath = addStyleTag.args
       .map(([opts]) => opts.path)

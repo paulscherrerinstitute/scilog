@@ -470,20 +470,27 @@ function ExportRepositoryMixin<
       const parentName = await this.getParentName(filter, snippets, user);
       const jobEntity = await this.createExportJob(snippets, filter, user);
       const {exportFile, exportDir} = this.createPathsFromJob(jobEntity);
-      const exportService = await this.exportServiceGetter();
-      const outFile = await exportService.exportToPdf(
-        snippets as unknown as Paragraph[],
-        {exportFile, exportDir},
-        _.pick(response?.req?.headers, 'authorization'),
-        parentName,
-      );
-      response.download(outFile, (err, path = exportDir) => {
-        console.log('file transferred successfully', err);
-        if (path.includes(this.basePath)) {
-          fs.rmSync(path, {recursive: true});
+      const removeTempFiles = () => {
+        try {
+          fs.rmSync(exportDir, {recursive: true, force: true});
+        } catch (error) {
+          console.error('Failed to remove temporary export files', error);
         }
-      });
-      return response;
+      };
+      try {
+        const exportService = await this.exportServiceGetter();
+        const outFile = await exportService.exportToPdf(
+          snippets as unknown as Paragraph[],
+          {exportFile, exportDir},
+          _.pick(response?.req?.headers, 'authorization'),
+          parentName,
+        );
+        response.download(outFile, removeTempFiles);
+        return response;
+      } catch (error) {
+        removeTempFiles();
+        throw error;
+      }
     }
 
     private excludeHistorySnippets(filter: Filter<M> | undefined) {

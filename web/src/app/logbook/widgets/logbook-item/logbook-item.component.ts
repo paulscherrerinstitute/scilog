@@ -442,7 +442,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
               console.log(updatePos);
               this.updateSnippetValues(notification.content, updateEntry.snippet);
               console.log('updated array at pos ', updatePos);
-              console.log(updateEntry);
               updateEntry.updateContent();
             }
             this.logbookScrollService.updateViewportEstimate();
@@ -548,7 +547,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                       console.log('scrolling to new item');
                       await this.scrollTo('end');
                     } else {
-                      console.log(this.childSnippets.toArray());
                       await this.logbookScrollService.appendToEOF(notification.content);
                     }
                   }
@@ -929,7 +927,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onEditorReady($event: any) {
     console.log(Array.from($event.ui.componentFactory.names()));
-    console.log($event.plugins);
     $event.ui
       .getEditableElement()
       .parentElement.insertBefore($event.ui.view.toolbar.element, $event.ui.getEditableElement());

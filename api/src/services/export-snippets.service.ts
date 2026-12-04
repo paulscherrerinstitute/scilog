@@ -14,6 +14,8 @@ import {mkdirSync, existsSync} from 'fs';
 import {basename, join} from 'path';
 import {ObjectId} from 'mongodb';
 
+const PDF_RENDER_TIMEOUT_MS = 12 * 60 * 1000;
+
 @bind({
   scope: BindingScope.TRANSIENT,
   tags: {[ContextTags.KEY]: EXPORT_SERVICE},
@@ -39,6 +41,7 @@ export class ExportService {
   attachmentsFolder = 'attachments';
   authorizationHeader: {authorization?: string};
   createTar = tarCreate;
+  launchBrowser = puppeteerLaunc;
 
   constructor(
     @inject(RestBindings.SERVER)
@@ -293,23 +296,50 @@ export class ExportService {
     title?: string,
   ) {
     this.authorizationHeader = authorizationHeader;
-    const browser = await puppeteerLaunc({
+    const browser = await this.launchBrowser({
       executablePath: process.env.CHROME_BIN,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--no-zygote'],
     });
     const exportFile = exportPath.exportFile;
     const chunks = Math.ceil(snippets.length / this.batchSize);
-    const pdfs = [...Array(chunks).keys()].map(async c => {
-      this.createDocumentBody();
-      const snippetChunk = snippets.slice(
-        c * this.batchSize,
-        (c + 1) * this.batchSize,
-      );
-      if (c === 0) this.addTitle(title);
-      snippetChunk.map((s: Paragraph) => this.paragraphToHTML(s));
-      await this.htmlToPDF(browser, `${exportFile}.${c}`, this.body.outerHTML);
-    });
-    await Promise.all(pdfs);
+    let renderTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const pdfs = [...Array(chunks).keys()].map(async c => {
+        this.createDocumentBody();
+        const snippetChunk = snippets.slice(
+          c * this.batchSize,
+          (c + 1) * this.batchSize,
+        );
+        if (c === 0) this.addTitle(title);
+        snippetChunk.map((s: Paragraph) => this.paragraphToHTML(s));
+        await this.htmlToPDF(
+          browser,
+          `${exportFile}.${c}`,
+          this.body.outerHTML,
+        );
+      });
+      // A failed chunk must close Chromium even if another page is stuck.
+      await Promise.race([
+        Promise.all(pdfs),
+        new Promise<never>((_resolve, reject) => {
+          renderTimer = setTimeout(() => {
+            reject(new Error('PDF rendering exceeded the 12-minute timeout'));
+          }, PDF_RENDER_TIMEOUT_MS);
+        }),
+      ]);
+    } catch (error) {
+      try {
+        await browser.close();
+      } catch (cleanupError) {
+        console.error(
+          'Failed to close Chromium after PDF rendering failed',
+          cleanupError,
+        );
+      }
+      throw error;
+    } finally {
+      clearTimeout(renderTimer);
+    }
     await browser.close();
     await this.mergePDFs(chunks, exportFile);
     return this.zipAttachments(exportPath);
@@ -361,7 +391,7 @@ export class ExportService {
     htmlString: string,
   ) {
     const page = await browser.newPage();
-    page.setDefaultNavigationTimeout(0);
+    page.setDefaultNavigationTimeout(PDF_RENDER_TIMEOUT_MS);
     await page.setContent(htmlString);
     await page.addStyleTag({path: join(__dirname, 'pdf.css')});
     await page.addStyleTag({
@@ -375,7 +405,7 @@ export class ExportService {
       margin: {top: '100px', right: '50px', bottom: '100px', left: '50px'},
       printBackground: true,
       format: 'A4',
-      timeout: 0,
+      timeout: PDF_RENDER_TIMEOUT_MS,
     });
   }
 }
