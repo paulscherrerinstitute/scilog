@@ -1,16 +1,16 @@
 ## Dashboard
 
-The dashboard is the first page that you see after being logged in. It contains an overview of all logbooks that you have access to.
+The dashboard is the first page that you see after logging in. It contains an overview of all logbooks that you have access to.
 
 ![dashboard](img/dashboard.png)
 
 ## Searching
 
-You can search among the logbooks based on the ownerGroup or the text content of the abstracts
+You can search among the logbooks based on the ownerGroup or the text content of the abstracts.
 
 ## View Details
 
-To navigate to a specific logbook just click on the image or the open button of the corresponding logbook card.
+To navigate to a specific logbook, just click on the image or the open button of the corresponding logbook card.
 
 ## Adding a logbook
 
@@ -27,7 +27,7 @@ Select **Add logbook ▾ → Import from .eln**, then in the dialog:
 2. Select the target **location** (beamline or instrument).
 3. Click **Import**.
 
-On success you are taken straight to the newly created logbook. Only `.eln` archives previously exported by SciLog are accepted (up to 100 MB); if an archive cannot be imported, the dialog lists the reasons so you can correct it.
+On success, you are taken straight to the newly created logbook. Only `.eln` archives previously exported by SciLog are accepted (up to 100 MB); if an archive cannot be imported, the dialog lists the reasons so you can correct it.
 
 
 

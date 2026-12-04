@@ -3,9 +3,9 @@
 SciLog can export a logbook to an `.eln` archive and re-import such an archive.
 Both directions use the format described here.
 
-- Roughly the [ELN File format](https://github.com/TheELNConsortium/TheELNFileFormat/blob/master/SPECIFICATION.md) (in terms of structure of the archive i.e. a zipped RO-Crate with .eln extension)
-- Except, more informative types than `Dataset` (e.g. Book, Message, etc), instead of using the `genre` property to distinguish between ELN concepts.
-- Possibility to have multiple `@type`s e.g. `[Book, Dataset]`, for best-effort compatibility with the ELN file format
+- The structure roughly follows the [ELN File format](https://github.com/TheELNConsortium/TheELNFileFormat/blob/master/SPECIFICATION.md) (i.e. a zipped RO-Crate with an `.eln` extension).
+- More informative types than `Dataset` (e.g. `Book` and `Message`) are used instead of the `genre` property to distinguish between ELN concepts.
+- Multiple `@type` values, e.g. `[Book, Dataset]`, are supported for best-effort compatibility with the ELN file format.
 
 ## Structure of a logbook
 
@@ -23,9 +23,9 @@ We note that all the above types inherit from CreativeWork.
 
 ### How are the entities related?
 
-- A Logbook (`Book`) has  `Message`s through the [`hasPart`](https://schema.org/hasPart) property.
+- A Logbook (`Book`) has `Message`s through the [`hasPart`](https://schema.org/hasPart) property.
 - A `Message` has `Comment`s through the [`comment`](https://schema.org/comment) property. The message also lists its comments in [`hasPart`](https://schema.org/hasPart), as the [ELN File Format](https://github.com/TheELNConsortium/TheELNFileFormat/blob/master/SPECIFICATION.md#the-rest) requires.
-- Messages and Comments have files (i.e. `MediaObject`s) through the [`hasPart`](https://schema.org/hasPart) property. 
+- Messages and Comments have files (i.e. `MediaObject`s) through the [`hasPart`](https://schema.org/hasPart) property.
 (`MediaObject` is aliased to `File` in the [ro-crate context](https://w3id.org/ro/crate/1.2/context))
 
 Visually:
@@ -47,7 +47,7 @@ erDiagram
 ### Properties of the entities
 
 The Logbook is our container type. It has a title, author / creator, description, and create/update timestamps.
-We map these to following schema.org properties:
+We map these to the following schema.org properties:
 
 | Logbook property | schema.org property                           |
 | ---------------- | --------------------------------------------- |
@@ -56,7 +56,7 @@ We map these to following schema.org properties:
 | description      | [description](https://schema.org/description) |
 | creator/author   | [author](https://schema.org/author)           |
 
-A message and comment have the same properties:
+Messages and comments have the same properties:
 
 | Message / Comment property | schema.org property                                                |
 | -------------------------- | ------------------------------------------------------------------ |
@@ -66,13 +66,13 @@ A message and comment have the same properties:
 | tags                       | [keywords](https://schema.org/keywords)                              |
 | author                     | [author](https://schema.org/author)                                |
 
-An `author` is a schema.org `Person`.
+An `author` is represented by a schema.org `Person`.
 
 Finally, a File may have the usual [metadata properties](https://github.com/TheELNConsortium/TheELNFileFormat/blob/master/SPECIFICATION.md#example-file) as described in the ELN file format.
 
 ### How are attached files included?
 
-Again, we follow the ELN file format - A `Message` or a `Comment` will have an `@id` of a local directory name. As directory nodes in RO-Crate are [required](https://www.researchobject.org/ro-crate/specification/1.2/data-entities.html#directory-data-entity) to be Dataset, we will also have `Dataset` as an additional type in the `@type` array. All the files attached to the message/comment will be placed in the directory, and have local identifiers as well.
+Again, we follow the ELN file format: a `Message` or a `Comment` will have an `@id` of a local directory name. As directory nodes in RO-Crate are [required](https://www.researchobject.org/ro-crate/specification/1.2/data-entities.html#directory-data-entity) to have the `Dataset` type, we will also have `Dataset` as an additional type in the `@type` array. All the files attached to the message/comment will be placed in the directory and will have local identifiers as well.
 
 ## Importing
 

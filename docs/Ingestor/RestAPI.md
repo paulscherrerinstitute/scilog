@@ -1,1 +1,1 @@
-# Use REST API to communicate with SciLog
+# Use the REST API to communicate with SciLog
