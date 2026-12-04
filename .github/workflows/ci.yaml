@@ -42,6 +42,7 @@ jobs:
             web:
               - *ci
               - web/**
+              - compose.e2e.yaml
             sdk:
               - *ci
               - sdk/python/**
@@ -131,6 +132,61 @@ jobs:
 
       - name: Check types
         run: npm run typecheck
+
+  test-web-live:
+    name: Full-stack browser regressions (${{ matrix.browser }})
+    needs: detect-changes
+    if: needs.detect-changes.outputs.web == 'true' || needs.detect-changes.outputs.api == 'true'
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: scilog-e2e
+      COMPOSE_FILE: compose.yaml:compose.e2e.yaml
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.22.3
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install browser test dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: web
+      - name: Check browser test types
+        run: npm run typecheck:e2e
+        working-directory: web
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps "${{ matrix.browser }}"
+        working-directory: web
+      - name: Start production Docker stack
+        run: docker compose up --build -d --wait --wait-timeout 180 api-production web-production
+      - name: Run live browser regressions
+        run: npm run test:e2e:live -- --project="${{ matrix.browser }}-live"
+        working-directory: web
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failure-${{ matrix.browser }}-${{ github.run_attempt }}
+          path: web/test-results/live/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Show Docker logs on failure
+        if: failure()
+        run: docker compose logs --tail 150
+      - name: Stop test stack
+        if: always()
+        run: docker compose down
 
   lint-sdk:
     name: Lint sdk
@@ -383,6 +439,7 @@ jobs:
       - build-docs
       - test-api
       - test-web
+      - test-web-live
       - test-sdk
       - test-api-image
       - test-web-image
@@ -395,5 +452,5 @@ jobs:
         with:
           allowed-skips: >-
             lint-api, lint-web, lint-sdk, lint-workflows, build-docs,
-            test-api, test-web, test-sdk, test-api-image, test-web-image
+            test-api, test-web, test-web-live, test-sdk, test-api-image, test-web-image
           jobs: ${{ toJSON(needs) }}
