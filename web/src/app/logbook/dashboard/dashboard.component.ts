@@ -1,11 +1,11 @@
-import { Component, HostListener, OnInit, OnDestroy } from '@angular/core';
+import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import {
   CompactType,
   DisplayGrid,
   GridsterConfig,
-  GridsterItemComponent,
+  GridsterItem,
   GridType,
-  GridsterComponent,
+  Gridster,
 } from 'angular-gridster2';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -21,6 +21,7 @@ import { MatIcon } from '@angular/material/icon';
 import { DashboardItemComponent } from './dashboard-item/dashboard-item.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
@@ -32,10 +33,10 @@ import { DashboardItemComponent } from './dashboard-item/dashboard-item.componen
     MatIcon,
     MatButton,
     NgStyle,
-    GridsterComponent,
+    Gridster,
     NgClass,
     NgFor,
-    GridsterItemComponent,
+    GridsterItem,
     DashboardItemComponent,
     MatMiniFabButton,
   ],
@@ -43,7 +44,7 @@ import { DashboardItemComponent } from './dashboard-item/dashboard-item.componen
 export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDestroy {
   urlPath: object;
   dashboard: WidgetConfig[] = [];
-  itemToPush: GridsterItemComponent;
+  itemToPush: GridsterItem;
 
   optionsEdit: GridsterConfig;
   renderContent = true;

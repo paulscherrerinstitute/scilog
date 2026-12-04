@@ -28,7 +28,7 @@ import { ChangeStreamNotification } from '@shared/changestreamnotification.model
 import { LogbookDataService } from '@shared/remote-data.service';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
 import { AppConfigService } from 'src/app/app-config.service';
-import { Component, Renderer2 } from '@angular/core';
+import { Component, Renderer2, ChangeDetectionStrategy } from '@angular/core';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { CKEditorModule } from '@ckeditor/ckeditor5-angular';
 
@@ -195,8 +195,12 @@ describe('LogbookItemComponent', () => {
     },
   ];
 
-  // eslint-disable-next-line @angular-eslint/component-selector
-  @Component({ selector: 'ckeditor', template: '' })
+  @Component({
+    changeDetection: ChangeDetectionStrategy.Eager,
+    // eslint-disable-next-line @angular-eslint/component-selector
+    selector: 'ckeditor',
+    template: '',
+  })
   class CKEditorStubComponent {}
 
   const activatedRouteMock = {

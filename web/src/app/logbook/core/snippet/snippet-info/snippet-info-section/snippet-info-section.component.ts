@@ -1,5 +1,5 @@
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
-import { Component, Input, NgZone, ViewChild } from '@angular/core';
+import { Component, Input, NgZone, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { take } from 'rxjs/operators';
 import { Basesnippets } from '@model/basesnippets';
 import { NgFor } from '@angular/common';
@@ -8,6 +8,7 @@ import { MatInput } from '@angular/material/input';
 import { FormsModule } from '@angular/forms';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-info-section',
   templateUrl: './snippet-info-section.component.html',
   styleUrls: ['./snippet-info-section.component.css'],

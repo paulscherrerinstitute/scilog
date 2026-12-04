@@ -1,4 +1,11 @@
-import { Component, OnInit, EventEmitter, Output, Input } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  EventEmitter,
+  Output,
+  Input,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { CollectionConfig } from '@model/config';
 import {
@@ -13,6 +20,7 @@ import { NgIf } from '@angular/common';
 import { MatButton } from '@angular/material/button';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-collection-widget',
   templateUrl: './collection-widget.component.html',
   styleUrls: ['./collection-widget.component.css'],
