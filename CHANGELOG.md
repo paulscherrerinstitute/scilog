@@ -1,3 +1,10 @@
+## [6.0.5](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.4...v6.0.5) (2026-12-04)
+
+
+### Bug Fixes
+
+* **web:** preserve attachment references when editing entries ([#963](https://github.com/paulscherrerinstitute/scilog/issues/963)) ([4a9646c](https://github.com/paulscherrerinstitute/scilog/commit/4a9646ce6d505006e9bae0448e837c739482434c)), closes [#962](https://github.com/paulscherrerinstitute/scilog/issues/962)
+
 ## [6.0.4](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.3...v6.0.4) (2026-12-04)
 
 
