@@ -36,7 +36,7 @@ CMD ["npm", "run", "test"]
 
 # Static file server for the compiled bundle. The unprivileged image runs
 # as uid 101 and listens on 8080 instead of 80.
-FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b9241c6e7b8e9a862f129d8d4199ab64b10390949a78bdd5603379b32c844083 AS production
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS production
 
 COPY --from=build /frontend/dist/ /usr/share/nginx/html/
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
