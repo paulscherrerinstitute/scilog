@@ -17,7 +17,6 @@ import { Hotkeys } from '../hotkeys.service';
 import { LogbookInfoService } from '../logbook-info.service';
 import { UserPreferencesService } from '../user-preferences.service';
 import { ViewsService } from '../views.service';
-import { UserInfo } from '@model/user-info';
 import { Views } from '@model/views';
 import { SettingsComponent } from '@shared/settings/settings.component';
 import { WidgetConfig } from '@model/config';
@@ -59,7 +58,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   subscriptions: Subscription[] = [];
   readonly logbookName = computed(() => this.logbookService.currentLogbookInfo()?.name);
   readonly isLogbookOpen = computed(() => Boolean(this.logbookName()));
-  username: string;
+  readonly username = computed(() => this.userPreferences.currentUserInfo()?.username);
   showVersionInfo = true;
   versionInfo = 'BETA';
   currentView: string = '';
@@ -94,11 +93,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.subscriptions.push(
-      this.userPreferences.currentUserInfo.subscribe((userInfo: UserInfo) => {
-        this.username = userInfo.username;
-      }),
-    );
     this.subscriptions.push(
       this.viewService.currentWidgetConfigs.subscribe((config: WidgetConfig[]) => {
         this.config = config;

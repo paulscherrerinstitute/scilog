@@ -76,9 +76,9 @@
       <mat-icon>account_circle</mat-icon>
     </button>
     <!-- a menu may only hold items, so the name is hidden from screen readers and labels the menu instead -->
-    <mat-menu #menu="matMenu" [aria-label]="username">
-      @if (username) {
-        <div class="menu-username" aria-hidden="true">{{ username }}</div>
+    <mat-menu #menu="matMenu" [aria-label]="username()">
+      @if (username()) {
+        <div class="menu-username" aria-hidden="true">{{ username() }}</div>
         <mat-divider />
       }
       <button mat-menu-item (click)="openSettings('profileSettings')">

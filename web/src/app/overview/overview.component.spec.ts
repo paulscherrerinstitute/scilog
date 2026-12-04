@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { MatDialogModule, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
@@ -21,7 +22,7 @@ class UserPreferencesMock {
   userInfo = {
     roles: ['roles'],
   };
-  currentCollectionsConfig = of({});
+  currentCollectionsConfig = signal([]);
 }
 
 @Component({

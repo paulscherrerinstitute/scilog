@@ -1,5 +1,5 @@
-import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Subscription } from 'rxjs';
+import { Injectable, OnDestroy, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { CollectionConfig, UserPreferences } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { UserPreferencesDataService } from '@shared/remote-data.service';
@@ -8,14 +8,10 @@ import { UserPreferencesDataService } from '@shared/remote-data.service';
   providedIn: 'root',
 })
 export class UserPreferencesService implements OnDestroy {
-  collectionConfigs: CollectionConfig[] = [];
-
-  private collectionConfigSource = new BehaviorSubject(this.collectionConfigs);
-  public currentCollectionsConfig = this.collectionConfigSource.asObservable();
-
-  _userInfo: UserInfo = {};
-  private userInfoSource = new BehaviorSubject(this._userInfo);
-  public currentUserInfo = this.userInfoSource.asObservable();
+  private readonly collections = signal<CollectionConfig[]>([]);
+  readonly currentCollectionsConfig = this.collections.asReadonly();
+  private readonly user = signal<UserInfo>({});
+  readonly currentUserInfo = this.user.asReadonly();
 
   public userPreferences: UserPreferences;
   // public logbook: Logbooks = {};
@@ -30,11 +26,11 @@ export class UserPreferencesService implements OnDestroy {
           if (data.length == 1) {
             console.log('UserPreferences:', data);
             this.userPreferences = data[0];
-            this.collectionConfigs = data[0].collections;
+            this.collections.set(data[0].collections ?? []);
           } else if (data.length > 1) {
             console.log('found more than one UserPreferences. Deleting older entries.');
             this.userPreferences = data.pop();
-            this.collectionConfigs = this.userPreferences.collections;
+            this.collections.set(this.userPreferences.collections ?? []);
             for (const pref of data) {
               this.deleteUserPreference(pref.id);
             }
@@ -43,8 +39,6 @@ export class UserPreferencesService implements OnDestroy {
             this.getDefaultUserPreferences();
             this.postUserPreferences();
           }
-
-          this.collectionConfigSource.next(this.collectionConfigs);
         },
         error: (error) => {
           if (error?.statusText && error.statusText == 'Unauthorized') {
@@ -66,12 +60,11 @@ export class UserPreferencesService implements OnDestroy {
   }
 
   public set userInfo(data: UserInfo) {
-    this._userInfo = data;
-    this.userInfoSource.next(this.userInfo);
+    this.user.set(data);
   }
 
   public get userInfo(): UserInfo {
-    return this._userInfo;
+    return this.user();
   }
 
   private async postUserPreferences() {
@@ -94,6 +87,7 @@ export class UserPreferencesService implements OnDestroy {
         },
       ],
     };
+    this.collections.set(this.userPreferences.collections);
   }
 
   ngOnDestroy(): void {

@@ -1,4 +1,11 @@
-import { Component, OnInit, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  effect,
+  OnInit,
+  ViewChild,
+  OnDestroy,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { Logbooks } from '@model/logbooks';
 import { Subscription } from 'rxjs';
 import { UserPreferencesService } from '@shared/user-preferences.service';
@@ -59,7 +66,6 @@ export class OverviewComponent implements OnInit, OnDestroy {
   config: WidgetItemConfig;
 
   showViewSelection = false;
-  collections: CollectionConfig[];
   viewMode: string;
 
   fileToUpload: File = null;
@@ -74,23 +80,17 @@ export class OverviewComponent implements OnInit, OnDestroy {
     public dialog: MatDialog,
     private logbookInfo: LogbookInfoService,
     private cookie: CookiesService,
-  ) {}
+  ) {
+    effect(() => {
+      const collections = this.userPreferences.currentCollectionsConfig();
+      if (collections.length === 1) this.collectionSelected(collections[0]);
+    });
+  }
 
   ngOnInit(): void {
     this.logbookInfo.logbookInfo = null;
     console.log(this.logbookInfo.logbookInfo);
-    this.subscriptions.push(
-      this.userPreferences.currentCollectionsConfig.subscribe((data) => {
-        console.log('collections:', data);
-        this.collections = data;
-
-        // if there is only one collection, select it! -- TODO: save last collection in userPreferences
-        if (this.collections.length == 1) {
-          this.collectionSelected(this.collections[0]);
-        }
-        this.config = this._prepareConfig();
-      }),
-    );
+    this.config = this._prepareConfig();
   }
 
   get overviewComponent() {
