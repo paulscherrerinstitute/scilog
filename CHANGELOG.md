@@ -1,3 +1,11 @@
+## [5.2.2](https://github.com/paulscherrerinstitute/scilog/compare/v5.2.1...v5.2.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **web:** anchor search results in the timeline ([#959](https://github.com/paulscherrerinstitute/scilog/issues/959)) ([a2a70ba](https://github.com/paulscherrerinstitute/scilog/commit/a2a70bacd0a9f36a28ac4de2490c9d5913b10bd6)), closes [#950](https://github.com/paulscherrerinstitute/scilog/issues/950) [#957](https://github.com/paulscherrerinstitute/scilog/issues/957) [#950](https://github.com/paulscherrerinstitute/scilog/issues/950) [#953](https://github.com/paulscherrerinstitute/scilog/issues/953) [#957](https://github.com/paulscherrerinstitute/scilog/issues/957)
+* **web:** preserve early live reply quotes ([#957](https://github.com/paulscherrerinstitute/scilog/issues/957)) ([9071802](https://github.com/paulscherrerinstitute/scilog/commit/9071802f77b937e0e160bc8829f131e2f9b80fc4)), closes [#950](https://github.com/paulscherrerinstitute/scilog/issues/950) [#953](https://github.com/paulscherrerinstitute/scilog/issues/953) [#950](https://github.com/paulscherrerinstitute/scilog/issues/950) [#953](https://github.com/paulscherrerinstitute/scilog/issues/953) [#959](https://github.com/paulscherrerinstitute/scilog/issues/959)
+
 ## [5.2.1](https://github.com/paulscherrerinstitute/scilog/compare/v5.2.0...v5.2.1) (2026-12-04)
 
 
