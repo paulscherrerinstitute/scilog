@@ -1,6 +1,6 @@
 <div class="searchResults">
   <div class="header">Logbook view:</div>
-  @if (!searchScrollService.isLoaded) {
+  @if (!searchScrollService.loadedState()) {
     <mat-spinner [@spinner] class="spinner"></mat-spinner>
   }
   <div class="searchContainer">

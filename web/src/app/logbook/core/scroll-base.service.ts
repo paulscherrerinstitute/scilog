@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { IDatasource, Datasource, SizeStrategy } from 'ngx-ui-scroll';
 import { WidgetItemConfig } from '@model/config';
 
@@ -7,7 +7,16 @@ export class ScrollBaseService {
   datasource: IDatasource = null;
   startIndex = 0;
   config: WidgetItemConfig = null;
-  isLoaded = false;
+  private readonly loaded = signal(false);
+  readonly loadedState = this.loaded.asReadonly();
+
+  get isLoaded() {
+    return this.loaded();
+  }
+
+  set isLoaded(value: boolean) {
+    this.loaded.set(value);
+  }
 
   constructor() {
     this.getDataBuffer = this.isLoadedDecorator(this.getDataBuffer.bind(this));

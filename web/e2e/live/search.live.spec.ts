@@ -40,7 +40,8 @@ test('virtual timeline search navigates through real indexed API results', async
     exact: true,
   });
   await expect(target).not.toBeInViewport();
-  await page.locator('button.searchButton').click();
+  await page.keyboard.press('Control+Shift+f');
+  await expect(page.getByPlaceholder('Search', { exact: true })).toBeVisible();
   await page.getByPlaceholder('Search', { exact: true }).fill('uniqueFirstMeasurement');
   await page
     .locator('app-search-window button')
@@ -50,6 +51,7 @@ test('virtual timeline search navigates through real indexed API results', async
     .locator('app-search app-snippet')
     .filter({ has: page.getByRole('heading', { name: 'Live measurement 1', exact: true }) });
   await expect(result).toBeVisible();
+  await expect(page.locator('app-search mat-spinner')).toHaveCount(0);
   await result.click();
   await expect(page.locator('app-search')).toHaveCount(0);
   await expect(target).toBeInViewport();

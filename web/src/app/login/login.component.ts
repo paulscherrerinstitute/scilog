@@ -1,4 +1,12 @@
-import { Component, Inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  inject,
+  signal,
+  Inject,
+  OnInit,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import {
   UntypedFormBuilder,
   UntypedFormGroup,
@@ -6,6 +14,7 @@ import {
   FormsModule,
   ReactiveFormsModule,
 } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '@shared/auth-services/auth.service';
 import { afterLoginUrl, safeReturnUrl } from '@shared/auth-services/return-url';
@@ -47,7 +56,8 @@ import { MatIcon } from '@angular/material/icon';
 export class LoginComponent implements OnInit {
   hide = true;
   form: UntypedFormGroup;
-  loginMessage = ' ';
+  readonly loginMessage = signal(' ');
+  private readonly destroyRef = inject(DestroyRef);
   appConfig: AppConfig = this.appConfigService.getConfig();
   oAuth2Endpoint: Oauth2Endpoint;
 
@@ -70,7 +80,7 @@ export class LoginComponent implements OnInit {
     if (this.authService.forceReload) {
       window.location.reload();
     }
-    this.route.queryParams.subscribe((params) => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       if (!!params.token) {
         this.authService.setSession({ token: params.token });
         this.returnToPage();
@@ -88,13 +98,13 @@ export class LoginComponent implements OnInit {
       } catch (error) {
         switch (error.statusText) {
           case 'Unknown Error':
-            this.loginMessage = 'Authentication failed.';
+            this.loginMessage.set('Authentication failed.');
             return;
           case 'Unauthorized':
-            this.loginMessage = 'User name / email or password are not correct.';
+            this.loginMessage.set('User name / email or password are not correct.');
             return;
           default:
-            this.loginMessage = 'Authentication failed.';
+            this.loginMessage.set('Authentication failed.');
             return;
         }
       }

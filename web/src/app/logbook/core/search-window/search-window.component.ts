@@ -1,3 +1,4 @@
+import { ChangeDetectorRef, inject } from '@angular/core';
 import {
   Component,
   OnInit,
@@ -74,11 +75,14 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     afterNextRender({ read: () => this.searchSnippets.nativeElement.focus() });
   }
 
+  private readonly cdr = inject(ChangeDetectorRef);
+
   async ngOnInit(): Promise<void> {
     this.searchString = this.searched;
     this.logbookId = this.logbookInfo?.logbookInfo?.id;
     await this._initialize_help();
     this.config = this._prepareConfig();
+    this.cdr.markForCheck();
 
     this.subscriptions.push(
       this.hotkeys
@@ -97,6 +101,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   }
 
   submitSearch() {
+    this.cdr.markForCheck();
     this.searched = this.searchString;
     if (this.logbookId) {
       this.searchScrollService.reset(this.concatSearchStrings());

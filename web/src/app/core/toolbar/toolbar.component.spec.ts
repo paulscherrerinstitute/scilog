@@ -57,7 +57,7 @@ describe('ToolbarComponent', () => {
   });
 
   it('should setSearch', () => {
-    component.showSearch = true;
+    component.showSearch.set(true);
     fixture.detectChanges();
     fixture.debugElement
       .query(By.css('app-search-window'))

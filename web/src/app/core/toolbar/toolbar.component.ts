@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  signal,
   EventEmitter,
   Input,
   OnInit,
@@ -61,9 +62,14 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   readonly username = computed(() => this.userPreferences.currentUserInfo()?.username);
   showVersionInfo = true;
   versionInfo = 'BETA';
-  currentView: string = '';
-  showSearch = false;
-  config: WidgetConfig[];
+  get currentView(): string {
+    this.viewService.widgets();
+    return this.viewService.view?.id ?? '';
+  }
+  readonly showSearch = signal(false);
+  get config(): WidgetConfig[] {
+    return this.viewService.widgets();
+  }
 
   @Output() openMenu = new EventEmitter<any>();
   @Output() overviewSearch = new EventEmitter<string>();
@@ -78,7 +84,10 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     }
   }
 
-  views: Views[] = [];
+  get views(): Views[] {
+    this.viewService.widgets();
+    return this.viewService.views;
+  }
   appConfig: AppConfig = this.appConfigService.getConfig();
 
   constructor(
@@ -93,19 +102,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.subscriptions.push(
-      this.viewService.currentWidgetConfigs.subscribe((config: WidgetConfig[]) => {
-        this.config = config;
-        this.views = this.viewService.views;
-        if (this.viewService.view != null) {
-          this.currentView = this.viewService.view.id;
-        } else {
-          this.currentView = '';
-        }
-        console.log(this.currentView);
-      }),
-    );
-
     this.subscriptions.push(
       this.hotkeys
         .addShortcut({
@@ -152,11 +148,11 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   }
 
   openSearch() {
-    this.showSearch = true;
+    this.showSearch.set(true);
   }
 
   closeSearch() {
-    this.showSearch = false;
+    this.showSearch.set(false);
   }
 
   loadView(index: number) {
