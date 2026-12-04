@@ -1,5 +1,7 @@
 import {
   Component,
+  signal,
+  AfterContentInit,
   OnInit,
   Input,
   ElementRef,
@@ -9,7 +11,6 @@ import {
   ChangeDetectorRef,
   SimpleChange,
   SimpleChanges,
-  AfterContentInit,
   AfterViewChecked,
   OnDestroy,
   ChangeDetectionStrategy,
@@ -18,7 +19,7 @@ import { ChangeStreamNotification } from '../changestreamnotification.model';
 import { MatDialogConfig, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { AddContentComponent } from '../add-content/add-content.component';
 import { Paragraphs, LinkType } from '@model/paragraphs';
-import { BehaviorSubject, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { SnippetContentComponent } from './snippet-content/snippet-content.component';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { SnippetDashboardNameComponent } from './snippet-dashboard-name/snippet-dashboard-name.component';
@@ -128,7 +129,8 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   @ViewChild('snippetContainer', { read: ElementRef }) snippetContainerRef: ElementRef;
   @ViewChild('snippetContent') snippetContentRef: SnippetContentComponent;
 
-  _subsnippets: BehaviorSubject<Basesnippets[]>;
+  private readonly childSnippets = signal<Basesnippets[]>([]);
+  private contentInitialized = false;
 
   constructor(
     public dialog: MatDialog,
@@ -168,16 +170,17 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     // enable edit for snippet
     this.isActionAllowed.snippet = this.snippet;
     this.enableEdit = true;
-    this._subsnippets = new BehaviorSubject(this.snippet.subsnippets);
+    this.childSnippets.set(this.snippet.subsnippets ?? []);
   }
 
   @Input()
   set subsnippets(subsnippets: Basesnippets[]) {
-    this._subsnippets?.next(subsnippets ?? []);
+    this.childSnippets.set(subsnippets ?? []);
+    if (this.contentInitialized) this.setLocked();
   }
 
   get subsnippets() {
-    return this._subsnippets.value;
+    return this.childSnippets();
   }
 
   // The API sets `createdAt` and `updatedAt` with two separate clock reads,
@@ -204,9 +207,8 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   ngAfterContentInit() {
-    this._subsnippets.subscribe(() => {
-      this.setLocked();
-    });
+    this.contentInitialized = true;
+    this.setLocked();
   }
 
   public get enableEdit(): any {

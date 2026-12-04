@@ -305,7 +305,8 @@ describe('SnippetComponent', () => {
 
   it('should call setLocked after subsnippets change', () => {
     spyOn(component, 'setLocked');
-    component.subsnippets = [{ parentId: '123' }];
+    fixture.componentRef.setInput('subsnippets', [{ parentId: '123' }]);
+    fixture.detectChanges();
     expect(component.setLocked).toHaveBeenCalledTimes(1);
   });
 
