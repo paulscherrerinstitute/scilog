@@ -35,8 +35,9 @@ for (const type of ['PDF', 'ELN'] as const) {
       .filter({ has: page.locator('mat-icon', { hasText: /^send$/ }) })
       .click();
     expect((await saved).ok()).toBeTruthy();
-    await expect(page.locator('app-snippet').getByText(text, { exact: true })).toBeVisible();
-    const link = page.locator('app-snippet').getByRole('link', { name: filename });
+    const snippet = page.locator('app-snippet').filter({ hasText: text });
+    await expect(snippet).toBeVisible();
+    const link = snippet.getByRole('link', { name: filename });
     await expect(link).toBeVisible();
     const fileDownloadPromise = context
       .waitForEvent('page')
