@@ -52,7 +52,7 @@ jobs:
           # renovate: datasource=npm depName=@semantic-release/git
           GIT_PLUGIN_VERSION: 11.0.1
           # renovate: datasource=npm depName=conventional-changelog-conventionalcommits
-          CONVENTIONALCOMMITS_VERSION: 10.4.0
+          CONVENTIONALCOMMITS_VERSION: 10.4.1
         run: >-
           npx --yes
           --package "semantic-release@$SEMANTIC_RELEASE_VERSION"
