@@ -1,3 +1,4 @@
+import { Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 
 import { SnackbarService } from './snackbar.service';
@@ -19,6 +20,54 @@ describe('SnackbarService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  describe('connection status', () => {
+    let warning: { dismiss: jasmine.Spy; afterDismissed: () => Subject<void> };
+    let dismissed: Subject<void>;
+    beforeEach(() => {
+      dismissed = new Subject<void>();
+      warning = { dismiss: jasmine.createSpy('dismiss'), afterDismissed: () => dismissed };
+      (matSnackbar.open as jasmine.Spy).and.returnValue(warning);
+    });
+
+    it('keeps the warning until every disconnected subscription recovers', () => {
+      const first = Symbol();
+      const second = Symbol();
+      service.showServerMessage(first);
+      service.showServerMessage(second);
+      expect(matSnackbar.open).toHaveBeenCalledTimes(1);
+      service.hideServerMessage(first);
+      expect(warning.dismiss).not.toHaveBeenCalled();
+      service.hideServerMessage(second);
+      expect(warning.dismiss).toHaveBeenCalledTimes(1);
+      expect(matSnackbar.open).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not report recovery when a disconnected widget is closed', () => {
+      const connection = Symbol();
+      service.showServerMessage(connection);
+      service.hideServerMessage(connection, false);
+      expect(warning.dismiss).toHaveBeenCalled();
+      expect(matSnackbar.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports actual recovery even if the warning was manually dismissed', () => {
+      const connection = Symbol();
+      service.showServerMessage(connection);
+      dismissed.next();
+      service.hideServerMessage(connection);
+      expect(matSnackbar.open).toHaveBeenCalledTimes(2);
+      expect(warning.dismiss).not.toHaveBeenCalled();
+    });
+
+    it('ignores repeated recovery notifications', () => {
+      const connection = Symbol();
+      service.showServerMessage(connection);
+      service.hideServerMessage(connection);
+      service.hideServerMessage(connection);
+      expect(matSnackbar.open).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('showSnackbarMessage', () => {

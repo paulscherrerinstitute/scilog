@@ -50,6 +50,12 @@ test('entry creation, live delivery to another browser, persistence, edit and de
 });
 
 test('timeline readiness waits until the server processes its join', async ({ page, book }) => {
+  let acknowledged = false;
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      if (JSON.parse(String(payload)).joined === book.id) acknowledged = true;
+    });
+  });
   await page.addInitScript(() => {
     const send = WebSocket.prototype.send;
     const pending: (() => void)[] = [];
@@ -84,10 +90,12 @@ test('timeline readiness waits until the server processes its join', async ({ pa
       })
       .toBe(true);
     expect(ready, 'Readiness cannot complete while joins are blocked').toBe(false);
+    expect(acknowledged, 'The server cannot acknowledge a blocked join').toBe(false);
   } finally {
     await page.evaluate(() => window.dispatchEvent(new Event('release-test-join')));
     await opening;
   }
+  expect(acknowledged, 'The server acknowledged the released join').toBe(true);
   const text = `Live entry after delayed join ${Date.now()}`;
   await submitEntry(page, text);
   await expect(page.getByText(text, { exact: true })).toBeVisible();

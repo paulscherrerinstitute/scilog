@@ -7,7 +7,7 @@ import {
   OnDestroy,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { Observable, Subscription } from 'rxjs';
+import { catchError, EMPTY, Observable, Subscription } from 'rxjs';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ViewsService } from '@shared/views.service';
@@ -63,6 +63,12 @@ export class SnippetViewerComponent implements OnInit, OnDestroy {
     }
     this.notificationSubscription = this.notificationService
       .getNotification(this.logbookInfo.logbookInfo.id, this.config)
+      .pipe(
+        catchError((error) => {
+          console.error('Snippet viewer notification stream failed', error);
+          return EMPTY;
+        }),
+      )
       .subscribe((data) => {
         console.log(data);
         this.snippetData.forEach((snippet) => {

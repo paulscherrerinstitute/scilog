@@ -182,6 +182,86 @@ describe('Websocket message handling', function (this: Suite) {
     expect(websocketMap['aLogbook'][0].config).to.be.eql(config);
   });
 
+  it('acknowledges only after asynchronous authentication and registration', async () => {
+    let finishAuthentication: (profile: typeof userProfile) => void;
+    const delayedJwt = {
+      verifyToken: () =>
+        new Promise(resolve => {
+          finishAuthentication = resolve;
+        }),
+    } as unknown as TokenService;
+    const pending = handleWebsocketMessage(
+      ws,
+      JSON.stringify({
+        message: {
+          join: 'aLogbook',
+          token: validToken,
+          ack: true,
+        },
+      }),
+      delayedJwt,
+      websocketMap,
+    );
+    expect(sent).to.be.eql([]);
+    expect(websocketMap).to.be.eql({});
+    finishAuthentication!(userProfile);
+    await pending;
+    expect(websocketMap['aLogbook']).to.have.length(1);
+    expect(sent).to.be.eql([JSON.stringify({joined: 'aLogbook'})]);
+  });
+
+  it('does not register a socket closed while authentication was pending', async () => {
+    let finishAuthentication: (profile: typeof userProfile) => void;
+    const delayedJwt = {
+      verifyToken: () =>
+        new Promise(resolve => {
+          finishAuthentication = resolve;
+        }),
+    } as unknown as TokenService;
+    const socket = {readyState: 1, send: ws.send};
+    const pending = handleWebsocketMessage(
+      socket,
+      JSON.stringify({
+        message: {
+          join: 'aLogbook',
+          token: validToken,
+          ack: true,
+        },
+      }),
+      delayedJwt,
+      websocketMap,
+    );
+    socket.readyState = 3;
+    finishAuthentication!(userProfile);
+    await pending;
+    expect(sent).to.be.eql([]);
+    expect(websocketMap).to.be.eql({});
+  });
+
+  it('returns an explicit authentication rejection to acknowledged clients', async () => {
+    await join({message: {join: 'aLogbook', token: 'expired', ack: true}});
+    expect(sent.map(message => JSON.parse(message))).to.be.eql([
+      {error: 'Token invalid', code: 'AUTHENTICATION_FAILED'},
+    ]);
+    expect(websocketMap).to.be.eql({});
+  });
+
+  for (const request of [
+    {token: validToken},
+    {join: '', token: validToken},
+    {join: {}, token: validToken},
+    {join: 'aLogbook', token: validToken, config: []},
+    {join: 'aLogbook', token: validToken, config: {filter: 'invalid'}},
+  ]) {
+    it(`rejects invalid acknowledged subscriptions: ${JSON.stringify(request)}`, async () => {
+      await join({message: {...request, ack: true}});
+      expect(sent.map(message => JSON.parse(message))).to.be.eql([
+        {error: 'Subscription invalid', code: 'INVALID_SUBSCRIPTION'},
+      ]);
+      expect(websocketMap).to.be.eql({});
+    });
+  }
+
   it('Should append a second client to the same logbook', async () => {
     await join({message: {join: 'aLogbook', token: validToken}});
     await join({message: {join: 'aLogbook', token: validToken}});

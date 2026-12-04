@@ -237,15 +237,35 @@ export async function handleWebsocketMessage(
   }
   const request = msgContainer['message'];
   if (!isObject(request)) return;
-  if (!('join' in request) || !('token' in request)) return;
+  const acknowledge = request['ack'] === true;
+  const reject = (error: string, code: string) => {
+    ws.send(JSON.stringify(acknowledge ? {error, code} : {error}));
+  };
+  if (!('join' in request) || !('token' in request)) {
+    if (acknowledge) reject('Subscription invalid', 'INVALID_SUBSCRIPTION');
+    return;
+  }
+  if (
+    typeof request['join'] !== 'string' ||
+    !request['join'].trim() ||
+    (request['config'] != null &&
+      (!isObject(request['config']) ||
+        (request['config'].filter != null &&
+          !isObject(request['config'].filter))))
+  ) {
+    reject('Subscription invalid', 'INVALID_SUBSCRIPTION');
+    return;
+  }
 
   let userProfileFromToken: UserProfile | null = null;
   try {
     userProfileFromToken = await jwtService.verifyToken(request['token']);
   } catch {
-    ws.send(JSON.stringify({error: 'Token invalid'}));
+    reject('Token invalid', 'AUTHENTICATION_FAILED');
   }
   if (userProfileFromToken == null) return;
+  // Authentication may finish after a client has navigated away.
+  if (ws.readyState !== undefined && ws.readyState !== 1) return;
 
   const logbookID: string = request['join'];
   const config = request['config'] ?? {filter: {}};
@@ -255,6 +275,8 @@ export async function handleWebsocketMessage(
     user: userProfileFromToken,
     config: config,
   });
+  // Opt-in acknowledgement keeps existing clients' protocol unchanged.
+  if (acknowledge) ws.send(JSON.stringify({joined: logbookID}));
 }
 
 export function matchesFilterSettings(

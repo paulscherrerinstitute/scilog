@@ -27,9 +27,9 @@ test('API restart preserves data and the open timeline reconnects without reload
   const readySockets = new Set<WebSocket>();
   const observeReplacement = (socket: WebSocket) => {
     if (socket.url() !== socketURL.href) return;
-    // A retry can open while the API is still down. Only a live heartbeat counts.
+    // A socket is ready only after the API registers its authenticated subscription.
     socket.on('framereceived', ({ payload }) => {
-      if (String(payload) === '{"ping":"ping"}') readySockets.add(socket);
+      if (JSON.parse(String(payload)).joined === book.id) readySockets.add(socket);
     });
     const forget = () => readySockets.delete(socket);
     socket.once('socketerror', forget);
@@ -66,7 +66,7 @@ test('API restart preserves data and the open timeline reconnects without reload
     expect(await persisted.text()).toContain('Persisted before backend restart');
     await expect
       .poll(() => [...readySockets].some((socket) => !socket.isClosed()), {
-        message: 'A replacement API WebSocket receives a heartbeat',
+        message: 'A replacement API WebSocket receives its registration acknowledgement',
         timeout: 45_000,
       })
       .toBe(true);

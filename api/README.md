@@ -55,3 +55,32 @@ cp functionalAccounts.example.json functionalAccounts.json
 ```
 
 These files are git-ignored. `api-development` reads them from the mounted source folder; `api-production` uses the example files instead.
+
+
+## Live-update subscription protocol
+
+Clients connect to the API WebSocket URL and send:
+
+```json
+{"message":{"join":"<logbook-id>","token":"<JWT>","config":{"filter":{}},"ack":true}}
+```
+
+With `ack: true`, the server replies with `{"joined":"<logbook-id>"}` only
+when token verification and subscription registration have completed. Heartbeats
+(`{"ping":"ping"}`) indicate transport liveness and do not confirm registration.
+Clients that omit `ack` retain the existing protocol without acknowledgements.
+Rejected acknowledged subscriptions receive an `error` and a `code` of
+`AUTHENTICATION_FAILED` or `INVALID_SUBSCRIPTION`.
+
+The frontend maintains independent connections and timers for each notification
+subscription. Missing heartbeats or registration acknowledgements time out after
+30 seconds; transport failures retry after 10 seconds. Rejections terminate the
+subscription and are surfaced as `WebSocketSubscriptionError` and a warning.
+Unsubscribe closes the active connection and cancels pending retries.
+
+`ChangeStreamService.getNotification(id, config, {onReady, onReconnect})` accepts
+optional callbacks. `onReady` runs after every acknowledged registration;
+`onReconnect` runs after registration following the loss of a previously ready
+connection. Consumers can use it to fetch and reconcile a fresh snapshot. The
+transport does not replay events missed during an outage. Callbacks do not change
+the notification observable's event format.
