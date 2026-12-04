@@ -1,3 +1,11 @@
+## [6.0.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.1...v6.0.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ckeditor5 to v48.5.3 ([#979](https://github.com/paulscherrerinstitute/scilog/issues/979)) ([e56ec9a](https://github.com/paulscherrerinstitute/scilog/commit/e56ec9a1f055ff7f17365506524b859317293ebf))
+* **deps:** update dependency loopback-connector-mongodb to v8.0.4 ([#980](https://github.com/paulscherrerinstitute/scilog/issues/980)) ([0fe03ef](https://github.com/paulscherrerinstitute/scilog/commit/0fe03ef6aa387d4c03fb5f3d78b39963d4f6dc38))
+
 ## [6.0.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.0...v6.0.1) (2026-12-04)
 
 
