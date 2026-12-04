@@ -125,7 +125,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
       this.addButtonLabel = 'Add';
       this.dialogTitle = 'Add data snippet';
       if (this.logbookInfo.logbookInfo == null) {
-        console.log('logbook cannot be null');
+        console.error('Cannot initialize entry content without a logbook');
       } else {
         this.notification.parentId = this.logbookInfo.logbookInfo.id;
       }

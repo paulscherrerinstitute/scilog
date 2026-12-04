@@ -63,8 +63,11 @@ export class ScrollBaseService {
       let data;
       try {
         data = await func(index, count, config);
-      } catch {
-        console.log('scroller get data returned an error');
+      } catch (error) {
+        console.error(
+          'Failed to load scroll data',
+          error instanceof Error ? error.stack : (error?.message ?? String(error)),
+        );
       } finally {
         this.isLoaded = true;
         return data;

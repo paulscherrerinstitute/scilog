@@ -35,8 +35,7 @@ export class ChangeStreamService implements OnDestroy {
           // console.log(data);
           clearTimeout(this.websocketTimeout);
           this.websocketTimeout = setTimeout(() => {
-            console.log(this.websocketTimeout);
-            console.log('timeout reached');
+            console.warn('WebSocket heartbeat timed out; reconnecting', logbookId);
             this.snackBar.showServerMessage();
             this.serverMessageShown = true;
             subject.complete();
@@ -47,14 +46,17 @@ export class ChangeStreamService implements OnDestroy {
             this.snackBar.hideServerMessage();
           }
         } else {
-          console.log('unhandled websocket data: ', data);
+          console.warn('Unhandled WebSocket message', data);
         }
       },
       (err) => {
         if (this.restartTimeout == null) {
           this.restartTimeout = setTimeout(() => {
             this.restartTimeout = null;
-            console.log(err);
+            console.warn(
+              'WebSocket connection failed; reconnecting',
+              err?.message || err?.type || String(err),
+            );
             this.serverMessageShown = true;
             this.snackBar.showServerMessage();
             subject.complete();

@@ -361,7 +361,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
       try {
         await this.logbookDataService.patchLogbook(logbookId, this.logbook);
       } catch (error) {
-        console.log(error);
+        console.error('Failed to update logbook', error?.message ?? String(error));
         this.snackBar.showSnackbarMessage(
           'Error while updating the logbook. If the error persists contact an administrator',
           'warning',
@@ -377,7 +377,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
         let data = await this.logbookDataService.postLogbook(this.logbook);
         this.logbook.id = data.id;
       } catch (error) {
-        console.log(error);
+        console.error('Failed to create logbook', error?.message ?? String(error));
         this.snackBar.showSnackbarMessage(
           'Error while creating the logbook. If the error persists contact an administrator',
           'warning',
