@@ -1,8 +1,8 @@
 <!-- [(ngModel)]="newTodo.title" (keyup.enter)="addTodo()" -->
-@if (tasks.length > 0) {
+@if (tasks().length > 0) {
   <div class="counter">
     <span
-      ><strong>{{ numTasks }}</strong> {{ tasks.length === 1 ? 'item' : 'items' }} left</span
+      ><strong>{{ numTasks() }}</strong> {{ tasks().length === 1 ? 'item' : 'items' }} left</span
     >
   </div>
 }
@@ -19,7 +19,7 @@
 </mat-form-field>
 
 <div class="task-container">
-  @for (task of tasks; track task) {
+  @for (task of tasks(); track task) {
     <div>
       <app-task [task]="task"></app-task>
     </div>

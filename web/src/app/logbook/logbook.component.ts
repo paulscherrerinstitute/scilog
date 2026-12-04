@@ -53,7 +53,7 @@ export class LogbookComponent implements OnInit, OnDestroy {
   showLoadingCircle = true;
   array: ChangeStreamNotification[];
 
-  numTasks = 0;
+  readonly numTasks = this.tasks.numTasks;
 
   sidenavOpened = true;
   sidenavOver: MatDrawerMode = 'push';
@@ -84,12 +84,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit() {
-    this.subscriptions.push(
-      this.tasks.currentTasks.subscribe((tasks) => {
-        this.numTasks = this.tasks.numTasks;
-      }),
-    );
-
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((view) => {
         if (view != null && view.length > 0) {

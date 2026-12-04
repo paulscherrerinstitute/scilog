@@ -12,20 +12,23 @@ import { ViewsService } from '@shared/views.service';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
 class ChangeStreamServiceMock {
-  getNotification(id: string) {
+  callbacks?: { onReady?: () => void };
+  getNotification(id: string, config?: unknown, callbacks?: { onReady?: () => void }) {
+    this.callbacks = callbacks;
     return of({});
   }
 }
 
 class TasksServiceMock {
-  numTasks = 0;
-  currentTasks = of([{}]);
+  numTasks = signal(0);
+  currentTasks = signal([]);
+  getTasks(id: string, refresh?: boolean) {}
   taskChange(data: any) {}
   addTask() {}
 }
 
 class ViewsServiceMock {
-  currentWidgetConfigs = of([{ config: { filter: {} } }]);
+  widgets = signal([{ config: { filter: {} } }]);
 }
 
 class LogbookInfoMock {
@@ -38,7 +41,7 @@ class LogbookInfoMock {
     content: '2',
     isDone: false,
   };
-  currentLogbookInfo = signal(null);
+  currentLogbookInfo = signal(this.logbookInfo);
 }
 
 const getConfig = () => ({});
@@ -71,12 +74,19 @@ describe('TodosComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(TodosComponent);
     component = fixture.componentInstance;
-    component.configIndex = 0;
+    fixture.componentRef.setInput('configIndex', 0);
     fixture.detectChanges();
   });
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('refreshes the task snapshot after server registration', () => {
+    const load = spyOn(component['tasksService'], 'getTasks');
+    const transport = TestBed.inject(ChangeStreamService) as unknown as ChangeStreamServiceMock;
+    transport.callbacks.onReady();
+    expect(load).toHaveBeenCalledOnceWith('1234', true);
   });
 
   it('should addTask', () => {
