@@ -1,3 +1,10 @@
+## [6.0.4](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.3...v6.0.4) (2026-12-04)
+
+
+### Bug Fixes
+
+* release retained frontend objects and PDF browsers ([#962](https://github.com/paulscherrerinstitute/scilog/issues/962)) ([e47aebc](https://github.com/paulscherrerinstitute/scilog/commit/e47aebcc9c91b121ac0210c1149ee51cc361e612)), closes [#960](https://github.com/paulscherrerinstitute/scilog/issues/960) [#961](https://github.com/paulscherrerinstitute/scilog/issues/961)
+
 ## [6.0.3](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.2...v6.0.3) (2026-12-04)
 
 
