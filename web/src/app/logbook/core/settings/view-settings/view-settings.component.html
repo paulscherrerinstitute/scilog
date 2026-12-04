@@ -141,7 +141,7 @@
             <div class="saveButton">
               <button mat-button (click)="saveLogbook()">Save</button>
             </div>
-            @if (showSaveMessage) {
+            @if (showSaveMessage()) {
               <div class="saveMessage">
                 <div>
                   {{ saveMessage }}

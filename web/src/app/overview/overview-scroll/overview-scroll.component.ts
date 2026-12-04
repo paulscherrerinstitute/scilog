@@ -1,6 +1,6 @@
 import {
-  ChangeDetectorRef,
   Component,
+  signal,
   ElementRef,
   EventEmitter,
   HostListener,
@@ -55,8 +55,20 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   @ViewChildren(LogbookWidgetComponent, { read: ElementRef })
   logbookWidgetComponent: QueryList<ElementRef>;
 
-  logbooks: Logbooks[][] = [];
-  isLoaded: boolean;
+  private readonly logbooksState = signal<Logbooks[][]>([]);
+  get logbooks(): Logbooks[][] {
+    return this.logbooksState();
+  }
+  set logbooks(value: Logbooks[][]) {
+    this.logbooksState.set(value);
+  }
+  private readonly isLoadedState = signal<boolean>(false);
+  get isLoaded(): boolean {
+    return this.isLoadedState();
+  }
+  set isLoaded(value: boolean) {
+    this.isLoadedState.set(value);
+  }
   private contentSize: Sizes = { width: 300, height: 400 };
   private minPageSize = 20;
   private currentPage = 0;
@@ -66,10 +78,7 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   private endOfData = false;
   private renderedRangeSubscription: Subscription;
 
-  constructor(
-    private dataService: LogbookDataService,
-    private changeRef: ChangeDetectorRef,
-  ) {
+  constructor(private dataService: LogbookDataService) {
     afterNextRender({
       read: () => {
         if (!this.updateSizes) return;
@@ -170,7 +179,6 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     if (index < this.logbooks.length) return;
     const logbooks = await this.getAndGroupLogbooks();
     this.logbooks = this.logbooks.concat(logbooks);
-    this.changeRef.detectChanges();
   }
 
   @HostListener('window:resize')
@@ -191,10 +199,8 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   }
 
   afterLogbookEdit(logbook: Logbooks) {
-    this.logbooks.forEach((group) =>
-      group.forEach((log, i) => {
-        if (log.id === logbook.id) group[i] = logbook;
-      }),
+    this.logbooks = this.logbooks.map((group) =>
+      group.map((item) => (item.id === logbook.id ? logbook : item)),
     );
   }
 

@@ -1,5 +1,6 @@
 import {
   Component,
+  signal,
   EventEmitter,
   Input,
   OnInit,
@@ -65,8 +66,20 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   @ViewChild(MatPaginator) paginator!: MatPaginator;
   @ViewChild(MatSort) sort!: MatSort;
 
-  dataSource: MatTableDataSource<Logbooks>;
-  totalItems: number;
+  private readonly dataSourceState = signal<MatTableDataSource<Logbooks>>(undefined);
+  get dataSource(): MatTableDataSource<Logbooks> {
+    return this.dataSourceState();
+  }
+  set dataSource(value: MatTableDataSource<Logbooks>) {
+    this.dataSourceState.set(value);
+  }
+  private readonly totalItemsState = signal<number>(undefined);
+  get totalItems(): number {
+    return this.totalItemsState();
+  }
+  set totalItems(value: number) {
+    this.totalItemsState.set(value);
+  }
   displayedColumns = [
     'name',
     'description',
@@ -77,7 +90,13 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     'actions',
   ];
   private _config: WidgetItemConfig;
-  isLoaded: boolean;
+  private readonly isLoadedState = signal<boolean>(false);
+  get isLoaded(): boolean {
+    return this.isLoadedState();
+  }
+  set isLoaded(value: boolean) {
+    this.isLoadedState.set(value);
+  }
 
   constructor(
     private dataService: LogbookDataService,

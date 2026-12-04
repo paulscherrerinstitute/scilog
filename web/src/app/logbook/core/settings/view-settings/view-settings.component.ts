@@ -1,3 +1,6 @@
+import { accessGroupsMemberValidator, ownerGroupMemberValidator } from './view-group-validators';
+import { ChangeDetectorRef } from '@angular/core';
+import { DestroyRef, inject, signal } from '@angular/core';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import { Component, ElementRef, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import {
@@ -62,26 +65,6 @@ export function existingNameValidator(views: Views[]): ValidatorFn {
   };
 }
 
-export function ownerGroupMemberValidator(groups: string[]): ValidatorFn {
-  return (control: AbstractControl): { [key: string]: any } | null => {
-    const forbidden = !groups.includes(control.value);
-    return forbidden ? { forbiddenGroup: { value: control.value } } : null;
-  };
-}
-
-export function accessGroupsMemberValidator(groups: string[], chips: string[]): ValidatorFn {
-  return (control: AbstractControl): { [key: string]: any } | null => {
-    const groupEntriesForbidden = (chip: string) => !groups.includes(chip);
-    const forbidden =
-      (control.value != null && control.value !== '' && !groups.includes(control.value)) ||
-      (chips.length > 0 && chips.some(groupEntriesForbidden));
-    console.log(typeof control.value);
-    console.log(control.value);
-    console.log(chips);
-    return forbidden ? { forbiddenGroup: { value: control.value } } : null;
-  };
-}
-
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-view-settings',
@@ -132,7 +115,9 @@ export class ViewSettingsComponent implements OnInit {
   accessGroupsAvail: string[] = [];
   logbook: Logbooks;
   currentLocation: Basesnippets = {};
-  showSaveMessage = false;
+  readonly showSaveMessage = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
+  private saveMessageTimeout: ReturnType<typeof setTimeout> | undefined;
   saveMessage: string = '';
   formBuilder: UntypedFormBuilder;
 
@@ -151,6 +136,7 @@ export class ViewSettingsComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => clearTimeout(this.saveMessageTimeout));
     if (this.viewService.views.length > 0) {
       this.views = JSON.parse(JSON.stringify(this.viewService.views));
     }
@@ -179,8 +165,12 @@ export class ViewSettingsComponent implements OnInit {
     });
   }
 
+  private readonly cdr = inject(ChangeDetectorRef);
+
   async getData() {
     let data = await this.logbookDataService.getLocations();
+    if (this.destroyRef.destroyed) return;
+    this.cdr.markForCheck();
     if (typeof data[0].subsnippets != 'undefined') {
       this.availLocations = data[0].subsnippets;
       this.availLocations.forEach((loc) => {
@@ -320,10 +310,12 @@ export class ViewSettingsComponent implements OnInit {
     console.log(payload);
     console.log(data);
     console.log(this.viewService.view);
-    this.showSaveMessage = true;
+    if (this.destroyRef.destroyed) return;
+    this.showSaveMessage.set(true);
+    clearTimeout(this.saveMessageTimeout);
     this.saveMessage = 'Saved successfully';
-    setTimeout(() => {
-      this.showSaveMessage = false;
+    this.saveMessageTimeout = setTimeout(() => {
+      this.showSaveMessage.set(false);
     }, 5000);
   }
 }

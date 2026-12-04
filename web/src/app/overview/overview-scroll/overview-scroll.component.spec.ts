@@ -185,7 +185,7 @@ describe('OverviewScrollComponent', () => {
 
   [true, false, 'abc'].forEach((t, i) => {
     it(`should test reloadLogbooks ${i}`, fakeAsync(async () => {
-      spyOn<any>(component, 'getAndGroupLogbooks');
+      spyOn<any>(component, 'getAndGroupLogbooks').and.resolveTo([]);
       const scrollToOffset = spyOn(component.viewPort, 'scrollToOffset');
       await component.reloadLogbooks(t && true);
       if (typeof t === 'string') component['dataService'].searchString === 'abc';

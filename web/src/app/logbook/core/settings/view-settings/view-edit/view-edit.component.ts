@@ -1,3 +1,4 @@
+import { DestroyRef, inject, signal } from '@angular/core';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import {
   Component,
@@ -34,7 +35,7 @@ import { Basesnippets } from '@model/basesnippets';
 import { Logbooks } from '@model/logbooks';
 import { Views } from '@model/views';
 import { map, startWith } from 'rxjs/operators';
-import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-settings.component';
+import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-group-validators';
 import { ViewDataService } from '@shared/remote-data.service';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatSelect, MatOption } from '@angular/material/select';
@@ -96,7 +97,9 @@ export class ViewEditComponent implements OnInit {
   accessGroupsSelected: string[] = [];
   accessGroupsAvail: string[] = [];
   currentLocation: Basesnippets = {};
-  showSaveMessage = false;
+  readonly showSaveMessage = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
+  private saveMessageTimeout: ReturnType<typeof setTimeout> | undefined;
   saveMessage: string = '';
   selectedView: Views = null;
 
@@ -112,6 +115,7 @@ export class ViewEditComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => clearTimeout(this.saveMessageTimeout));
     this.editFormGroup = this.formBuilder.group({
       name: new UntypedFormControl('', [Validators.required]),
       views: new UntypedFormControl('', [Validators.required]),
@@ -262,10 +266,12 @@ export class ViewEditComponent implements OnInit {
     let data = await this.viewDataService.patchView(payload, this.currentView.id);
     console.log(payload);
     console.log(data);
-    this.showSaveMessage = true;
+    if (this.destroyRef.destroyed) return;
+    this.showSaveMessage.set(true);
+    clearTimeout(this.saveMessageTimeout);
     this.saveMessage = 'Saved successfully';
-    setTimeout(() => {
-      this.showSaveMessage = false;
+    this.saveMessageTimeout = setTimeout(() => {
+      this.showSaveMessage.set(false);
     }, 5000);
   }
 }
