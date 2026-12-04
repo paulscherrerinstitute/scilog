@@ -1,3 +1,10 @@
+## [6.0.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.0...v6.0.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ws to v8.23.0 [security] ([#973](https://github.com/paulscherrerinstitute/scilog/issues/973)) ([e3f17d0](https://github.com/paulscherrerinstitute/scilog/commit/e3f17d058258d412799f181a4bc4ab3ef2915757))
+
 # [6.0.0](https://github.com/paulscherrerinstitute/scilog/compare/v5.2.2...v6.0.0) (2026-12-04)
 
 
