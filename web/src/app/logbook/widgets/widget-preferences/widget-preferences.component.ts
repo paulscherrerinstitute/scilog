@@ -106,7 +106,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   title = new UntypedFormControl('');
   widgetType = new UntypedFormControl('');
   snippetViewerControl = new UntypedFormControl();
-  plotControl = new UntypedFormControl();
   additionalLogbooksCtrl = new UntypedFormControl();
 
   visible = true;
@@ -114,10 +113,8 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   addOnBlur = true;
 
   snippetViewerOptions: Basesnippets[];
-  plotOptions: Basesnippets[];
   subscriptions: Subscription[] = [];
   filteredOptions: Observable<Basesnippets[]>;
-  filteredOptionsPlot: Observable<Basesnippets[]>;
 
   filteredLogbooks: Observable<Logbooks[]>;
   filteredAdditionalLogbooks: Observable<Logbooks[]>;
@@ -191,8 +188,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     }
     this.getSnippetViewerOptions();
 
-    this.getFilterOptionsPlot();
-
     // set up target logbook
     this.setUpTargetLogbook();
 
@@ -264,17 +259,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
       map((name) => (name ? this._filter(name) : this.snippetViewerOptions.slice())),
     );
     console.log(this.snippetViewerOptions);
-  }
-
-  async getFilterOptionsPlot() {
-    let data = await this.dataService.getPlotSnippets(this.logbookInfo.logbookInfo.id);
-    console.log(data);
-    this.plotOptions = data;
-    this.filteredOptionsPlot = this.plotControl.valueChanges.pipe(
-      startWith(''),
-      map((value) => (typeof value === 'string' ? value : value.name)),
-      map((name) => (name ? this._filter(name) : this.plotOptions.slice())),
-    );
   }
 
   async setupLogbookSelection() {
@@ -450,10 +434,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     return snippet && snippet.dashboardName ? snippet.dashboardName : '';
   }
 
-  displayFnSnippetSelectionPlot(snippet: Basesnippets): string {
-    return snippet && snippet['name'] ? snippet['name'] : '';
-  }
-
   displayFnLogbookSelection(logbook: Logbooks): string {
     return logbook && logbook.name ? logbook.name : '';
   }
@@ -474,9 +454,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
         break;
       case 'snippetViewer':
         this.data.filter.targetId = this.snippetViewerControl.value?.id;
-        break;
-      case 'graph':
-        this.data.filter.targetId = this.plotControl.value?.id;
         break;
       default:
         break;

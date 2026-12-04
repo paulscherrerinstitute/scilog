@@ -36,10 +36,8 @@ describe('WidgetPreferencesComponent', () => {
 
   widgetPreferencesSpy = jasmine.createSpyObj('WidgetPreferencesDataService', [
     'getSnippetsForLogbook',
-    'getPlotSnippets',
   ]);
   widgetPreferencesSpy.getSnippetsForLogbook.and.resolveTo([]);
-  widgetPreferencesSpy.getPlotSnippets.and.resolveTo([]);
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({

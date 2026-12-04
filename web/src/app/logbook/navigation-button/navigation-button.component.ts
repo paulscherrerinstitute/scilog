@@ -55,10 +55,6 @@ export class NavigationButtonComponent implements OnInit, OnDestroy {
         this.iconName = 'book';
         this.iconTip = 'Logbook';
         break;
-      case 'plot':
-        this.iconName = 'show_chart';
-        this.iconTip = 'Plot';
-        break;
       case 'task':
         this.iconName = 'playlist_add_check';
         this.iconTip = 'Tasks';

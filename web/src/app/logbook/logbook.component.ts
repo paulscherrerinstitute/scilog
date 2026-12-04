@@ -69,7 +69,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
   logbookContainer: number[] = [];
   tasksContainer: number[] = [];
   chatContainer: number[] = [];
-  plotContainer: number[] = [];
   snippetViewerContainer: number[] = [];
 
   subscriptions: Subscription[] = [];
@@ -99,7 +98,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
           this.logbookContainer = [];
           this.chatContainer = [];
           this.tasksContainer = [];
-          this.plotContainer = [];
           this.snippetViewerContainer = [];
           view.forEach((view, index) => {
             switch (view.config.general.type) {
@@ -108,9 +106,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
                 break;
               case 'chat':
                 this.chatContainer.push(index);
-                break;
-              case 'graph':
-                this.plotContainer.push(index);
                 break;
               case 'tasks':
                 this.tasksContainer.push(index);

@@ -13,7 +13,7 @@
         "build": {
           "builder": "@angular-devkit/build-angular:browser",
           "options": {
-            "allowedCommonJsDependencies": ["lodash", "css-element-queries", "chart.js", "uuid"],
+            "allowedCommonJsDependencies": ["lodash", "css-element-queries", "uuid"],
             "outputPath": "dist/scilog",
             "index": "src/index.html",
             "main": "src/main.ts",
