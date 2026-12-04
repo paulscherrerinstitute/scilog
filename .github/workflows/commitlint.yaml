@@ -29,7 +29,7 @@ jobs:
       contents: read # checkout for .commitlintrc.yaml
     env:
       # renovate: datasource=npm depName=commitlint
-      COMMITLINT_VERSION: 21.2.3
+      COMMITLINT_VERSION: 21.3.0
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
