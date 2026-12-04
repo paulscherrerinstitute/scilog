@@ -9,6 +9,7 @@ import {
   Output,
   EventEmitter,
   ChangeDetectorRef,
+  inject,
   SimpleChange,
   SimpleChanges,
   AfterViewChecked,
@@ -230,12 +231,21 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   highlightSnippetBorder(): void {
     this.highlightState = 'highlight';
+    this.cdr.markForCheck();
     setTimeout(() => {
       this.highlightState = 'default';
+      this.cdr.markForCheck();
     }, 1000);
   }
 
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  refreshChildren() {
+    this.cdr.markForCheck();
+  }
+
   updateContent() {
+    this.cdr.markForCheck();
     this.snippetContentRef.prepareContent();
     if (!this.config.view.hideMetadata) {
       if (typeof this.snippet?.tags == 'undefined' || this.snippet.tags.length == 0) {
@@ -306,6 +316,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   async releaseLock() {
     this.enableEdit = true;
     this.snippetIsAccessedByAnotherUser = false;
+    this.cdr.markForCheck();
     await this.logbookItemDataService.deleteAllInProgressEditing(this.snippet.id);
   }
 
@@ -313,6 +324,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     clearTimeout(this.timerId);
     console.log('locking');
     this.snippetIsAccessedByAnotherUser = true;
+    this.cdr.markForCheck();
     this.enableEdit = false;
   }
 
@@ -419,6 +431,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.timerId);
     this.subscriptions.forEach((subscription) => subscription.unsubscribe());
   }
 }

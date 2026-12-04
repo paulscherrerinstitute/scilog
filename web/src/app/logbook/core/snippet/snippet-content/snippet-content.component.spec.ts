@@ -25,6 +25,20 @@ describe('SnippetContentComponent', () => {
     fixture.detectChanges();
   });
 
+  it('refreshes rendered text when a live version changes on the same object', () => {
+    const snippet = { textcontent: '<p>Before remote edit</p>', updatedAt: 'first' };
+    fixture.componentRef.setInput('snippet', snippet);
+    fixture.componentRef.setInput('updatedAt', snippet.updatedAt);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Before remote edit');
+    snippet.textcontent = '<p>After remote edit</p>';
+    snippet.updatedAt = 'second';
+    fixture.componentRef.setInput('updatedAt', snippet.updatedAt);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('After remote edit');
+    expect(fixture.nativeElement.textContent).not.toContain('Before remote edit');
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

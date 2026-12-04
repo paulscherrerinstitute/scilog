@@ -1,11 +1,17 @@
-import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import {
+  computed,
+  Component,
+  HostListener,
+  OnInit,
+  OnDestroy,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { Subscription } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { Logbooks } from '@model/logbooks';
-import { WidgetConfig } from '@model/config';
 import { TasksService } from '@shared/tasks.service';
 import { ViewsService } from '@shared/views.service';
 import { TagService } from '@shared/tag.service';
@@ -63,13 +69,23 @@ export class LogbookComponent implements OnInit, OnDestroy {
   mobile = false;
   viewOption = 'table';
   logbook: Logbooks;
-  widgetConfigs: WidgetConfig[];
+  readonly widgetConfigs = computed(() => this.views.widgets() ?? []);
   dashboardView = true;
 
-  logbookContainer: number[] = [];
-  tasksContainer: number[] = [];
-  chatContainer: number[] = [];
-  snippetViewerContainer: number[] = [];
+  private readonly widgetIndices = computed(() => {
+    const indices = new Map<string, number[]>();
+    this.widgetConfigs().forEach((widget, index) => {
+      const type = widget.config.general.type;
+      const entries = indices.get(type) ?? [];
+      entries.push(index);
+      indices.set(type, entries);
+    });
+    return indices;
+  });
+  readonly logbookContainer = computed(() => this.widgetIndices().get('logbook') ?? []);
+  readonly tasksContainer = computed(() => this.widgetIndices().get('tasks') ?? []);
+  readonly chatContainer = computed(() => this.widgetIndices().get('chat') ?? []);
+  readonly snippetViewerContainer = computed(() => this.widgetIndices().get('snippetViewer') ?? []);
 
   subscriptions: Subscription[] = [];
 
@@ -84,37 +100,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit() {
-    this.subscriptions.push(
-      this.views.currentWidgetConfigs.subscribe((view) => {
-        if (view != null && view.length > 0) {
-          console.log(view);
-          this.widgetConfigs = view;
-          this.logbookContainer = [];
-          this.chatContainer = [];
-          this.tasksContainer = [];
-          this.snippetViewerContainer = [];
-          view.forEach((view, index) => {
-            switch (view.config.general.type) {
-              case 'logbook':
-                this.logbookContainer.push(index);
-                break;
-              case 'chat':
-                this.chatContainer.push(index);
-                break;
-              case 'tasks':
-                this.tasksContainer.push(index);
-                break;
-              case 'snippetViewer':
-                this.snippetViewerContainer.push(index);
-                break;
-              default:
-                break;
-            }
-          });
-        }
-      }),
-    );
-
     this.subscriptions.push(
       this.route.paramMap.subscribe((params) => {
         this.logbookId = params.get('logbookId');

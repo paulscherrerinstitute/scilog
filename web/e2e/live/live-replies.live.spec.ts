@@ -7,7 +7,7 @@ test('comments and quoted replies arrive in another open logbook', async ({ page
   const observer = await observerContext.newPage();
   await openTimeline(observer, book);
   const source = 'Detector alignment source';
-  await submitEntry(page, source);
+  const entry = await submitEntry(page, source);
   await expect(observer.getByText(source, { exact: true })).toBeVisible();
   const card = page.locator('app-logbook-item app-snippet').filter({
     has: page.getByText(source, { exact: true }),
@@ -25,4 +25,19 @@ test('comments and quoted replies arrive in another open logbook', async ({ page
     await expect(observer.getByText(action.text, { exact: true })).toBeVisible();
   }
   await expect(observer.getByText(source, { exact: true })).toHaveCount(2);
+  const children = await book.api.get('basesnippets', {
+    params: { filter: JSON.stringify({ where: { parentId: entry.id, snippetType: 'paragraph' } }) },
+  });
+  await expect(children).toBeOK();
+  const comment = (await children.json()).find((child: { textcontent?: string }) =>
+    child.textcontent?.includes('Live alignment comment'),
+  );
+  expect(comment, 'The comment is persisted under its source entry').toBeTruthy();
+  await expect(
+    await book.api.patch(`basesnippets/${comment.id}`, {
+      data: { textcontent: '<p>Updated alignment comment</p>' },
+    }),
+  ).toBeOK();
+  await expect(observer.getByText('Updated alignment comment', { exact: true })).toBeVisible();
+  await expect(observer.getByText('Live alignment comment', { exact: true })).toHaveCount(0);
 });

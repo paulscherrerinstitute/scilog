@@ -426,7 +426,9 @@ describe('LogbookItemComponent', () => {
       () =>
         new Promise<void>((resolve) => {
           finishAppend = () => {
-            component.childSnippets.reset([{ snippet: reply } as any]);
+            component.childSnippets.reset([
+              { snippet: reply, refreshChildren: jasmine.createSpy('refreshChildren') } as any,
+            ]);
             resolve();
           };
         }),
@@ -581,7 +583,9 @@ describe('LogbookItemComponent', () => {
     };
     await component.parseNotification({ operationType: 'insert', id: child.id, content: child });
     const parent = { id: 'rendered-parent', subsnippets: [] };
-    component.childSnippets.reset([{ snippet: parent } as any]);
+    component.childSnippets.reset([
+      { snippet: parent, refreshChildren: jasmine.createSpy('refreshChildren') } as any,
+    ]);
     const savedChild = { ...child, parentId: parent.id, textcontent: 'current' };
     const fetchChild = spyOn(component['logbookItemDataService'], 'getBasesnippet').and.resolveTo(
       savedChild,
@@ -613,21 +617,26 @@ describe('LogbookItemComponent', () => {
     await component.parseNotification({ operationType: 'insert', id: child.id, content: child });
     // The database supplies a separate copy while the early notification is buffered.
     const renderedChild = { ...child };
-    const parent = { id: child.parentId, subsnippets: [renderedChild] };
-    component.childSnippets.reset([{ snippet: parent } as any]);
+    const sibling = { ...child, id: 'sibling-comment' };
+    const parent = { id: child.parentId, subsnippets: [renderedChild, sibling] };
+    component.childSnippets.reset([
+      { snippet: parent, refreshChildren: jasmine.createSpy('refreshChildren') } as any,
+    ]);
     await component.parseNotification({
       operationType: 'update',
       id: child.id,
       content: { textcontent: 'v2' },
     });
     expect(renderedChild.textcontent).toBe('v2');
+    expect(parent.subsnippets).toEqual([renderedChild, sibling]);
+    expect(component.childSnippets.first.refreshChildren).toHaveBeenCalled();
     expect(component['pendingSubsnippets'].size).toBe(0);
     await component.parseNotification({
       operationType: 'update',
       id: child.id,
       content: { deleted: true },
     });
-    expect(parent.subsnippets).toEqual([]);
+    expect(parent.subsnippets).toEqual([sibling]);
   });
 
   it('serializes two logbook streams and continues after a rejected handler', fakeAsync(() => {

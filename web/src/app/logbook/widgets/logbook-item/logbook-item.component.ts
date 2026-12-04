@@ -344,6 +344,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.logbookCount = count;
     this.logbookScrollService.containerRef = this.snippetContainerRef;
     this.startNotificationManager();
+    this.cdr.markForCheck();
   }
 
   startNotificationManager() {
@@ -433,7 +434,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
               // subsnippets don't have a viewport index so we can / have to update the childSnippet directly.
               // However, afterwards we need to make sure that viewport's height is updated
               console.log('delete subsnippet:', subPos);
-              this.childSnippets.toArray()[subPos[0]].snippet.subsnippets.splice(subPos[1], 1);
+              const parent = this.childSnippets.toArray()[subPos[0]];
+              parent.snippet.subsnippets.splice(subPos[1], 1);
+              parent.refreshChildren();
               this.logbookScrollService.updateViewportEstimate(); // update current viewport's buffer size estimate
             } else {
               // first-level snippets can be removed directly by using the datasource adapter
@@ -452,10 +455,12 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
             // true update
             // we only need to update already rendered elements. The data is anyway already up to date in the backend
             if (subPos?.length === 2) {
-              const snippetPos = this.childSnippets.toArray()[subPos[0]].snippet;
+              const parent = this.childSnippets.toArray()[subPos[0]];
+              const snippetPos = parent.snippet;
               const subSnippet = snippetPos.subsnippets[subPos[1]];
               this.updateSnippetValues(notification.content, subSnippet);
-              snippetPos.subsnippets = [subSnippet];
+              snippetPos.subsnippets = [...snippetPos.subsnippets];
+              parent.refreshChildren();
             }
             if (updatePos < this.childSnippets.toArray().length) {
               let updateEntry = this.childSnippets.toArray()[updatePos];
@@ -614,6 +619,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   private attachSubsnippet(parent: Basesnippets, child: Basesnippets) {
     if (!parent.subsnippets?.some(({ id }) => id === child.id)) {
       parent.subsnippets = [...(parent.subsnippets ?? []), child];
+      this.childSnippets?.find(({ snippet }) => snippet === parent)?.refreshChildren();
     }
   }
 

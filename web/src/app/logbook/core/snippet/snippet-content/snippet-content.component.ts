@@ -1,8 +1,9 @@
+import { ChangeDetectorRef, inject } from '@angular/core';
 import {
   Component,
   EventEmitter,
   Input,
-  OnInit,
+  OnChanges,
   Output,
   ViewChild,
   ElementRef,
@@ -24,9 +25,11 @@ import { parseInertHtml } from '../../../../entries/parse-inert-html';
   templateUrl: './snippet-content.component.html',
   styleUrls: ['./snippet-content.component.css'],
 })
-export class SnippetContentComponent implements OnInit, AfterViewInit, AfterViewChecked {
+export class SnippetContentComponent implements OnChanges, AfterViewInit, AfterViewChecked {
   @Input()
   snippet: ChangeStreamNotification;
+
+  @Input() updatedAt?: string;
 
   @Output() htmlContent = new EventEmitter<string>();
 
@@ -47,7 +50,7 @@ export class SnippetContentComponent implements OnInit, AfterViewInit, AfterView
     private htmlSanitizer: HtmlSanitizerService,
   ) {}
 
-  ngOnInit(): void {
+  ngOnChanges(): void {
     if (this.snippet) {
       this.prepareContent();
     }
@@ -69,7 +72,10 @@ export class SnippetContentComponent implements OnInit, AfterViewInit, AfterView
     }
   }
 
+  private readonly cdr = inject(ChangeDetectorRef);
+
   prepareContent() {
+    this.cdr.markForCheck();
     if (!this.snippet.files || this.snippet.files.length == 0) {
       this.content = this.snippet?.textcontent;
       return;

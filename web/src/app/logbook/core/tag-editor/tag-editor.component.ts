@@ -1,5 +1,10 @@
+import { ChangeDetectorRef, inject } from '@angular/core';
 import {
   Component,
+  computed,
+  effect,
+  input,
+  untracked,
   EventEmitter,
   Input,
   OnInit,
@@ -26,7 +31,7 @@ import {
   MatAutocompleteTrigger,
   MatAutocomplete,
 } from '@angular/material/autocomplete';
-import { Observable, Subscription } from 'rxjs';
+import { Observable } from 'rxjs';
 import { startWith, map } from 'rxjs/operators';
 import { ViewsService } from '@shared/views.service';
 import { WidgetItemConfig } from '@model/config';
@@ -63,8 +68,7 @@ export class TagEditorComponent implements OnInit, OnChanges {
   @Input()
   tagIn: string[] = [];
 
-  @Input()
-  configIndex: number = null;
+  readonly configIndex = input<number>(null);
 
   @Input()
   config: WidgetItemConfig;
@@ -80,7 +84,6 @@ export class TagEditorComponent implements OnInit, OnChanges {
   tagsCtrl = new UntypedFormControl();
   filteredTags: Observable<string[] | Tags[]>;
   tagsAvail: Tags[] = [];
-  currentViewSubscription: Subscription = null;
 
   @ViewChild('tagInput') tagInput: ElementRef<HTMLInputElement>;
 
@@ -89,39 +92,37 @@ export class TagEditorComponent implements OnInit, OnChanges {
   constructor(
     private tagService: TagService,
     private views: ViewsService,
-  ) {}
+  ) {
+    const config = computed(() => {
+      const index = this.configIndex();
+      return index == null ? undefined : this.views.widgets()?.[index]?.config;
+    });
+    effect(() => {
+      const widgetConfig = config();
+      if (widgetConfig) {
+        this.config = widgetConfig;
+        untracked(() => void this._syncWithTags());
+      }
+    });
+  }
+
+  private readonly cdr = inject(ChangeDetectorRef);
 
   ngOnInit(): void {
     this.loadData();
-    this.loadLastTags();
+    if (this.configIndex() == null && this.config) void this._syncWithTags();
   }
 
   public async loadData() {
     this.tag = this.stringsToTags(this.tagIn);
     // console.log(this.tagService.getTags());
     this.tagsAvail = this.stringsToTags(await this.tagService.getTags());
+    this.cdr.markForCheck();
     console.log(this.tagsAvail);
     this.filteredTags = this.tagsCtrl.valueChanges.pipe(
       startWith(null),
       map((tag: string) => (tag ? this._filter(tag) : this.tagsAvail.slice())),
     );
-  }
-
-  private async loadLastTags() {
-    console.log(this.config);
-    if (this.configIndex != null) {
-      if (this.currentViewSubscription != null) {
-        this.currentViewSubscription.unsubscribe();
-      }
-      this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe(async (config) => {
-        if (config != null) {
-          this.config = config[this.configIndex].config;
-          this._syncWithTags();
-        }
-      });
-    } else if (typeof this.config != 'undefined') {
-      this._syncWithTags();
-    }
   }
 
   private async _syncWithTags() {
@@ -134,6 +135,7 @@ export class TagEditorComponent implements OnInit, OnChanges {
   private async _getLastTags() {
     let _lastTags = await this.tagService.getLastTags(this.config);
     this.lastTags = this.stringsToTags(_lastTags);
+    this.cdr.markForCheck();
   }
 
   addTag(event: MatChipInputEvent): void {

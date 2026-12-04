@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 
 import { SnippetViewerComponent } from './snippet-viewer.component';
@@ -8,7 +9,7 @@ import { ViewsService } from '@shared/views.service';
 import { of } from 'rxjs';
 
 class ViewsServiceMock {
-  currentWidgetConfigs = of([{ config: { filter: { targetId: 1 } } }]);
+  widgets = signal([{ config: { filter: { targetId: 'snippet-1' } } }]);
 }
 
 describe('SnippetViewerComponent', () => {
@@ -19,8 +20,10 @@ describe('SnippetViewerComponent', () => {
   let changestreamSpy: any;
 
   logbookInfoSpy = jasmine.createSpyObj('LogbookInfoService', ['logbookInfo', 'getAvailLogbooks']);
-  logbookInfoSpy.logbookInfo.and.returnValue([]);
+  logbookInfoSpy.currentLogbookInfo = signal({ id: 'book-1' });
   snippetViewerDataSpy = jasmine.createSpyObj('SnippetViewerDataService', ['getSnippetViewerData']);
+
+  snippetViewerDataSpy.getSnippetViewerData.and.resolveTo([]);
 
   changestreamSpy = jasmine.createSpyObj('ChangeStreamService', ['getNotification']);
   changestreamSpy.getNotification.and.returnValue(of({}));
@@ -40,14 +43,12 @@ describe('SnippetViewerComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(SnippetViewerComponent);
     component = fixture.componentInstance;
-    component.configIndex = 0;
+    fixture.componentRef.setInput('configIndex', 0);
     fixture.detectChanges();
   });
 
   it('should get data from dataService', () => {
-    expect(snippetViewerDataSpy.getSnippetViewerData).toHaveBeenCalledWith(
-      component.config.filter.targetId,
-    );
+    expect(snippetViewerDataSpy.getSnippetViewerData).toHaveBeenCalledWith('snippet-1');
   });
 
   it('should create', () => {

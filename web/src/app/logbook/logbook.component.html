@@ -30,27 +30,27 @@
     </div>
     <mat-divider></mat-divider>
     <app-navigation-button
-      [widgetConfigs]="widgetConfigs"
-      [container]="logbookContainer"
+      [widgetConfigs]="widgetConfigs()"
+      [container]="logbookContainer()"
       [logbookId]="logbookId"
       [type]="'logbook'"
     ></app-navigation-button>
     <app-navigation-button
-      [widgetConfigs]="widgetConfigs"
-      [container]="tasksContainer"
+      [widgetConfigs]="widgetConfigs()"
+      [container]="tasksContainer()"
       [logbookId]="logbookId"
       [type]="'task'"
       [badgeNumber]="numTasks()"
     ></app-navigation-button>
     <app-navigation-button
-      [widgetConfigs]="widgetConfigs"
-      [container]="chatContainer"
+      [widgetConfigs]="widgetConfigs()"
+      [container]="chatContainer()"
       [logbookId]="logbookId"
       [type]="'chat'"
     ></app-navigation-button>
     <app-navigation-button
-      [widgetConfigs]="widgetConfigs"
-      [container]="snippetViewerContainer"
+      [widgetConfigs]="widgetConfigs()"
+      [container]="snippetViewerContainer()"
       [logbookId]="logbookId"
       [type]="'snippetViewer'"
     ></app-navigation-button>

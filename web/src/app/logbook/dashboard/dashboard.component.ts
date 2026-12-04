@@ -1,6 +1,8 @@
 import {
   Component,
   effect,
+  signal,
+  viewChild,
   HostListener,
   OnInit,
   OnDestroy,
@@ -47,8 +49,15 @@ import { DashboardItemComponent } from './dashboard-item/dashboard-item.componen
   ],
 })
 export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDestroy {
+  private readonly gridster = viewChild(Gridster);
   urlPath: object;
-  dashboard: WidgetConfig[] = [];
+  private readonly dashboardState = signal<WidgetConfig[]>([]);
+  get dashboard() {
+    return this.dashboardState();
+  }
+  set dashboard(value: WidgetConfig[]) {
+    this.dashboardState.set(value);
+  }
   itemToPush: GridsterItem;
 
   optionsEdit: GridsterConfig;
@@ -141,6 +150,7 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
         })
         .subscribe(() => {
           this.addItemToDashboard('right');
+          this.dashboard = [...this.dashboard];
           console.log('adding widget');
         }),
     );
@@ -263,6 +273,7 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   @HostListener('window:resize')
   onResized() {
     this.mobile = window.innerWidth < 959;
+    this.gridster()?.api.resize();
   }
 
   ngOnDestroy(): void {

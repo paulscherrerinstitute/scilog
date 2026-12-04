@@ -1,5 +1,7 @@
 import {
   Component,
+  ChangeDetectorRef,
+  inject,
   OnInit,
   Input,
   Output,
@@ -14,7 +16,6 @@ import { WidgetPreferencesComponent } from '../../widgets/widget-preferences/wid
 import { LogbookItemComponent } from '../../widgets/logbook-item/logbook-item.component';
 import { ActivatedRoute } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
-import { Subscription } from 'rxjs';
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
 import { WidgetItemConfig } from '@model/config';
 import { ComponentCanDeactivate } from '../../core/navigation-guard-service';
@@ -48,7 +49,9 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
   @Input()
   configIndex: number;
 
-  config: WidgetItemConfig;
+  get config(): WidgetItemConfig {
+    return this.views.widgets()?.[this.configIndex]?.config;
+  }
 
   @Output() openFullscreen = new EventEmitter<any>();
 
@@ -58,7 +61,7 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
 
   subscriptions: any[] = [];
   dashboardView = true;
-  viewSubscription: Subscription = null;
+  private readonly cdr = inject(ChangeDetectorRef);
 
   constructor(
     private dialog: MatDialog,
@@ -75,18 +78,8 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
         if (id !== null && /^\d+$/.test(id)) {
           this.configIndex = Number(id);
           this.dashboardView = false;
+          this.cdr.markForCheck();
         }
-        if (this.viewSubscription != null) {
-          this.viewSubscription.unsubscribe();
-        }
-        this.viewSubscription = this.views.currentWidgetConfigs.subscribe((config) => {
-          console.log(config);
-          if (config != null && config.length > 0 && this.configIndex < config.length) {
-            console.log(config);
-            console.log(this.configIndex);
-            this.config = config[this.configIndex].config;
-          }
-        });
       }),
     );
     console.log('configIndex', this.configIndex);
@@ -114,7 +107,6 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     if (data) {
       console.log('Dialog output:', data);
       this.views.updateWidgetConfig(data, this.configIndex);
-      this.config = data;
     }
   }
   ngOnDestroy(): void {

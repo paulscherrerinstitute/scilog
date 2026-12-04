@@ -22,6 +22,7 @@ export class ResizedEvent {
 
 @Directive({ selector: '[appResized]' })
 export class ResizedDirective implements OnInit, OnDestroy {
+  private frame: number | undefined;
   private observer: ResizeObserver;
   private oldRect?: DOMRectReadOnly;
 
@@ -33,7 +34,13 @@ export class ResizedDirective implements OnInit, OnDestroy {
     private readonly zone: NgZone,
   ) {
     this.appResized = new EventEmitter<ResizedEvent>();
-    this.observer = new ResizeObserver((entries) => this.zone.run(() => this.observe(entries)));
+    this.observer = new ResizeObserver((entries) => {
+      if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(() => {
+        this.frame = undefined;
+        this.zone.run(() => this.observe(entries));
+      });
+    });
   }
 
   public ngOnInit(): void {
@@ -42,6 +49,7 @@ export class ResizedDirective implements OnInit, OnDestroy {
 
   public ngOnDestroy(): void {
     this.observer.disconnect();
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
   }
 
   private observe(entries: ResizeObserverEntry[]): void {

@@ -88,12 +88,13 @@
   <mat-card-content>
     @for (quote of quotes; track quote.id) {
       <blockquote class="quote">
-        <app-snippet-content [snippet]="quote"></app-snippet-content>
+        <app-snippet-content [snippet]="quote" [updatedAt]="quote.updatedAt"></app-snippet-content>
       </blockquote>
     }
     <app-snippet-content
       #snippetContent
       [snippet]="snippet"
+      [updatedAt]="snippet.updatedAt"
       (htmlContent)="updateHtmlContent($event)"
       (isLoading)="setElementLoading($event)"
     >
