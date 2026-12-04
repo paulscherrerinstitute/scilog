@@ -52,7 +52,7 @@
     "formidable": "3.5.4",
     "isemail": "3.2.0",
     "jsdom": "29.1.1",
-    "loopback-connector-mongodb": "8.0.2",
+    "loopback-connector-mongodb": "8.0.4",
     "mongodb": "5.9.2",
     "passport": "0.7.0",
     "passport-openidconnect": "0.1.2",
