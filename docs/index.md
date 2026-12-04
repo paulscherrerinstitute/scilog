@@ -1,7 +1,6 @@
-![scilog_logo.png](assets/scilog_logo.png)
+<img class="scilog-landing-logo" src="assets/scilog_logo.png" alt="SciLog">
 
 # SciLog Electronic Logbook Overview
-![Build Status](https://github.com/paulscherrerinstitute/scilog/actions/workflows/deploy-docu.yaml/badge.svg)
 
 ## Why SciLog ?
 
@@ -31,6 +30,7 @@ The database is initially filled with snippets of type *location* (e.g. a beamli
 The following snippet types are currently supported: location (describing the beamline or instrument), logbook (containing the data snippets), paragraph (i.e. any HTMl text with Headings, tables etc), file (for attachments), image (for graphs, illustrations, photos etc), task (e.g. for todo lists)
 
 All snippet types are derived from a basesnippet class, which offers common base functionality:
+
 * keeping track of when data was created/updated and when updating options will expire (timestamps)
 * definition of access control lists (ACLs) defining who can create/read/update/delete/share and manage data
 * openAccess logic (to make images readable without need for authentication)
@@ -50,9 +50,9 @@ In addition to interacting via the GUI users can also interact via the REST API 
 
 The documentaion is split into the following chapters:
 
-* [User Guide](Users) - Users of the system can come here to see screen captures, FAQs and find resources on how to better understand SciLog.
-* [Ingestor Guide](Ingestor) - Instrument responsibles read this to understand how data can ge ingested into SciLog either manually or in an automated fashion from external processes.
-* [Operator Guide](Operator) - System admins read this part to set up SciLog for their institute
+* [User Guide](Users/index.md) - Users of the system can come here to see screen captures, FAQs and find resources on how to better understand SciLog.
+* [Ingestor Guide](Ingestor/index.md) - Instrument responsibles read this to understand how data can ge ingested into SciLog either manually or in an automated fashion from external processes.
+* [Operator Guide](Operator/index.md) - System admins read this part to set up SciLog for their institute
 
 ## Talks and Posters
 

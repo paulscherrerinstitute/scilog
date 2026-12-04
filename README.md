@@ -36,7 +36,17 @@ The [api](./api) folder contains the REST API backend implementation. It is impl
 The [sdk/python](./sdk/python) folder contains a wrapper of the backend REST APIs in python. It is currently limited to the core endpoints and doesn't yet cover all HTTP endpoints.
 
 ### Docs
-The [docs](./docs) folder contains a preliminary and unpolished first draft of the documentation. It is made available [here](https://paulscherrerinstitute.github.io/scilog/) but still hasn't been officially maintained. To preview it locally, run `npm ci && npx honkit serve` inside the folder.
+The [docs](./docs) folder contains a preliminary and unpolished first draft of the documentation. It is made available [here](https://paulscherrerinstitute.github.io/scilog/) but still hasn't been officially maintained. To preview it locally with [Zensical](https://zensical.org/), run the following from the repository root (Python 3.12 or newer):
+
+```sh
+python3 -m venv .venv-docs
+. .venv-docs/bin/activate
+python -m pip install -r docs/requirements.txt
+zensical serve
+```
+
+Run `zensical build --strict` to validate and build the static site in `site/`.
+Navigation and rendering settings live in `zensical.toml`.
 
 ## Getting started
 
