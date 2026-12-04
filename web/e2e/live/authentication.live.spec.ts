@@ -15,8 +15,12 @@ test('real login, invalid credentials, protected deep link and logbook creation'
   await page.getByLabel('Enter your password').fill(password);
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await expect(page).toHaveURL(frontendURL + dashboard);
+  const logbook = await book.api.get(`logbooks/${book.id}`);
+  await expect(logbook).toBeOK();
+  await expect(page.locator('.logbook-name-tag')).toHaveText((await logbook.json()).name);
   await expect(page.getByPlaceholder('Add task')).toBeVisible();
   await page.goto('/overview');
+  await expect(page.locator('.logbook-name-tag')).toHaveCount(0);
   await page.getByRole('button', { name: 'Add logbook' }).click();
   await page.getByRole('menuitem', { name: 'New logbook' }).click();
   const dialog = page.getByRole('dialog');

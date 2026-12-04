@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   EventEmitter,
   Input,
   OnInit,
@@ -56,8 +57,8 @@ export class ToolbarComponent implements OnInit, OnDestroy {
 
   searched: string;
   subscriptions: Subscription[] = [];
-  logbookName: string;
-  isLogbookOpen = false;
+  readonly logbookName = computed(() => this.logbookService.currentLogbookInfo()?.name);
+  readonly isLogbookOpen = computed(() => Boolean(this.logbookName()));
   username: string;
   showVersionInfo = true;
   versionInfo = 'BETA';
@@ -93,16 +94,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.subscriptions.push(
-      this.logbookService.currentLogbookInfo.subscribe((logbook) => {
-        if (logbook != null && logbook.name != '') {
-          this.logbookName = logbook.name;
-          this.isLogbookOpen = true;
-        } else {
-          this.isLogbookOpen = false;
-        }
-      }),
-    );
     this.subscriptions.push(
       this.userPreferences.currentUserInfo.subscribe((userInfo: UserInfo) => {
         this.username = userInfo.username;

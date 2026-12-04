@@ -1,6 +1,4 @@
-import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Subscription } from 'rxjs';
-import { shareReplay } from 'rxjs/operators';
+import { Injectable, signal } from '@angular/core';
 import { Logbooks } from '@model/logbooks';
 import { ViewsService } from './views.service';
 import { LogbookDataService } from '@shared/remote-data.service';
@@ -8,23 +6,21 @@ import { LogbookDataService } from '@shared/remote-data.service';
 @Injectable({
   providedIn: 'root',
 })
-export class LogbookInfoService implements OnDestroy {
-  subscriptions: Subscription[] = [];
-  private logbook: Logbooks = null;
+export class LogbookInfoService {
+  private readonly logbook = signal<Logbooks>(null);
+  readonly currentLogbookInfo = this.logbook.asReadonly();
   private _availLogbooks: Logbooks[] = [];
-  private oldLogbookId: String = null;
-  private logbookInfoSource = new BehaviorSubject(this.logbook);
-  public currentLogbookInfo = this.logbookInfoSource.asObservable();
+  private requestId = 0;
 
   constructor(
     private dataService: LogbookDataService,
     private views: ViewsService,
-  ) {
-    this.logbookInfoSource.pipe(shareReplay());
-  }
+  ) {}
 
   async getLogbookInfo(id: string) {
-    this.logbookInfo = await this.dataService._getLogbookInfo(id);
+    const requestId = ++this.requestId;
+    const logbook = await this.dataService._getLogbookInfo(id);
+    if (requestId === this.requestId) this.logbookInfo = logbook;
   }
 
   async getAvailLogbooks() {
@@ -43,32 +39,17 @@ export class LogbookInfoService implements OnDestroy {
   }
 
   get logbookInfo() {
-    return this.logbook;
+    return this.logbook();
   }
 
   set logbookInfo(logbook: Logbooks) {
-    console.log('new logbook');
-    this.logbook = logbook;
-    console.log(this.logbook);
-
-    this.logbookInfoSource.next(this.logbook);
-
-    if (this.logbook == null || this.oldLogbookId != this.logbook.id) {
-      console.log('updating views');
-      this.updateViews();
-    }
-    this.oldLogbookId = this.logbook == null ? null : this.logbook.id;
+    this.requestId++;
+    const previousId = this.logbook()?.id;
+    this.logbook.set(logbook);
+    if (!logbook || previousId !== logbook.id) this.updateViews();
   }
 
   updateViews() {
-    this.views.getLogbookViews(this.logbook);
-  }
-
-  ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
-    });
+    this.views.getLogbookViews(this.logbook());
   }
 }

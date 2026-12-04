@@ -1,6 +1,6 @@
-@if (isLogbookOpen) {
+@if (isLogbookOpen()) {
   <div #logbookTitle class="logbook-name-tag" style="font-size: 18px">
-    {{ logbookName }}
+    {{ logbookName() }}
   </div>
 }
 <mat-toolbar color="primary">
@@ -43,12 +43,12 @@
         {{ versionInfo }}
       </div>
     }
-    @if (showMenuIcon && isLogbookOpen) {
+    @if (showMenuIcon && isLogbookOpen()) {
       <button mat-icon-button (click)="openSearch()" matTooltip="Search" aria-label="Search">
         <mat-icon>search</mat-icon>
       </button>
     }
-    @if (isLogbookOpen) {
+    @if (isLogbookOpen()) {
       <button mat-icon-button [matMenuTriggerFor]="menuViews">
         <mat-icon>preview</mat-icon>
       </button>

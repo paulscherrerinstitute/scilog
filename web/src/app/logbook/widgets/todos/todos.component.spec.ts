@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 
 import { TodosComponent } from './todos.component';
@@ -37,7 +38,7 @@ class LogbookInfoMock {
     content: '2',
     isDone: false,
   };
-  currentLogbookInfo = of({});
+  currentLogbookInfo = signal(null);
 }
 
 const getConfig = () => ({});
