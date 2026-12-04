@@ -203,7 +203,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
   }
 
   private sendEditMessage() {
-    const content = entryContentFromEditorHtml(this.data, this.knownFiles());
+    const content = entryContentFromEditorHtml(this.data, this.knownFiles(), document.baseURI);
     // No null check: for empty editor HTML this throws, and no edit is sent.
     const notification: ChangeStreamNotification = {
       linkType: LinkType.PARAGRAPH,
@@ -250,7 +250,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
   }
 
   prepareMessage(data: string) {
-    const content = entryContentFromEditorHtml(data, this.knownFiles());
+    const content = entryContentFromEditorHtml(data, this.knownFiles(), document.baseURI);
     if (content != null) {
       this.notification.textcontent = content.textcontent;
       this.notification.files = content.files;

@@ -122,6 +122,79 @@ describe('entryContentFromEditorHtml', () => {
   });
 
   describe('links', () => {
+    const savedFile = { fileHash: 'attachment-hash', fileId: 'attachment-id' };
+
+    for (const classes of ['', 'notes']) {
+      it(`marks a converted download link for rendering while preserving its classes: ${classes}`, () => {
+        const content = entryContentFromEditorHtml(
+          `<p><a class="${classes}" href="/app/download/attachment-id">notes.txt</a></p>`,
+          [savedFile],
+          'https://scilog.example/app/',
+        );
+
+        const link = parseBody(content.textcontent).querySelector('a');
+        expect(link.classList.contains('fileLink')).toBeTrue();
+        if (classes) expect(link.classList.contains(classes)).toBeTrue();
+        expect(link.getAttribute('href')).toBe('file:attachment-hash');
+        expect(content.files).toEqual([savedFile]);
+      });
+    }
+
+    for (const href of [
+      'https://scilog.example/app/download/attachment-id',
+      '/app/download/attachment-id',
+      'download/attachment-id',
+    ]) {
+      it(`preserves a rendered attachment link: ${href}`, () => {
+        const original = structuredClone(savedFile);
+        const content = entryContentFromEditorHtml(
+          `<p><a class="fileLink" href="${href}">notes.txt</a></p>`,
+          [savedFile],
+          'https://scilog.example/app/',
+        );
+
+        expect(content.files).toEqual([savedFile]);
+        expect(content.files[0]).toBe(savedFile);
+        expect(savedFile).toEqual(original);
+        const link = parseBody(content.textcontent).querySelector('a');
+        expect(link.getAttribute('href')).toBe('file:attachment-hash');
+        expect(link.textContent).toBe('notes.txt');
+        const roundTrip = entryContentFromEditorHtml(content.textcontent, content.files);
+        expect(roundTrip.files).toEqual(content.files);
+        expect(roundTrip.textcontent).toBe(content.textcontent);
+      });
+    }
+
+    for (const href of [
+      'https://elsewhere.example/app/download/attachment-id',
+      'https://scilog.example/another-app/download/attachment-id',
+      'https://scilog.example/app/download/attachment-id-extra',
+      'https://scilog.example/app/download/unknown',
+      'https://scilog.example/app/download/',
+      'http://[invalid',
+    ]) {
+      it(`leaves unrelated or unknown links unchanged: ${href}`, () => {
+        const content = entryContentFromEditorHtml(
+          `<p><a href="${href}">reference</a></p>`,
+          [savedFile],
+          'https://scilog.example/app/',
+        );
+
+        expect(content.files).toEqual([]);
+        expect(parseBody(content.textcontent).querySelector('a').getAttribute('href')).toBe(href);
+      });
+    }
+
+    it('does not preserve a removed attachment or attach a file without its identity', () => {
+      const content = entryContentFromEditorHtml(
+        '<p><a href="/download/unknown">unknown.txt</a></p>',
+        [savedFile, { fileId: 'unknown' }],
+        'https://scilog.example/',
+      );
+
+      expect(content.files).toEqual([]);
+    });
+
     it('adds the known file that a file: link points to', () => {
       const content = entryContentFromEditorHtml('<p><a href="file:myHash">myFile.pdf</a></p>', [
         { fileHash: 'myHash' },
