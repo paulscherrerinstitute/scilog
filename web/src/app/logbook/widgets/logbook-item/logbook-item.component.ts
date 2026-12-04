@@ -442,7 +442,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
               console.log(updatePos);
               this.updateSnippetValues(notification.content, updateEntry.snippet);
               console.log('updated array at pos ', updatePos);
-              console.log(updateEntry);
               updateEntry.updateContent();
             }
             this.logbookScrollService.updateViewportEstimate();
