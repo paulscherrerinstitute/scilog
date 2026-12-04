@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { Component, ElementRef, Inject, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogContent } from '@angular/material/dialog';
 import { LogbookItemDataService } from '@shared/remote-data.service';
@@ -20,9 +21,9 @@ import { ScicatExportComponent } from './scicat-export/scicat-export.component';
 })
 export class ExportDialogComponent {
   config: any;
-  inProgress = false;
-  errMessage?: string = undefined;
-  showScicatExport = false;
+  readonly inProgress = signal(false);
+  readonly errMessage = signal<string | undefined>(undefined);
+  readonly showScicatExport = signal(false);
 
   @ViewChild('downloadLink') private downloadLink: ElementRef;
 
@@ -46,8 +47,9 @@ export class ExportDialogComponent {
   }
 
   async exportData(option: 'pdf' | 'eln') {
-    this.inProgress = true;
-    this.errMessage = undefined;
+    if (this.inProgress()) return;
+    this.inProgress.set(true);
+    this.errMessage.set(undefined);
     try {
       const blob =
         option === 'pdf'
@@ -65,9 +67,9 @@ export class ExportDialogComponent {
       this.close();
     } catch (err) {
       console.error('Export failed', err);
-      this.errMessage = await this.describeError(err);
+      this.errMessage.set(await this.describeError(err));
     } finally {
-      this.inProgress = false;
+      this.inProgress.set(false);
     }
   }
 

@@ -1,3 +1,4 @@
+import { ChangeDetectorRef, inject } from '@angular/core';
 import {
   Component,
   OnInit,
@@ -35,6 +36,7 @@ import { MatButton } from '@angular/material/button';
   ],
 })
 export class CollectionWidgetComponent implements OnInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   @Output() collectionSelection = new EventEmitter<CollectionConfig>();
 
   @Input()
@@ -57,6 +59,7 @@ export class CollectionWidgetComponent implements OnInit {
       'load',
       () => {
         this.imageToShow = reader.result;
+        this.cdr.markForCheck();
       },
       false,
     );

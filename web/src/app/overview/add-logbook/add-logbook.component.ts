@@ -1,3 +1,4 @@
+import { ChangeDetectorRef, inject } from '@angular/core';
 import {
   Component,
   ElementRef,
@@ -117,6 +118,7 @@ function groupCreationValidator(
   ],
 })
 export class AddLogbookComponent implements OnInit, OnDestroy {
+  private readonly cdr = inject(ChangeDetectorRef);
   logbook: Logbooks;
 
   // general form settings and variables
@@ -286,6 +288,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     let data = await this.logbookDataService.getLocations();
     if (data.length > 0) {
       this.availLocations = data[0].subsnippets;
+      this.cdr.markForCheck();
     }
   }
 
@@ -295,6 +298,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
       'load',
       () => {
         this.imageToShow = reader.result;
+        this.cdr.markForCheck();
       },
       false,
     );

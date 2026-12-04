@@ -1,3 +1,4 @@
+import { ChangeDetectorRef, inject } from '@angular/core';
 import {
   Component,
   OnInit,
@@ -46,6 +47,7 @@ import { MatButton } from '@angular/material/button';
   ],
 })
 export class LogbookWidgetComponent implements OnInit, AfterViewInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   @Output() logbookSelection = new EventEmitter<string>();
   @Output() logbookEdit = new EventEmitter<Logbooks>();
   @Output() logbookDelete = new EventEmitter<string>();
@@ -74,6 +76,7 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
   ngAfterViewInit() {
     setTimeout(() => {
       this.isOverflowing = this.isOverflown(this.cardHeader);
+      this.cdr.markForCheck();
     });
   }
 
@@ -83,6 +86,7 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
       'load',
       () => {
         this.imageToShow = reader.result;
+        this.cdr.markForCheck();
       },
       false,
     );
@@ -97,6 +101,7 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
     let data = await this.logbookItemDataService.getImage(this.logbook.thumbnail);
     this.createImageFromBlob(data);
     this.isImageLoading = false;
+    this.cdr.markForCheck();
   }
 
   selection() {

@@ -1,6 +1,5 @@
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
-import { Component, Input, NgZone, ViewChild, ChangeDetectionStrategy } from '@angular/core';
-import { take } from 'rxjs/operators';
+import { Component, Input, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { Basesnippets } from '@model/basesnippets';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -28,10 +27,8 @@ export class SnippetInfoSectionComponent {
   infoFieldsCreated = ['createdBy', 'createdAt'];
   infoFieldsUpdated = ['updatedBy', 'updatedAt'];
 
-  constructor(private _ngZone: NgZone) {}
-
   triggerResize() {
     // Wait for changes to be applied, then trigger textarea resize.
-    this._ngZone.onStable.pipe(take(1)).subscribe(() => this.autosize.resizeToFitContent(true));
+    requestAnimationFrame(() => this.autosize?.resizeToFitContent(true));
   }
 }

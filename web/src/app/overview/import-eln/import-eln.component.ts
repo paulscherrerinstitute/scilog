@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import {
   MatDialogRef,
   MatDialogTitle,
@@ -50,6 +51,7 @@ const ACCEPTED_EXTENSIONS = ['.eln', '.zip'];
   ],
 })
 export class ImportElnComponent implements OnInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   private logbookDataService = inject(LogbookDataService);
   private snackBar = inject(SnackbarService);
   private dialogRef = inject<MatDialogRef<ImportElnComponent>>(MatDialogRef);
@@ -68,6 +70,7 @@ export class ImportElnComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     const locations = await this.logbookDataService.getLocations();
     this.availLocations = locations?.[0]?.subsnippets ?? [];
+    this.cdr.markForCheck();
   }
 
   get canImport(): boolean {
@@ -137,6 +140,7 @@ export class ImportElnComponent implements OnInit {
       }
     } finally {
       this.inProgress = false;
+      this.cdr.markForCheck();
     }
   }
 }

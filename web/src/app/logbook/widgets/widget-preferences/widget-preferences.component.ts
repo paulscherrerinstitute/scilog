@@ -3,7 +3,6 @@ import {
   OnInit,
   Inject,
   ViewChild,
-  NgZone,
   ElementRef,
   ChangeDetectorRef,
   AfterViewInit,
@@ -136,7 +135,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     private dataService: WidgetPreferencesDataService,
     private logbookDataService: LogbookDataService,
     @Inject(MAT_DIALOG_DATA) data,
-    private _ngZone: NgZone,
     protected changeDetectorRef: ChangeDetectorRef,
     private appConfigService: AppConfigService,
   ) {
@@ -229,6 +227,7 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     }
     const logs = await this.logbookDataService.getLogbooksInfo(this.data.filter.additionalLogbooks);
     this.additionalLogbooks.push(...logs);
+    this.changeDetectorRef.markForCheck();
   }
 
   private async setUpTargetLogbook() {
@@ -237,6 +236,7 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     }
     const log = await this.logbookDataService.getLogbookInfo(this.data.filter.targetId);
     this.filterBasics.get('logbook').setValue(log);
+    this.changeDetectorRef.markForCheck();
   }
 
   ngAfterViewInit() {
@@ -259,10 +259,12 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
       map((name) => (name ? this._filter(name) : this.snippetViewerOptions.slice())),
     );
     console.log(this.snippetViewerOptions);
+    this.changeDetectorRef.markForCheck();
   }
 
   async setupLogbookSelection() {
     await this.logbookInfo.getAvailLogbooks();
+    this.changeDetectorRef.markForCheck();
     // taget logbooks
     this.filteredLogbooks = this.filterBasics.get('logbook').valueChanges.pipe(
       startWith(''),
@@ -440,7 +442,7 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
 
   triggerResize() {
     // Wait for changes to be applied, then trigger textarea resize.
-    this._ngZone.onStable.pipe(take(1)).subscribe(() => this.autosize.resizeToFitContent(true));
+    requestAnimationFrame(() => this.autosize?.resizeToFitContent(true));
   }
 
   applyChanges($event) {

@@ -1,3 +1,4 @@
+import { ChangeDetectorRef, inject } from '@angular/core';
 import { Component, computed, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { MatSelectChange, MatSelect, MatOption } from '@angular/material/select';
 import {
@@ -42,6 +43,7 @@ import { SnackbarService } from '@shared/snackbar.service';
   ],
 })
 export class ScicatViewerComponent implements OnInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   constructor(
     private scicatService: ScicatService,
     private logbookInfoService: LogbookInfoService,
@@ -80,9 +82,11 @@ export class ScicatViewerComponent implements OnInit {
     this.scicatService.getMyself().subscribe({
       next: (data: ScicatUser) => {
         this.scicatUser = data;
+        this.cdr.markForCheck();
       },
       error: (_err) => {
         this.scicatUser = null;
+        this.cdr.markForCheck();
       },
     });
 
@@ -162,10 +166,12 @@ export class ScicatViewerComponent implements OnInit {
       next: (data: Dataset) => {
         this.selectedDataset = data;
         this.datasetFetching = false;
+        this.cdr.markForCheck();
       },
       error: () => {
         this.snackbarService.showSnackbarMessage('Error fetching dataset details', 'warning');
         this.datasetFetching = false;
+        this.cdr.markForCheck();
       },
     });
   }

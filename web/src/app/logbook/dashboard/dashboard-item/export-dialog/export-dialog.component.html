@@ -1,8 +1,8 @@
 <mat-dialog-content>
-  @if (showScicatExport) {
+  @if (showScicatExport()) {
     <app-scicat-export [logbookId]="config.filter.targetId" (closed)="close()"></app-scicat-export>
   } @else {
-    @if (inProgress) {
+    @if (inProgress()) {
       <div>
         <mat-progress-bar mode="query" [color]="'accent'"></mat-progress-bar>
       </div>
@@ -11,21 +11,21 @@
       <h2>Export logbook</h2>
       <div>
         <button mat-button (click)="close()">Cancel</button>
-        <button mat-button [disabled]="inProgress" (click)="exportData('pdf')">
+        <button mat-button [disabled]="inProgress()" (click)="exportData('pdf')">
           Export to PDF
         </button>
-        <button mat-button [disabled]="inProgress" (click)="exportData('eln')">
+        <button mat-button [disabled]="inProgress()" (click)="exportData('eln')">
           Export to ELN
         </button>
         @if (scicatEnabled) {
-          <button mat-button [disabled]="inProgress" (click)="showScicatExport = true">
+          <button mat-button [disabled]="inProgress()" (click)="showScicatExport.set(true)">
             Export to SciCat
           </button>
         }
       </div>
     </div>
-    @if (this.errMessage) {
-      <div class="error-message">{{ this.errMessage }}</div>
+    @if (this.errMessage()) {
+      <div class="error-message">{{ this.errMessage() }}</div>
     }
   }
   <a class="download-link" #downloadLink></a>

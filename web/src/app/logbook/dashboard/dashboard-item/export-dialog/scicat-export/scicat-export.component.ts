@@ -1,11 +1,5 @@
-import {
-  Component,
-  EventEmitter,
-  Input,
-  OnInit,
-  Output,
-  ChangeDetectionStrategy,
-} from '@angular/core';
+import { signal, computed, input, output } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatAnchor, MatButton } from '@angular/material/button';
@@ -36,21 +30,21 @@ import { ScicatAuthService } from '@shared/auth-services/scicat-auth.service';
   ],
 })
 export class ScicatExportComponent implements OnInit {
-  @Input() logbookId: string;
-  @Output() closed = new EventEmitter<void>();
+  readonly logbookId = input.required<string>();
+  readonly closed = output<void>();
 
-  inProgress = false;
-  loadingGroups = false;
-  accessGroups: string[] = [];
-  ownerGroup: string | null = null;
+  readonly inProgress = signal(false);
+  readonly loadingGroups = signal(false);
+  readonly accessGroups = signal<string[]>([]);
+  readonly ownerGroup = signal<string | null>(null);
   readonly maxLinkedDatasets = 100;
-  loadingLinkedDatasets = false;
-  linkedDatasetPids: string[] = [];
-  linkedDatasetsError = false;
-  createdPid: string | null = null;
-  datasetUrl: string | null = null;
-  errorMessage: string | null = null;
-  showResult = false;
+  readonly loadingLinkedDatasets = signal(false);
+  readonly linkedDatasetPids = signal<string[]>([]);
+  readonly linkedDatasetsError = signal(false);
+  readonly createdPid = signal<string | null>(null);
+  readonly datasetUrl = signal<string | null>(null);
+  readonly errorMessage = signal<string | null>(null);
+  readonly showResult = signal(false);
 
   constructor(
     private logbookItemDataService: LogbookItemDataService,
@@ -67,77 +61,81 @@ export class ScicatExportComponent implements OnInit {
     }
   }
 
-  get canSubmit(): boolean {
+  readonly canSubmit = computed(() => {
     return (
-      !!this.ownerGroup &&
-      !this.inProgress &&
-      !this.loadingLinkedDatasets &&
-      !this.linkedDatasetsError
+      !!this.ownerGroup() &&
+      !this.inProgress() &&
+      !this.loadingLinkedDatasets() &&
+      !this.linkedDatasetsError()
     );
-  }
+  });
 
-  get linkedDatasetsLimitReached(): boolean {
-    return this.linkedDatasetPids.length >= this.maxLinkedDatasets;
-  }
+  readonly linkedDatasetsLimitReached = computed(() => {
+    return this.linkedDatasetPids().length >= this.maxLinkedDatasets;
+  });
 
   private async loadLinkedDatasets(): Promise<void> {
-    this.loadingLinkedDatasets = true;
-    this.linkedDatasetsError = false;
+    this.loadingLinkedDatasets.set(true);
+    this.linkedDatasetsError.set(false);
     try {
-      this.linkedDatasetPids = await firstValueFrom(
-        this.scicatService
-          .getUserLinkedDatasetsSummary(this.logbookId, this.maxLinkedDatasets)
-          .pipe(map((datasets) => datasets.map((dataset) => dataset.pid))),
+      this.linkedDatasetPids.set(
+        await firstValueFrom(
+          this.scicatService
+            .getUserLinkedDatasetsSummary(this.logbookId(), this.maxLinkedDatasets)
+            .pipe(map((datasets) => datasets.map((dataset) => dataset.pid))),
+        ),
       );
     } catch (err) {
-      this.linkedDatasetPids = [];
-      this.linkedDatasetsError = true;
+      this.linkedDatasetPids.set([]);
+      this.linkedDatasetsError.set(true);
     } finally {
-      this.loadingLinkedDatasets = false;
+      this.loadingLinkedDatasets.set(false);
     }
   }
 
   private async loadAccessGroups(): Promise<void> {
-    this.loadingGroups = true;
+    this.loadingGroups.set(true);
     try {
       const user = await firstValueFrom(this.scicatService.getMyself());
-      this.accessGroups = user?.profile?.accessGroups ?? [];
+      this.accessGroups.set(user?.profile?.accessGroups ?? []);
       // SciCat access groups can differ from the SciLog ownerGroup, so only preselect the
       // logbook's ownerGroup when the user actually has it as a SciCat access group.
       const logbookOwnerGroup = this.logbookInfoService.logbookInfo?.ownerGroup;
-      this.ownerGroup = this.accessGroups.includes(logbookOwnerGroup) ? logbookOwnerGroup : null;
+      this.ownerGroup.set(
+        this.accessGroups().includes(logbookOwnerGroup) ? logbookOwnerGroup : null,
+      );
     } catch (err) {
-      this.accessGroups = [];
-      this.ownerGroup = null;
+      this.accessGroups.set([]);
+      this.ownerGroup.set(null);
       this.snackBar.showSnackbarMessage(
         'Could not load your SciCat access groups. Please make sure you are logged in to SciCat.',
         'warning',
       );
     } finally {
-      this.loadingGroups = false;
+      this.loadingGroups.set(false);
     }
   }
 
   async submit(): Promise<void> {
-    if (!this.canSubmit) return;
-    this.inProgress = true;
-    this.errorMessage = null;
+    if (!this.canSubmit()) return;
+    this.inProgress.set(true);
+    this.errorMessage.set(null);
     try {
       const zip = await this.logbookItemDataService.exportScicatRoCrate(
-        this.logbookId,
-        this.linkedDatasetPids,
+        this.logbookId(),
+        this.linkedDatasetPids(),
       );
-      const pid = await firstValueFrom(this.rocrateService.importRoCrate(zip, this.ownerGroup));
-      this.createdPid = pid;
-      this.datasetUrl = this.scicatService.getDatasetDetailPageUrl(pid);
+      const pid = await firstValueFrom(this.rocrateService.importRoCrate(zip, this.ownerGroup()));
+      this.createdPid.set(pid);
+      this.datasetUrl.set(this.scicatService.getDatasetDetailPageUrl(pid));
       this.snackBar.showSnackbarMessage('Dataset created in SciCat', 'resolved');
     } catch (err) {
-      this.createdPid = null;
-      this.errorMessage = this.describeError(err);
+      this.createdPid.set(null);
+      this.errorMessage.set(this.describeError(err));
       this.snackBar.showSnackbarMessage('Export to SciCat failed', 'warning');
     } finally {
-      this.inProgress = false;
-      this.showResult = true;
+      this.inProgress.set(false);
+      this.showResult.set(true);
     }
   }
 
