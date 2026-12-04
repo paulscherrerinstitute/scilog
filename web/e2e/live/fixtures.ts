@@ -4,6 +4,7 @@ import {
   type APIRequestContext,
   type BrowserContext,
   type Frame,
+  type Locator,
   type Page,
   type Request,
   type WebSocket,
@@ -17,6 +18,8 @@ export { expect };
 export const frontendURL = liveConfig.frontendBaseURL;
 export const apiURL = liveConfig.lbBaseURL;
 const reloadingPages = new WeakSet<Page>();
+const resizeObserverMessage = 'ResizeObserver loop completed with undelivered notifications.';
+const lastResizeObserverError = new WeakMap<Page, number>();
 
 const { username, email: principal, password } = functionalAccounts[0];
 export { principal, password };
@@ -52,12 +55,32 @@ export const test = base.extend<{ book: LiveBook }>({
     });
     const errors: string[] = [];
     const contexts: BrowserContext[] = [];
+    const resizeNotifications: { page: string; time: number }[] = [];
+    const resizeBursts = new WeakMap<Page, { start: number; last: number; reported: boolean }>();
     const observeErrors = (browserContext: BrowserContext) => {
       const observePage = (page: Page) =>
         page.on('pageerror', (error) => {
           // Intentional navigation tears down the old document. Resume the
           // strict error check as soon as the replacement document commits.
           if (reloadingPages.has(page)) return;
+          // This notification can mean layout was deferred to the next frame.
+          // Keep other errors strict, and reject a sustained notification stream.
+          if (error.message === resizeObserverMessage) {
+            const now = Date.now();
+            lastResizeObserverError.set(page, now);
+            resizeNotifications.push({ page: page.url(), time: now });
+            let burst = resizeBursts.get(page);
+            if (!burst || now - burst.last > 300) {
+              burst = { start: now, last: now, reported: false };
+              resizeBursts.set(page, burst);
+            }
+            burst.last = now;
+            if (now - burst.start >= 1000 && !burst.reported) {
+              errors.push('ResizeObserver notifications continued for at least one second');
+              burst.reported = true;
+            }
+            return;
+          }
           errors.push(error.message);
         });
       browserContext.pages().forEach(observePage);
@@ -130,6 +153,12 @@ export const test = base.extend<{ book: LiveBook }>({
       await use({ id, api, token, newContext });
       expect(errors, 'No uncaught browser errors').toEqual([]);
     } finally {
+      if (resizeNotifications.length) {
+        await testInfo.attach('resize-observer-notifications', {
+          body: JSON.stringify(resizeNotifications),
+          contentType: 'application/json',
+        });
+      }
       try {
         await Promise.all(contexts.map((browserContext) => browserContext.close()));
         if (id) await expect(await api.delete(`logbooks/${id}`)).toBeOK();
@@ -139,6 +168,40 @@ export const test = base.extend<{ book: LiveBook }>({
     }
   },
 });
+
+// Require a continuous quiet interval, rather than a fixed number of frames.
+// The deadline also catches geometry oscillation without observer errors.
+export async function waitForEditorLayout(page: Page, editor: Locator, toolbar: Locator) {
+  let previous = '';
+  let stableSince = Date.now();
+  await expect
+    .poll(
+      async () => {
+        const geometry = JSON.stringify(
+          await Promise.all(
+            [editor, toolbar].map((locator) =>
+              locator.evaluate((element) => {
+                const { x, y, width, height } = element.getBoundingClientRect();
+                return { x, y, width, height };
+              }),
+            ),
+          ),
+        );
+        const now = Date.now();
+        if (geometry !== previous) {
+          previous = geometry;
+          stableSince = now;
+        }
+        return now - Math.max(stableSince, lastResizeObserverError.get(page) ?? 0) >= 300;
+      },
+      {
+        message: 'Editor layout and ResizeObserver notifications settle',
+        timeout: 5000,
+        intervals: [50],
+      },
+    )
+    .toBe(true);
+}
 
 // Verify an actual insertion frame and its rendered result, rather than assuming
 // that an open socket, heartbeat or initial HTTP snapshot means the join is ready.
