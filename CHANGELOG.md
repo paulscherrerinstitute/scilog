@@ -1,3 +1,10 @@
+## [5.2.1](https://github.com/paulscherrerinstitute/scilog/compare/v5.2.0...v5.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency isort to v9 ([#808](https://github.com/paulscherrerinstitute/scilog/issues/808)) ([a71a2d1](https://github.com/paulscherrerinstitute/scilog/commit/a71a2d1f77a7df5acca4c83ad0874f620ba2e61d))
+
 # [5.2.0](https://github.com/paulscherrerinstitute/scilog/compare/v5.1.0...v5.2.0) (2026-12-01)
 
 
