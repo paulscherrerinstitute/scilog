@@ -1,4 +1,11 @@
-import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  effect,
+  HostListener,
+  OnInit,
+  OnDestroy,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import {
   CompactType,
   DisplayGrid,
@@ -114,7 +121,11 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
     private router: Router,
     private views: ViewsService,
     private hotkeys: Hotkeys,
-  ) {}
+  ) {
+    effect(() => {
+      this.dashboard = (this.views.widgets() ?? []).map((widget) => ({ ...widget }));
+    });
+  }
 
   ngOnInit(): void {
     this.optionsEdit = JSON.parse(JSON.stringify(this.options)); // seriously??? I cannot believe that's the only way to perform a deep copy of an object
@@ -132,14 +143,6 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
           this.addItemToDashboard('right');
           console.log('adding widget');
         }),
-    );
-    this.subscriptions.push(
-      this.views.currentWidgetConfigs.subscribe((config) => {
-        if (config != null) {
-          console.log(config);
-          this.dashboard = config;
-        }
-      }),
     );
     console.log(this.optionsEdit);
     console.log(this.options);
@@ -174,6 +177,7 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   }
 
   addItemToDashboard(position = null): void {
+    if (!this.editMode) this.editGrid();
     if (position == null) {
       this.dashboard.push({
         x: 0,

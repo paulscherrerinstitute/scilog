@@ -1,4 +1,5 @@
-import { Injectable, OnDestroy } from '@angular/core';
+import { Injectable, OnDestroy, signal } from '@angular/core';
+import { v4 as uuid } from 'uuid';
 import { BehaviorSubject, Subscription } from 'rxjs';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Logbooks } from '@model/logbooks';
@@ -10,14 +11,17 @@ import { ViewDataService } from '@shared/remote-data.service';
   providedIn: 'root',
 })
 export class ViewsService implements OnDestroy {
-  widgetConfigs: WidgetConfig[] = [];
-  private widgetConfigSource = new BehaviorSubject(this.widgetConfigs);
+  private readonly widgetConfig = signal<WidgetConfig[]>([]);
+  readonly widgets = this.widgetConfig.asReadonly();
+  private readonly widgetConfigSource = new BehaviorSubject(this.widgets());
+  // Timeline and route-driven consumers still use synchronous configuration delivery.
   public currentWidgetConfigs = this.widgetConfigSource.asObservable();
   public views: Views[] = [];
   private _currentView: Views = null;
   subscriptions: Subscription[] = [];
   personalViewIndex: number = null;
   private currentLogbook: Logbooks = null;
+  private loadSequence = 0;
 
   defaultConfig: WidgetConfig[];
 
@@ -66,45 +70,43 @@ export class ViewsService implements OnDestroy {
     ];
   }
 
-  // get all views for a specific logbook
+  private publishWidgets(widgets: WidgetConfig[]) {
+    this.widgetConfig.set(widgets);
+    this.widgetConfigSource.next(widgets);
+  }
+
+  // Publish only a complete snapshot for the most recently selected logbook.
   async getLogbookViews(logbook: Logbooks) {
+    const sequence = ++this.loadSequence;
     this.currentLogbook = logbook;
-
-    if (logbook != null) {
-      // get user views
-      let userViews = await this.dataService.getViews(logbook.id);
-      userViews.forEach((view) => {
-        this.views.push(view);
-      });
-
-      // get location views
-      let locationViews = await this.dataService.getViews(logbook.location);
-      locationViews.forEach((view) => {
-        this.views.push(view);
-      });
-
-      // create default view if all of the above are not defined
-      if (this.views.length == 0) {
-        this.views.push({
+    if (!logbook) {
+      this.views = [];
+      this._currentView = null;
+      this.publishWidgets(null);
+      this.personalViewIndex = null;
+      return;
+    }
+    const userViews = await this.dataService.getViews(logbook.id);
+    if (sequence !== this.loadSequence) return;
+    const locationViews = await this.dataService.getViews(logbook.location);
+    if (sequence !== this.loadSequence) return;
+    this.views = [...userViews, ...locationViews];
+    if (this.views.length === 0) {
+      this.views = [
+        {
           name: this.userPreferences.userInfo.username + '_personal',
           ownerGroup: this.userPreferences.userInfo.username,
           snippetType: 'view',
-          parentId: this.currentLogbook.id,
+          parentId: logbook.id,
           configuration: {
             widgetConfig: JSON.parse(JSON.stringify(this.defaultConfig)),
             isTemplate: true,
           },
-        });
-      }
-      this.setView();
-      this.getPersonalView();
-    } else {
-      // unset views
-      this.views = [];
-      this._currentView = null;
-      this.widgetConfigSource.next(null);
-      this.personalViewIndex = null;
+        },
+      ];
     }
+    this.setView();
+    this.getPersonalView();
   }
 
   public get view(): Views {
@@ -112,16 +114,18 @@ export class ViewsService implements OnDestroy {
   }
 
   public updateWidgetConfig(config: WidgetItemConfig, index: number) {
-    this.widgetConfigs[index].config = config;
-    this.widgetConfigSource.next(this.widgetConfigs);
-    console.log('new config: ', this.widgetConfigs);
-    this.updateView(this.widgetConfigs);
-    this.saveView();
+    const widgets = this.widgets();
+    if (!widgets?.[index]) return;
+    this.updateAllWidgets(
+      widgets.map((widget, i) => (i === index ? { ...widget, config } : widget)),
+    );
   }
 
   public updateAllWidgets(config: WidgetConfig[]) {
-    this.updateView(config);
-    this.saveView();
+    const widgets = this.withWidgetIds(config);
+    this.updateView(widgets);
+    this.publishWidgets(widgets);
+    void this.saveView();
   }
 
   public setView(index: number = null) {
@@ -138,14 +142,22 @@ export class ViewsService implements OnDestroy {
     if (this._currentView.configuration.isTemplate) {
       this.updateWidgetConfigTemplate();
     }
-    // broadcast new widgetConfig
-    console.log(this.views);
-    this.widgetConfigs = this._currentView.configuration.widgetConfig;
-    this.widgetConfigSource.next(this.widgetConfigs);
+    const widgets = this.withWidgetIds(this._currentView.configuration.widgetConfig);
+    this.updateView(widgets);
+    this.publishWidgets(widgets);
   }
 
   private updateView(config: WidgetConfig[]) {
     this._currentView.configuration.widgetConfig = config;
+  }
+
+  private withWidgetIds(widgets: WidgetConfig[]) {
+    const seen = new Set<string>();
+    return widgets.map((widget) => {
+      const widgetId = widget.widgetId && !seen.has(widget.widgetId) ? widget.widgetId : uuid();
+      seen.add(widgetId);
+      return widget.widgetId === widgetId ? widget : { ...widget, widgetId };
+    });
   }
 
   private async saveView(viewIndex: number = null) {
@@ -162,7 +174,7 @@ export class ViewsService implements OnDestroy {
           snippetType: 'view',
           parentId: this.currentLogbook.id,
           configuration: {
-            widgetConfig: this.widgetConfigs,
+            widgetConfig: this.widgets(),
             isTemplate: false,
           },
         };
@@ -183,7 +195,7 @@ export class ViewsService implements OnDestroy {
           name: this.userPreferences.userInfo.username + '_personal',
           snippetType: 'view',
           configuration: {
-            widgetConfig: this.widgetConfigs,
+            widgetConfig: this.widgets(),
             isTemplate: false,
           },
         };

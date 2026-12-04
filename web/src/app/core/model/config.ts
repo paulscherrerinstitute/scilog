@@ -1,4 +1,5 @@
 export interface WidgetConfig {
+  widgetId?: string;
   cols: number;
   rows: number;
   y: number;

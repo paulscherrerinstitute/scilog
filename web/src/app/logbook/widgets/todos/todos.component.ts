@@ -53,8 +53,12 @@ export class TodosComponent implements OnInit, OnDestroy {
       this.views.currentWidgetConfigs.subscribe((config) => {
         if (this.notificationSubscription == null) {
           console.log(this.logbookInfo.logbookInfo);
-          let configTasks = config[this.configIndex].config;
-          configTasks.filter.snippetType = ['task'];
+          const widgetConfig = config?.[this.configIndex]?.config;
+          if (!widgetConfig) return;
+          const configTasks = {
+            ...widgetConfig,
+            filter: { ...widgetConfig.filter, snippetType: ['task'] },
+          };
 
           this.notificationSubscription = this.notificationService
             .getNotification(this.logbookInfo.logbookInfo.id, configTasks)

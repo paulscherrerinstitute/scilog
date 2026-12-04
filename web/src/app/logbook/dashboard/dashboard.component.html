@@ -8,7 +8,7 @@
     <button
       mat-stroked-button
       (click)="editGrid()"
-      [ngStyle]="{ visibility: mobile ? 'hidden' : 'visible' }"
+      [ngStyle]="{ visibility: mobile && !editMode ? 'hidden' : 'visible' }"
     >
       {{ editGridText }}
     </button>
@@ -17,7 +17,7 @@
     [options]="editMode ? optionsEdit : options"
     [ngClass]="editMode ? 'gridster-edit' : 'gridster'"
   >
-    @for (item of dashboard; track item; let i = $index) {
+    @for (item of dashboard; track item.widgetId ?? item; let i = $index) {
       @if (editMode || item.config.general.type !== 'graph') {
         <gridster-item [item]="item" class="gridster-item">
           @if (!editMode) {

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { DashboardComponent } from './dashboard.component';
 import { DashboardItemComponent } from './dashboard-item/dashboard-item.component';
+import { ViewsService } from '@shared/views.service';
 import { By } from '@angular/platform-browser';
 import { RouterTestingModule } from '@angular/router/testing';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -52,6 +53,32 @@ describe('DashboardComponent', () => {
     component.editMode = true;
     fixture.detectChanges();
     expect(fixture.debugElement.queryAll(By.css('gridster-item')).length).toBe(3);
+  });
+
+  it('keeps shortcut-created widgets in the editable layout until it is published', () => {
+    const views = TestBed.inject(ViewsService);
+    const publish = spyOn(views, 'updateAllWidgets');
+    component.dashboard = [
+      {
+        x: 0,
+        y: 0,
+        cols: 1,
+        rows: 1,
+        config: { general: { type: 'logbook' }, filter: {}, view: {} },
+      },
+    ];
+    component.mobile = true;
+    component.addItemToDashboard('right');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('.dashboard-edit button:last-child').style.visibility,
+    ).toBe('visible');
+    expect(component.editMode).toBeTrue();
+    expect(component.dashboard.length).toBe(2);
+    expect(publish).not.toHaveBeenCalled();
+    component.editGrid();
+    expect(component.editMode).toBeFalse();
+    expect(publish).toHaveBeenCalledOnceWith(component.dashboard);
   });
 
   it('should set mobile', () => {

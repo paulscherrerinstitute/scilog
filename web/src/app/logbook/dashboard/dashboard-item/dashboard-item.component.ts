@@ -108,7 +108,7 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = false;
     dialogConfig.disableClose = true;
-    dialogConfig.data = { config: this.config };
+    dialogConfig.data = { config: structuredClone(this.config) };
     const dialogRef = this.dialog.open(WidgetPreferencesComponent, dialogConfig);
     let data = await dialogRef.afterClosed().toPromise();
     if (data) {
