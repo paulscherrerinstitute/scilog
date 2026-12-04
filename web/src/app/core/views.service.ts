@@ -1,6 +1,5 @@
-import { Injectable, OnDestroy, signal } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { v4 as uuid } from 'uuid';
-import { BehaviorSubject, Subscription } from 'rxjs';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Logbooks } from '@model/logbooks';
 import { Views } from '@model/views';
@@ -10,15 +9,11 @@ import { ViewDataService } from '@shared/remote-data.service';
 @Injectable({
   providedIn: 'root',
 })
-export class ViewsService implements OnDestroy {
+export class ViewsService {
   private readonly widgetConfig = signal<WidgetConfig[]>([]);
   readonly widgets = this.widgetConfig.asReadonly();
-  private readonly widgetConfigSource = new BehaviorSubject(this.widgets());
-  // Timeline and route-driven consumers still use synchronous configuration delivery.
-  public currentWidgetConfigs = this.widgetConfigSource.asObservable();
   public views: Views[] = [];
   private _currentView: Views = null;
-  subscriptions: Subscription[] = [];
   personalViewIndex: number = null;
   private currentLogbook: Logbooks = null;
   private loadSequence = 0;
@@ -72,7 +67,6 @@ export class ViewsService implements OnDestroy {
 
   private publishWidgets(widgets: WidgetConfig[]) {
     this.widgetConfig.set(widgets);
-    this.widgetConfigSource.next(widgets);
   }
 
   // Publish only a complete snapshot for the most recently selected logbook.
@@ -230,13 +224,5 @@ export class ViewsService implements OnDestroy {
         }
       }
     }
-  }
-
-  ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
-    });
   }
 }

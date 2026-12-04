@@ -53,7 +53,6 @@ const getConfig = () => ({});
 
 export class ViewsServiceMock {
   readonly widgets = signal<WidgetConfig[]>([]);
-  currentWidgetConfigs = of<WidgetConfig[]>([]);
   public views: Views[] = [];
   private _currentView: Views = null;
   personalViewIndex: number = null;
@@ -209,7 +208,6 @@ describe('LogbookItemComponent', () => {
   beforeEach(waitForAsync(() => {
     viewsSpy = jasmine.createSpyObj('ViewsService', ['getLogbookViews'], {
       widgets: signal(defaultConfig),
-      currentWidgetConfigs: of(defaultConfig),
     });
 
     logbookItemDataServiceSpy = jasmine.createSpyObj('LogbookItemDataService', [
