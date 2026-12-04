@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import {
   ComponentFixture,
   TestBed,
@@ -17,7 +18,7 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { SnackbarService } from '@shared/snackbar.service';
 import { ActivatedRoute } from '@angular/router';
-import { Observable, BehaviorSubject, Subject } from 'rxjs';
+import { Subject } from 'rxjs';
 import { of } from 'rxjs';
 import { ParamMap } from '@angular/router';
 import { WidgetConfig } from '@model/config';
@@ -51,9 +52,8 @@ class LogbookInfoServiceMock {
 const getConfig = () => ({});
 
 export class ViewsServiceMock {
-  widgetConfigs: WidgetConfig[] = [];
-  private widgetConfigSource = new BehaviorSubject(this.widgetConfigs);
-  public currentWidgetConfigs: Observable<WidgetConfig[]>;
+  readonly widgets = signal<WidgetConfig[]>([]);
+  currentWidgetConfigs = of<WidgetConfig[]>([]);
   public views: Views[] = [];
   private _currentView: Views = null;
   personalViewIndex: number = null;
@@ -101,8 +101,7 @@ export class ViewsServiceMock {
         },
       },
     ];
-    this.currentWidgetConfigs = of(this.defaultConfig);
-    this.widgetConfigSource.next(this.defaultConfig);
+    this.widgets.set(this.defaultConfig);
   }
 }
 
@@ -208,12 +207,16 @@ describe('LogbookItemComponent', () => {
     snapshot: { queryParams: { id: '1234' } },
   };
   beforeEach(waitForAsync(() => {
-    viewsSpy = jasmine.createSpyObj('ViewsService', ['getLogbookViews']);
+    viewsSpy = jasmine.createSpyObj('ViewsService', ['getLogbookViews'], {
+      widgets: signal(defaultConfig),
+      currentWidgetConfigs: of(defaultConfig),
+    });
 
     logbookItemDataServiceSpy = jasmine.createSpyObj('LogbookItemDataService', [
       'uploadParagraph',
       'getCount',
     ]);
+    logbookItemDataServiceSpy.getCount.and.resolveTo({ count: 10 });
     scrollServiceSpy = jasmine.createSpyObj('LogbookScrollService', [
       'initialize',
       'updateViewportEstimate',
@@ -255,9 +258,8 @@ describe('LogbookItemComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(LogbookItemComponent);
     component = fixture.componentInstance;
-    component['views'].currentWidgetConfigs = of(defaultConfig);
     component.config = defaultConfig[1].config;
-    component.configIndex = 1;
+    fixture.componentRef.setInput('configIndex', 1);
     component.logbookCount = 10;
     component['renderer'] = { setStyle: () => true } as unknown as Renderer2;
     window.innerWidth = 2000;
@@ -506,15 +508,57 @@ describe('LogbookItemComponent', () => {
     expect(component['pendingSubsnippets'].size).toBe(0);
   }));
 
+  it('does not fetch a count or reconnect a superseded configuration', async () => {
+    let resolveInitialize: () => void;
+    const count = jasmine.createSpy('getCount').and.resolveTo({ count: 42 });
+    const notifications = jasmine.createSpy('startNotificationManager');
+    const timeline = Object.assign(Object.create(LogbookItemComponent.prototype), {
+      destroyed: false,
+      searchJumpRequest: 0,
+      clearPendingSubsnippets: () => {},
+      logbookScrollService: {
+        clearSearchAnchor: () => {},
+        initialize: () => new Promise<void>((resolve) => (resolveInitialize = resolve)),
+      },
+      logbookItemDataService: { getCount: count },
+      startNotificationManager: notifications,
+    }) as LogbookItemComponent;
+    let active = true;
+    const pending = timeline['applyWidgetConfig'](defaultConfig[1], () => active);
+    active = false;
+    resolveInitialize();
+    await pending;
+    expect(count).not.toHaveBeenCalled();
+    expect(notifications).not.toHaveBeenCalled();
+  });
+
+  it('does not publish a delayed count or reconnect after destruction', async () => {
+    (component['views'] as any).widgets.set(null);
+    TestBed.tick();
+    let resolveCount: (result: { count: number }) => void;
+    spyOn(component.logbookScrollService, 'initialize').and.resolveTo();
+    spyOn(component['logbookItemDataService'], 'getCount').and.returnValue(
+      new Promise((resolve) => (resolveCount = resolve)),
+    );
+    const notifications = spyOn(component, 'startNotificationManager');
+    const pending = component['applyWidgetConfig'](defaultConfig[1], () => true);
+    await Promise.resolve();
+    component.ngOnDestroy();
+    resolveCount({ count: 42 });
+    await pending;
+    expect(component.logbookCount).toBe(10);
+    expect(notifications).not.toHaveBeenCalled();
+  });
+
   it('clears pending children and their timers on view change and destruction', fakeAsync(() => {
-    const configs = new Subject<WidgetConfig[]>();
-    component['views'].currentWidgetConfigs = configs;
+    const configs = (component['views'] as any).widgets;
     spyOn(component, 'startNotificationManager');
     logbookItemDataServiceSpy.getCount.and.resolveTo({ count: 0 });
-    component.updateViewSubscription();
+    flushMicrotasks();
     const remove = spyOn<any>(component, 'removePendingSubsnippet').and.callThrough();
     component['bufferSubsnippet']({ id: 'old', parentId: 'missing' });
-    configs.next(defaultConfig);
+    configs.set(defaultConfig.map((widget) => ({ ...widget })));
+    TestBed.tick();
     flushMicrotasks();
     expect(component['pendingSubsnippets'].size).toBe(0);
     component['bufferSubsnippet']({ id: 'new', parentId: 'missing' });

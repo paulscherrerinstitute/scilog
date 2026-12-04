@@ -1,6 +1,10 @@
 import {
   ChangeDetectorRef,
   Component,
+  computed,
+  effect,
+  input,
+  untracked,
   ElementRef,
   HostListener,
   Input,
@@ -24,7 +28,7 @@ import { trigger, state, style, animate, transition } from '@angular/animations'
 import { Basesnippets, Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { Subject, Subscription, BehaviorSubject, concatMap, merge, catchError, EMPTY } from 'rxjs';
+import { Subject, Subscription, concatMap, merge, catchError, EMPTY } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
 import { ClassicEditor } from '@shared/ckeditor/editor';
@@ -35,7 +39,7 @@ import { debounceTime } from 'rxjs/operators';
 import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { Hotkeys } from '@shared/hotkeys.service';
-import { WidgetItemConfig } from '@model/config';
+import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { TagService } from '@shared/tag.service';
 import { CKeditorConfig } from '@shared/ckeditor/ckeditor-config';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
@@ -131,8 +135,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input()
   config: WidgetItemConfig;
 
-  @Input()
-  configIndex: number;
+  readonly configIndex = input<number>();
 
   showLoadingCircle = true;
   viewOption = 'widgets';
@@ -156,7 +159,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     { snippet: Basesnippets; timer: ReturnType<typeof setTimeout> }
   >();
   postEntrySubscription: Subscription = null;
-  currentViewSubscription: Subscription = null;
   logbookId: string;
   targetId: string;
   mobile: boolean = false;
@@ -174,7 +176,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   autoScrollFraction = 0.4; // fraction of viewport height (==clientHeight) in which auto scrolling is enabled
   messagesEnabled = false;
-  searchObservable: BehaviorSubject<number> = null;
   isLightMode = false;
   isReadOnly = false;
 
@@ -199,6 +200,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   public Editor = ClassicEditor;
   public editorConfig = CKeditorConfig;
   dataEditor: any;
+  private configUpdate: Promise<void> | undefined;
 
   constructor(
     private data: AddContentService,
@@ -217,6 +219,33 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     private scrollToElementService: ScrollToElementService,
     private cdr: ChangeDetectorRef,
   ) {
+    const widget = computed(() => this.views.widgets()?.[this.configIndex()]);
+    effect((onCleanup) => {
+      const current = widget();
+      let active = true;
+      onCleanup(() => {
+        active = false;
+        this.clearPendingSubsnippets();
+        ++this.searchJumpRequest;
+        this.logbookScrollService.clearSearchAnchor();
+        this.changeStreamSubscriptions.forEach((subscription) => subscription.unsubscribe());
+        this.changeStreamSubscriptions = [];
+      });
+      if (!current) return;
+      untracked(() => {
+        const apply = () =>
+          active && !this.destroyed
+            ? this.applyWidgetConfig(current, () => active)
+            : Promise.resolve();
+        const update = (this.configUpdate ? this.configUpdate.then(apply) : apply()).catch(
+          (error) => console.error('Could not configure logbook timeline', error),
+        );
+        this.configUpdate = update;
+        void update.then(() => {
+          if (this.configUpdate === update) this.configUpdate = undefined;
+        });
+      });
+    });
     this.subscriptions.push(
       this.hotkeys
         .addShortcut({
@@ -274,8 +303,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       }),
     );
 
-    this.updateViewSubscription();
-
     this.scrollToElement();
   }
 
@@ -302,28 +329,21 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
-  updateViewSubscription() {
-    // console.log("Config: ", this.config);
-    if (this.currentViewSubscription != null) {
-      this.currentViewSubscription.unsubscribe();
-    }
-    this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe(async (config) => {
-      // console.log(config[this.configIndex].config);
-      if (config != null) {
-        this.clearPendingSubsnippets();
-        ++this.searchJumpRequest;
-        this.logbookScrollService.clearSearchAnchor();
-        this.config = config[this.configIndex].config;
-        this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
-        this.targetId = this.config.filter.targetId;
-        this.isReadOnly = this.config.general.readonly;
-        await this.logbookScrollService.initialize(this.config);
-        this.logbookCount = (await this.logbookItemDataService.getCount(this.config)).count;
-        this.logbookScrollService.containerRef = this.snippetContainerRef;
-        // console.log(res)
-        this.startNotificationManager();
-      }
-    });
+  private async applyWidgetConfig(widget: WidgetConfig, active: () => boolean) {
+    this.clearPendingSubsnippets();
+    ++this.searchJumpRequest;
+    this.logbookScrollService.clearSearchAnchor();
+    this.config = widget.config;
+    this.isDescending = this.config?.view?.order?.[0]?.split(' ')?.[1] === 'DESC';
+    this.targetId = this.config.filter.targetId;
+    this.isReadOnly = this.config.general.readonly;
+    await this.logbookScrollService.initialize(this.config);
+    if (!active() || this.destroyed) return;
+    const { count } = await this.logbookItemDataService.getCount(this.config);
+    if (!active() || this.destroyed) return;
+    this.logbookCount = count;
+    this.logbookScrollService.containerRef = this.snippetContainerRef;
+    this.startNotificationManager();
   }
 
   startNotificationManager() {
@@ -1056,9 +1076,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.clearPendingSubsnippets();
     ++this.searchJumpRequest;
     this.destroyed = true;
-    if (this.currentViewSubscription != null) {
-      this.currentViewSubscription.unsubscribe();
-    }
     if (this.changeStreamSubscriptions.length > 0) {
       this.changeStreamSubscriptions.forEach((sub) => sub.unsubscribe());
     }

@@ -115,13 +115,6 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
       console.log('Dialog output:', data);
       this.views.updateWidgetConfig(data, this.configIndex);
       this.config = data;
-      switch (this.config.general.type) {
-        case 'logbook':
-          this.logbookChild.ngOnInit();
-          break;
-        default:
-          break;
-      }
     }
   }
   ngOnDestroy(): void {
