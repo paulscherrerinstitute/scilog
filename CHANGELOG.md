@@ -1,3 +1,16 @@
+# [6.0.0](https://github.com/paulscherrerinstitute/scilog/compare/v5.2.2...v6.0.0) (2026-12-04)
+
+
+* refactor(web)!: remove chart widget ([#971](https://github.com/paulscherrerinstitute/scilog/issues/971)) ([2cbabc7](https://github.com/paulscherrerinstitute/scilog/commit/2cbabc785fb564fa4733b98a824984af1b5f786c))
+
+
+### BREAKING CHANGES
+
+* Chart widgets can no longer be created or displayed.
+Remove saved graph tiles through dashboard edit mode. Legacy graph URLs
+redirect to the dashboard. Stored plot records and backend APIs remain
+available.
+
 ## [5.2.2](https://github.com/paulscherrerinstitute/scilog/compare/v5.2.1...v5.2.2) (2026-12-04)
 
 
