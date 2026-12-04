@@ -32,7 +32,7 @@
     "@angular/router": "22.3.2",
     "@ckeditor/ckeditor5-angular": "11.2.0",
     "angular-gridster2": "22.0.0",
-    "ckeditor5": "48.5.2",
+    "ckeditor5": "48.5.3",
     "dompurify": "3.5.1",
     "ngx-cookie-service": "22.2.0",
     "ngx-ui-scroll": "4.2.0",
