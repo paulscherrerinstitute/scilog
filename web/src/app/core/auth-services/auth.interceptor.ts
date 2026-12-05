@@ -53,7 +53,11 @@ export class AuthInterceptor implements HttpInterceptor {
         },
         error: (err: any) => {
           if (err instanceof HttpErrorResponse) {
-            console.log('err.status', err);
+            if (err.status === 0 || err.status >= 500) {
+              console.error('HTTP request failed', err.status, err.message);
+            } else {
+              console.warn('HTTP request rejected', err.status, err.message);
+            }
             if (err.status === 401) {
               if (
                 this.isSameOrigin(err.url, this.serverSettingsService.getSciCatServerAddress()) ||

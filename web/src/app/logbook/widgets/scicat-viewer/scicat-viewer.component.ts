@@ -182,7 +182,7 @@ export class ScicatViewerComponent implements OnInit {
         );
       },
       error: (err) => {
-        console.log('Error linking logbook to dataset', err);
+        console.error('Error linking logbook to dataset', err?.message ?? String(err));
         this.snackbarService.showSnackbarMessage('Error linking logbook to dataset', 'warning');
       },
     });
@@ -205,7 +205,7 @@ export class ScicatViewerComponent implements OnInit {
         );
       },
       error: (err) => {
-        console.log('Error unlinking logbook from dataset', err);
+        console.error('Error unlinking logbook from dataset', err?.message ?? String(err));
         this.snackbarService.showSnackbarMessage('Error unlinking logbook from dataset', 'warning');
       },
     });

@@ -22,7 +22,15 @@ Run `ng generate component component-name` to generate a new component. You can 
 
 ## Build
 
-Run `ng build` to build the project. The build artifacts will be stored in the `dist/` directory. Use the `--prod` flag for a production build.
+Run `npm run build` for a development build, or
+`npm run build -- --configuration production` for a production build.
+Build artifacts are written to `dist/scilog/`.
+
+Production builds suppress browser `console.log`, `console.debug`, and
+`console.info` output before application bootstrap. Warnings and errors
+remain visible. Development builds keep the normal console methods.
+Suppression preserves argument evaluation, so existing log calls keep any
+application side effects without passing their objects to the console.
 
 ## Running unit tests
 
