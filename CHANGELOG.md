@@ -1,3 +1,11 @@
+## [6.0.6](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.5...v6.0.6) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** update dependency puppeteer to v25.19.0 ([#991](https://github.com/paulscherrerinstitute/scilog/issues/991)) ([a5453ad](https://github.com/paulscherrerinstitute/scilog/commit/a5453ad4bf65a3ab1b22e21e39979a55a78f4526))
+* **deps:** update dependency tar to v8 [security] ([#949](https://github.com/paulscherrerinstitute/scilog/issues/949)) ([7a04579](https://github.com/paulscherrerinstitute/scilog/commit/7a045796a315d5efe3450a04b3468bdeaa0d6dd8))
+
 ## [6.0.5](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.4...v6.0.5) (2026-12-04)
 
 
