@@ -12,17 +12,18 @@ import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { ServerSettingsService } from '@shared/config/server-settings.service';
 import { ScicatAuthService } from './scicat-auth.service';
+import { AuthSessionService } from './auth-session.service';
 import { isAuthPage, loginUrl } from './return-url';
 
 @Injectable()
 export class AuthInterceptor implements HttpInterceptor {
   private serverSettingsService = inject(ServerSettingsService);
   private scicatAuth = inject(ScicatAuthService);
+  private session = inject(AuthSessionService);
   private location = inject(DOCUMENT).location;
 
   private logout() {
-    localStorage.removeItem('id_token');
-    localStorage.removeItem('id_session');
+    this.session.end();
     this.scicatAuth.markLoggedOut();
     sessionStorage.removeItem('scilog-auto-selection-logbook');
     // a wrong password on the login page also answers 401; stay there so the

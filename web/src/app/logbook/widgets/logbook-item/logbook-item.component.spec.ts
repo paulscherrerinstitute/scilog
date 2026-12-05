@@ -525,6 +525,93 @@ describe('LogbookItemComponent', () => {
     expect(remove).not.toHaveBeenCalled();
   }));
 
+  it('ignores an older count after a newer configuration has finished', fakeAsync(() => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    spyOn(component['logbookScrollService'], 'initialize').and.resolveTo();
+    let finishOlder!: (value: { count: number }) => void;
+    spyOn(component['logbookItemDataService'], 'getCount').and.returnValues(
+      new Promise((resolve) => (finishOlder = resolve)),
+      Promise.resolve({ count: 20 }),
+    );
+    const start = spyOn(component, 'startNotificationManager');
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    flushMicrotasks();
+    const newer = structuredClone(defaultConfig);
+    configs.next(newer);
+    flushMicrotasks();
+    expect(component.logbookCount).toBe(20);
+    expect(start).toHaveBeenCalledTimes(1);
+    finishOlder({ count: 10 });
+    flushMicrotasks();
+    expect(component.logbookCount).toBe(20);
+    expect(start).toHaveBeenCalledTimes(1);
+  }));
+
+  it('does not request a count after a superseded initialization completes', fakeAsync(() => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    let finishOlder!: () => void;
+    spyOn(component['logbookScrollService'], 'initialize').and.returnValues(
+      new Promise<void>((resolve) => (finishOlder = resolve)),
+      Promise.resolve(),
+    );
+    const count = spyOn(component['logbookItemDataService'], 'getCount').and.resolveTo({
+      count: 20,
+    });
+    const start = spyOn(component, 'startNotificationManager');
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    configs.next(structuredClone(defaultConfig));
+    flushMicrotasks();
+    finishOlder();
+    flushMicrotasks();
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(1);
+  }));
+
+  it('does not register a destroyed timeline after initialization completes', fakeAsync(() => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    let finish: () => void;
+    spyOn(component['logbookScrollService'], 'initialize').and.returnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const start = spyOn(component, 'startNotificationManager');
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    component.ngOnDestroy();
+    finish!();
+    flushMicrotasks();
+    expect(start).not.toHaveBeenCalled();
+  }));
+
+  it('does not register a destroyed timeline after its count completes', fakeAsync(() => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    spyOn(component['logbookScrollService'], 'initialize').and.resolveTo();
+    let finish: (count: { count: number }) => void;
+    const getCount = spyOn(component['logbookItemDataService'], 'getCount').and.returnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const start = spyOn(component, 'startNotificationManager');
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    flushMicrotasks();
+    expect(getCount).toHaveBeenCalledOnceWith(component.config);
+    const previousCount = component.logbookCount;
+    component.ngOnDestroy();
+    finish!({ count: 0 });
+    flushMicrotasks();
+    expect(component.logbookCount).toBe(previousCount);
+    expect(start).not.toHaveBeenCalled();
+  }));
+
   it('fetches and attaches a buffered child moved to a rendered parent', async () => {
     spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
     component.childSnippets.reset([]);

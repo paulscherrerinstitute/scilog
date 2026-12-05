@@ -302,12 +302,16 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
+  private viewInitialization = 0;
+
   updateViewSubscription() {
+    ++this.viewInitialization;
     // console.log("Config: ", this.config);
     if (this.currentViewSubscription != null) {
       this.currentViewSubscription.unsubscribe();
     }
     this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe(async (config) => {
+      const initialization = ++this.viewInitialization;
       // console.log(config[this.configIndex].config);
       if (config != null) {
         this.clearPendingSubsnippets();
@@ -317,8 +321,12 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
         this.targetId = this.config.filter.targetId;
         this.isReadOnly = this.config.general.readonly;
-        await this.logbookScrollService.initialize(this.config);
-        this.logbookCount = (await this.logbookItemDataService.getCount(this.config)).count;
+        const currentConfig = this.config;
+        await this.logbookScrollService.initialize(currentConfig);
+        if (this.destroyed || initialization !== this.viewInitialization) return;
+        const { count } = await this.logbookItemDataService.getCount(currentConfig);
+        if (this.destroyed || initialization !== this.viewInitialization) return;
+        this.logbookCount = count;
         this.logbookScrollService.containerRef = this.snippetContainerRef;
         // console.log(res)
         this.startNotificationManager();
@@ -327,6 +335,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   startNotificationManager() {
+    if (this.destroyed) return;
     if (typeof this.config != 'undefined') {
       if (this.changeStreamSubscriptions.length > 0) {
         this.changeStreamSubscriptions.forEach((sub) => sub.unsubscribe());
