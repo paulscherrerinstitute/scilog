@@ -13,4 +13,9 @@ describe('CookiesService', () => {
   it('should be created', () => {
     expect(service).toBeTruthy();
   });
+  it('clears authentication cookies at the current route and root', () => {
+    const remove = spyOn(service['cookieService'], 'delete');
+    service.clearIdToken();
+    expect<unknown>(remove.calls.allArgs()).toEqual([['id_token'], ['id_token', '/']]);
+  });
 });

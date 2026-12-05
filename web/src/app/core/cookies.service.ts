@@ -30,6 +30,12 @@ export class CookiesService {
     return this._lastView;
   }
 
+  clearIdToken() {
+    // Remove cookies written at the current route and at the application root.
+    this.cookieService.delete('id_token');
+    this.cookieService.delete('id_token', '/');
+  }
+
   set idToken(token: string) {
     this.cookieService.set('id_token', token);
   }
