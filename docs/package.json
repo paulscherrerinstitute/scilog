@@ -13,6 +13,6 @@
     "gitbook-plugin-chapter-fold": "0.0.4"
   },
   "devDependencies": {
-    "honkit": "6.2.2"
+    "honkit": "8.1.0"
   }
 }
