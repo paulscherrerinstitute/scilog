@@ -1,3 +1,10 @@
+## [6.0.7](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.6...v6.0.7) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** update dependency pydantic to ~=2.14, <2.15 ([#1006](https://github.com/paulscherrerinstitute/scilog/issues/1006)) ([6ad0f97](https://github.com/paulscherrerinstitute/scilog/commit/6ad0f97a3c2533ede4080786e246addd4536e1b6))
+
 ## [6.0.6](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.5...v6.0.6) (2026-12-05)
 
 
