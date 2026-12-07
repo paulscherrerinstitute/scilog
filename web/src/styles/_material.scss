@@ -1,0 +1,602 @@
+// Colours are changed in _tokens.scss, not here.
+
+@use '@angular/material' as mat;
+
+$density: -1 !default;
+$field-density: -3 !default;
+
+html {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$cyan-palette,
+        theme-type: light,
+      ),
+      typography: (
+        plain-family: var(--sl-font-ui),
+        brand-family: var(--sl-font-display),
+        bold-weight: 700,
+        medium-weight: 600,
+        regular-weight: 400,
+      ),
+      density: $density,
+    )
+  );
+  @include mat.form-field-density($field-density);
+
+  --mat-sys-background: var(--sl-canvas);
+  --mat-sys-on-background: var(--sl-text);
+  --mat-sys-surface: var(--sl-surface);
+  --mat-sys-surface-dim: var(--sl-surface-3);
+  --mat-sys-surface-bright: var(--sl-surface);
+  --mat-sys-surface-container-lowest: var(--sl-surface);
+  --mat-sys-surface-container-low: var(--sl-surface);
+  --mat-sys-surface-container: var(--sl-overlay);
+  --mat-sys-surface-container-high: var(--sl-overlay);
+  --mat-sys-surface-container-highest: var(--sl-surface-3);
+  --mat-sys-surface-variant: var(--sl-surface-3);
+  --mat-sys-surface-tint: var(--sl-primary);
+  --mat-sys-on-surface: var(--sl-text);
+  --mat-sys-on-surface-variant: var(--sl-text-2);
+  --mat-sys-outline: var(--sl-border-control);
+  --mat-sys-outline-variant: var(--sl-border);
+
+  --mat-sys-primary: var(--sl-primary);
+  --mat-sys-on-primary: var(--sl-on-primary);
+  --mat-sys-primary-container: var(--sl-primary-tint);
+  --mat-sys-on-primary-container: var(--sl-on-primary-tint);
+  --mat-sys-primary-fixed: var(--sl-primary-tint);
+  --mat-sys-primary-fixed-dim: var(--sl-primary-tint-2);
+  --mat-sys-on-primary-fixed: var(--sl-on-primary-tint);
+  --mat-sys-on-primary-fixed-variant: var(--sl-on-primary-tint);
+  --mat-sys-inverse-primary: var(--sl-primary-tint-2);
+
+  --mat-sys-secondary: var(--sl-primary);
+  --mat-sys-on-secondary: var(--sl-on-primary);
+  --mat-sys-secondary-container: var(--sl-primary-tint);
+  --mat-sys-on-secondary-container: var(--sl-on-primary-tint);
+  --mat-sys-secondary-fixed: var(--sl-primary-tint);
+  --mat-sys-secondary-fixed-dim: var(--sl-primary-tint-2);
+  --mat-sys-on-secondary-fixed: var(--sl-on-primary-tint);
+  --mat-sys-on-secondary-fixed-variant: var(--sl-on-primary-tint);
+
+  --mat-sys-tertiary: var(--sl-primary);
+  --mat-sys-on-tertiary: var(--sl-on-primary);
+  --mat-sys-tertiary-container: var(--sl-primary-tint);
+  --mat-sys-on-tertiary-container: var(--sl-on-primary-tint);
+  --mat-sys-tertiary-fixed: var(--sl-primary-tint);
+  --mat-sys-tertiary-fixed-dim: var(--sl-primary-tint-2);
+  --mat-sys-on-tertiary-fixed: var(--sl-on-primary-tint);
+  --mat-sys-on-tertiary-fixed-variant: var(--sl-on-primary-tint);
+
+  --mat-sys-error: var(--sl-danger);
+  --mat-sys-on-error: var(--sl-on-danger);
+  --mat-sys-error-container: var(--sl-danger-tint);
+  --mat-sys-on-error-container: var(--sl-danger);
+
+  --mat-sys-inverse-surface: var(--sl-text);
+  --mat-sys-inverse-on-surface: var(--sl-surface);
+  --mat-sys-neutral10: var(--sl-text);
+  --mat-sys-neutral-variant20: var(--sl-text-2);
+
+  --mat-sys-level0: none;
+  --mat-sys-level1: var(--sl-shadow-1);
+  --mat-sys-level2: var(--sl-shadow-2);
+  --mat-sys-level3: var(--sl-shadow-2);
+  --mat-sys-level4: var(--sl-shadow-3);
+  --mat-sys-level5: var(--sl-shadow-3);
+
+  --mat-sys-corner-extra-small: var(--sl-r-xs);
+  --mat-sys-corner-extra-small-top: var(--sl-r-xs) var(--sl-r-xs) 0 0;
+  --mat-sys-corner-small: var(--sl-r-sm);
+  --mat-sys-corner-medium: var(--sl-r-md);
+  --mat-sys-corner-large: var(--sl-r-lg);
+  --mat-sys-corner-large-top: var(--sl-r-lg) var(--sl-r-lg) 0 0;
+  --mat-sys-corner-large-start: var(--sl-r-lg) 0 0 var(--sl-r-lg);
+  --mat-sys-corner-large-end: 0 var(--sl-r-lg) var(--sl-r-lg) 0;
+  --mat-sys-corner-extra-large: var(--sl-r-xl);
+  --mat-sys-corner-extra-large-top: var(--sl-r-xl) var(--sl-r-xl) 0 0;
+
+  --mat-focus-indicator-display: block;
+  --mat-focus-indicator-border-color: var(--sl-focus);
+  --mat-focus-indicator-border-width: 2px;
+  --mat-focus-indicator-border-style: solid;
+  --mat-focus-indicator-border-radius: inherit;
+
+  --mat-button-filled-container-shape: var(--sl-r-control);
+  --mat-button-outlined-container-shape: var(--sl-r-control);
+  --mat-button-text-container-shape: var(--sl-r-control);
+  --mat-button-tonal-container-shape: var(--sl-r-control);
+  --mat-button-protected-container-shape: var(--sl-r-control);
+  --mat-button-filled-horizontal-padding: 16px;
+  --mat-button-outlined-horizontal-padding: 15px;
+  --mat-button-tonal-horizontal-padding: 16px;
+  --mat-button-protected-horizontal-padding: 16px;
+  --mat-button-text-horizontal-padding: 12px;
+  --mat-button-text-with-icon-horizontal-padding: 12px;
+  --mat-button-outlined-outline-color: var(--sl-border-strong);
+  --mat-button-outlined-label-text-color: var(--sl-text);
+  --mat-button-outlined-state-layer-color: var(--sl-text);
+  --mat-button-protected-container-color: var(--sl-surface);
+  --mat-button-filled-label-text-transform: var(--sl-label-transform);
+  --mat-button-outlined-label-text-transform: var(--sl-label-transform);
+  --mat-button-text-label-text-transform: var(--sl-label-transform);
+  --mat-button-tonal-label-text-transform: var(--sl-label-transform);
+  --mat-button-filled-label-text-tracking: var(--sl-label-tracking);
+  --mat-button-outlined-label-text-tracking: var(--sl-label-tracking);
+  --mat-button-text-label-text-tracking: var(--sl-label-tracking);
+  --mat-button-tonal-label-text-tracking: var(--sl-label-tracking);
+  --mat-icon-button-container-shape: var(--sl-r-icon);
+  --mat-icon-button-icon-color: var(--sl-text-2);
+  --mat-icon-button-state-layer-color: var(--sl-text);
+  --mat-fab-container-shape: var(--sl-r-lg);
+  --mat-fab-small-container-shape: var(--sl-r-control);
+  --mat-fab-container-color: var(--sl-primary);
+  --mat-fab-foreground-color: var(--sl-on-primary);
+  --mat-fab-state-layer-color: var(--sl-on-primary);
+  --mat-fab-ripple-color: rgb(255 255 255 / 0.16);
+  --mat-fab-small-container-color: var(--sl-primary);
+  --mat-fab-small-foreground-color: var(--sl-on-primary);
+  --mat-fab-small-state-layer-color: var(--sl-on-primary);
+  --mat-fab-small-ripple-color: rgb(255 255 255 / 0.16);
+  --mat-fab-container-elevation-shadow: var(--sl-shadow-2);
+  --mat-fab-hover-container-elevation-shadow: var(--sl-shadow-2);
+  --mat-fab-focus-container-elevation-shadow: var(--sl-shadow-2);
+  --mat-fab-pressed-container-elevation-shadow: var(--sl-shadow-1);
+  --mat-fab-small-container-elevation-shadow: var(--sl-shadow-1);
+  --mat-fab-small-hover-container-elevation-shadow: var(--sl-shadow-2);
+  --mat-fab-small-focus-container-elevation-shadow: var(--sl-shadow-1);
+  --mat-fab-small-pressed-container-elevation-shadow: var(--sl-shadow-1);
+  --mat-button-toggle-shape: var(--sl-r-control);
+  --mat-button-toggle-divider-color: var(--sl-border-strong);
+  --mat-button-toggle-height: 34px;
+  --mat-button-toggle-text-color: var(--sl-text-2);
+  --mat-button-toggle-selected-state-background-color: var(--sl-primary-tint);
+  --mat-button-toggle-selected-state-text-color: var(--sl-on-primary-tint);
+
+  --mat-dialog-container-shape: var(--sl-r-dialog);
+  --mat-dialog-container-color: var(--sl-overlay);
+  --mat-dialog-container-elevation-shadow: var(--sl-shadow-3);
+  --mat-dialog-container-max-width: 94vw;
+  --mat-dialog-container-small-max-width: 94vw;
+  --mat-dialog-container-min-width: 0;
+  --mat-dialog-subhead-color: var(--sl-text);
+  --mat-dialog-subhead-font: var(--sl-font-display);
+  --mat-dialog-subhead-size: var(--sl-fs-xl);
+  --mat-dialog-subhead-weight: var(--sl-fw-semibold);
+  --mat-dialog-subhead-line-height: 26px;
+  --mat-dialog-subhead-tracking: var(--sl-tracking-title);
+  --mat-dialog-supporting-text-color: var(--sl-text);
+  --mat-dialog-supporting-text-size: var(--sl-fs-md);
+  --mat-dialog-supporting-text-line-height: 22px;
+  --mat-dialog-supporting-text-tracking: 0;
+  --mat-dialog-headline-padding: 8px 24px 12px;
+  --mat-dialog-content-padding: 8px 24px 24px;
+  --mat-dialog-with-actions-content-padding: 8px 24px 4px;
+  --mat-dialog-actions-padding: 16px 24px 20px;
+  --mat-menu-container-shape: var(--sl-r-md);
+  --mat-menu-container-color: var(--sl-overlay);
+  --mat-menu-container-elevation-shadow: var(--sl-shadow-2);
+  --mat-menu-item-label-text-size: var(--sl-fs-md);
+  --mat-menu-item-label-text-weight: var(--sl-fw-medium);
+  --mat-menu-item-label-text-tracking: 0;
+  --mat-menu-item-icon-size: 20px;
+  --mat-menu-item-icon-color: var(--sl-text-2);
+  --mat-menu-item-spacing: 10px;
+  --mat-menu-item-leading-spacing: 10px;
+  --mat-menu-item-trailing-spacing: 14px;
+  --mat-menu-item-with-icon-leading-spacing: 10px;
+  --mat-menu-item-with-icon-trailing-spacing: 14px;
+  --mat-menu-divider-color: var(--sl-border);
+  --mat-menu-divider-top-spacing: 6px;
+  --mat-menu-divider-bottom-spacing: 6px;
+  --mat-select-panel-background-color: var(--sl-overlay);
+  --mat-select-container-elevation-shadow: var(--sl-shadow-2);
+  --mat-autocomplete-background-color: var(--sl-overlay);
+  --mat-autocomplete-container-shape: var(--sl-r-md);
+  --mat-autocomplete-container-elevation-shadow: var(--sl-shadow-2);
+  --mat-option-label-text-size: var(--sl-fs-md);
+  --mat-option-label-text-tracking: 0;
+  --mat-option-selected-state-layer-color: var(--sl-primary-tint);
+  --mat-option-selected-state-label-text-color: var(--sl-on-primary-tint);
+  --mat-tooltip-container-shape: var(--sl-r-xs);
+  --mat-tooltip-container-color: var(--sl-text);
+  --mat-tooltip-supporting-text-color: var(--sl-surface);
+  --mat-tooltip-supporting-text-size: var(--sl-fs-xs);
+  --mat-tooltip-supporting-text-weight: var(--sl-fw-medium);
+  --mat-tooltip-supporting-text-tracking: 0;
+  --mat-snack-bar-container-shape: var(--sl-r-md);
+  --mat-snack-bar-container-color: var(--sl-text);
+  --mat-snack-bar-supporting-text-color: var(--sl-surface);
+  --mat-snack-bar-button-color: var(--sl-primary-tint-2);
+
+  --mat-form-field-container-text-size: var(--sl-fs-md);
+  --mat-form-field-container-text-tracking: 0;
+  --mat-form-field-container-text-line-height: 20px;
+  --mat-form-field-outlined-container-shape: var(--sl-r-control);
+  --mat-form-field-outlined-outline-color: var(--sl-border-control);
+  --mat-form-field-outlined-hover-outline-color: var(--sl-text-2);
+  --mat-form-field-outlined-focus-outline-color: var(--sl-primary);
+  --mat-form-field-outlined-label-text-color: var(--sl-text-2);
+  --mat-form-field-outlined-hover-label-text-color: var(--sl-text-2);
+  --mat-form-field-outlined-focus-label-text-color: var(--sl-primary);
+  --mat-form-field-outlined-label-text-size: var(--sl-fs-md);
+  --mat-form-field-outlined-label-text-populated-size: var(--sl-fs-md);
+  --mat-form-field-outlined-label-text-tracking: 0;
+  --mat-form-field-outlined-input-text-color: var(--sl-text);
+  --mat-form-field-outlined-input-text-placeholder-color: var(--sl-text-3);
+  --mat-form-field-outlined-disabled-input-text-color: var(--sl-text-2);
+  --mat-form-field-outlined-disabled-label-text-color: var(--sl-text-3);
+  --mat-form-field-outlined-disabled-outline-color: var(--sl-border-strong);
+  --mat-form-field-filled-container-shape: var(--sl-r-control);
+  --mat-form-field-filled-container-color: var(--sl-surface-2);
+  --mat-form-field-subscript-text-size: var(--sl-fs-xs);
+  --mat-form-field-subscript-text-tracking: 0;
+  --mat-form-field-subscript-text-line-height: 16px;
+  --mat-form-field-leading-icon-color: var(--sl-text-3);
+  --mat-form-field-trailing-icon-color: var(--sl-text-3);
+  --mat-select-trigger-text-size: var(--sl-fs-md);
+  --mat-select-trigger-text-tracking: 0;
+  --mat-select-placeholder-text-color: var(--sl-text-3);
+  --mat-chip-container-height: 28px;
+  --mat-chip-container-shape-radius: var(--sl-r-tag);
+  --mat-chip-label-text-size: var(--sl-fs-sm);
+  --mat-chip-label-text-weight: var(--sl-fw-medium);
+  --mat-chip-label-text-tracking: 0;
+  --mat-chip-label-text-color: var(--sl-tag-text);
+  --mat-chip-outline-width: 0;
+  --mat-chip-elevated-container-color: var(--sl-tag-bg);
+  --mat-chip-with-trailing-icon-trailing-icon-color: var(--sl-tag-text);
+  --mat-slide-toggle-track-width: 36px;
+  --mat-slide-toggle-track-height: 20px;
+  --mat-slide-toggle-track-outline-width: 1px;
+  --mat-slide-toggle-disabled-unselected-track-outline-width: 1px;
+  --mat-slide-toggle-unselected-handle-size: 14px;
+  --mat-slide-toggle-selected-handle-size: 14px;
+  --mat-slide-toggle-pressed-handle-size: 14px;
+  --mat-slide-toggle-unselected-handle-horizontal-margin: 0 3px;
+  --mat-slide-toggle-unselected-pressed-handle-horizontal-margin: 0 3px;
+  --mat-slide-toggle-selected-handle-horizontal-margin: 0 19px;
+  --mat-slide-toggle-selected-pressed-handle-horizontal-margin: 0 19px;
+  --mat-slide-toggle-label-text-size: var(--sl-fs-md);
+  --mat-slide-toggle-label-text-tracking: 0;
+  --mat-slide-toggle-track-outline-color: var(--sl-border-control);
+  --mat-slide-toggle-unselected-handle-color: var(--sl-border-control);
+  --mat-slide-toggle-unselected-hover-handle-color: var(--sl-text-2);
+  --mat-slide-toggle-unselected-focus-handle-color: var(--sl-text-2);
+  --mat-slide-toggle-unselected-pressed-handle-color: var(--sl-text-2);
+  --mat-checkbox-label-text-size: var(--sl-fs-md);
+  --mat-checkbox-label-text-tracking: 0;
+  --mat-checkbox-unselected-icon-color: var(--sl-border-control);
+  --mat-checkbox-unselected-hover-icon-color: var(--sl-text-2);
+  --mat-checkbox-unselected-focus-icon-color: var(--sl-text-2);
+
+  --mat-table-background-color: var(--sl-surface);
+  --mat-table-header-headline-color: var(--sl-text-2);
+  --mat-table-header-headline-size: var(--sl-fs-sm);
+  --mat-table-header-headline-weight: var(--sl-fw-semibold);
+  --mat-table-header-headline-tracking: var(--sl-label-tracking);
+  --mat-table-header-container-height: 40px;
+  --mat-table-row-item-container-height: 52px;
+  --mat-table-row-item-label-text-size: var(--sl-fs-md);
+  --mat-table-row-item-label-text-tracking: 0;
+  --mat-table-row-item-outline-color: var(--sl-border);
+  --mat-paginator-container-background-color: transparent;
+  --mat-paginator-container-text-color: var(--sl-text-2);
+  --mat-paginator-container-text-size: var(--sl-fs-sm);
+  --mat-paginator-select-trigger-text-size: var(--sl-fs-sm);
+  --mat-sort-arrow-color: var(--sl-text-2);
+  --mat-tab-divider-color: var(--sl-border);
+  --mat-tab-label-text-size: var(--sl-fs-md);
+  --mat-tab-label-text-tracking: 0;
+  --mat-tab-inactive-label-text-color: var(--sl-text-2);
+  --mat-tab-active-indicator-height: 2px;
+  --mat-tab-active-indicator-shape: 2px 2px 0 0;
+  --mat-divider-color: var(--sl-border);
+  --mat-badge-background-color: var(--sl-primary);
+  --mat-badge-text-color: var(--sl-on-primary);
+  --mat-badge-text-weight: var(--sl-fw-bold);
+  --mat-progress-spinner-active-indicator-color: var(--sl-primary);
+  --mat-progress-bar-active-indicator-color: var(--sl-primary);
+  --mat-progress-bar-track-color: var(--sl-primary-tint);
+  --mat-card-outlined-container-shape: var(--sl-r-card);
+  --mat-card-outlined-outline-color: var(--sl-border);
+  --mat-card-elevated-container-shape: var(--sl-r-card);
+}
+
+@media (pointer: coarse) {
+  html {
+    --mat-form-field-container-text-size: 16px;
+    --mat-select-trigger-text-size: 16px;
+    --mat-icon-button-state-layer-size: 44px;
+    --mat-button-toggle-height: 44px;
+  }
+}
+
+.cdk-overlay-dark-backdrop {
+  background: var(--sl-scrim);
+}
+
+.mat-mdc-menu-panel.mat-mdc-menu-panel {
+  min-width: 184px;
+  max-width: 320px;
+}
+
+.mat-mdc-menu-content.mat-mdc-menu-content {
+  padding: 6px;
+}
+
+.mat-mdc-menu-item.mat-mdc-menu-item {
+  min-height: 36px;
+  border-radius: var(--sl-r-sm);
+}
+
+.mat-mdc-menu-item .mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+}
+
+.mat-mdc-menu-item.sl-danger,
+.mat-mdc-menu-item.sl-danger .mat-icon {
+  color: var(--sl-danger);
+}
+
+.mat-mdc-menu-content > .mat-divider,
+.mat-mdc-menu-content > mat-divider {
+  margin: 6px -6px;
+}
+
+div.mat-mdc-select-panel,
+div.mat-mdc-autocomplete-panel {
+  padding: 6px;
+  border-radius: var(--sl-r-md);
+}
+
+.mat-mdc-option.mat-mdc-option {
+  min-height: 36px;
+  border-radius: var(--sl-r-sm);
+  padding-inline: 10px;
+}
+
+.mat-mdc-dialog-container .mat-mdc-dialog-title.mat-mdc-dialog-title::before {
+  height: 34px;
+}
+
+.mat-mdc-dialog-actions.mat-mdc-dialog-actions {
+  gap: 8px;
+  border-top: 1px solid var(--sl-border);
+  padding-top: 14px;
+  margin-top: 12px;
+}
+
+.mat-mdc-dialog-actions .mat-mdc-button-base + .mat-mdc-button-base {
+  margin-left: 0;
+}
+
+.cdk-overlay-backdrop.sl-viewer-backdrop {
+  background: var(--sl-viewer-scrim);
+  backdrop-filter: blur(8px);
+}
+
+.cdk-overlay-pane.sl-viewer-pane {
+  --mat-dialog-container-color: transparent;
+  --mat-dialog-container-shape: 0px;
+  --mat-dialog-container-elevation-shadow: none;
+  --mat-dialog-container-max-width: 100vw;
+  --mat-dialog-container-small-max-width: 100vw;
+}
+
+.app-full-bleed-dialog .mat-mdc-dialog-surface {
+  overflow: hidden;
+}
+
+@media (max-width: 599px) {
+  .cdk-overlay-pane.mat-mdc-dialog-panel:has(.sl-sheet, .sl-full) {
+    --mat-dialog-container-small-max-width: 100vw;
+    --mat-dialog-container-shape: 0px;
+    width: 100vw;
+    height: 100dvh;
+  }
+
+  .sl-sheet.sl-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    height: 100%;
+    max-height: none;
+  }
+
+  .sl-sheet > .mat-mdc-dialog-title.mat-mdc-dialog-title {
+    grid-area: 1 / 1;
+    align-self: center;
+    overflow: hidden;
+    margin: 0;
+    padding: 0 8px 0 16px;
+    font-size: var(--sl-fs-lg);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sl-sheet > .mat-mdc-dialog-title.mat-mdc-dialog-title::before {
+    content: none;
+  }
+
+  .sl-sheet > .mat-mdc-dialog-actions.mat-mdc-dialog-actions {
+    grid-area: 1 / 2;
+    min-height: var(--sl-bar-h);
+    margin: 0;
+    padding: 0 12px 0 0;
+    border-top: 0;
+  }
+
+  .sl-sheet > .mat-mdc-dialog-content.mat-mdc-dialog-content {
+    grid-area: 2 / 1 / 3 / 3;
+    max-height: none;
+    padding: 18px 16px 16px;
+    border-top: 1px solid var(--sl-border);
+  }
+}
+
+.mat-mdc-slide-toggle .mdc-switch {
+  border-radius: 9999px;
+}
+
+.mat-mdc-slide-toggle .mdc-switch:focus-visible {
+  outline: 2px solid var(--sl-focus);
+}
+
+.mat-mdc-slide-toggle .mdc-switch__ripple {
+  display: none;
+}
+
+.mat-mdc-slide-toggle .mdc-switch + .mdc-label {
+  padding-inline-start: 10px;
+}
+
+.sl-switch.mat-mdc-slide-toggle {
+  display: block;
+}
+
+.sl-switch .mdc-form-field {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding-inline-end: 4px;
+}
+
+.sl-switch .mdc-form-field > .mdc-label {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 1px;
+  margin: 0;
+  padding: 8px 16px 8px 0;
+  cursor: pointer;
+}
+
+.sl-switch__name {
+  color: var(--sl-text);
+  font-weight: var(--sl-fw-medium);
+}
+
+.sl-switch__hint {
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-sm);
+  line-height: 1.4;
+}
+
+// `color="warn"` does nothing in Material 3.
+.mat-mdc-button-base.sl-danger {
+  --mat-button-filled-container-color: var(--sl-danger);
+  --mat-button-filled-label-text-color: var(--sl-on-danger);
+  --mat-button-text-label-text-color: var(--sl-danger);
+  --mat-button-text-state-layer-color: var(--sl-danger);
+  --mat-button-outlined-label-text-color: var(--sl-danger);
+  --mat-button-outlined-state-layer-color: var(--sl-danger);
+  --mat-icon-button-icon-color: var(--sl-danger);
+  --mat-icon-button-state-layer-color: var(--sl-danger);
+}
+
+.mat-mdc-button-base .mat-icon {
+  flex-shrink: 0;
+}
+
+.mat-mdc-icon-button.mat-mdc-icon-button {
+  --mat-icon-button-icon-size: 20px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  width: var(--mat-icon-button-state-layer-size, 36px);
+  height: var(--mat-icon-button-state-layer-size, 36px);
+}
+
+.mat-mdc-icon-button .mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+}
+
+.mat-mdc-form-field {
+  width: 100%;
+}
+
+.mat-mdc-form-field-error {
+  color: var(--sl-danger);
+}
+
+.mat-mdc-form-field-subscript-wrapper {
+  margin-top: 2px;
+}
+
+.mat-mdc-chip-grid .mdc-evolution-chip-set__chips {
+  align-items: center;
+}
+
+.mat-mdc-chip.mat-mdc-standard-chip {
+  --mat-chip-elevated-container-color: var(--sl-tag-bg);
+}
+
+.mat-mdc-chip-remove.mat-mdc-chip-remove {
+  opacity: 0.7;
+}
+
+.mat-mdc-chip-remove .mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.mat-mdc-snack-bar-container .mat-mdc-snackbar-surface {
+  box-shadow: var(--sl-shadow-2);
+  padding-inline: 6px 2px;
+}
+
+.warning-snackbar .mat-mdc-snackbar-surface {
+  border-left: 4px solid var(--sl-danger);
+}
+
+.resolved-snackbar .mat-mdc-snackbar-surface {
+  border-left: 4px solid var(--sl-success);
+}
+
+.mat-mdc-tab-header {
+  --mat-tab-container-height: 42px;
+}
+
+.mat-mdc-tab.mat-mdc-tab {
+  flex-grow: 0;
+  min-width: 0;
+  padding-inline: 14px;
+}
+
+.mat-mdc-header-cell.mat-mdc-header-cell {
+  background: var(--sl-table-head);
+  text-transform: var(--sl-label-transform);
+}
+
+.mat-mdc-tooltip .mat-mdc-tooltip-surface.mat-mdc-tooltip-surface {
+  padding: 5px 9px;
+  min-height: 0;
+  max-width: 280px;
+}
+
+.mat-badge-content.mat-badge-content {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .mat-mdc-menu-item.mat-mdc-menu-item,
+  .mat-mdc-option.mat-mdc-option {
+    min-height: 44px;
+  }
+
+  .mat-mdc-tab-header {
+    --mat-tab-container-height: 44px;
+  }
+
+  .mat-mdc-chip-remove.mat-mdc-chip-remove {
+    z-index: 2;
+  }
+}
