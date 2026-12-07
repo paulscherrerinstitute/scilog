@@ -66,7 +66,7 @@
   --ck-color-image-caption-background: transparent;
   --ck-color-image-caption-text: var(--sl-text-2);
 
-  --ck-powered-by-background: var(--sl-surface);
+  --ck-powered-by-background: transparent;
   --ck-powered-by-text-color: var(--sl-text-3);
   --ck-powered-by-border-color: var(--sl-border);
 }
@@ -149,6 +149,7 @@ a.ck.ck-button {
   .ck.ck-editor__main > .ck-editor__editable:not(.ck-focused),
   .ck.ck-editor__editable:not(.ck-editor__nested-editable).ck-focused {
     border: 0;
+    border-bottom: 14px solid transparent;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
@@ -165,7 +166,7 @@ a.ck.ck-button {
   }
 
   .ck.ck-editor__editable_inline > :last-child {
-    margin-bottom: 12px;
+    margin-bottom: 2px;
   }
 }
 

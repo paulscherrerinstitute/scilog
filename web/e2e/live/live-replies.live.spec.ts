@@ -14,14 +14,14 @@ test('comments and quoted replies arrive in another open logbook', async ({ page
   });
 
   for (const action of [
-    { menu: 'Add comment', text: 'Live alignment comment' },
-    { menu: 'Reply', text: 'Live quoted alignment reply' },
+    { menu: 'Add comment', send: 'Add comment', text: 'Live alignment comment' },
+    { menu: 'Reply', send: 'Send reply', text: 'Live quoted alignment reply' },
   ]) {
     await card.getByRole('button', { name: 'Entry actions' }).first().click();
     await page.getByRole('menuitem', { name: action.menu, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: action.menu });
     await dialog.locator('.ck-editor__editable').fill(action.text);
-    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await dialog.getByRole('button', { name: action.send, exact: true }).click();
     await expect(observer.getByText(action.text, { exact: true })).toBeVisible();
   }
   await expect(observer.getByText(source, { exact: true })).toHaveCount(2);
