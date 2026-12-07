@@ -27,7 +27,7 @@ export class Hotkeys {
   ) {
     this.addShortcut({
       keys: 'control.shift.?',
-      description: { label: 'Open hotkey table', group: 'General' },
+      description: { label: 'Show keyboard shortcuts', group: 'General' },
     }).subscribe(() => {
       this.openHelpModal();
     });
@@ -37,7 +37,6 @@ export class Hotkeys {
     const merged = { ...this.defaults, ...options };
     const event = `keyup.${merged.keys}`;
     merged.description && this.hotkeys.set(merged.keys, merged.description);
-    console.log(event);
     return new Observable((observer) => {
       const handler = (e) => {
         e.preventDefault();
@@ -60,7 +59,7 @@ export class Hotkeys {
 
   openHelpModal() {
     this.dialog.open(HotkeysComponent, {
-      width: '500px',
+      width: '460px',
       data: this.hotkeys,
     });
   }

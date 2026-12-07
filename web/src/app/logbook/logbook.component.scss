@@ -1,51 +1,63 @@
-@import '../../styles/shadows';
-@import '../../styles/fab-button';
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+}
 
-.loading-circle {
+.shell {
+  display: grid;
+  grid-template-columns: var(--sl-rail-w) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.rail {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 10px 6px;
+  border-right: 1px solid var(--sl-rail-border);
+  background: var(--sl-rail-bg);
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
-.left-sidenav {
-  position: fixed;
-  background: var(--sidenav-color);
-  color: var(--sidenav-text-color);
-  top: 50px;
-  @include default-shadow;
-  // box-shadow: 0 1px 4px 0 rgba(0, 0, 0, .2), 0 2px 8px 0 rgba(0, 0, 0, .14), 0 4px 8px -1px rgba(0, 0, 0, .12);
+.rail__rule {
+  flex: none;
+  height: 1px;
+  margin: 4px 10px;
+  background: var(--sl-rail-border);
 }
 
-.main-content {
-  top: 60px;
-  /* padding-bottom: 60px; */
-  /* padding-top: 10px; */
-  background: var(--main-background);
-  /* min-height: 100vh; */
+.shell__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.mat-drawer-container {
-  display: block;
-  height: 100%;
-  background-color: var(--main-background);
-  /* margin-bottom: 20px; */
-}
-/* .mat-drawer-backdrop{
-      height: 100%;
-    } */
-.mat-divider {
-  margin-top: 20px;
-  margin-bottom: 20px;
-  border-top-color: var(--toolbar-color);
-  @include default-shadow;
-  // box-shadow: 0 1px 4px 0 rgba(0, 0, 0, .2), 0 2px 8px 0 rgba(0, 0, 0, .14), 0 4px 8px -1px rgba(0, 0, 0, .12);
-}
+@media (max-width: 959px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
 
-.divButtons {
-  margin: 10px;
-  display: block;
-}
+  .rail {
+    order: 2;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 0;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--sl-rail-border);
+    border-right: 0;
+    overflow: visible;
+  }
 
-.divButtons-button {
-  @include default-shadow;
-  // box-shadow: 0 1px 4px 0 rgba(0, 0, 0, .2), 0 2px 8px 0 rgba(0, 0, 0, .14), 0 4px 8px -1px rgba(0, 0, 0, .12);
+  .rail__back,
+  .rail__rule {
+    display: none;
+  }
 }
