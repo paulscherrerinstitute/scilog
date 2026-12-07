@@ -1,37 +1,54 @@
-<h2 mat-dialog-title>{{ dialogTitle }}</h2>
-<mat-dialog-content class="mat-dialog-content" (appSendShortcut)="send()">
-  <ckeditor
-    #contentEditor
-    [config]="editorConfig"
-    [editor]="Editor"
-    [data]="initialData"
-    (ready)="onEditorReady($event)"
-    (change)="onChange($event)"
-  ></ckeditor>
-  <!-- apparently, this can also be achieved by using [(ngModel)]="postData.content" debounce="300" -->
-  <app-tag-editor
-    [tagIn]="tag"
-    (tagsUpdate)="updateTags($event)"
-    [config]="config"
-    [syncAtStart]="false"
-  ></app-tag-editor>
+<h2 mat-dialog-title>{{ heading }}</h2>
+
+<mat-dialog-content class="write">
+  @if (canRestore) {
+    <div class="write__draft" role="status">
+      <mat-icon>history</mat-icon>
+      <span>An earlier edit of this entry was not saved.</span>
+      <button mat-button type="button" (click)="loadLastUnsavedEdit()">Restore it</button>
+    </div>
+  }
+  @if (quoted) {
+    <p class="write__quote">
+      <mat-icon>reply</mat-icon>
+      <span>
+        Replying to <strong>{{ quoted.author }}</strong>
+        @if (quoted.text) {
+          <span class="write__quoted">{{ quoted.text }}</span>
+        }
+      </span>
+    </p>
+  }
+  <div class="write__box sl-editor sl-editor--roomy" (appSendShortcut)="send()">
+    <ckeditor
+      #contentEditor
+      [config]="editorConfig"
+      [editor]="Editor"
+      [data]="initialData"
+      (ready)="onEditorReady($event)"
+      (change)="onChange($event)"
+    ></ckeditor>
+    <app-tag-editor
+      class="write__tags"
+      [tagIn]="tag"
+      (tagsUpdate)="updateTags($event)"
+      [config]="config"
+      [syncAtStart]="false"
+    ></app-tag-editor>
+  </div>
 </mat-dialog-content>
-<button
-  (click)="loadLastUnsavedEdit()"
-  [disabled]="noUnsavedEditTooltip()"
-  matTooltip="{{ noUnsavedEditTooltip() }}"
->
-  Load last unsaved edit
-</button>
+
 <mat-dialog-actions align="end">
   @if (!liveFeedback) {
-    <button mat-button mat-dialog-close>Cancel</button>
+    <button mat-button type="button" mat-dialog-close>Cancel</button>
   }
-  <button #sendButton mat-button [mat-dialog-close]="true" (click)="addContent($event)">
-    {{ addButtonLabel }}
+  <button
+    #sendButton
+    mat-flat-button
+    type="button"
+    [mat-dialog-close]="true"
+    (click)="addContent($event)"
+  >
+    {{ actionLabel }}
   </button>
 </mat-dialog-actions>
-
-<!-- Copyright 2020 Google LLC. All Rights Reserved.
-    Use of this source code is governed by an MIT-style license that
-    can be found in the LICENSE file at http://angular.io/license -->

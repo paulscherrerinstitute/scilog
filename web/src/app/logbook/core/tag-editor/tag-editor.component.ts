@@ -32,9 +32,7 @@ import { ViewsService } from '@shared/views.service';
 import { WidgetItemConfig } from '@model/config';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
-import { MatFormField } from '@angular/material/form-field';
 import { AsyncPipe } from '@angular/common';
-import { MatInput } from '@angular/material/input';
 import { MatOption } from '@angular/material/select';
 
 @Component({
@@ -45,11 +43,9 @@ import { MatOption } from '@angular/material/select';
   imports: [
     MatTooltip,
     MatIcon,
-    MatFormField,
     MatChipGrid,
     MatChipRow,
     MatChipRemove,
-    MatInput,
     FormsModule,
     MatAutocompleteTrigger,
     MatChipInput,
@@ -100,7 +96,6 @@ export class TagEditorComponent implements OnInit, OnChanges {
     this.tag = this.stringsToTags(this.tagIn);
     // console.log(this.tagService.getTags());
     this.tagsAvail = this.stringsToTags(await this.tagService.getTags());
-    console.log(this.tagsAvail);
     this.filteredTags = this.tagsCtrl.valueChanges.pipe(
       startWith(null),
       map((tag: string) => (tag ? this._filter(tag) : this.tagsAvail.slice())),
@@ -108,7 +103,6 @@ export class TagEditorComponent implements OnInit, OnChanges {
   }
 
   private async loadLastTags() {
-    console.log(this.config);
     if (this.configIndex != null) {
       if (this.currentViewSubscription != null) {
         this.currentViewSubscription.unsubscribe();
@@ -179,24 +173,19 @@ export class TagEditorComponent implements OnInit, OnChanges {
   }
 
   selectedTags(event: MatAutocompleteSelectedEvent): void {
-    console.log(event.option.viewValue);
     let tagEntry = this.tag.find((tag: Tags) => {
       return tag.name == event.option.viewValue;
     });
     if (typeof tagEntry == 'undefined') {
-      console.log(this.tag);
-      console.log(tagEntry);
       let newTag = this.stringsToTags(Array(event.option.viewValue));
       this.tag.push(newTag[0]);
     }
     this.tagInput.nativeElement.value = '';
     this.tagsCtrl.setValue(null);
-    console.log(this.tag);
     this.tagsUpdate.emit(this.tagsToStrings(this.tag));
   }
 
   private _filter(value: any) {
-    console.log(value);
     if (typeof value != 'string') {
       value = value.name;
     }
