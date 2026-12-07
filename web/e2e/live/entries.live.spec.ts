@@ -26,7 +26,7 @@ test('entry creation, live delivery to another browser, persistence, edit and de
   const dialog = page.getByRole('dialog');
   const modified = `${message} corrected`;
   await dialog.locator('.ck-editor__editable').fill(modified);
-  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(observer.getByText(modified, { exact: true })).toBeVisible();
   const persisted = await book.api.get(`basesnippets/${entry.id}`, {
     params: { filter: JSON.stringify({ include: ['subsnippets'] }) },
@@ -112,7 +112,7 @@ test('a comment stays attached to its entry after reload', async ({ page, book }
       (response) =>
         response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),
     ),
-    dialog.getByRole('button', { name: 'Add', exact: true }).click(),
+    dialog.getByRole('button', { name: 'Add comment', exact: true }).click(),
   ]);
   expect(response.ok(), await response.text()).toBeTruthy();
   expect(await response.json()).toMatchObject({ parentId: entry.id, linkType: 'comment' });
