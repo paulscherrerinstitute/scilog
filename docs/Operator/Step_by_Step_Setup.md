@@ -149,6 +149,26 @@ The following configuration files need to be adjusted for your environment.
 }
 ```
 
+The optional `login` section puts your institute's name and photos on the sign-in page. Without it, the page shows the SciLog mark on a plain background.
+
+```
+"login": {
+    "institute": "Your Institute",
+    "photos": [
+        {
+            "src": "assets/login/hall.webp",
+            "caption": "The experimental hall",
+            "credit": "Name of the photographer"
+        }
+    ]
+}
+```
+
+- `src` is a web address or a path on the web server. For the path above, put the file into the folder `assets/login` next to `assets/config.json`. Several photos take turns in the order they are listed.
+- `caption` and `credit` are optional.
+- `focus` (optional) says which part stays in view where the photo does not fit, such as `"50% 80%"` (from the left, from the top).
+- `srcset` (optional) lists the photo in several sizes, such as `"assets/login/hall-1200.webp 1200w, assets/login/hall.webp 2400w"`, and the browser loads the one that fits the screen.
+
 
 
 

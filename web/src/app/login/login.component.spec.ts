@@ -6,12 +6,13 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '@shared/auth-services/auth.service';
-import { AppConfigService, Oauth2Endpoint } from '../app-config.service';
+import { AppConfig, AppConfigService, Oauth2Endpoint } from '../app-config.service';
 
 import { LoginComponent } from './login.component';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
-const getConfig = () => ({});
+let config: AppConfig = {};
+const getConfig = () => config;
 
 describe('LoginComponent', () => {
   let component: LoginComponent;
@@ -70,6 +71,41 @@ describe('LoginComponent', () => {
     component.form.setValue({ email: 'a@b', password: 'secret' });
     await component.login();
     expect(JSON.stringify(vi.mocked(log).mock.calls)).not.toContain('a-secret-token');
+  });
+
+  describe('the institute', () => {
+    const page = () => fixture.nativeElement as HTMLElement;
+    const open = (login: AppConfig['login']) => {
+      fixture.destroy();
+      config = { login };
+      fixture = TestBed.createComponent(LoginComponent);
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: false })));
+    afterEach(() => {
+      config = {};
+      vi.unstubAllGlobals();
+    });
+
+    it('shows neither a name nor photos unless they are configured', () => {
+      expect(page().querySelector('.login__foot')).toBeNull();
+      expect(page().querySelector('app-login-photos')).toBeNull();
+      expect(page().querySelector('.login__plain')).not.toBeNull();
+    });
+
+    it('shows its name and photos', () => {
+      open({ institute: 'Some Institute', photos: [{ src: 'data:,hall', caption: 'The hall' }] });
+      expect(page().querySelector('.login__foot').textContent).toBe('Some Institute');
+      expect(page().querySelector('app-login-photos').textContent).toContain('The hall');
+      expect(page().querySelector('.login__plain')).toBeNull();
+    });
+
+    it('can have a name alone', () => {
+      open({ institute: 'Some Institute' });
+      expect(page().querySelector('.login__foot')).not.toBeNull();
+      expect(page().querySelector('.login__plain')).not.toBeNull();
+    });
   });
 });
 

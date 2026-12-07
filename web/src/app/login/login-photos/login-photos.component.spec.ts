@@ -1,0 +1,125 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { LoginPhotosComponent, PHOTO_MS } from './login-photos.component';
+import { LoginPhoto } from 'src/app/app-config.service';
+
+const photo = (name: string): LoginPhoto => ({ src: `data:,${name}`, caption: `Photo ${name}` });
+const PHOTOS = ['a', 'b', 'c', 'd'].map(photo);
+
+describe('LoginPhotosComponent', () => {
+  let fixture: ComponentFixture<LoginPhotosComponent>;
+  let component: LoginPhotosComponent;
+  let calm: boolean;
+
+  const create = (photos = PHOTOS) => {
+    fixture = TestBed.createComponent(LoginPhotosComponent);
+    fixture.componentRef.setInput('photos', photos);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  };
+  const image = (drawable = true) =>
+    ({ decode: () => (drawable ? Promise.resolve() : Promise.reject()) }) as HTMLImageElement;
+  const all = <T extends Element>(selector: string) =>
+    Array.from<T>(fixture.nativeElement.querySelectorAll(selector));
+
+  beforeEach(() => {
+    calm = false;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('reduced-motion') && calm,
+    }));
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('starts with the first photo and loads no other before it is there', async () => {
+    create();
+    expect(all('.photo').length).toBe(1);
+    expect(all('.photo--on').length).toBe(1);
+    expect(all('.caption')[0].textContent).toContain(PHOTOS[0].caption);
+
+    await component.loaded(0, image());
+    fixture.detectChanges();
+    expect(all('.photo').length).toBe(2);
+  });
+
+  it('goes to the next photo after a while, and back to the first after the last', async () => {
+    create();
+    for (let index = 0; index < PHOTOS.length; index++) {
+      expect(component.shown()).toBe(index);
+      await component.loaded(index, image());
+      await component.loaded((index + 1) % PHOTOS.length, image());
+      vi.advanceTimersByTime(PHOTO_MS);
+    }
+    expect(component.shown()).toBe(0);
+  });
+
+  it('keeps the photo until the next one is there', async () => {
+    create();
+    await component.loaded(0, image());
+    vi.advanceTimersByTime(3 * PHOTO_MS);
+    expect(component.shown()).toBe(0);
+
+    await component.loaded(1, image());
+    vi.advanceTimersByTime(PHOTO_MS);
+    expect(component.shown()).toBe(1);
+  });
+
+  it('waits for a slow photo instead of going back to the first', async () => {
+    create();
+    await component.loaded(0, image());
+    await component.loaded(1, image());
+    vi.advanceTimersByTime(2 * PHOTO_MS);
+    expect(component.shown()).toBe(1);
+  });
+
+  it('leaves out a photo that does not arrive or cannot be drawn', async () => {
+    create();
+    await component.loaded(0, image());
+    component.failed(1);
+    await component.loaded(2, image(false));
+    await component.loaded(3, image());
+    vi.advanceTimersByTime(PHOTO_MS);
+    expect(component.shown()).toBe(3);
+  });
+
+  it('stops and goes on with the button', async () => {
+    create();
+    await component.loaded(0, image());
+    await component.loaded(1, image());
+    const [button] = all<HTMLButtonElement>('.pause');
+    expect(button.getAttribute('aria-label')).toBe('Pause the photos');
+
+    button.click();
+    fixture.detectChanges();
+    vi.advanceTimersByTime(2 * PHOTO_MS);
+    expect(component.shown()).toBe(0);
+    expect(button.getAttribute('aria-label')).toBe('Play the photos');
+
+    button.click();
+    vi.advanceTimersByTime(PHOTO_MS);
+    expect(component.shown()).toBe(1);
+  });
+
+  it('stands still for those who want less motion', async () => {
+    calm = true;
+    create();
+    await component.loaded(0, image());
+    await component.loaded(1, image());
+    vi.advanceTimersByTime(2 * PHOTO_MS);
+    expect(component.shown()).toBe(0);
+    expect(component.paused()).toBe(true);
+  });
+
+  it('shows a single photo without a button', () => {
+    create([{ ...PHOTOS[0], credit: 'Somebody', focus: '20% 80%', srcset: 'data:,x 1200w' }]);
+    const [image] = all<HTMLImageElement>('.photo--on');
+    expect(image.style.objectPosition).toBe('20% 80%');
+    expect(image.getAttribute('srcset')).toBe('data:,x 1200w');
+    expect(all('.credit')[0].textContent).toContain('Somebody');
+    expect(all('.pause').length).toBe(0);
+  });
+});

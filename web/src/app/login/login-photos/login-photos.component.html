@@ -1,0 +1,37 @@
+<div aria-hidden="true">
+  @for (item of wanted(); track $index) {
+    <img
+      #image
+      class="photo"
+      alt=""
+      draggable="false"
+      sizes="(max-width: 860px) 100vw, max(100vw - 30rem, 178vh)"
+      [class.photo--on]="$index === shown()"
+      [style.object-position]="item.focus"
+      [attr.srcset]="item.srcset"
+      [src]="item.src"
+      (load)="loaded($index, image)"
+      (error)="failed($index)"
+    />
+  }
+</div>
+
+@for (item of [photo()]; track item) {
+  <p class="caption">
+    {{ item.caption }}
+    @if (item.credit) {
+      <span class="credit">© {{ item.credit }}</span>
+    }
+  </p>
+}
+
+@if (photos().length > 1) {
+  <button
+    type="button"
+    class="pause sl-reach"
+    [attr.aria-label]="paused() ? 'Play the photos' : 'Pause the photos'"
+    (click)="paused.set(!paused())"
+  >
+    <mat-icon class="sl-fill">{{ paused() ? 'play_arrow' : 'pause' }}</mat-icon>
+  </button>
+}

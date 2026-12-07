@@ -84,10 +84,16 @@
       }
     </div>
 
-    <p class="login__foot">Paul Scherrer Institute</p>
+    @if (institute) {
+      <p class="login__foot">{{ institute }}</p>
+    }
   </section>
 
-  <div class="login__view" aria-hidden="true">
-    <p class="login__caption">The Aare at the Paul Scherrer Institute</p>
-  </div>
+  @if (photos.length) {
+    <app-login-photos class="login__view" [photos]="photos" />
+  } @else {
+    <div class="login__view login__plain" aria-hidden="true">
+      <app-brand-mark [tile]="false" />
+    </div>
+  }
 </main>
