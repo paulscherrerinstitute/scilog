@@ -43,6 +43,12 @@
         "connect-mongo"
       ],
       "groupName": "mongodb"
+    },
+    {
+      "description": "Automerge non-major updates once required checks pass",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest", "pinDigest"],
+      "matchCurrentVersion": "!/^v?0\\./",
+      "automerge": true
     }
   ]
 }
