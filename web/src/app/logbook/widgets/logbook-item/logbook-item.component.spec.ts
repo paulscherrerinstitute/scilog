@@ -14,9 +14,9 @@ import { ChangeStreamService } from '@shared/change-stream.service';
 import { AddContentService } from '@shared/add-content.service';
 import { ViewsService } from '@shared/views.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { SnackbarService } from '@shared/snackbar.service';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Params } from '@angular/router';
 import { Observable, BehaviorSubject, Subject } from 'rxjs';
 import { of } from 'rxjs';
 import { ParamMap } from '@angular/router';
@@ -203,11 +203,15 @@ describe('LogbookItemComponent', () => {
   })
   class CKEditorStubComponent {}
 
+  /** What the address of the page says after the "?". A test can name an entry in it. */
+  const address = new BehaviorSubject<Params>({ id: '1234' });
   const activatedRouteMock = {
     parent: { url: of(queryParams) },
     snapshot: { queryParams: { id: '1234' } },
+    queryParams: address,
   };
   beforeEach(waitForAsync(() => {
+    address.next({ id: '1234' });
     viewsSpy = jasmine.createSpyObj('ViewsService', ['getLogbookViews']);
 
     logbookItemDataServiceSpy = jasmine.createSpyObj('LogbookItemDataService', [
@@ -1184,6 +1188,48 @@ describe('LogbookItemComponent', () => {
     expect(dialogOpenMock.calls.mostRecent().args[1].data['defaultTags']).toEqual(undefined);
   });
 
+  it('starts a new entry in the dialog with the tags of the entry that stands last in the feed', () => {
+    const dialogOpenMock = spyOn(component.dialog, 'open');
+    // A feed that opens at its newest entry draws the older ones afterwards.
+    component.childSnippets.reset([
+      { index: 40, snippet: { tags: ['handover'] } },
+      { index: 38, snippet: { tags: ['S3'] } },
+      { index: 39, snippet: { tags: ['analysis', 'report'] } },
+    ] as any);
+    component.openDialog();
+    expect(dialogOpenMock.calls.mostRecent().args[1].data['defaultTags']).toEqual(['handover']);
+  });
+
+  it('starts a new entry in the dialog with the tags of the top entry when the newest stand on top', () => {
+    const dialogOpenMock = spyOn(component.dialog, 'open');
+    component.isDescending = true;
+    component.childSnippets.reset([
+      { index: 2, snippet: { tags: ['S3'] } },
+      { index: 1, snippet: { tags: ['handover'] } },
+      { index: 3, snippet: { tags: ['analysis', 'report'] } },
+    ] as any);
+    component.openDialog();
+    expect(dialogOpenMock.calls.mostRecent().args[1].data['defaultTags']).toEqual(['handover']);
+  });
+
+  it('sends an entry with the tags under the editor and leaves them as they are', () => {
+    component.editorContentRef = {
+      editorInstance: {
+        getData: () => '<p>Beam is back</p>',
+        setData: () => undefined,
+        fileAttachments: [],
+      },
+    } as any;
+    component.tagEditorRef = { tag: [{ name: 'series-b' }] } as any;
+    component.childSnippets.reset([{ index: 1, snippet: { tags: ['block-12'] } }] as any);
+    const submit = spyOn(component, 'submitContent');
+    const tagsBefore = component.tag;
+    component.addContent();
+    expect(submit.calls.mostRecent().args[0].tags).toEqual(['series-b']);
+    // A new array here would replace the tags under the editor at the next change detection.
+    expect(component.tag).toBe(tagsBefore);
+  });
+
   it('sends only when the shortcut is pressed in the editor', () => {
     const add = spyOn(component, 'addContent');
     const press = (target: EventTarget) => {
@@ -1260,72 +1306,6 @@ describe('LogbookItemComponent', () => {
     }));
   });
 
-  describe('an entry that gets its full height', () => {
-    let toEnd: jasmine.Spy;
-    let isEOF: jasmine.Spy;
-
-    const openFeed = (order: string) => {
-      const config = { ...defaultConfig[1].config, view: { order: [order] } };
-      const configs = new Subject<WidgetConfig[]>();
-      component['views'].currentWidgetConfigs = configs;
-      spyOn(component, 'startNotificationManager');
-      spyOn(component['logbookScrollService'], 'initialize').and.resolveTo();
-      spyOn(component['logbookItemDataService'], 'getCount').and.resolveTo({ count: 2 });
-      component.updateViewSubscription();
-      configs.next([defaultConfig[0], { ...defaultConfig[1], config }] as WidgetConfig[]);
-      flushMicrotasks();
-    };
-
-    beforeEach(() => {
-      toEnd = spyOn<any>(component, 'scrollWindowTo');
-      isEOF = spyOnProperty(component['logbookScrollService'], 'isEOF', 'get').and.returnValue(
-        true,
-      );
-    });
-
-    it('leaves the feed at its newest entry', fakeAsync(() => {
-      openFeed('defaultOrder ASC');
-      component.onEntryResized();
-      expect(toEnd).toHaveBeenCalledOnceWith('end');
-    }));
-
-    it('does not move a feed that has its newest entry on top', fakeAsync(() => {
-      openFeed('defaultOrder DESC');
-      component.onEntryResized();
-      expect(toEnd).not.toHaveBeenCalled();
-    }));
-
-    it('does not move a feed that has not read its newest entry', fakeAsync(() => {
-      openFeed('defaultOrder ASC');
-      isEOF.and.returnValue(false);
-      component.onEntryResized();
-      expect(toEnd).not.toHaveBeenCalled();
-    }));
-
-    ['wheel', 'pointerdown', 'keydown'].forEach((input) => {
-      it(`does not move the feed after the reader's ${input}`, fakeAsync(() => {
-        openFeed('defaultOrder ASC');
-        component.snippetContainerRef.nativeElement.dispatchEvent(new Event(input));
-        component.onEntryResized();
-        expect(toEnd).not.toHaveBeenCalled();
-      }));
-    });
-
-    it('does not move the feed away from a search result', fakeAsync(() => {
-      openFeed('defaultOrder ASC');
-      const selections = new Subject();
-      component['scrollToElementService'].$selectedItem = selections;
-      spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(0);
-      spyOn(component, 'goToSnippetIndex').and.resolveTo();
-      spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
-      component['scrollToElement']();
-      selections.next({ event: { id: 'found' }, config: component.config });
-      flushMicrotasks();
-      component.onEntryResized();
-      expect(toEnd).not.toHaveBeenCalled();
-    }));
-  });
-
   it('does not restore an anchor after interaction during a pending jump', fakeAsync(() => {
     const selections = new Subject();
     component['scrollToElementService'].$selectedItem = selections;
@@ -1386,4 +1366,448 @@ describe('LogbookItemComponent', () => {
     expect(jump.calls.allArgs().map(([index]) => index)).toEqual([248, 119]);
     expect(anchor.calls.allArgs()).toEqual([['newer']]);
   }));
+
+  describe('following the newest entry', () => {
+    let feed: HTMLElement;
+    let height: number;
+
+    /** The feed is at this position and says so, as it does for every scroll, whoever caused it. */
+    const scrolledTo = (top: number) => {
+      feed.scrollTop = top;
+      feed.dispatchEvent(new Event('scroll'));
+    };
+
+    beforeEach(() => {
+      feed = component.snippetContainerRef.nativeElement;
+      height = 1000;
+      let top = 0;
+      Object.defineProperties(feed, {
+        scrollHeight: { get: () => height, configurable: true },
+        clientHeight: { value: 400, configurable: true },
+        scrollTop: {
+          get: () => top,
+          set: (value: number) => (top = Math.min(value, height - 400)),
+          configurable: true,
+        },
+      });
+      component.isDescending = false;
+      component['logbookScrollService'].datasource = { adapter: { eof: true } } as any;
+      spyOn(window, 'requestAnimationFrame').and.callFake((callback) => {
+        callback(0);
+        return 0;
+      });
+    });
+
+    it('stays with the newest entry while entries arrive and grow under it', () => {
+      // the list was drawn: all of a sudden it is a long way to its end, and the feed reports it
+      scrolledTo(0);
+      component.onEntryResized();
+      expect(feed.scrollTop).toBe(600);
+      height = 1300;
+      component.onEntryResized();
+      expect(feed.scrollTop).toBe(900);
+    });
+
+    it('is at the newest entry before the frame is painted, not one frame later', () => {
+      const frames: FrameRequestCallback[] = [];
+      (window.requestAnimationFrame as jasmine.Spy).and.callFake(
+        (callback: FrameRequestCallback) => {
+          frames.push(callback);
+          return frames.length;
+        },
+      );
+      scrolledTo(600);
+      // only the frames that the growth books count, not those the scroll above booked
+      const booked = frames.length;
+      // an image arrives in an entry further up: the feed is longer, and no longer at its end
+      height = 1300;
+      component.onEntryResized();
+      expect(feed.scrollTop).withContext('moved with the change, no frame in between').toBe(900);
+      expect(frames.length - booked)
+        .withContext('one more look is booked for the next frame')
+        .toBe(1);
+
+      // what the list moves on its own after that is caught by that look
+      height = 1500;
+      frames.splice(0).forEach((frame) => frame(0));
+      expect(feed.scrollTop).toBe(1100);
+    });
+
+    it('lets the reader scroll away', () => {
+      scrolledTo(600);
+      feed.dispatchEvent(new Event('wheel'));
+      scrolledTo(100);
+      height = 1300;
+      component.onEntryResized();
+      expect(feed.scrollTop).toBe(100);
+    });
+
+    it('follows again once the reader is back at the newest entry', () => {
+      feed.dispatchEvent(new Event('pointerdown'));
+      scrolledTo(100);
+      scrolledTo(580);
+      height = 1300;
+      component.onEntryResized();
+      expect(feed.scrollTop).toBe(900);
+    });
+
+    it('forgets what arrived meanwhile once the reader is back at the newest entry', () => {
+      missed('one', 'two');
+      feed.dispatchEvent(new Event('wheel'));
+      scrolledTo(100);
+      expect(component.newEntries).toBe(2);
+
+      scrolledTo(580);
+
+      expect(component.newEntries).toBe(0);
+    });
+
+    it('with the newest entry on top, forgets what arrived once the reader is back at the top', () => {
+      const adapter = component['logbookScrollService'].datasource.adapter as {
+        eof: boolean;
+        bof: boolean;
+      };
+      component.isDescending = true;
+      missed('one', 'two');
+
+      // the far end holds the oldest entry
+      scrolledTo(600);
+      expect(component.newEntries).toBe(2);
+      // the top of what is loaded is not yet the top of the logbook
+      adapter.bof = false;
+      scrolledTo(0);
+      expect(component.newEntries).toBe(2);
+
+      adapter.bof = true;
+      scrolledTo(0);
+
+      expect(component.newEntries).toBe(0);
+    });
+
+    it('stops following when the reader jumps to an entry', fakeAsync(() => {
+      const selections = new Subject();
+      component['scrollToElementService'].$selectedItem = selections as any;
+      spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(3);
+      spyOn(component, 'goToSnippetIndex').and.resolveTo();
+      spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+      component['scrollToElement']();
+      selections.next({ event: { id: 'picked' }, config: component.config });
+      flushMicrotasks();
+      scrolledTo(100);
+      component.onEntryResized();
+      expect(feed.scrollTop).toBe(100);
+    }));
+
+    it('stays at the entry jumped to, although the list is empty on the way there', fakeAsync(() => {
+      const selections = new Subject();
+      component['scrollToElementService'].$selectedItem = selections as any;
+      spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(3);
+      spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+      const adapter = component['logbookScrollService'].datasource.adapter as { eof: boolean };
+      spyOn(component, 'goToSnippetIndex').and.callFake(async () => {
+        // The list is replaced. With nothing in it, it is as far down as it goes: 10 px.
+        adapter.eof = false;
+        height = 410;
+        scrolledTo(0);
+        height = 1000;
+        adapter.eof = true;
+      });
+      component['scrollToElement']();
+      selections.next({ event: { id: 'picked' }, config: component.config });
+      flushMicrotasks();
+      scrolledTo(100);
+      // an image of the entry arrives
+      component.onEntryResized();
+      expect(feed.scrollTop).toBe(100);
+    }));
+  });
+
+  /** These entries arrived while the reader was somewhere else in the feed. */
+  function missed(...ids: string[]) {
+    ids.forEach((id) => component['unseen'].add(id));
+  }
+
+  /**
+   * Loads the view again, as opening the page or a change of its settings does. No server is
+   * asked: the entries count as read and the feed as listening for new ones.
+   */
+  function loadView() {
+    const data = component['logbookItemDataService'];
+    if (!jasmine.isSpy(data.getCount)) {
+      spyOn(data, 'getCount').and.resolveTo({ count: 10 } as any);
+      spyOn(component['logbookScrollService'], 'initialize').and.resolveTo();
+      spyOn(component, 'startNotificationManager');
+    }
+    component.updateViewSubscription();
+    flushMicrotasks();
+  }
+
+  describe('entries that arrive while the reader is elsewhere', () => {
+    const rendered = [
+      { snippet: { id: 'first', defaultOrder: 1 } },
+      { snippet: { id: 'last', defaultOrder: 3 } },
+    ];
+    let append: jasmine.Spy;
+    /** The part of the logbook that is loaded reaches its newest entry. */
+    let loadedToEnd: jasmine.Spy;
+    /** The reader is close enough to the newest entry for the feed to follow it. */
+    let near: boolean;
+
+    const arrives = (id: string, defaultOrder: number) =>
+      component.parseNotification({
+        operationType: 'insert',
+        content: {
+          id,
+          parentId: '12345parentID',
+          snippetType: 'paragraph',
+          linkType: 'paragraph',
+          defaultOrder,
+          textcontent: id,
+        },
+      });
+
+    const jumpButton = (): HTMLElement => fixture.nativeElement.querySelector('.float');
+    const announced = (): string =>
+      fixture.nativeElement.querySelector('[role="status"]').textContent.trim();
+
+    beforeEach(() => {
+      spyOn(console, 'log');
+      spyOn(component.childSnippets, 'toArray').and.returnValue(rendered as any);
+      const scroll = component['logbookScrollService'];
+      append = spyOn(scroll, 'appendToEOF').and.resolveTo();
+      loadedToEnd = spyOnProperty(scroll, 'isEOF', 'get').and.returnValue(true);
+      spyOnProperty(scroll, 'isBOF', 'get').and.returnValue(false);
+      near = false;
+      spyOn(component, 'isAt').and.callFake(() => near);
+      component.isDescending = false;
+      component.forceScrollToEnd = false;
+    });
+
+    it('counts them on the button that jumps to the newest entry', async () => {
+      fixture.detectChanges();
+      expect(jumpButton().textContent).toContain('Newest');
+      expect(jumpButton().classList).not.toContain('float--new');
+      expect(announced()).toBe('');
+
+      await arrives('one', 5);
+      fixture.detectChanges();
+
+      expect(append).toHaveBeenCalledTimes(1);
+      expect(jumpButton().textContent).toContain('1 new entry');
+      expect(jumpButton().getAttribute('aria-label')).toBe('Jump to the newest entry, 1 new entry');
+      expect(jumpButton().classList).toContain('float--new');
+      expect(announced()).toBe('1 new entry');
+
+      await arrives('two', 6);
+      fixture.detectChanges();
+
+      expect(jumpButton().textContent).toContain('2 new entries');
+      expect(announced()).toBe('2 new entries');
+    });
+
+    it('counts an entry that arrives beyond the part of the logbook that is loaded', async () => {
+      loadedToEnd.and.returnValue(false);
+
+      await arrives('one', 5);
+
+      expect(append).toHaveBeenCalledTimes(1);
+      expect(component.newEntries).toBe(1);
+    });
+
+    it('does not count an entry the feed follows', fakeAsync(() => {
+      const follow = spyOn<any>(component, 'scrollWindowTo');
+      near = true;
+
+      void arrives('one', 5);
+      flushMicrotasks();
+      tick(50);
+
+      expect(follow).toHaveBeenCalledOnceWith('end');
+      expect(component.newEntries).toBe(0);
+    }));
+
+    it('does not count the entry the reader has just sent: the feed goes to it', fakeAsync(() => {
+      const follow = spyOn<any>(component, 'scrollWindowTo');
+      component.forceScrollToEnd = true;
+
+      void arrives('one', 5);
+      flushMicrotasks();
+      tick(50);
+
+      expect(follow).toHaveBeenCalledOnceWith('end');
+      expect(component.newEntries).toBe(0);
+    }));
+
+    it('takes an entry out of the count when it is deleted before the reader saw it', async () => {
+      spyOn(component['logbookScrollService'], 'remove');
+      await arrives('one', 5);
+      await arrives('two', 6);
+      expect(component.newEntries).toBe(2);
+
+      await component.parseNotification({
+        operationType: 'update',
+        id: 'one',
+        content: { deleted: true },
+      });
+
+      expect(component.newEntries).toBe(1);
+      expect(component.newEntriesLabel).toBe('1 new entry');
+    });
+
+    it('counts an entry once, however often it is announced', async () => {
+      await arrives('one', 5);
+      await arrives('one', 5);
+
+      expect(component.newEntries).toBe(1);
+    });
+
+    it('forgets the count on the jump to the newest entry', () => {
+      const jump = spyOn<any>(component, 'scrollWindowTo');
+      missed('one', 'two', 'three');
+      fixture.detectChanges();
+
+      jumpButton().click();
+      fixture.detectChanges();
+
+      expect(jump).toHaveBeenCalledOnceWith('end');
+      expect(component.newEntries).toBe(0);
+      expect(jumpButton().textContent).toContain('Newest');
+      expect(announced()).toBe('');
+    });
+
+    it('starts from nothing again in another view', fakeAsync(() => {
+      missed('one', 'two', 'three');
+
+      loadView();
+
+      expect(component.newEntries).toBe(0);
+    }));
+  });
+
+  describe('a link to one entry', () => {
+    const notInView =
+      'The linked entry is not in this view. It may have been deleted, or the view leaves it out.';
+    let getIndex: jasmine.Spy;
+    let jump: jasmine.Spy;
+    let anchor: jasmine.Spy;
+    let toast: jasmine.Spy;
+
+    beforeEach(() => {
+      getIndex = spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(7);
+      jump = spyOn(component, 'goToSnippetIndex').and.resolveTo();
+      anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+      toast = spyOn(TestBed.inject(MatSnackBar), 'open');
+    });
+
+    it('opens the feed at the entry the address names, once the feed runs', fakeAsync(() => {
+      address.next({ id: '1234', entry: 'abc' });
+      flushMicrotasks();
+      expect(getIndex).not.toHaveBeenCalled();
+
+      loadView();
+
+      expect(getIndex).toHaveBeenCalledOnceWith('abc', component.config);
+      expect(jump.calls.allArgs().map(([index]) => index)).toEqual([7]);
+      expect(anchor.calls.allArgs()).toEqual([['abc']]);
+      expect(toast).not.toHaveBeenCalled();
+    }));
+
+    it('goes to an entry that is named while the page is open, once for each', fakeAsync(() => {
+      loadView();
+      expect(getIndex).not.toHaveBeenCalled();
+
+      address.next({ id: '1234', entry: 'abc' });
+      flushMicrotasks();
+      // the address is reported again without a change: the reader may have moved on by then
+      address.next({ id: '1234', entry: 'abc' });
+      flushMicrotasks();
+      expect(anchor.calls.allArgs()).toEqual([['abc']]);
+
+      address.next({ id: '1234', entry: 'def' });
+      flushMicrotasks();
+
+      expect(anchor.calls.allArgs()).toEqual([['abc'], ['def']]);
+    }));
+
+    it('does not go back to the entry when the view is loaded again', fakeAsync(() => {
+      address.next({ id: '1234', entry: 'abc' });
+      loadView();
+
+      loadView();
+
+      expect(getIndex).toHaveBeenCalledTimes(1);
+    }));
+
+    it('stops following the newest entry', fakeAsync(() => {
+      address.next({ id: '1234', entry: 'abc' });
+
+      loadView();
+
+      expect(component['pinnedToEnd']).toBeFalse();
+    }));
+
+    it('says so when the view does not hold the entry', fakeAsync(() => {
+      getIndex.and.resolveTo(-1);
+      address.next({ id: '1234', entry: 'gone' });
+
+      loadView();
+
+      expect(jump).not.toHaveBeenCalled();
+      expect(toast).toHaveBeenCalledOnceWith(notInView, 'Dismiss', jasmine.any(Object));
+      expect(component['pinnedToEnd']).withContext('the feed stays at its newest entry').toBeTrue();
+    }));
+
+    it('says so when the entry cannot be looked up', fakeAsync(() => {
+      const failure = new Error('offline');
+      getIndex.and.rejectWith(failure);
+      const logged = spyOn(console, 'error');
+      address.next({ id: '1234', entry: 'abc' });
+
+      loadView();
+
+      expect(logged).toHaveBeenCalledOnceWith('Failed to open the linked entry', failure);
+      expect(toast).toHaveBeenCalledOnceWith(notInView, 'Dismiss', jasmine.any(Object));
+    }));
+
+    it('gives way without a word when the reader moves on first', fakeAsync(() => {
+      let found!: (index: number) => void;
+      getIndex.and.returnValue(new Promise<number>((resolve) => (found = resolve)));
+      address.next({ id: '1234', entry: 'abc' });
+      loadView();
+
+      component.snippetContainerRef.nativeElement.dispatchEvent(new Event('wheel'));
+      found(-1);
+      flushMicrotasks();
+
+      expect(jump).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+    }));
+
+    it('leaves a logbook tile on the dashboard where it is', fakeAsync(() => {
+      component.dashboardView = true;
+      address.next({ id: '1234', entry: 'abc' });
+
+      loadView();
+
+      expect(getIndex).not.toHaveBeenCalled();
+    }));
+
+    it('gives the entries the address that opens this feed at them', fakeAsync(() => {
+      component.logbookId = 'logbook 1';
+
+      loadView();
+
+      expect(component.entryLinkBase).toBe(
+        new URL('logbooks/logbook%201/dashboard-item?id=1&entry=', document.baseURI).href,
+      );
+    }));
+
+    it('offers no link before it knows which logbook it shows', fakeAsync(() => {
+      component.logbookId = undefined;
+
+      loadView();
+
+      expect(component.entryLinkBase).toBe('');
+    }));
+  });
 });
