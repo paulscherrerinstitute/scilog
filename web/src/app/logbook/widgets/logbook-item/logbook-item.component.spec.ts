@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { ResizedDirective } from '@shared/directives/resized.directive';
 import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
 import { QueryParams, ViewsServiceMock } from 'src/testing/logbook-mocks';
@@ -1352,6 +1353,72 @@ describe('LogbookItemComponent', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(jump).not.toHaveBeenCalled();
       expect(anchor).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('an entry that gets its full height', () => {
+    let toEnd: MockInstance;
+    let isEOF: MockInstance;
+
+    const openFeed = async (order: string) => {
+      const config = { ...defaultConfig[1].config, view: { order: [order] } };
+      const configs = new Subject<WidgetConfig[]>();
+      component['views'].currentWidgetConfigs = configs;
+      vi.spyOn(component, 'startNotificationManager').mockReturnValue(undefined);
+      vi.spyOn(component['logbookScrollService'], 'initialize').mockResolvedValue(undefined);
+      vi.spyOn(component['logbookItemDataService'], 'getCount').mockResolvedValue({ count: 2 });
+      component.updateViewSubscription();
+      configs.next([defaultConfig[0], { ...defaultConfig[1], config }] as WidgetConfig[]);
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    beforeEach(() => {
+      toEnd = vi.spyOn<any, any>(component, 'scrollWindowTo').mockReturnValue(undefined);
+      isEOF = vi.spyOn(component['logbookScrollService'], 'isEOF', 'get').mockReturnValue(true);
+    });
+
+    it('leaves the feed at its newest entry', async () => {
+      await openFeed('defaultOrder ASC');
+      component.onEntryResized();
+      expect(toEnd).toHaveBeenCalledExactlyOnceWith('end');
+    });
+
+    it('does not move a feed that has its newest entry on top', async () => {
+      await openFeed('defaultOrder DESC');
+      component.onEntryResized();
+      expect(toEnd).not.toHaveBeenCalled();
+    });
+
+    it('does not move a feed that has not read its newest entry', async () => {
+      await openFeed('defaultOrder ASC');
+      isEOF.mockReturnValue(false);
+      component.onEntryResized();
+      expect(toEnd).not.toHaveBeenCalled();
+    });
+
+    ['wheel', 'pointerdown', 'keydown'].forEach((input) => {
+      it(`does not move the feed after the reader's ${input}`, async () => {
+        await openFeed('defaultOrder ASC');
+        component.snippetContainerRef.nativeElement.dispatchEvent(new Event(input));
+        component.onEntryResized();
+        expect(toEnd).not.toHaveBeenCalled();
+      });
+    });
+
+    it('does not move the feed away from a search result', async () => {
+      await openFeed('defaultOrder ASC');
+      const selections = new Subject();
+      component['scrollToElementService'].$selectedItem = selections;
+      vi.spyOn(component['logbookItemDataService'], 'getIndex').mockResolvedValue(0);
+      vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
+      vi.spyOn(component['logbookScrollService'], 'anchorSearchResult').mockResolvedValue(
+        undefined,
+      );
+      component['scrollToElement']();
+      selections.next({ event: { id: 'found' }, config: component.config });
+      await vi.advanceTimersByTimeAsync(0);
+      component.onEntryResized();
+      expect(toEnd).not.toHaveBeenCalled();
     });
   });
 
