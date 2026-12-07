@@ -1,0 +1,50 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.keys__group + .keys__group {
+  margin-top: 18px;
+}
+
+.keys__heading {
+  margin: 0 0 4px;
+}
+
+.keys__list {
+  margin: 0;
+}
+
+.keys__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 38px;
+  border-top: 1px solid var(--sl-border);
+}
+
+.keys__row:first-child {
+  border-top: 0;
+}
+
+.keys__row dt {
+  color: var(--sl-text);
+}
+
+.keys__row dd {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin: 0;
+}
+
+.keys__none {
+  margin: 0;
+  color: var(--sl-text-2);
+}
+
+.keys__manual {
+  margin-right: auto;
+}

@@ -1,7 +1,8 @@
-@import '../../../styles/fab-button';
+:host {
+  display: contents;
+}
 
-@include fab-button-nav;
-.divButtons {
-  margin: 10px;
-  display: block;
+.is-current {
+  color: var(--sl-primary);
+  font-weight: var(--sl-fw-semibold);
 }

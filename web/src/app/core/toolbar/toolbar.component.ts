@@ -8,6 +8,7 @@ import {
   ElementRef,
   ViewChild,
   ChangeDetectionStrategy,
+  inject,
 } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { Subscription } from 'rxjs';
@@ -22,8 +23,11 @@ import { SettingsComponent } from '@shared/settings/settings.component';
 import { WidgetConfig } from '@model/config';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
-import { NgClass, NgStyle } from '@angular/common';
-import { MatToolbar } from '@angular/material/toolbar';
+import { SearchRequestService } from '../search-request.service';
+import { DashboardEditService } from '../dashboard-edit.service';
+import { RouterLink } from '@angular/router';
+import { BrandMarkComponent } from '../brand/brand-mark.component';
+import { initialsOf, toneOf } from '../format/people';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
@@ -37,8 +41,8 @@ import { MatDivider } from '@angular/material/divider';
   templateUrl: './toolbar.component.html',
   styleUrls: ['./toolbar.component.scss'],
   imports: [
-    MatToolbar,
-    NgClass,
+    RouterLink,
+    BrandMarkComponent,
     MatIconButton,
     MatIcon,
     SearchWindowComponent,
@@ -46,7 +50,6 @@ import { MatDivider } from '@angular/material/divider';
     MatMenuTrigger,
     MatMenu,
     MatMenuItem,
-    NgStyle,
     MatDivider,
   ],
 })
@@ -54,13 +57,14 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   @Input()
   showMenuIcon: boolean;
 
+  protected readonly dashboardEdit = inject(DashboardEditService);
+
   searched: string;
+  query = '';
   subscriptions: Subscription[] = [];
   logbookName: string;
   isLogbookOpen = false;
   username: string;
-  showVersionInfo = true;
-  versionInfo = 'BETA';
   currentView: string = '';
   showSearch = false;
   config: WidgetConfig[];
@@ -68,15 +72,8 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   @Output() openMenu = new EventEmitter<any>();
   @Output() overviewSearch = new EventEmitter<string>();
 
-  private logbookTitleRef: ElementRef;
-  @ViewChild('logbookTitle', { static: false }) set content(content: ElementRef) {
-    if (content) {
-      // initially setter gets called with undefined
-      console.log(content);
-      this.logbookTitleRef = content;
-      this.adjustHeaderFontSize(this.logbookTitleRef);
-    }
-  }
+  @ViewChild('overviewInput') private overviewInput?: ElementRef<HTMLInputElement>;
+  private overviewSearchTimer?: ReturnType<typeof setTimeout>;
 
   views: Views[] = [];
   appConfig: AppConfig = this.appConfigService.getConfig();
@@ -90,6 +87,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     private viewService: ViewsService,
     private hotkeys: Hotkeys,
     private cookie: CookiesService,
+    private searchRequests: SearchRequestService,
   ) {}
 
   ngOnInit(): void {
@@ -117,7 +115,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
         } else {
           this.currentView = '';
         }
-        console.log(this.currentView);
       }),
     );
 
@@ -125,14 +122,15 @@ export class ToolbarComponent implements OnInit, OnDestroy {
       this.hotkeys
         .addShortcut({
           keys: 'shift.control.f',
-          description: { label: 'Search snippets', group: 'General' },
+          description: { label: 'Search this logbook', group: 'General' },
         })
         .subscribe(() => {
           this.openSearch();
         }),
     );
-    this.showVersionInfo = !this.showMenuIcon;
-    console.log(this.showVersionInfo);
+    this.subscriptions.push(
+      this.searchRequests.requests.subscribe((query) => this.openSearch(query)),
+    );
   }
 
   setSearch(search: string) {
@@ -141,14 +139,12 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   }
 
   logout() {
-    console.log('logout');
     this.cookie.idToken = localStorage.getItem('id_token');
     this.authService.logout();
     location.href = `${this.appConfig.lbBaseURL}/${this.appConfig.oAuth2Endpoint.authURL}/logout`;
   }
 
   openSideMenu() {
-    console.log('open menu');
     this.openMenu.emit();
   }
 
@@ -158,16 +154,36 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     dialogConfig.disableClose = true;
     dialogConfig.data = settingsType;
     dialogConfig.panelClass = 'app-full-bleed-dialog';
-    const dialogRef = this.dialog.open(SettingsComponent, dialogConfig);
-    this.subscriptions.push(
-      dialogRef.afterClosed().subscribe((data) => {
-        console.log(data);
-      }),
-    );
+    this.dialog.open(SettingsComponent, dialogConfig);
   }
 
-  openSearch() {
+  openSearch(query = '') {
+    if (!this.isLogbookOpen) {
+      this.overviewInput?.nativeElement.focus();
+      return;
+    }
+    if (this.showSearch) return;
+    this.query = query;
     this.showSearch = true;
+  }
+
+  onOverviewSearch(value: string) {
+    clearTimeout(this.overviewSearchTimer);
+    this.overviewSearchTimer = setTimeout(() => this.setSearch(value.trim()), 250);
+  }
+
+  resetSearch() {
+    clearTimeout(this.overviewSearchTimer);
+    if (this.overviewInput) this.overviewInput.nativeElement.value = '';
+    if (this.searched) this.setSearch('');
+  }
+
+  get userInitials() {
+    return initialsOf(this.username);
+  }
+
+  get userTone() {
+    return toneOf(this.username);
   }
 
   closeSearch() {
@@ -175,28 +191,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   }
 
   loadView(index: number) {
-    console.log('loading view: ', index);
     this.viewService.setView(index);
-  }
-
-  isOverflown(element: ElementRef) {
-    return (
-      element.nativeElement.scrollHeight > element.nativeElement.clientHeight ||
-      element.nativeElement.scrollWidth > element.nativeElement.clientWidth
-    );
-  }
-
-  adjustHeaderFontSize(element: ElementRef) {
-    // console.log(element)
-    let fontSize = parseInt(element.nativeElement.style.fontSize);
-    for (let i = fontSize; i >= 0; i--) {
-      let overflow = this.isOverflown(element);
-      // console.log(overflow)
-      if (overflow) {
-        fontSize--;
-        element.nativeElement.style.fontSize = fontSize + 'px';
-      }
-    }
   }
 
   openHelp() {
@@ -207,6 +202,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     //Called once, before the instance is destroyed.
     //Add 'implements OnDestroy' to the class.
+    clearTimeout(this.overviewSearchTimer);
     this.subscriptions.forEach((sub) => {
       sub.unsubscribe();
     });

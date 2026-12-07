@@ -1,28 +1,48 @@
-<div class="divButtons">
-  @if (container.length > 1) {
-    <button mat-fab [matMenuTriggerFor]="menuItem" [matTooltip]="iconTip">
-      <mat-icon [matBadge]="badgeNumber" [matBadgeHidden]="badgeNumber < 1" matBadgeColor="warn">{{
-        iconName
-      }}</mat-icon>
-    </button>
-    <mat-menu #menuItem="matMenu">
-      @for (entry of container; track entry) {
-        <button mat-menu-item (click)="navigateToItem(entry)">
-          <span>{{ widgetConfigs[entry].config.general.title }}</span>
-        </button>
-      }
-    </mat-menu>
-  }
-  @if (container.length === 1) {
-    <button
-      mat-fab
-      (click)="navigateToItem(container[0])"
-      class="divButtons-button"
-      [matTooltip]="iconTip"
+@if (container?.length > 1) {
+  <button
+    type="button"
+    class="sl-rail-item"
+    [class.is-active]="isActive"
+    [attr.aria-current]="isActive ? 'page' : null"
+    [matMenuTriggerFor]="menuItem"
+  >
+    <span class="sl-rail-item__icon"
+      ><mat-icon>{{ iconName }}</mat-icon></span
     >
-      <mat-icon [matBadge]="badgeNumber" [matBadgeHidden]="badgeNumber < 1" matBadgeColor="warn">{{
-        iconName
-      }}</mat-icon>
-    </button>
-  }
-</div>
+    <span class="sl-rail-item__label">{{ iconTip }}</span>
+    @if (badgeNumber > 0) {
+      <span class="sl-rail-item__badge"
+        >{{ badgeNumber }}<span class="sl-sr-only"> open</span></span
+      >
+    }
+  </button>
+  <mat-menu #menuItem="matMenu" xPosition="after">
+    @for (entry of container; track entry) {
+      <button
+        mat-menu-item
+        [class.is-current]="entry === activeIndex"
+        (click)="navigateToItem(entry)"
+      >
+        <span>{{ widgetConfigs[entry].config.general.title }}</span>
+      </button>
+    }
+  </mat-menu>
+} @else if (container?.length === 1) {
+  <button
+    type="button"
+    class="sl-rail-item"
+    [class.is-active]="isActive"
+    [attr.aria-current]="isActive ? 'page' : null"
+    (click)="navigateToItem(container[0])"
+  >
+    <span class="sl-rail-item__icon"
+      ><mat-icon>{{ iconName }}</mat-icon></span
+    >
+    <span class="sl-rail-item__label">{{ iconTip }}</span>
+    @if (badgeNumber > 0) {
+      <span class="sl-rail-item__badge"
+        >{{ badgeNumber }}<span class="sl-sr-only"> open</span></span
+      >
+    }
+  </button>
+}
