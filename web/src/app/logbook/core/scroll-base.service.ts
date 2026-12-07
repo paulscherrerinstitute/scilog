@@ -161,6 +161,7 @@ export class ScrollBaseService {
     let resArray: any = [];
     resArray.push(content);
     await this.datasource.adapter.relax();
+    if (await this.holds(content)) return;
     await this.datasource.adapter.append({ items: resArray, eof: true });
   }
 
@@ -168,7 +169,21 @@ export class ScrollBaseService {
     let resArray: any = [];
     resArray.push(content);
     console.log(resArray);
+    await this.datasource.adapter.relax();
+    if (await this.holds(content)) return;
     await this.datasource.adapter.prepend({ items: resArray, bof: true });
+  }
+
+  private async holds(content: { id?: string }): Promise<boolean> {
+    const id = content?.id;
+    if (!id) return false;
+    let held = false;
+    await this.datasource.adapter.fix({
+      updater: ({ data }) => {
+        if ((data as { id?: string })?.id === id) held = true;
+      },
+    });
+    return held;
   }
 
   async relax() {
