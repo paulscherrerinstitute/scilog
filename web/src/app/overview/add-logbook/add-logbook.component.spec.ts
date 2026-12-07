@@ -12,6 +12,8 @@ import { of } from 'rxjs';
 import { MatChipInputEvent } from '@angular/material/chips';
 import { SnackbarService } from 'src/app/core/snackbar.service';
 import { IsAllowedService } from '../is-allowed.service';
+import { By } from '@angular/platform-browser';
+import { MatSelect } from '@angular/material/select';
 
 class UserPreferencesMock {
   userInfo = {
@@ -72,6 +74,74 @@ describe('AddLogbookComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  describe('the list of locations', () => {
+    let answer: (data: unknown[]) => void;
+    let refuse: (error: unknown) => void;
+
+    beforeEach(() => {
+      logbookDataSpy.getLocations.mockReturnValue(
+        new Promise((resolve, reject) => {
+          answer = resolve;
+          refuse = reject;
+        }),
+      );
+      fixture = TestBed.createComponent(AddLogbookComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+    });
+
+    afterEach(() => {
+      list().close();
+      logbookDataSpy.getLocations.mockReturnValue(of([{}]));
+    });
+
+    const list = () =>
+      fixture.debugElement.query(By.directive(MatSelect)).componentInstance as MatSelect;
+    const lines = () =>
+      list().options.map((option) => ({ text: option.viewValue, disabled: option.disabled }));
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('opens while the locations are on their way, and says so', () => {
+      expect(lines()).toEqual([{ text: 'Loading locations…', disabled: true }]);
+      list().open();
+      expect(list().panelOpen).toBe(true);
+    });
+
+    it('offers the locations in the open list once they are there', async () => {
+      list().open();
+      answer([
+        {
+          subsnippets: [
+            { id: 'a', location: 'PX I' },
+            { id: 'b', location: 'cSAXS' },
+          ],
+        },
+      ]);
+      await settle();
+      expect(lines()).toEqual([
+        { text: 'PX I', disabled: false },
+        { text: 'cSAXS', disabled: false },
+      ]);
+      expect(list().panelOpen).toBe(true);
+    });
+
+    it('says so when no location is set up', async () => {
+      answer([]);
+      await settle();
+      expect(lines()).toEqual([{ text: 'No location is set up yet.', disabled: true }]);
+    });
+
+    it('says so when the locations could not be loaded', async () => {
+      vi.spyOn(console, 'error').mockReturnValue(undefined);
+      refuse(new Error('no answer'));
+      await settle();
+      expect(lines()).toEqual([{ text: 'The locations could not be loaded.', disabled: true }]);
+    });
   });
 
   it('#addAccessGroup', () => {
