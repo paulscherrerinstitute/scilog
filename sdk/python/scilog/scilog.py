@@ -363,28 +363,31 @@ class SciLogCore:
         return (file_info, textcontent)
 
     def patch_snippet(self, snippet: T, **kwargs) -> T:
-        """Update (patch) snippet with given snippet.
-        Args:
-            snippet (T): Snippet containing the newly updated fields
-        Returns:
-            T: Updated snippet
-        """
-        url = self.http_client.address + "/basesnippets/" + snippet.id
-        snippet.id = None
-        snippet.createdAt = None
-        snippet.createdBy = None
-        snippet.updatedAt = None
-        snippet.updatedBy = None
-        snippet.expiresAt = None
-        payload = snippet.model_dump(exclude_none=True)
+        """Save changes and fetch the updated snippet, including server metadata.
 
-        out = cast(
-            T,
-            snippet_factory(
-                self.http_client.patch_request(url, payload=payload, headers=HEADER_JSON)
-            ),
+        Leave the input model unchanged, including its ID and timestamps. A GET
+        failure does not roll back a successful PATCH.
+
+        Args:
+            snippet: Existing snippet model containing the desired field values.
+            **kwargs: Unused keyword arguments retained by the existing interface.
+
+        Returns:
+            The saved snippet fetched from the server after PATCH.
+
+        Raises:
+            ValueError: The snippet has no ID.
+            HTTPError: PATCH or the subsequent GET fails.
+        """
+        if not snippet.id:
+            raise ValueError("A snippet id is required for an update")
+        url = self.http_client.address + "/basesnippets/" + snippet.id
+        payload = snippet.model_dump(
+            exclude_none=True,
+            exclude={"id", "createdAt", "createdBy", "updatedAt", "updatedBy", "expiresAt"},
         )
-        return out
+        self.http_client.patch_request(url, payload=payload, headers=HEADER_JSON)
+        return cast(T, snippet_factory(self.http_client.get_request(url, headers=HEADER_JSON)))
 
 
 class SciLog:
