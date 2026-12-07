@@ -1,58 +1,59 @@
-<div class="header" [ngStyle]="{ padding: dashboardView === true ? '0px' : '10px' }">
-  <span class="headerTitle">
-    {{ config?.general.title }}
-  </span>
-  <span class="flexExpand"></span>
-  <span>
-    @if (config?.general.type === 'logbook') {
-      <button
-        mat-icon-button
-        aria-label="Export"
-        (click)="exportLogbook()"
-        matTooltip="Export logbook"
-      >
-        <mat-icon>save_alt</mat-icon>
-      </button>
-    }
-    @if (dashboardView) {
-      <button
-        mat-icon-button
-        aria-label="Edit"
-        (click)="requestFullscreen()"
-        matTooltip="Switch to full screen mode"
-      >
-        <mat-icon>fullscreen</mat-icon>
-      </button>
-    }
+<header class="frame__head">
+  <h2 class="frame__title">{{ config?.general.title }}</h2>
+  <span class="frame__grow"></span>
+  @if (config?.general.type === 'logbook') {
     <button
       mat-icon-button
-      aria-label="Edit"
-      (click)="openPreferences()"
-      matTooltip="Open widget preferences"
+      aria-label="Export"
+      (click)="exportLogbook()"
+      matTooltip="Export logbook"
     >
-      <mat-icon>settings</mat-icon>
+      <mat-icon>download</mat-icon>
     </button>
-  </span>
-</div>
-<ng-container class="item-container">
-  @switch (config?.general.type) {
-    @case ('logbook') {
-      <app-logbook-item [config]="config" [configIndex]="configIndex"></app-logbook-item>
-    }
-    @case ('chat') {
-      <app-chat [configIndex]="configIndex"></app-chat>
-    }
-    @case ('tasks') {
-      <app-todos [configIndex]="configIndex"></app-todos>
-    }
-    @case ('snippetViewer') {
-      <app-snippet-viewer [configIndex]="configIndex"></app-snippet-viewer>
-    }
-    @case ('scicatViewer') {
-      <app-scicat-viewer></app-scicat-viewer>
-    }
-    @default {
-      <div>No content specified.</div>
+  }
+  @if (dashboardView) {
+    <button
+      mat-icon-button
+      aria-label="Open full page"
+      (click)="requestFullscreen()"
+      matTooltip="Open full page"
+    >
+      <mat-icon>open_in_full</mat-icon>
+    </button>
+  }
+  <button
+    mat-icon-button
+    aria-label="Widget preferences"
+    (click)="openPreferences()"
+    matTooltip="Widget preferences"
+  >
+    <mat-icon>tune</mat-icon>
+  </button>
+</header>
+@switch (config?.general.type) {
+  @case ('logbook') {
+    <app-logbook-item [config]="config" [configIndex]="configIndex"></app-logbook-item>
+  }
+  @case ('chat') {
+    <app-chat [configIndex]="configIndex"></app-chat>
+  }
+  @case ('tasks') {
+    <app-todos [configIndex]="configIndex"></app-todos>
+  }
+  @case ('snippetViewer') {
+    <app-snippet-viewer [configIndex]="configIndex"></app-snippet-viewer>
+  }
+  @case ('scicatViewer') {
+    <app-scicat-viewer></app-scicat-viewer>
+  }
+  @default {
+    @if (config) {
+      <div class="sl-empty">
+        <mat-icon>widgets</mat-icon>
+        <p class="sl-empty__title">This widget is not set up yet</p>
+        <p>Choose what it shows in its preferences.</p>
+        <button mat-stroked-button (click)="openPreferences()">Set up widget</button>
+      </div>
     }
   }
-</ng-container>
+}

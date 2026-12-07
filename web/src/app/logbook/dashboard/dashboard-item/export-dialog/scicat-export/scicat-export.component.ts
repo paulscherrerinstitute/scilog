@@ -24,6 +24,7 @@ import { ScicatAuthService } from '@shared/auth-services/scicat-auth.service';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-scicat-export',
   templateUrl: './scicat-export.component.html',
+  styleUrls: ['./scicat-export.component.scss'],
   imports: [
     MatProgressBar,
     MatButton,

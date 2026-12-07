@@ -8,7 +8,6 @@ import {
 } from '@shared/scicat.service';
 import { DatePipe } from '@angular/common';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
-import { MatCardModule } from '@angular/material/card';
 import { MatAnchor, MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -19,19 +18,19 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { FormsModule } from '@angular/forms';
 import { SnackbarService } from '@shared/snackbar.service';
+import { fileSize } from '@shared/format/size';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-scicat-viewer',
   templateUrl: './scicat-viewer.component.html',
-  styleUrls: ['./scicat-viewer.component.css'],
+  styleUrls: ['./scicat-viewer.component.scss'],
   imports: [
     FormsModule,
     MatFormField,
     MatLabel,
     MatSelect,
     MatOption,
-    MatCardModule,
     MatCheckboxModule,
     MatAnchor,
     MatButton,
@@ -118,10 +117,7 @@ export class ScicatViewerComponent implements OnInit {
         },
         error: (err) => {
           console.error('Error fetching datasets or linked datasets', err);
-          this.snackbarService.showSnackbarMessage(
-            'Error fetching datasets or linked datasets',
-            'warning',
-          );
+          this.snackbarService.showSnackbarMessage('The datasets could not be loaded', 'warning');
         },
       });
   }
@@ -146,6 +142,10 @@ export class ScicatViewerComponent implements OnInit {
     return this.scicatUser.profile.accessGroups.includes(dataset.ownerGroup);
   }
 
+  sizeOf(dataset: Dataset): string {
+    return fileSize(dataset.size);
+  }
+
   get scicatDatasetUrl(): string {
     return this.scicatService.getDatasetDetailPageUrl(this.selectedDataset?.pid);
   }
@@ -164,7 +164,7 @@ export class ScicatViewerComponent implements OnInit {
         this.datasetFetching = false;
       },
       error: () => {
-        this.snackbarService.showSnackbarMessage('Error fetching dataset details', 'warning');
+        this.snackbarService.showSnackbarMessage('The dataset could not be loaded', 'warning');
         this.datasetFetching = false;
       },
     });
@@ -176,14 +176,11 @@ export class ScicatViewerComponent implements OnInit {
     this.scicatService.linkLogbookToDataset(logbookId, this.selectedDataset.pid).subscribe({
       next: () => {
         this.userLinkedPids.update((set) => new Set([...set, this.selectedDataset!.pid]));
-        this.snackbarService.showSnackbarMessage(
-          'Logbook linked to dataset successfully',
-          'resolved',
-        );
+        this.snackbarService.showSnackbarMessage('Logbook linked to the dataset', 'resolved');
       },
       error: (err) => {
         console.error('Error linking logbook to dataset', err?.message ?? String(err));
-        this.snackbarService.showSnackbarMessage('Error linking logbook to dataset', 'warning');
+        this.snackbarService.showSnackbarMessage('The logbook could not be linked', 'warning');
       },
     });
   }
@@ -199,14 +196,11 @@ export class ScicatViewerComponent implements OnInit {
           next.delete(pid);
           return next;
         });
-        this.snackbarService.showSnackbarMessage(
-          'Logbook unlinked from dataset successfully',
-          'resolved',
-        );
+        this.snackbarService.showSnackbarMessage('Logbook unlinked from the dataset', 'resolved');
       },
       error: (err) => {
         console.error('Error unlinking logbook from dataset', err?.message ?? String(err));
-        this.snackbarService.showSnackbarMessage('Error unlinking logbook from dataset', 'warning');
+        this.snackbarService.showSnackbarMessage('The link could not be removed', 'warning');
       },
     });
   }

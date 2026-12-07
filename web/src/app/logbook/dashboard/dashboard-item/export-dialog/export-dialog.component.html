@@ -1,32 +1,71 @@
-<mat-dialog-content>
-  @if (showScicatExport) {
+@if (showScicatExport) {
+  <mat-dialog-content class="export export--flow">
     <app-scicat-export [logbookId]="config.filter.targetId" (closed)="close()"></app-scicat-export>
-  } @else {
-    @if (inProgress) {
-      <div>
-        <mat-progress-bar mode="query" [color]="'accent'"></mat-progress-bar>
-      </div>
-    }
-    <div class="exportDialog-container">
-      <h2>Export logbook</h2>
-      <div>
-        <button mat-button (click)="close()">Cancel</button>
-        <button mat-button [disabled]="inProgress" (click)="exportData('pdf')">
+  </mat-dialog-content>
+} @else {
+  <h2 mat-dialog-title>Export logbook</h2>
+  <mat-dialog-content class="export">
+    <ul class="export__list" [class.is-busy]="inProgress">
+      <li class="export__item">
+        <mat-icon>picture_as_pdf</mat-icon>
+        <div class="export__text">
+          <p class="export__name">PDF document</p>
+          <p class="export__hint">The entries of this view, laid out to print or to send.</p>
+        </div>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="inProgress"
+          (click)="exportData('pdf')"
+        >
           Export to PDF
         </button>
-        <button mat-button [disabled]="inProgress" (click)="exportData('eln')">
+      </li>
+      <li class="export__item">
+        <mat-icon>inventory_2</mat-icon>
+        <div class="export__text">
+          <p class="export__name">ELN archive</p>
+          <p class="export__hint">An .eln file that other electronic lab notebooks can import.</p>
+        </div>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="inProgress"
+          (click)="exportData('eln')"
+        >
           Export to ELN
         </button>
-        @if (scicatEnabled) {
-          <button mat-button [disabled]="inProgress" (click)="showScicatExport = true">
+      </li>
+      @if (scicatEnabled) {
+        <li class="export__item">
+          <mat-icon>dataset</mat-icon>
+          <div class="export__text">
+            <p class="export__name">SciCat dataset</p>
+            <p class="export__hint">Registers this logbook as a dataset in the data catalogue.</p>
+          </div>
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="inProgress"
+            (click)="showScicatExport = true"
+          >
             Export to SciCat
           </button>
-        }
+        </li>
+      }
+    </ul>
+    @if (inProgress) {
+      <div class="export__busy" role="status">
+        <mat-progress-bar mode="query" aria-label="Preparing the export"></mat-progress-bar>
+        <span>Preparing the export. A large logbook can take a minute.</span>
       </div>
-    </div>
-    @if (this.errMessage) {
-      <div class="error-message">{{ this.errMessage }}</div>
     }
-  }
-  <a class="download-link" #downloadLink></a>
-</mat-dialog-content>
+    @if (errMessage) {
+      <p class="error-message" role="alert">{{ errMessage }}</p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" (click)="close()">Cancel</button>
+  </mat-dialog-actions>
+}
+<a class="download-link" hidden #downloadLink></a>

@@ -1,0 +1,40 @@
+:host {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.messages-container {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 4px var(--sl-feed-gutter, 12px);
+  overflow: auto;
+}
+
+.input {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 3px var(--sl-feed-gutter, 12px) 12px;
+}
+
+.message-text {
+  flex: 1 1 auto;
+  min-height: 44px;
+  max-height: 120px;
+  padding: 11px 14px;
+  border: 1px solid var(--sl-border-control);
+  border-radius: var(--sl-r-control);
+  background: var(--sl-surface);
+  color: var(--sl-text);
+  font: inherit;
+  resize: none;
+}
+
+.message-text:focus {
+  border-color: var(--sl-focus);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--sl-focus-halo);
+}

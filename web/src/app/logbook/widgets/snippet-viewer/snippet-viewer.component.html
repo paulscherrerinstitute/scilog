@@ -1,12 +1,16 @@
-<div class="snippetViewerContainer">
+<div class="pinned">
   @for (snippet of snippetData; track snippet) {
-    <div class="snippets">
-      <app-snippet
-        [snippet]="snippet"
-        [updatedAt]="snippet.updatedAt"
-        [hideMetadata]="true"
-        [showEditButtonsMenu]="false"
-      ></app-snippet>
+    <app-snippet
+      [snippet]="snippet"
+      [updatedAt]="snippet.updatedAt"
+      [hideMetadata]="true"
+      [showEditButtonsMenu]="false"
+    ></app-snippet>
+  } @empty {
+    <div class="sl-empty">
+      <mat-icon>push_pin</mat-icon>
+      <p class="sl-empty__title">No entry chosen</p>
+      <p>Pick the entry to show here in the widget preferences.</p>
     </div>
   }
 </div>
