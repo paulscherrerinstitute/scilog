@@ -32,7 +32,7 @@ export class UserPreferencesService implements OnDestroy {
             this.userPreferences = data[0];
             this.collectionConfigs = data[0].collections;
           } else if (data.length > 1) {
-            console.log('found more than one UserPreferences. Deleting older entries.');
+            console.warn('Found duplicate user preferences; deleting older entries');
             this.userPreferences = data.pop();
             this.collectionConfigs = this.userPreferences.collections;
             for (const pref of data) {
@@ -48,7 +48,10 @@ export class UserPreferencesService implements OnDestroy {
         },
         error: (error) => {
           if (error?.statusText && error.statusText == 'Unauthorized') {
-            console.log('unauthorized');
+            console.warn(
+              'Could not load user preferences: unauthorized',
+              error?.message ?? String(error),
+            );
           } else if (error?.statusText && error.statusText == 'Unknown Error') {
             console.error('Please check the server connection.', error);
           } else {

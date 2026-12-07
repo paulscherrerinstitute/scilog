@@ -1,3 +1,4 @@
+import { disableRoutineConsoleOutput } from './production-logging';
 import {
   enableProdMode,
   provideAppInitializer,
@@ -33,6 +34,7 @@ const apiConfigurationFn = (configurationService: AppConfigService) =>
   });
 
 if (environment.production) {
+  disableRoutineConsoleOutput();
   enableProdMode();
 }
 

@@ -485,7 +485,11 @@ function ExportRepositoryMixin<
           _.pick(response?.req?.headers, 'authorization'),
           parentName,
         );
-        response.download(outFile, removeTempFiles);
+        response.download(outFile, err => {
+          if (err) console.error('PDF export download failed', err);
+          else console.log('File transferred successfully');
+          removeTempFiles();
+        });
         return response;
       } catch (error) {
         removeTempFiles();

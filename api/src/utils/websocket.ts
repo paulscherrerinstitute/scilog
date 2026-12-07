@@ -60,7 +60,7 @@ export async function startWebsocket(app: SciLogDbApplication) {
 
     // eslint-disable-next-line  @typescript-eslint/no-explicit-any
     ws.on('error', (err: any) => {
-      console.log(err);
+      console.error('WebSocket connection failed', err);
     });
   });
 
@@ -207,8 +207,7 @@ export async function startWebsocket(app: SciLogDbApplication) {
       }
     });
     changeStream.on('error', err => {
-      console.log('Error in ChangeStream:');
-      console.log(err);
+      console.error('MongoDB change stream failed', err);
     });
   });
 }
