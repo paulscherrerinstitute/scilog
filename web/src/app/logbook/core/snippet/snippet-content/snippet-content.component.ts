@@ -115,7 +115,8 @@ export class SnippetContentComponent implements OnInit, AfterViewInit, AfterView
     for (const image of images) {
       if (!image.parentElement.firstChild.href) {
         const hrefElement = document.createElement('a');
-        image.parentElement.appendChild(hrefElement);
+        // The link takes the place of the picture: a caption stays under it, text around it.
+        image.replaceWith(hrefElement);
         hrefElement.appendChild(image);
       }
       if (image.parentElement.firstChild != image)
