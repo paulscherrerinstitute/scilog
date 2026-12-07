@@ -38,8 +38,10 @@ export class AuthService {
     this.forceReload = true;
   }
 
-  getRandomId() {
-    return Math.floor(Math.random() * 1000 + 1).toString();
+  /** Create a compact identifier stored with entry edits. */
+  getRandomId(): string {
+    const bytes: Uint8Array = crypto.getRandomValues(new Uint8Array(8));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
   getScilogToken(): string | null {

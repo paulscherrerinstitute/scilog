@@ -59,6 +59,15 @@ describe('AuthService', () => {
     },
   ));
 
+  it('generates a 16-character edit-session ID from eight secure random bytes', () => {
+    const random = spyOn(crypto, 'getRandomValues').and.returnValue(
+      new Uint8Array([0, 1, 15, 16, 127, 128, 254, 255]),
+    );
+    expect(service.getRandomId()).toBe('00010f107f80feff');
+    expect(random).toHaveBeenCalledOnceWith(jasmine.any(Uint8Array));
+    expect((random.calls.mostRecent().args[0] as Uint8Array).length).toBe(8);
+  });
+
   it('does not print the token to the console', () => {
     const log = vi.spyOn(console, 'log').mockReturnValue(undefined);
     service.setSession({ token: 'a-secret-token' });
