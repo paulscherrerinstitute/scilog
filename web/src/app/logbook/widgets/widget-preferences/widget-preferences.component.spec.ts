@@ -33,6 +33,7 @@ describe('WidgetPreferencesComponent', () => {
     'getLogbooksInfo',
   ]);
   logbookDataSpy.getLogbooksInfo.and.returnValue([]);
+  logbookDataSpy.getLogbookInfo.and.resolveTo({ id: '12345parentID', name: 'Test logbook' });
 
   widgetPreferencesSpy = jasmine.createSpyObj('WidgetPreferencesDataService', [
     'getSnippetsForLogbook',
@@ -94,5 +95,45 @@ describe('WidgetPreferencesComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  describe('the settings of a logbook widget', () => {
+    const page = () => fixture.nativeElement as HTMLElement;
+    const tabs = () => [...page().querySelectorAll<HTMLElement>('[role="tab"]')];
+    const open = async (name: string) => {
+      tabs()
+        .find((tab) => tab.textContent.includes(name))
+        .click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('are sorted into tabs, under the title and the type', async () => {
+      expect(tabs().map((tab) => tab.textContent.trim())).toEqual([
+        'Display',
+        'Entries shown',
+        'Writing',
+      ]);
+      const all = () => page().textContent;
+      expect(all()).toContain('Newest entries first');
+      expect(all()).not.toContain('Read-only');
+      await open('Writing');
+      expect(all()).toContain('Read-only');
+      expect(all()).not.toContain('Newest entries first');
+      expect(all()).toContain('Widget type');
+    });
+
+    it('mark the tab with what is missing, seen from every tab', async () => {
+      const mark = () => page().querySelector('[role="tab"] [aria-label]')?.closest('[role="tab"]');
+      component.filterBasics.get('logbook').setValue({ id: 'book', name: 'Book' });
+      fixture.detectChanges();
+      expect(mark()).toBeUndefined();
+      await open('Entries shown');
+      component.filterBasics.get('logbook').setValue('');
+      component.filterBasics.get('logbook').markAsDirty();
+      fixture.detectChanges();
+      expect(mark().textContent).toContain('Writing');
+    });
   });
 });

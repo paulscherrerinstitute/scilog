@@ -1,7 +1,6 @@
 import { Component, Input, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { SnippetComponent } from '../../core/snippet/snippet.component';
-import { MatInput } from '@angular/material/input';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 
@@ -9,8 +8,8 @@ import { MatIcon } from '@angular/material/icon';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-chat',
   templateUrl: './chat.component.html',
-  styleUrls: ['./chat.component.css'],
-  imports: [SnippetComponent, MatInput, MatIconButton, MatIcon],
+  styleUrls: ['./chat.component.scss'],
+  imports: [SnippetComponent, MatIconButton, MatIcon],
 })
 export class ChatComponent implements OnDestroy {
   @Input()

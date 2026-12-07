@@ -1,0 +1,51 @@
+:host {
+  display: block;
+}
+
+.flow__title {
+  margin: 0 0 8px;
+  color: var(--sl-text);
+  font-family: var(--sl-font-display);
+  font-size: var(--sl-fs-xl);
+  font-weight: var(--sl-fw-semibold);
+  letter-spacing: var(--sl-tracking-title);
+  line-height: 26px;
+}
+
+.flow__text {
+  margin: 0 0 16px;
+  color: var(--sl-text-2);
+}
+
+.flow__field {
+  width: 100%;
+}
+
+.flow__note {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--sl-r-md);
+  background: var(--sl-surface-2);
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.flow__note--warn {
+  background: var(--sl-warning-tint);
+  color: var(--sl-text);
+}
+
+.flow__busy {
+  margin-bottom: 12px;
+}
+
+.flow__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 8px -24px 0;
+  padding: 14px 24px 0;
+  border-top: 1px solid var(--sl-border);
+}

@@ -1063,6 +1063,10 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     return i + 1;
   }
 
+  hasDraft(): boolean {
+    return !!this.editorContentRef?.editorInstance?.getData?.()?.trim();
+  }
+
   ngOnDestroy() {
     this.clearPendingSubsnippets();
     ++this.searchJumpRequest;

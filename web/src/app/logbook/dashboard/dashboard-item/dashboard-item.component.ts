@@ -18,8 +18,7 @@ import { Subscription } from 'rxjs';
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
 import { WidgetItemConfig } from '@model/config';
 import { ComponentCanDeactivate } from '../../core/navigation-guard-service';
-import { NgStyle } from '@angular/common';
-import { MatIconButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { ChatComponent } from '../../widgets/chat/chat.component';
@@ -32,8 +31,9 @@ import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer
   selector: 'app-dashboard-item',
   templateUrl: './dashboard-item.component.html',
   styleUrls: ['./dashboard-item.component.scss'],
+  host: { '[class.is-page]': '!dashboardView' },
   imports: [
-    NgStyle,
+    MatButton,
     MatIconButton,
     MatTooltip,
     MatIcon,
@@ -69,7 +69,6 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
   ngOnInit(): void {
     this.subscriptions.push(
       this.route.queryParamMap.subscribe((data) => {
-        console.log('query params: ', data);
         const id = data.get('id');
         // only digits (0-9), at least one: rejects empty, negative, decimal or hex ids
         if (id !== null && /^\d+$/.test(id)) {
@@ -80,16 +79,12 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
           this.viewSubscription.unsubscribe();
         }
         this.viewSubscription = this.views.currentWidgetConfigs.subscribe((config) => {
-          console.log(config);
           if (config != null && config.length > 0 && this.configIndex < config.length) {
-            console.log(config);
-            console.log(this.configIndex);
             this.config = config[this.configIndex].config;
           }
         });
       }),
     );
-    console.log('configIndex', this.configIndex);
   }
 
   requestFullscreen() {
@@ -98,7 +93,8 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
 
   exportLogbook() {
     const dialogConfig = new MatDialogConfig();
-    dialogConfig.autoFocus = true;
+    // Focus goes to the dialog, not to its first button: none of the exports is the default.
+    dialogConfig.autoFocus = 'dialog';
     dialogConfig.disableClose = true;
     dialogConfig.data = this.config;
     this.dialog.open(ExportDialogComponent, dialogConfig);
@@ -112,7 +108,6 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     const dialogRef = this.dialog.open(WidgetPreferencesComponent, dialogConfig);
     let data = await dialogRef.afterClosed().toPromise();
     if (data) {
-      console.log('Dialog output:', data);
       this.views.updateWidgetConfig(data, this.configIndex);
       this.config = data;
       switch (this.config.general.type) {
@@ -128,9 +123,13 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     this.subscriptions.forEach((subscription) => subscription.unsubscribe());
   }
 
+  /** True while the composer of a logbook widget holds text that has not been sent. */
+  hasDraft(): boolean {
+    return !!this.logbookChild?.hasDraft();
+  }
+
   @HostListener('window:beforeunload')
   canDeactivate(): boolean {
-    if (false) return true;
-    return false;
+    return !this.hasDraft();
   }
 }
