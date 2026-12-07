@@ -122,6 +122,19 @@ describe('AddContentComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('saves and closes when the shortcut is pressed in the editor', () => {
+    const add = vi.spyOn(component, 'addContent').mockReturnValue(undefined);
+    const dialog = TestBed.inject(MatDialogRef) as any;
+    dialog._closeInteractionType = undefined;
+    dialog._containerInstance = {};
+    dialog.close = vi.fn();
+    fixture.nativeElement
+      .querySelector('ckeditor')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(dialog.close).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it('should prepare subsnippet paragraph', () => {
     component.message = {
       ownerGroup: 'p16298',

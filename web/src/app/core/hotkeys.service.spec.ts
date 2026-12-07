@@ -25,4 +25,12 @@ describe('Hotkeys', () => {
   it('should be created', () => {
     expect(service).toBeTruthy();
   });
+
+  it('lists a shortcut that is handled elsewhere until it is gone', () => {
+    const description = { label: 'Send the entry', group: 'Logbook' };
+    const listed = service.listShortcut('meta.enter', description);
+    expect(service.hotkeys.get('meta.enter')).toEqual(description);
+    listed.unsubscribe();
+    expect(service.hotkeys.has('meta.enter')).toBe(false);
+  });
 });
