@@ -1,67 +1,192 @@
-.searchBarTop {
-  /* width:50vw !important; */
-  position: unset;
+:host {
   display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.searchInput {
-  display: contents;
-  color: var(--toolbar-text-color);
+.search {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
-:host ::ng-deep .mat-mdc-form-field {
-  width: 100% !important;
+.search__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid var(--sl-border);
 }
 
-.searchHelp {
-  color: var(--default-text-color);
-  overflow: inherit;
-  max-width: 100% !important;
-  max-width: 100% !important;
-  white-space: initial;
-  padding: 20px;
-  overflow-y: scroll;
-  height: calc(50vh - 100px);
-}
-.searchHelp .header {
-  font-size: 20px;
-  color: var(--header-color);
-  padding-bottom: 20px;
-  padding-top: 10px;
+.search__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--sl-text);
+  font-size: var(--sl-fs-lg);
+  --sl-field-text: var(--sl-fs-lg);
 }
 
-.searchHelp .header > div {
-  font-size: 15px !important;
-  color: var(--subheader-color);
-  padding-left: 5px;
+.search__input::placeholder {
+  color: var(--sl-text-3);
+  opacity: 1;
 }
 
-.suggestion-button {
-  border-radius: 5px;
-  background-color: #004c63;
-  color: white;
-  box-shadow:
-    0 1px 4px 0 var(--default-shadow-0),
-    0 2px 8px 0 var(--default-shadow-1),
-    0 4px 8px -1px var(--default-shadow-2);
-  border: unset;
-  padding: 4px;
-  margin-left: 4px;
+.search__fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: 40%;
+  height: 26px;
+  padding: 0 9px 0 6px;
+  overflow: hidden;
+  border-radius: var(--sl-r-tag);
+  background: var(--sl-surface-3);
+  color: var(--sl-text-2);
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.windowContainer {
-  z-index: 2000;
-  position: absolute;
-  width: 50vw !important;
+.search__fixed .mat-icon {
+  width: 14px;
+  height: 14px;
+  font-size: 14px;
 }
 
-.searchConfig {
-  width: 50px;
-  color: var(--toolbar-text-color);
-  filter: brightness(0.5);
-  margin-inline-end: 5px;
+.search__go {
+  flex: none;
 }
 
-.searchConfigField {
-  width: 60px !important;
+.search__help {
+  display: grid;
+  gap: 22px;
+  padding: 20px 22px 22px;
+  overflow-y: auto;
+}
+
+.search__help h2 {
+  margin-bottom: 10px;
+  font-family: var(--sl-font-ui);
+}
+
+.hints {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.hints__row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.hints dt {
+  color: var(--sl-text-2);
+}
+
+.hints dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.hints__text {
+  align-items: center;
+  color: var(--sl-text-2);
+}
+
+code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--sl-code-bg);
+  color: var(--sl-code-text);
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-fs-sm);
+}
+
+.suggestion {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: var(--sl-r-tag);
+  background: var(--sl-surface);
+  color: var(--sl-text);
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-fs-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--sl-dur-1) var(--sl-ease),
+    border-color var(--sl-dur-1) var(--sl-ease);
+}
+
+.suggestion:hover {
+  border-color: var(--sl-primary);
+  background: var(--sl-primary-tint);
+}
+
+.example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  color: var(--sl-text-2);
+}
+
+.search__foot {
+  display: flex;
+  gap: 18px;
+  padding: 10px 22px;
+  border-top: 1px solid var(--sl-border);
+  background: var(--sl-surface-2);
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-xs);
+}
+
+.search__foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 600px) {
+  .search__bar {
+    padding-left: 14px;
+  }
+
+  .search__go {
+    display: none;
+  }
+
+  .search__foot {
+    display: none;
+  }
+
+  .hints__row {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .search__input {
+    height: 44px;
+  }
+
+  .suggestion {
+    min-width: 44px;
+    height: 36px;
+  }
+
+  .hints dd {
+    gap: 8px;
+  }
 }

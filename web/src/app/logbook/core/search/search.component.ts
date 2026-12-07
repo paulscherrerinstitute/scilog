@@ -11,6 +11,7 @@ import { ScrollToElementService } from '../scroll-to-element.service';
 import { WidgetItemConfig } from 'src/app/core/model/config';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
+import { MatIcon } from '@angular/material/icon';
 import { UiScrollModule } from 'ngx-ui-scroll';
 import { SnippetComponent } from '../snippet/snippet.component';
 
@@ -27,7 +28,7 @@ import { SnippetComponent } from '../snippet/snippet.component';
       ]),
     ]),
   ],
-  imports: [MatProgressSpinner, UiScrollModule, SnippetComponent],
+  imports: [MatProgressSpinner, MatIcon, UiScrollModule, SnippetComponent],
 })
 export class SearchComponent implements OnInit {
   @Input()
@@ -45,7 +46,6 @@ export class SearchComponent implements OnInit {
   }
 
   selectedSnippet($event) {
-    console.log($event);
     this.scrollToElementService.selectedItem = {
       event: $event,
       config: this.config,
