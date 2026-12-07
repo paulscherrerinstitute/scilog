@@ -94,7 +94,6 @@ export class OIDCController {
     @inject('oidcOptions') oidcOptions: OIDCOptions,
   ) {
     await request.session.destroy();
-    response.clearCookie('id_token');
     response.clearCookie('connect.sid');
     response.redirect(
       `${oidcOptions.endSessionEndpoint}?post_logout_redirect_uri=${oidcOptions.postLogoutRedirectUri}&client_id=${oidcOptions.clientID}`,
