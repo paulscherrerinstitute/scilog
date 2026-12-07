@@ -127,28 +127,19 @@ h1 {
   font-size: var(--sl-fs-sm);
 }
 
-.login__view {
-  position: relative;
-  background: var(--sl-brand-ink) url('../../psi_background.jpg') center / cover no-repeat;
+.login__plain {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(150deg, var(--sl-brand-ink), var(--sl-primary));
+  color: var(--sl-on-brand-ink);
 }
 
-.login__view::after {
-  position: absolute;
-  inset: 55% 0 0;
-  background: linear-gradient(to top, rgb(0 36 53 / 0.72), rgb(0 36 53 / 0));
-  content: '';
-}
-
-.login__caption {
-  position: absolute;
-  right: 28px;
-  bottom: 22px;
-  left: 28px;
-  z-index: 1;
-  color: rgb(255 255 255 / 0.92);
-  font-size: var(--sl-fs-sm);
-  font-weight: var(--sl-fw-medium);
-  letter-spacing: 0.01em;
+.login__plain app-brand-mark {
+  width: min(70%, 90vh);
+  height: auto;
+  aspect-ratio: 1;
+  opacity: 0.1;
 }
 
 @media (max-width: 860px) {
@@ -159,11 +150,6 @@ h1 {
 
   .login__view {
     order: -1;
-  }
-
-  .login__view::after,
-  .login__caption {
-    display: none;
   }
 
   .login__panel {
