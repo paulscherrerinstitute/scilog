@@ -356,6 +356,13 @@ describe('LogbookDataService', () => {
     });
   });
 
+  it('should keep a search with special characters in one piece', () => {
+    service.searchString = '50 % A/B?';
+    const getSnippetSpy = vi.spyOn<any, any>(service, 'getSnippets').mockReturnValue(of([]));
+    service.getDataBuffer(0, 20, { general: {}, filter: {}, view: {} });
+    expect(getSnippetSpy.mock.lastCall[0]).toEqual('basesnippets/search=50%20%25%20A%2FB%3F');
+  });
+
   it('should POST importELN as multipart with the location-id param', () => {
     const httpTestingController = TestBed.inject(HttpTestingController);
     const file = new File(['x'], 'archive.eln');
