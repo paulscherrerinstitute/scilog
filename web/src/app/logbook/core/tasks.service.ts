@@ -44,10 +44,24 @@ export class TasksService implements OnDestroy {
 
   async deleteTask(id: string) {
     await this.dataService.deleteTask(id);
+    // The server has taken it, so the list shows it now. The change notification reaches the members
+    // of the logbook's groups only; `taskChange` skips it when the task is no longer in the list.
+    const index = this.tasks?.findIndex((task) => task.id === id) ?? -1;
+    if (index >= 0) {
+      this.tasks.splice(index, 1);
+      this.tasksSource.next(this.tasks);
+    }
   }
 
   async updateTask(payload: Object, id: string) {
     await this.dataService.patchTask(payload, id);
+    // Shown without waiting for the notification, as for a deletion. `taskChange` sets the same
+    // fields again when it arrives, so of two quick changes the first can show again for a moment.
+    const task = this.tasks?.find((item) => item.id === id);
+    if (task) {
+      Object.assign(task, payload);
+      this.tasksSource.next(this.tasks);
+    }
   }
 
   get numTasks() {
