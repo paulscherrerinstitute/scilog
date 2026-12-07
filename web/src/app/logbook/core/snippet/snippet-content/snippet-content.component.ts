@@ -115,7 +115,7 @@ export class SnippetContentComponent implements OnInit, AfterViewInit, AfterView
     for (const image of images) {
       if (!image.parentElement.firstChild.href) {
         const hrefElement = document.createElement('a');
-        image.parentElement.appendChild(hrefElement);
+        image.replaceWith(hrefElement);
         hrefElement.appendChild(image);
       }
       if (image.parentElement.firstChild != image)

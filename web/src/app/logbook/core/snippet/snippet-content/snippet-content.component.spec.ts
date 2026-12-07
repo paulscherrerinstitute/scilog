@@ -163,6 +163,31 @@ describe('SnippetContentComponent', () => {
     expect(img.hasAttribute('height')).toBe(false);
   });
 
+  it('leaves a picture where the author put it: above its caption and inside its line of text', () => {
+    component.snippet = {
+      textcontent:
+        '<figure class="image"><img src="" title="h1"><figcaption>Scan 1018</figcaption></figure>' +
+        '<p>before <img src="" title="h2"> after</p>',
+      files: [
+        { fileExtension: 'image/png', fileHash: 'h1', fileId: 'f1' },
+        { fileExtension: 'image/png', fileHash: 'h2', fileId: 'f2' },
+      ],
+    };
+    component.prepareContent();
+
+    const figure = component.span.querySelector('figure');
+    expect(Array.from(figure.children).map((child: Element) => child.tagName)).toEqual([
+      'A',
+      'FIGCAPTION',
+    ]);
+    expect(figure.querySelector('a > img')).not.toBeNull();
+    const line = component.span.querySelector('p');
+    expect(line.innerHTML).toBe(
+      'before <a href="http://localhost:3000/images/f2">' +
+        '<img src="http://localhost:3000/images/f2" title="h2"></a> after',
+    );
+  });
+
   it('should load file with accessHash', () => {
     let snippetMock = {
       id: '6061c0283587f37b851694c8',
