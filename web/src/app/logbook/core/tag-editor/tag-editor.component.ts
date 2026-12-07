@@ -169,6 +169,12 @@ export class TagEditorComponent implements OnInit, OnChanges {
     tagItem.name = name;
     this.tagsUpdate.emit(this.tagsToStrings(this.tag));
   }
+
+  addTyped(): void {
+    const input = this.tagInput?.nativeElement;
+    if (input?.value.trim()) this.addTag({ input, value: input.value } as MatChipInputEvent);
+  }
+
   remove(tag: Tags): void {
     const index = this.tag.indexOf(tag);
 

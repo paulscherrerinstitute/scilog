@@ -1,6 +1,6 @@
 import { Injectable, Inject } from '@angular/core';
 import { EventManager } from '@angular/platform-browser';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { DOCUMENT } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
 import { HotkeysComponent } from './hotkeys/hotkeys.component';
@@ -50,6 +50,18 @@ export class Hotkeys {
         dispose();
         this.hotkeys.delete(merged.keys);
       };
+    });
+  }
+
+  private listed = new Map<string, number>();
+
+  listShortcut(keys: string, description: Object): Subscription {
+    this.hotkeys.set(keys, description);
+    this.listed.set(keys, (this.listed.get(keys) ?? 0) + 1);
+    return new Subscription(() => {
+      const left = this.listed.get(keys) - 1;
+      this.listed.set(keys, left);
+      if (left === 0) this.hotkeys.delete(keys);
     });
   }
 

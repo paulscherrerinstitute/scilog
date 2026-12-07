@@ -63,6 +63,7 @@
           width: dashboardView === true ? '97%' : '92%',
         }"
         (appResized)="onResized()"
+        (appSendShortcut)="addContent()"
       >
         <div class="accessSettings">
           <span [ngStyle]="{ flex: '1 1 auto' }"></span>
@@ -99,7 +100,7 @@
             ></app-tag-editor>
           </span>
           <span class="addButton">
-            <button mat-mini-fab (click)="addContent()" matTooltip="Send">
+            <button mat-mini-fab (click)="addContent()" [matTooltip]="sendHint">
               <mat-icon>send</mat-icon>
             </button>
             @if (messagesEnabled) {

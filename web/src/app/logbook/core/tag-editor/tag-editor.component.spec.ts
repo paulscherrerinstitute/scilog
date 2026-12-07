@@ -41,6 +41,25 @@ describe('TagEditorComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('adds the tag still being typed', () => {
+    const update = vi.fn();
+    component.tagsUpdate.subscribe(update);
+    component.tagInput.nativeElement.value = ' beamtime ';
+    component.addTyped();
+    expect(component.tag).toEqual([{ name: 'beamtime' }]);
+    expect(component.tagInput.nativeElement.value).toBe('');
+    expect(update).toHaveBeenCalledWith(['beamtime']);
+  });
+
+  it('adds nothing when no tag is being typed', () => {
+    const update = vi.fn();
+    component.tagsUpdate.subscribe(update);
+    component.tagInput.nativeElement.value = '  ';
+    component.addTyped();
+    expect(component.tag).toEqual([]);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('should convert strings to tags', () => {
     expect(component.stringsToTags(['tag1', 'tag2'])).toEqual([{ name: 'tag1' }, { name: 'tag2' }]);
     expect(component.stringsToTags([])).toEqual([]);
