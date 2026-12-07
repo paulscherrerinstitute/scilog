@@ -16,7 +16,7 @@ You add entries via the WYSIWYG editor at the bottom of the logbook widget. This
 
 You can also add tags to each new entry in the tag line below the edit window. Please separate the individual tags by a space character (also needed for the first tag). The selected tags will automatically apply to all future entries, until you decide to delete them again.
 
-An entry is added to the logbook by either clicking the send icon (triangle) in the bottom-right corner or by pressing Ctrl+Enter. After saving the entry in this way, it appears in the upper logbook view.
+An entry is added to the logbook by either clicking the send icon (triangle) in the bottom-right corner or by pressing Ctrl+Enter (Cmd+Enter on a Mac). After saving the entry in this way, it appears in the upper logbook view.
 
 With the *three-dot* menu on the right of entries you can decide to edit, comment on, or delete existing entries.
 ![Editing existing contents](img/edit-popup.png)

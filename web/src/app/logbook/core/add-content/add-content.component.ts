@@ -2,8 +2,10 @@ import {
   Component,
   OnInit,
   Inject,
+  ElementRef,
   HostListener,
   OnDestroy,
+  ViewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import {
@@ -27,6 +29,7 @@ import { entryContentFromEditorHtml } from '../../../entries/entry-content';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent } from '../tag-editor/tag-editor.component';
+import { SendShortcutDirective } from 'src/app/core/directives/send-shortcut.directive';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatButton } from '@angular/material/button';
 
@@ -48,6 +51,7 @@ interface editorDataInput {
     MatDialogContent,
     CKEditorModule,
     TagEditorComponent,
+    SendShortcutDirective,
     MatTooltip,
     MatDialogActions,
     MatButton,
@@ -58,11 +62,14 @@ export class AddContentComponent implements OnInit, OnDestroy {
   public Editor = ClassicEditor;
   public editorConfig: any = CKeditorConfig;
 
+  @ViewChild('sendButton', { read: ElementRef }) sendButton: ElementRef<HTMLButtonElement>;
+
   data: any = '';
   initialData = '';
   message: any;
   notification: ChangeStreamNotification = {};
   liveFeedback: boolean;
+  private sent = false;
   addButtonLabel: string;
   dialogTitle: string;
 
@@ -184,11 +191,17 @@ export class AddContentComponent implements OnInit, OnDestroy {
     this.editor = editor;
   }
 
+  send() {
+    this.sendButton.nativeElement.click();
+  }
+
   addContent($event: any) {
     console.log('adding new content');
-    if (this.liveFeedback) {
+    if (this.liveFeedback || this.sent) {
       return;
     }
+    // The dialog takes a moment to close and still answers a second press meanwhile.
+    this.sent = true;
 
     if (this.editor != undefined) {
       this.data = this.editor.getData();

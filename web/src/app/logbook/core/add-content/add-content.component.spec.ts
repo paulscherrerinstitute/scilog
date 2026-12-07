@@ -122,6 +122,26 @@ describe('AddContentComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('saves and closes once when the shortcut is pressed twice in the editor', () => {
+    const send = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
+    component.message = { id: '123' };
+    component.data = '<p>note</p>';
+    const dialog = TestBed.inject(MatDialogRef) as any;
+    dialog._closeInteractionType = undefined;
+    dialog._containerInstance = {};
+    dialog.close = vi.fn();
+    const editor = fixture.nativeElement.querySelector('ckeditor');
+    const press = () =>
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+      );
+    press();
+    press();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(component.notification.textcontent).toContain('note');
+    expect(dialog.close).toHaveBeenCalledWith(true);
+  });
+
   it('should prepare subsnippet paragraph', () => {
     component.message = {
       ownerGroup: 'p16298',

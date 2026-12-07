@@ -1,5 +1,5 @@
 <h2 mat-dialog-title>{{ dialogTitle }}</h2>
-<mat-dialog-content class="mat-dialog-content">
+<mat-dialog-content class="mat-dialog-content" (appSendShortcut)="send()">
   <ckeditor
     #contentEditor
     [config]="editorConfig"
@@ -27,7 +27,7 @@
   @if (!liveFeedback) {
     <button mat-button mat-dialog-close>Cancel</button>
   }
-  <button mat-button [mat-dialog-close]="true" (click)="addContent($event)">
+  <button #sendButton mat-button [mat-dialog-close]="true" (click)="addContent($event)">
     {{ addButtonLabel }}
   </button>
 </mat-dialog-actions>
