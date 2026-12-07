@@ -44,7 +44,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # renovate: datasource=npm depName=semantic-release
-          SEMANTIC_RELEASE_VERSION: 25.0.9
+          SEMANTIC_RELEASE_VERSION: 26.0.1
           # renovate: datasource=npm depName=@semantic-release/changelog
           CHANGELOG_PLUGIN_VERSION: 7.0.0
           # renovate: datasource=npm depName=@semantic-release/exec
