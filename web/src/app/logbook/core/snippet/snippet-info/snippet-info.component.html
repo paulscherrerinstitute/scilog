@@ -1,5 +1,5 @@
-<h1 mat-dialog-title>Snippet info</h1>
-<div mat-dialog-content>
+<h2 mat-dialog-title>Entry details</h2>
+<mat-dialog-content class="details">
   <app-snippet-info-section
     [data]="data"
     [infoSnippets]="infoFieldsGeneral"
@@ -20,7 +20,7 @@
     [data]="data"
     [infoSnippets]="infoFieldsUpdated"
   ></app-snippet-info-section>
-</div>
-<div mat-dialog-actions>
-  <button mat-button (click)="closeInfo()" cdkFocusInitial>Close</button>
-</div>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="closeInfo()" cdkFocusInitial>Close</button>
+</mat-dialog-actions>

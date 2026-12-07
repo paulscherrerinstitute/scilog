@@ -15,7 +15,7 @@ import { MatButton } from '@angular/material/button';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-info',
   templateUrl: './snippet-info.component.html',
-  styleUrls: ['./snippet-info.component.css'],
+  styleUrls: ['./snippet-info.component.scss'],
   imports: [
     MatDialogTitle,
     CdkScrollable,

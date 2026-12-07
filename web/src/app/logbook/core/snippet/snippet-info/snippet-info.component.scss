@@ -1,0 +1,13 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 94vw);
+  max-height: inherit;
+}
+
+// Each section is a group of facts that belong together; a hairline keeps the groups apart.
+app-snippet-info-section + app-snippet-info-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sl-border);
+}

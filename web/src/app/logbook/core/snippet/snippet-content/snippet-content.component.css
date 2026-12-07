@@ -1,20 +1,12 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
 .snippet-content {
   /* Keeps content with `position: fixed` or `absolute` inside its entry. */
   contain: paint;
   /* Content wider than the entry, such as a wide table, scrolls sideways,
      as in the editor's editing area. */
   overflow-x: auto;
-}
-
-::ng-deep .snippet-content .fileLink {
-  background-color: #113657;
-  color: rgba(255, 255, 255, 0.87);
-  border-radius: 3px;
-  padding: 4px;
-  margin: 1px;
-  text-decoration: none;
-}
-::ng-deep .snippet-content .fileLink ::before {
-  font-family: 'Material Design Icons';
-  content: '\F13CD'; /* this is the icon code which can be gotten from the MDI cheatsheet here: https://pictogrammers.github.io/@mdi/font/5.4.55/ */
 }

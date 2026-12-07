@@ -1,1 +1,7 @@
-<div #contentDiv [innerHtml]="html" class="snippet-content ck-content"></div>
+<div
+  #contentDiv
+  [innerHtml]="html"
+  class="snippet-content ck-content"
+  (click)="onContentClick($event)"
+  (keydown)="onContentKey($event)"
+></div>

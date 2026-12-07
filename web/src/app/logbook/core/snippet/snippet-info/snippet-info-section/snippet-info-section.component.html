@@ -1,16 +1,22 @@
-<div>
+<dl class="facts">
   @for (info of infoSnippets; track info) {
-    <mat-form-field>
-      <mat-label>{{ info }}</mat-label>
-      <textarea
-        matInput
-        [(ngModel)]="data[info]"
-        cdkTextareaAutosize
-        #autosize="cdkTextareaAutosize"
-        cdkAutosizeMinRows="1"
-        cdkAutosizeMaxRows="5"
-        disabled
-      ></textarea>
-    </mat-form-field>
+    <div class="facts__row">
+      <dt>{{ labelFor(info) }}</dt>
+      <dd [class.sl-id]="isCode(info)" [class.is-empty]="!valueOf(info)">
+        {{ valueOf(info) || 'Not set' }}
+        @if (info === 'id' && valueOf(info)) {
+          <button
+            type="button"
+            class="facts__copy"
+            [cdkCopyToClipboard]="valueOf(info)"
+            (cdkCopyToClipboardCopied)="markCopied($event)"
+            [matTooltip]="copied ? 'Copied' : 'Copy the ID'"
+            [attr.aria-label]="copied ? 'ID copied' : 'Copy the ID'"
+          >
+            <mat-icon>{{ copied ? 'check' : 'content_copy' }}</mat-icon>
+          </button>
+        }
+      </dd>
+    </div>
   }
-</div>
+</dl>

@@ -24,46 +24,37 @@ import { UserPreferencesService } from '@shared/user-preferences.service';
 import { SnippetDashboardNameComponent } from './snippet-dashboard-name/snippet-dashboard-name.component';
 import { SnippetInfoComponent } from './snippet-info/snippet-info.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
-import { trigger, state, style, transition, animate } from '@angular/animations';
 import { WidgetItemConfig } from '@model/config';
 import { Edits } from 'src/app/core/model/edits';
 import { Basesnippets } from 'src/app/core/model/basesnippets';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
-import { MatCard, MatCardContent, MatCardHeader, MatCardSubtitle } from '@angular/material/card';
-import { NgClass, DatePipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
+import { MatDivider } from '@angular/material/divider';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { SearchRequestService } from 'src/app/core/search-request.service';
+import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/people';
+import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
+import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet',
   templateUrl: './snippet.component.html',
   styleUrls: ['./snippet.component.scss'],
-  animations: [
-    trigger('highlightSnippet', [
-      state('default', style({ backgroundColor: 'var(--snippet-color)' })),
-      state('highlight', style({ backgroundColor: '#efefef' })),
-      transition('highlight => default', animate('2000ms ease-out')),
-      transition('default => highlight', animate('200ms ease-in')),
-    ]),
-  ],
   providers: [IsAllowedService],
   imports: [
-    MatCard,
-    NgClass,
     MatIcon,
     MatTooltip,
     MatIconButton,
     MatMenuTrigger,
     MatMenu,
     MatMenuItem,
-    MatCardContent,
-    MatCardHeader,
-    MatCardSubtitle,
+    MatDivider,
     SnippetContentComponent,
-    DatePipe,
   ],
 })
 export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChecked, OnDestroy {
@@ -94,6 +85,20 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   @Input()
   linkType: LinkType = LinkType.PARAGRAPH;
+
+  /**
+   * The entry is shown to be picked, as in the search results: a click anywhere on it selects it,
+   * so its pictures and tags do nothing of their own.
+   */
+  @Input()
+  pickOnly = false;
+
+  /**
+   * The address of the page that shows this entry, up to where the entry's id goes. Without it no
+   * link to the entry is offered.
+   */
+  @Input()
+  linkBase = '';
 
   @Output()
   selected = new EventEmitter<ChangeStreamNotification>();
@@ -130,19 +135,31 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   _subsnippets: BehaviorSubject<Basesnippets[]>;
 
+  // How the author is shown; the address itself stays in the tooltip.
+  authorName = '';
+  authorDomain = '';
+  authorInitials = '';
+  authorTone = 1;
+  private _when = { key: '', clock: '', day: '', full: '' };
+
   constructor(
     public dialog: MatDialog,
     private logbookItemDataService: LogbookItemDataService,
     private userPreferences: UserPreferencesService,
     protected isActionAllowed: IsAllowedService,
+    private clipboard: Clipboard,
+    private snackBar: MatSnackBar,
+    private searchRequests: SearchRequestService,
   ) {}
 
   ngOnInit(): void {
+    this.authorName = localPart(this.snippet.createdBy);
+    this.authorDomain = domainPart(this.snippet.createdBy);
+    this.authorInitials = initialsOf(this.snippet.createdBy);
+    this.authorTone = toneOf(this.snippet.createdBy);
     if (this.snippet.isMessage) {
       this.enableComments = false;
       this.showEditButtons = false;
-      console.log(this.snippet);
-      console.log(this.userPreferences.userInfo.email);
 
       if (this.snippet.updatedBy != this.userPreferences.userInfo.email) {
         this.styleClass = 'messagesReply'; // just for testing
@@ -178,6 +195,20 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   get subsnippets() {
     return this._subsnippets.value;
+  }
+
+  /** When the entry was written. "Today" turns into a date overnight, so the day is part of the key. */
+  get when() {
+    const key = `${this.snippet?.createdAt}|${new Date().toDateString()}`;
+    if (this._when.key !== key) {
+      this._when = {
+        key,
+        clock: clockTime(this.snippet?.createdAt),
+        day: dayLabel(this.snippet?.createdAt),
+        full: fullDateTime(this.snippet?.createdAt),
+      };
+    }
+    return this._when;
   }
 
   // The API sets `createdAt` and `updatedAt` with two separate clock reads,
@@ -253,8 +284,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   editSnippet() {
-    console.log('edit snippet');
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.data = {
@@ -263,13 +292,10 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
       defaultTags: this.snippet.tags,
       config: this.config,
     };
+    // What was typed is not thrown away by a click next to the dialog.
+    dialogConfig.disableClose = true;
     const dialogRef = this.dialog.open(AddContentComponent, dialogConfig);
     this._editDialog = dialogRef;
-    this.subscriptions.push(
-      dialogRef.afterClosed().subscribe((result) => {
-        console.log(`Dialog result: ${result}`);
-      }),
-    );
   }
 
   selectSnippet($event) {
@@ -278,24 +304,24 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     // this.isSelected = !this.isSelected;
   }
 
-  deleteSnippet() {
-    console.log('delete snippet');
-    console.log(this.snippet.id);
-    if (window.confirm('Are you sure you want to delete this item? This cannot be undone.')) {
-      this.logbookItemDataService.deleteLogbookItem(this.snippet.id);
-    }
+  async deleteSnippet() {
+    const confirmed = await confirmWith(this.dialog, {
+      title: 'Delete this entry?',
+      message: 'It disappears from the logbook for everyone. This cannot be undone.',
+      confirmLabel: 'Delete entry',
+      danger: true,
+    });
+    if (confirmed) this.logbookItemDataService.deleteLogbookItem(this.snippet.id);
   }
 
   lockEditUntilTimeout(editingBy: string, timeOut?: number) {
     this.editingBy = editingBy;
     this.lockEdit();
     this.setEditTimeout(timeOut ?? this._timeoutMilliseconds);
-    console.log(typeof this.timerId);
   }
 
   setEditTimeout(timeOut: number) {
     this.timerId = setTimeout(async () => {
-      console.log('unlocking');
       await this.releaseLock();
       this._editDialog?.close();
     }, timeOut);
@@ -309,14 +335,11 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   lockEdit() {
     clearTimeout(this.timerId);
-    console.log('locking');
     this.snippetIsAccessedByAnotherUser = true;
     this.enableEdit = false;
   }
 
   addComment() {
-    console.log('adding a comment');
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
 
@@ -333,7 +356,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   setDashboardName() {
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
 
@@ -345,8 +367,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   async addCitation() {
-    console.log('adding a citation');
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
 
@@ -366,20 +386,52 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   openAddContentComponent(dialogConfig: MatDialogConfig) {
-    const dialogRef = this.dialog.open(AddContentComponent, dialogConfig);
-    this.subscriptions.push(
-      dialogRef.afterClosed().subscribe((result) => {
-        console.log(`Dialog result: ${result}`);
-      }),
-    );
+    // What was typed is not thrown away by a click next to the dialog.
+    this.dialog.open(AddContentComponent, { ...dialogConfig, disableClose: true });
   }
 
   setElementLoading($event) {
     this.isLoading.emit($event);
   }
 
+  /** A link is offered for entries of the logbook itself; a comment is found through its entry. */
+  get canCopyLink(): boolean {
+    return (
+      !!this.linkBase &&
+      !!this.snippet?.id &&
+      !this.snippet.isMessage &&
+      this.snippet.linkType !== LinkType.COMMENT
+    );
+  }
+
+  /** The address that opens the logbook at this entry. */
+  get link(): string {
+    return `${this.linkBase}${encodeURIComponent(this.snippet.id)}`;
+  }
+
+  copyLink() {
+    // The CDK's clipboard works on plain http too; `navigator.clipboard` exists on https and
+    // localhost only.
+    const copied = this.clipboard.copy(this.link);
+    this.snackBar.open(
+      copied ? 'Link to this entry copied' : 'The link could not be copied',
+      'Dismiss',
+      { duration: 3000, verticalPosition: 'top' },
+    );
+  }
+
+  /** The search reads a tag as one word after "#", so a tag with a space cannot be looked for. */
+  canSearchTag(tag: string): boolean {
+    return !this.pickOnly && /^\S+$/.test(tag ?? '');
+  }
+
+  searchTag(tag: string, event: Event) {
+    // The click is for the tag, not for the entry around it.
+    event.stopPropagation();
+    this.searchRequests.open(`#${tag}`);
+  }
+
   showInfo() {
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
 
