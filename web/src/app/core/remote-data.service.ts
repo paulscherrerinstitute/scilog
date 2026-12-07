@@ -513,7 +513,7 @@ export class LogbookDataService extends RemoteDataService {
     count: number = Infinity,
   ): Object {
     let httpFilter: Object = {};
-    httpFilter['order'] = config.view.order ?? ['defaultOrder DESC'];
+    httpFilter['order'] = [...(config.view.order ?? ['defaultOrder DESC']), 'id DESC'];
 
     let whereFilter: Object[] = [];
     whereFilter.push({ snippetType: 'logbook', deleted: false });

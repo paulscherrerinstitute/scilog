@@ -349,7 +349,7 @@ describe('LogbookDataService', () => {
   it('should test _prepareFilters', () => {
     const filters = service['_prepareFilters']({ general: {}, filter: {}, view: {} }, 10, 20);
     expect(filters).toEqual({
-      order: ['defaultOrder DESC'],
+      order: ['defaultOrder DESC', 'id DESC'],
       where: { and: [{ snippetType: 'logbook', deleted: false }] },
       limit: 20,
       skip: 10,
