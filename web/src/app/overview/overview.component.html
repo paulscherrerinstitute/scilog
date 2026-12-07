@@ -1,24 +1,61 @@
 <app-toolbar (overviewSearch)="setSearch($event)"></app-toolbar>
-<div class="overview-container">
-  <div>
-    <h1>Logbooks</h1>
-    <mat-button-toggle-group [(ngModel)]="matCardType">
-      <mat-button-toggle value="logbook-module"><mat-icon>view_module</mat-icon></mat-button-toggle>
-      <mat-button-toggle value="logbook-headline"
-        ><mat-icon>view_headline</mat-icon></mat-button-toggle
+<main class="page">
+  <header class="page__head">
+    <div class="page__titles">
+      <h1>Logbooks</h1>
+      @if (search) {
+        <p class="page__sub">
+          Matching “{{ search }}”
+          <button type="button" class="page__clear sl-reach" (click)="clearSearch()">
+            Show all
+          </button>
+        </p>
+      } @else {
+        <p class="page__sub">Most recently opened first</p>
+      }
+    </div>
+    <mat-button-toggle-group
+      [(ngModel)]="matCardType"
+      aria-label="Layout"
+      hideSingleSelectionIndicator
+    >
+      <mat-button-toggle value="logbook-module" aria-label="Cards" matTooltip="Cards"
+        ><mat-icon>grid_view</mat-icon></mat-button-toggle
+      >
+      <mat-button-toggle
+        value="logbook-headline"
+        aria-label="Table"
+        matTooltip="Table"
+        data-shot="view-table"
+        ><mat-icon>table_rows</mat-icon></mat-button-toggle
       >
     </mat-button-toggle-group>
-    <button mat-flat-button color="primary" [matMenuTriggerFor]="addMenu">
+    <button mat-flat-button [matMenuTriggerFor]="addMenu" data-shot="add-logbook">
+      <mat-icon>add</mat-icon>
       Add logbook
       <mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
     </button>
-    <mat-menu #addMenu>
-      <button mat-menu-item (click)="addCollectionLogbook('logbook')">New logbook</button>
-      <button mat-menu-item (click)="importEln()">Import from ELN</button>
+    <mat-menu #addMenu xPosition="before">
+      <button mat-menu-item (click)="addCollectionLogbook('logbook')" data-shot="add-logbook-new">
+        <mat-icon>note_add</mat-icon>
+        <span>New logbook</span>
+      </button>
+      <button mat-menu-item (click)="importEln()">
+        <mat-icon>upload_file</mat-icon>
+        <span>Import from ELN</span>
+      </button>
     </mat-menu>
-    <br />
+  </header>
+
+  <div class="page__body">
     @if (!overviewComponent?.isLoaded) {
-      <mat-spinner [@spinner] class="spinner"></mat-spinner>
+      <mat-spinner
+        [@spinner]
+        class="spinner"
+        [class.spinner--more]="overviewSroll?.isAddingMore"
+        diameter="32"
+        aria-label="Loading logbooks"
+      ></mat-spinner>
     }
     @if (matCardType === 'logbook-headline') {
       <app-overview-table
@@ -34,5 +71,23 @@
         (logbookSelection)="logbookSelected($event)"
       ></app-overview-scroll>
     }
+    @if (overviewComponent?.isLoaded && overviewComponent?.isEmpty) {
+      <div class="sl-empty page__empty">
+        @if (search) {
+          <mat-icon>search_off</mat-icon>
+          <p class="sl-empty__title">No logbook matches “{{ search }}”</p>
+          <p>Check the spelling, or search for part of the title.</p>
+          <button mat-stroked-button (click)="clearSearch()">Show all logbooks</button>
+        } @else {
+          <mat-icon>menu_book</mat-icon>
+          <p class="sl-empty__title">No logbooks yet</p>
+          <p>Logbooks you own or were given access to show up here.</p>
+          <button mat-flat-button (click)="addCollectionLogbook('logbook')">
+            <mat-icon>add</mat-icon>
+            New logbook
+          </button>
+        }
+      </div>
+    }
   </div>
-</div>
+</main>

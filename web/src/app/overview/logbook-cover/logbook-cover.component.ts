@@ -13,37 +13,18 @@ import { Logbooks } from '@model/logbooks';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { Router, RouterLink } from '@angular/router';
-import {
-  MatCard,
-  MatCardHeader,
-  MatCardTitle,
-  MatCardSubtitle,
-  MatCardContent,
-  MatCardActions,
-} from '@angular/material/card';
 import { MatTooltip } from '@angular/material/tooltip';
+import { MatIcon } from '@angular/material/icon';
 import { ActionsMenuComponent } from '../actions-menu/actions-menu.component';
-import { MatDivider } from '@angular/material/divider';
-import { MatButton } from '@angular/material/button';
+import { FullDateTimePipe, TimeAgoPipe } from 'src/app/core/format/when.pipe';
+import { toneOf } from 'src/app/core/format/people';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-logbook-cover',
   templateUrl: './logbook-cover.component.html',
   styleUrls: ['./logbook-cover.component.css'],
-  imports: [
-    MatCard,
-    MatCardHeader,
-    MatCardTitle,
-    MatTooltip,
-    MatCardSubtitle,
-    ActionsMenuComponent,
-    RouterLink,
-    MatCardContent,
-    MatDivider,
-    MatCardActions,
-    MatButton,
-  ],
+  imports: [MatTooltip, MatIcon, ActionsMenuComponent, RouterLink, TimeAgoPipe, FullDateTimePipe],
 })
 export class LogbookWidgetComponent implements OnInit, AfterViewInit {
   @Output() logbookSelection = new EventEmitter<string>();
@@ -58,6 +39,8 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
   imageToShow: any;
   isImageLoading: boolean;
   isOverflowing = false;
+  tone = 1;
+  letter = '';
 
   constructor(
     private logbookItemDataService: LogbookItemDataService,
@@ -66,6 +49,8 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
   ) {}
 
   ngOnInit(): void {
+    this.tone = toneOf(this.logbook?.id ?? this.logbook?.name);
+    this.letter = /[\p{L}\p{N}]/u.exec(this.logbook?.name ?? '')?.[0] ?? '·';
     if (this.logbook?.thumbnail) {
       this.getImageFromService();
     }
@@ -102,7 +87,6 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
   selection() {
     this.logbookSelection.emit(this.logbook.id);
     this.logbookInfo.logbookInfo = this.logbook;
-    console.log('updating logbook in service:', this.logbookInfo.logbookInfo);
   }
 
   editLogbook() {
@@ -114,7 +98,9 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
   }
 
   isOverflown(element: ElementRef) {
-    return element.nativeElement.scrollWidth > element.nativeElement.clientWidth;
+    const el = element?.nativeElement;
+    if (!el) return false;
+    return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
   }
 
   selectOnDoubleClick() {

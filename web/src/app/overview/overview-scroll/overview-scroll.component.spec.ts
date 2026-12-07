@@ -55,7 +55,7 @@ describe('OverviewScrollComponent', () => {
   });
 
   it('should test itemsCount', () => {
-    expect(component.itemSize).toEqual(400);
+    expect(component.itemSize).toEqual(176);
   });
 
   it('should test setPageSize', () => {
