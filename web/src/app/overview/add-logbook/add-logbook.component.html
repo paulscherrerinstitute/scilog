@@ -30,6 +30,8 @@
             >
               @for (location of availLocations; track location) {
                 <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
+              } @empty {
+                <mat-option disabled>{{ locationsNote }}</mat-option>
               }
             </mat-select>
             @if (optionsFormGroup.get('location').hasError('required')) {
