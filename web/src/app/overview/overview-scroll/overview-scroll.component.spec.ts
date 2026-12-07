@@ -96,64 +96,134 @@ describe('OverviewScrollComponent', () => {
     ]);
   });
 
-  it('should test getLogbooks', async () => {
-    logbookDataSpy.getDataBuffer.mockClear();
-    await component['getLogbooks']();
-    expect(logbookDataSpy.getDataBuffer).toHaveBeenCalledTimes(1);
-    expect(logbookDataSpy.getDataBuffer).toHaveBeenCalledWith(0, 20, {
-      general: {},
-      filter: {},
-      view: {},
-    });
-  });
+  const page = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `${from + i}` })) as Logbooks[];
+  const shown = () => component.logbooks.flat().map((logbook) => logbook.id);
+  const ids = (count: number) => page(0, count).map((logbook) => logbook.id);
 
-  it('should test getAndGroupLogbooks', async () => {
-    logbookDataSpy.getDataBuffer.mockReturnValue([{ abc: 1 }, { def: 2 }, { ghi: 3 }, { jkl: 4 }]);
-    const logbooks = await component['getAndGroupLogbooks']();
-    expect(component['currentPage']).toEqual(1);
-    expect(logbooks).toEqual([[{ abc: 1 }, { def: 2 }, { ghi: 3 }], [{ jkl: 4 }]]);
-    expect(component['endOfData']).toEqual(true);
-    expect(component.isLoaded).toEqual(true);
+  describe('loading', () => {
+    let answers: ((logbooks: Logbooks[]) => void)[];
+    const requests = () => logbookDataSpy.getDataBuffer.mock.calls.map((a) => a.slice(0, 2));
+
+    beforeEach(() => {
+      answers = [];
+      component.logbooks = [];
+      vi.spyOn(component['changeRef'], 'detectChanges').mockReturnValue(undefined);
+      vi.spyOn(component.viewPort, 'scrollToOffset').mockReturnValue(undefined);
+      logbookDataSpy.getDataBuffer.mockClear();
+      logbookDataSpy.getDataBuffer.mockImplementation(
+        () => new Promise((resolve) => answers.push(resolve)),
+      );
+    });
+
+    afterEach(() => logbookDataSpy.getDataBuffer.mockReturnValue([]));
+
+    const load = async (logbooks: Logbooks[], start: () => Promise<void>) => {
+      const loading = start();
+      answers.shift()(logbooks);
+      await loading;
+    };
+
+    it('reads the list page by page until a page is not full', async () => {
+      await load(page(0, 20), () => component.reloadLogbooks());
+      await load(page(20, 5), () => component.onScroll(component.logbooks.length));
+      await component.onScroll(component.logbooks.length);
+      expect(requests()).toEqual([
+        [0, 20],
+        [20, 20],
+      ]);
+      expect(shown()).toEqual(ids(25));
+      expect(component.isLoaded).toBe(true);
+    });
+
+    it('asks for a page once, however often the end of the list is reached meanwhile', async () => {
+      await load(page(0, 20), () => component.reloadLogbooks());
+      const loading = component.onScroll(component.logbooks.length);
+      await component.onScroll(component.logbooks.length);
+      answers.shift()(page(20, 20));
+      await loading;
+      expect(requests().length).toBe(2);
+      expect(shown()).toEqual(ids(40));
+    });
+
+    it('leaves no logbook out when the number of columns changes between two pages', async () => {
+      await load(page(0, 20), () => component.reloadLogbooks());
+      component.onResized({ newRect: { width: 2000, height: 900 } } as ResizedEvent);
+      const size = component['pageSize'];
+      expect(size).not.toBe(20);
+      await load(page(20, size), () => component.onScroll(component.logbooks.length));
+      expect(requests()).toEqual([
+        [0, 20],
+        [20, size],
+      ]);
+      expect(shown()).toEqual(ids(20 + size));
+      expect(component.logbooks[0].length).toBe(component['groupSize']);
+    });
+
+    it('drops a page of the list that a search has replaced', async () => {
+      await load(page(0, 20), () => component.reloadLogbooks());
+      const late = component.onScroll(component.logbooks.length);
+      const search = component.reloadLogbooks(true, 'abc');
+      const [answerLate, answerSearch] = answers;
+      answerSearch(page(100, 2));
+      await search;
+      answerLate(page(20, 20));
+      await late;
+      expect(shown()).toEqual(['100', '101']);
+    });
+
+    it('shows a logbook that comes with two pages once', async () => {
+      await load(page(0, 20), () => component.reloadLogbooks());
+      await load(page(19, 20), () => component.onScroll(component.logbooks.length));
+      expect(shown()).toEqual(ids(39));
+    });
+
+    it('can load again after a request that failed', async () => {
+      await load(page(0, 20), () => component.reloadLogbooks());
+      logbookDataSpy.getDataBuffer.mockRejectedValue(new Error('offline'));
+      await expect(component.onScroll(component.logbooks.length)).rejects.toThrow();
+      expect(component.isLoaded).toBe(true);
+      logbookDataSpy.getDataBuffer.mockResolvedValue(page(20, 3));
+      await component.onScroll(component.logbooks.length);
+      expect(shown()).toEqual(ids(23));
+    });
+
+    it('fills the place of a deleted logbook', async () => {
+      await load(page(0, 20), () => component.reloadLogbooks());
+      const deleting = component.deleteLogbook('3');
+      await Promise.resolve();
+      answers.shift()(page(20, 1));
+      await deleting;
+      expect(requests()[1]).toEqual([19, 1]);
+      expect(shown()).toEqual(ids(21).filter((id) => id !== '3'));
+    });
   });
 
   [
-    { sizes: [3, 19], spy: 'reshapeOnResize' },
-    { sizes: [7, 20], spy: 'reshapeOnResize' },
-    { sizes: [5, 21], spy: 'regroupLogbooks' },
-  ].forEach((t, i) => {
-    it(`should test refreshLogbooks ${i}`, async () => {
-      const spy = vi.spyOn<any, any>(component, t.spy).mockReturnValue(undefined);
-      await component['refreshLogbooks'](t.sizes[0], t.sizes[1]);
-      expect(spy).toHaveBeenCalledTimes(1);
+    { old: 4, calls: 1 },
+    { old: 3, calls: 0 },
+  ].forEach((t) => {
+    it(`regroups when the columns change from ${t.old} to 3`, () => {
+      component['groupSize'] = t.old;
+      vi.spyOn<any, any>(component, 'setGroupSize')
+        .mockReturnValue(undefined)
+        .mockImplementation(() => (component['groupSize'] = 3));
+      const regroup = vi
+        .spyOn<any, any>(component, 'regroupLogbooks')
+        .mockReturnValue(undefined)
+        .mockReturnValue([]);
+      component['compareAndRefreshSizes']({ width: 10, height: 20 });
+      expect(regroup).toHaveBeenCalledTimes(t.calls);
     });
   });
 
-  it('should test compareAndRefreshSizes', async () => {
-    const setGroupSizeSpy = vi
-      .spyOn<any, any>(component, 'setGroupSize')
-      .mockReturnValue(undefined);
-    const refreshLogbooksSpy = vi
-      .spyOn<any, any>(component, 'refreshLogbooks')
-      .mockReturnValue(undefined);
-    await component['compareAndRefreshSizes']({ width: 10, height: 20 });
-    expect(setGroupSizeSpy).toHaveBeenCalledTimes(1);
-    expect(refreshLogbooksSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('should test onScroll', async () => {
-    const getLogbooksSpy = vi.spyOn<any, any>(component, 'getLogbooks').mockResolvedValue([]);
-    await component.onScroll(0);
-    await component.onScroll(1);
-    expect(getLogbooksSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('should test onResized', async () => {
+  it('should test onResized', () => {
     const compareAndRefreshSizesSpy = vi
       .spyOn<any, any>(component, 'compareAndRefreshSizes')
+      .mockReturnValue(undefined)
       .mockReturnValue(undefined);
-    await component.onResized({ newRect: { width: 1, height: 2 } } as ResizedEvent);
-    expect(compareAndRefreshSizesSpy).toHaveBeenCalledTimes(1);
-    expect(compareAndRefreshSizesSpy).toHaveBeenCalledWith({ width: 1, height: 2 });
+    component.onResized({ newRect: { width: 1, height: 2 } } as ResizedEvent);
+    expect(compareAndRefreshSizesSpy).toHaveBeenCalledExactlyOnceWith({ width: 1, height: 2 });
   });
 
   it('should test trackByGroupId', () => {
@@ -175,41 +245,11 @@ describe('OverviewScrollComponent', () => {
     expect(compareAndRefreshSizes).toHaveBeenCalledOnce();
   });
 
-  [
-    {
-      pageSize: 18,
-      spyCalls: 1,
-      logbooks: [
-        [1, 2, 3],
-        [4, 5, 6],
-        [7, 8, 9],
-      ],
-    },
-    {
-      pageSize: 22,
-      logbooks: [
-        [1, 2, 3],
-        [4, 5],
-      ],
-    },
-    { endOfData: true, logbooks: [[1, 2, 3], [4, 5, 6], [7]] },
-  ].forEach((t, i) => {
-    it(`should test reshapeOnResize ${i}`, async () => {
-      const getLogbooksSpy = vi.spyOn<any, any>(component, 'getLogbooks').mockResolvedValue([8, 9]);
-      component.logbooks = [[1, 2, 3], [4, 5, 6], [7]] as Logbooks[][];
-      await component['reshapeOnResize'](t.pageSize);
-      expect(getLogbooksSpy).toHaveBeenCalledTimes(t.spyCalls ?? 0);
-      if (t.spyCalls) {
-        expect(getLogbooksSpy).toHaveBeenCalledTimes(1);
-        expect(getLogbooksSpy).toHaveBeenCalledWith(t.pageSize, 2);
-      }
-      expect(component.logbooks).toEqual(t.logbooks as Logbooks[][]);
-    });
-  });
-
   [true, false, 'abc'].forEach((t, i) => {
     it(`should test reloadLogbooks ${i}`, async () => {
-      vi.spyOn<any, any>(component, 'getAndGroupLogbooks').mockReturnValue(undefined);
+      vi.spyOn<any, any>(component, 'startOver')
+        .mockReturnValue(undefined)
+        .mockReturnValue(undefined);
       const scrollToOffset = vi
         .spyOn(component.viewPort, 'scrollToOffset')
         .mockReturnValue(undefined);
@@ -217,18 +257,6 @@ describe('OverviewScrollComponent', () => {
       if (typeof t === 'string') component['dataService'].searchString === 'abc';
       expect(scrollToOffset).toHaveBeenCalledTimes(1);
     });
-  });
-
-  it('should test deleteLogbook', async () => {
-    const reshapeOnResizeSpy = vi.spyOn<any, any>(component, 'reshapeOnResize');
-    vi.spyOn<any, any>(component, 'getLogbooks').mockReturnValue([{ id: '5' }]);
-    component.logbooks = [[{ id: '1' }, { id: '2' }, { id: '3' }], [{ id: '4' }]];
-    component['pageSize'] = 3;
-    component['endOfData'] = false;
-    await component.deleteLogbook('3');
-    expect(reshapeOnResizeSpy).toHaveBeenCalledTimes(1);
-    expect(reshapeOnResizeSpy).toHaveBeenCalledWith(2, [{ id: '1' }, { id: '2' }, { id: '4' }]);
-    expect(component.logbooks).toEqual([[{ id: '1' }, { id: '2' }, { id: '4' }], [{ id: '5' }]]);
   });
 
   it('should test afterLogbookEdit', async () => {

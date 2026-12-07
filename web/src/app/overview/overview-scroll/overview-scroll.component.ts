@@ -59,8 +59,10 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   isLoaded: boolean;
   private contentSize: Sizes = { width: 300, height: 400 };
   private minPageSize = 20;
-  private currentPage = 0;
   private pageSize: number;
+  private asked = 0;
+  private isLoadingMore = false;
+  private generation = 0;
   private groupSize: number;
   private updateSizes = true;
   private endOfData = false;
@@ -81,7 +83,7 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
 
   async ngAfterViewInit() {
     this.setGroupSize(this.elementSize(this.viewPort.elementRef));
-    this.logbooks = await this.getAndGroupLogbooks();
+    await this.startOver();
     this.renderedRangeSubscription = this.viewPort.renderedRangeStream.subscribe(
       async ({ start, end }) => await this.onScroll(end),
     );
@@ -120,63 +122,63 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     return this.splitIntoGroups([...this.logbooks.flat()]);
   }
 
-  private async getLogbooks(pageSize = this.pageSize, limit = this.pageSize) {
-    return await this.dataService.getDataBuffer(pageSize * this.currentPage, limit, this.config);
+  private async startOver() {
+    this.generation++;
+    this.asked = 0;
+    this.endOfData = false;
+    await this.load([]);
   }
 
-  private async getAndGroupLogbooks() {
+  private async loadMore(count = this.pageSize) {
+    if (this.endOfData || this.isLoadingMore) return;
+    await this.load(undefined, count);
+  }
+
+  private async load(before?: Logbooks[], count = this.pageSize) {
+    const generation = this.generation;
+    this.isLoadingMore = true;
     this.isLoaded = false;
-    const logbooks = await this.getLogbooks();
-    if (logbooks.length < this.pageSize || logbooks.length === 0) this.endOfData = true;
-    this.currentPage++;
-    this.isLoaded = true;
-    return this.splitIntoGroups(logbooks);
+    try {
+      const page: Logbooks[] = await this.dataService.getDataBuffer(this.asked, count, this.config);
+      if (generation !== this.generation) return;
+      this.asked += count;
+      this.endOfData = page.length < count;
+      this.logbooks = this.splitIntoGroups(this.joined(before ?? this.logbooks.flat(), page));
+    } finally {
+      if (generation === this.generation) {
+        this.isLoadingMore = false;
+        this.isLoaded = true;
+      }
+    }
   }
 
-  private async refreshLogbooks(oldGroupSize: number, oldPageSize: number) {
-    if (this.groupSize === oldGroupSize && this.pageSize === oldPageSize) return;
-    else if (this.pageSize > oldPageSize || oldPageSize % this.groupSize)
-      await this.reshapeOnResize(oldPageSize);
-    else this.logbooks = this.regroupLogbooks();
-  }
-
-  private async reshapeOnResize(oldPageSize: number, logbooks: Logbooks[] = undefined) {
-    const pageDiff = this.pageSize - oldPageSize;
-    const _logbooks = [...(logbooks ?? this.logbooks.flat())];
-    if (!this.endOfData)
-      pageDiff > 0
-        ? _logbooks.push(...(await this.getLogbooks(oldPageSize, pageDiff)))
-        : _logbooks.splice(pageDiff, -pageDiff);
-    this.logbooks = this.splitIntoGroups(_logbooks);
+  private joined(logbooks: Logbooks[], page: Logbooks[]) {
+    const held = new Set(logbooks.map((logbook) => logbook.id));
+    return [...logbooks, ...page.filter((logbook) => !held.has(logbook.id))];
   }
 
   async reloadLogbooks(resetSort = true, search?: string) {
     if (search !== null && search !== undefined) this.dataService.searchString = search;
     this.viewPort.scrollToOffset(0);
-    this.currentPage = 0;
-    this.endOfData = false;
-    this.logbooks = await this.getAndGroupLogbooks();
+    await this.startOver();
   }
 
-  private async compareAndRefreshSizes(containerSizes: Sizes) {
+  private compareAndRefreshSizes(containerSizes: Sizes) {
     const oldGroupSize = this.groupSize;
-    const oldPageSize = this.pageSize;
     this.setGroupSize(containerSizes);
-    await this.refreshLogbooks(oldGroupSize, oldPageSize);
+    if (this.groupSize !== oldGroupSize) this.logbooks = this.regroupLogbooks();
   }
 
   async onScroll(index: number) {
-    if (this.endOfData) return;
-    if (index < this.logbooks.length) return;
-    const logbooks = await this.getAndGroupLogbooks();
-    this.logbooks = this.logbooks.concat(logbooks);
+    if (this.endOfData || index < this.logbooks.length) return;
+    await this.loadMore();
     this.changeRef.detectChanges();
   }
 
   @HostListener('window:resize')
-  async onResized(event?: ResizedEvent) {
+  onResized(event?: ResizedEvent) {
     if (!event) return;
-    await this.compareAndRefreshSizes(event.newRect);
+    this.compareAndRefreshSizes(event.newRect);
   }
 
   trackByGroupId(index: number, logbooksGroup: Logbooks[]): string {
@@ -201,7 +203,9 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   async deleteLogbook(logbookId: string) {
     await this.dataService.deleteLogbook(logbookId);
     const logbooks = this.logbooks.flat().filter((logbook) => logbook.id !== logbookId);
-    await this.reshapeOnResize(this.pageSize - 1, logbooks);
+    this.logbooks = this.splitIntoGroups(logbooks);
+    this.asked--;
+    await this.loadMore(1);
   }
 
   logbookSelected(logbookId: string) {
