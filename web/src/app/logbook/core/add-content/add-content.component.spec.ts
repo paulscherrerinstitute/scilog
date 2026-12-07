@@ -116,6 +116,19 @@ describe('AddContentComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('saves and closes when the shortcut is pressed in the editor', () => {
+    const add = spyOn(component, 'addContent');
+    const dialog = TestBed.inject(MatDialogRef) as any;
+    dialog._closeInteractionType = undefined;
+    dialog._containerInstance = {};
+    dialog.close = jasmine.createSpy('close');
+    fixture.nativeElement
+      .querySelector('ckeditor')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(dialog.close).toHaveBeenCalledOnceWith(true);
+  });
+
   it('should prepare subsnippet paragraph', () => {
     component.message = {
       ownerGroup: 'p16298',

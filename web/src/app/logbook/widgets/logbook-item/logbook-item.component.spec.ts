@@ -1184,6 +1184,21 @@ describe('LogbookItemComponent', () => {
     expect(dialogOpenMock.calls.mostRecent().args[1].data['defaultTags']).toEqual(undefined);
   });
 
+  it('sends only when the shortcut is pressed in the editor', () => {
+    const add = spyOn(component, 'addContent');
+    const press = (target: EventTarget) => {
+      for (const type of ['keydown', 'keyup']) {
+        target.dispatchEvent(
+          new KeyboardEvent(type, { key: 'Enter', ctrlKey: true, bubbles: true }),
+        );
+      }
+    };
+    press(document.body);
+    expect(add).not.toHaveBeenCalled();
+    press(fixture.nativeElement.querySelector('ckeditor'));
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
   it('should scrollToElement', async () => {
     const _id = '123';
     const config = { general: { title: 'Logbook view' } };
