@@ -513,7 +513,9 @@ export class LogbookDataService extends RemoteDataService {
     count: number = Infinity,
   ): Object {
     let httpFilter: Object = {};
-    httpFilter['order'] = config.view.order ?? ['defaultOrder DESC'];
+    // The id settles the order of logbooks that are equal in everything else, such as those of one
+    // owner group. Without it, the pages of a list repeat some of them and leave out others.
+    httpFilter['order'] = [...(config.view.order ?? ['defaultOrder DESC']), 'id DESC'];
 
     let whereFilter: Object[] = [];
     whereFilter.push({ snippetType: 'logbook', deleted: false });
