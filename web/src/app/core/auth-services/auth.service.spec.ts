@@ -13,6 +13,7 @@ describe('AuthService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
+      teardown: { destroyAfterEach: true },
       imports: [],
       providers: [
         AuthService,
