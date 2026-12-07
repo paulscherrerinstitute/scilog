@@ -21,7 +21,7 @@ import { MatIcon } from '@angular/material/icon';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-table',
   templateUrl: './snippet-table.component.html',
-  styleUrls: ['./snippet-table.component.css'],
+  styleUrls: ['./snippet-table.component.scss'],
   imports: [
     MatTable,
     MatColumnDef,

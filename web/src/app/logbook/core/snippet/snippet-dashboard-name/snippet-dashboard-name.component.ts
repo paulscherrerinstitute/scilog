@@ -20,7 +20,7 @@ import { MatButton } from '@angular/material/button';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-dashboard-name',
   templateUrl: './snippet-dashboard-name.component.html',
-  styleUrls: ['./snippet-dashboard-name.component.css'],
+  styleUrls: ['./snippet-dashboard-name.component.scss'],
   imports: [
     MatDialogTitle,
     CdkScrollable,
@@ -53,7 +53,6 @@ export class SnippetDashboardNameComponent {
     let payload: ChangeStreamNotification = {
       dashboardName: this.snippet.dashboardName,
     };
-    console.log(payload);
     await this.dataService.uploadParagraph(payload, this.snippet.id);
     this.dialogRef.close();
   }
