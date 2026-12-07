@@ -23,6 +23,7 @@ import { AppRoutingModule } from './app/app-routing.module';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { AppComponent } from './app/app.component';
 import { ApiModule, Configuration } from '@scicatproject/scicat-sdk-ts-angular';
+import { OVERLAY_DEFAULT_CONFIG } from '@angular/cdk/overlay';
 
 const appConfigInitializerFn = (appConfig: AppConfigService) => {
   return () => appConfig.loadAppConfig();
@@ -60,6 +61,7 @@ bootstrapApplication(AppComponent, {
     CookieService,
     provideHttpClient(withXhr(), withInterceptorsFromDi()),
     provideAnimations(),
+    { provide: OVERLAY_DEFAULT_CONFIG, useValue: { usePopover: false } },
     {
       provide: Configuration,
       useFactory: apiConfigurationFn,
