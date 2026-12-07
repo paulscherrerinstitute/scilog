@@ -1,3 +1,3 @@
-# Setup SciLog with Docker Compose
+# Set Up SciLog with Docker Compose
 
 TODO.

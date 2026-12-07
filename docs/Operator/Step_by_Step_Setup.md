@@ -1,16 +1,16 @@
-# Step by Step manual to Setup SciCat without Containers
+# Step-by-Step Manual to Set Up SciLog without Containers
 
-## Setup Backend
+## Set Up the Backend
 
 ### Mongo
 
-The first part is to setup a Mongo DB, if not yet existing. You will need at least version 4.4 . In the simplest case a simple
+The first part is to set up MongoDB if it is not already installed. You will need at least version 4.4. In the simplest case,
 ```
 yum install mongodb-server
 ```
 (on RedHat systems) or similar will suffice.
 
-A production ready setup however may require to setup a replicated DB server. Follow the Mongo DB Manuals in this case. E.g. at PSI we operate a 3 fold relicated Mongo DB server. A convenient option is to use the [Percona distribution(https://www.percona.com)
+A production-ready setup, however, may require a replicated database server. Follow the MongoDB manuals in this case. For example, at PSI we operate a three-node replicated MongoDB server. A convenient option is to use the [Percona distribution](https://www.percona.com).
 
 The needed database will be created automatically when the API server starts.
 
@@ -18,7 +18,7 @@ The needed database will be created automatically when the API server starts.
 
 #### Prerequisites
 
-First you need to have node/npm installed, follow instructions at https://nodejs.org/en/download/
+First, install Node.js and npm by following the instructions at https://nodejs.org/en/download/
 
 ```
 npm version 6 or higher
@@ -42,14 +42,14 @@ export SESSION_SECRET=<a long random string>
 npm run start
 ```
 
-After that the API server is running on http://localhost:3000 . You can check that it is working by navigating to the [API explorer](http://localhost:3000/explorer)
+After that, the API server is running on http://localhost:3000. You can check that it is working by navigating to the [API explorer](http://localhost:3000/explorer)
 
 #### Add Mongo indices
 
-Just execute the commands in file api/createIndexCommands.txt in a Mongo shell connected to your scilog repository.
+Just execute the commands in the file api/createIndexCommands.txt in a Mongo shell connected to your scilog repository.
 
 #### Start Frontend
-In a separate terminal type the following commands
+In a separate terminal, type the following commands
 ```
 # you may want to adjust the configuration before (web/src/assets/config.json), see below
 cd web
@@ -58,16 +58,16 @@ npm run test
 npm run start
 ```
 
-After that the frontend can be reached at http://localhost:4200
+After that, the frontend can be reached at http://localhost:4200
 
-### Setup configuration
+### Set Up Configuration
 
-There are the following configuration files that need to be adjusted to your situation.
+The following configuration files need to be adjusted for your environment.
 
 #### Backend
 
 1. `api/functionalAccounts.json` : defines the functional accounts, such as admin, beamline accounts etc
-2. `api/datasource.json` : defines the connection to the Mongo DB , default settings are in the code
+2. `api/datasource.json` : defines the connection to the MongoDB, default settings are in the code
 3. `oidc.json` : TODO
 4. `SESSION_SECRET` environment variable : required, signs the session cookies used during OIDC login
 
