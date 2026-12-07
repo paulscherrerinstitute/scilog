@@ -1245,6 +1245,72 @@ describe('LogbookItemComponent', () => {
     }));
   });
 
+  describe('an entry that gets its full height', () => {
+    let toEnd: jasmine.Spy;
+    let isEOF: jasmine.Spy;
+
+    const openFeed = (order: string) => {
+      const config = { ...defaultConfig[1].config, view: { order: [order] } };
+      const configs = new Subject<WidgetConfig[]>();
+      component['views'].currentWidgetConfigs = configs;
+      spyOn(component, 'startNotificationManager');
+      spyOn(component['logbookScrollService'], 'initialize').and.resolveTo();
+      spyOn(component['logbookItemDataService'], 'getCount').and.resolveTo({ count: 2 });
+      component.updateViewSubscription();
+      configs.next([defaultConfig[0], { ...defaultConfig[1], config }] as WidgetConfig[]);
+      flushMicrotasks();
+    };
+
+    beforeEach(() => {
+      toEnd = spyOn<any>(component, 'scrollWindowTo');
+      isEOF = spyOnProperty(component['logbookScrollService'], 'isEOF', 'get').and.returnValue(
+        true,
+      );
+    });
+
+    it('leaves the feed at its newest entry', fakeAsync(() => {
+      openFeed('defaultOrder ASC');
+      component.onEntryResized();
+      expect(toEnd).toHaveBeenCalledOnceWith('end');
+    }));
+
+    it('does not move a feed that has its newest entry on top', fakeAsync(() => {
+      openFeed('defaultOrder DESC');
+      component.onEntryResized();
+      expect(toEnd).not.toHaveBeenCalled();
+    }));
+
+    it('does not move a feed that has not read its newest entry', fakeAsync(() => {
+      openFeed('defaultOrder ASC');
+      isEOF.and.returnValue(false);
+      component.onEntryResized();
+      expect(toEnd).not.toHaveBeenCalled();
+    }));
+
+    ['wheel', 'pointerdown', 'keydown'].forEach((input) => {
+      it(`does not move the feed after the reader's ${input}`, fakeAsync(() => {
+        openFeed('defaultOrder ASC');
+        component.snippetContainerRef.nativeElement.dispatchEvent(new Event(input));
+        component.onEntryResized();
+        expect(toEnd).not.toHaveBeenCalled();
+      }));
+    });
+
+    it('does not move the feed away from a search result', fakeAsync(() => {
+      openFeed('defaultOrder ASC');
+      const selections = new Subject();
+      component['scrollToElementService'].$selectedItem = selections;
+      spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(0);
+      spyOn(component, 'goToSnippetIndex').and.resolveTo();
+      spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+      component['scrollToElement']();
+      selections.next({ event: { id: 'found' }, config: component.config });
+      flushMicrotasks();
+      component.onEntryResized();
+      expect(toEnd).not.toHaveBeenCalled();
+    }));
+  });
+
   it('does not restore an anchor after interaction during a pending jump', fakeAsync(() => {
     const selections = new Subject();
     component['scrollToElementService'].$selectedItem = selections;

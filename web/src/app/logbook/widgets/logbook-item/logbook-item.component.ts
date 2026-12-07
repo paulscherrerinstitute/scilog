@@ -280,6 +280,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private searchJumpRequest = 0;
+  private staysAtEnd = false;
 
   private scrollToElement() {
     this.subscriptions.push(
@@ -291,6 +292,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
           return;
         }
 
+        this.staysAtEnd = false;
         this.logbookScrollService.clearSearchAnchor();
         const index = await this.logbookItemDataService.getIndex(id, config);
         if (request !== this.searchJumpRequest || !(index >= 0)) return;
@@ -315,6 +317,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         this.logbookScrollService.clearSearchAnchor();
         this.config = config[this.configIndex].config;
         this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
+        this.staysAtEnd = !this.isDescending;
         this.targetId = this.config.filter.targetId;
         this.isReadOnly = this.config.general.readonly;
         await this.logbookScrollService.initialize(this.config);
@@ -982,7 +985,13 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   cancelSearchJump() {
     ++this.searchJumpRequest;
+    this.staysAtEnd = false;
     this.logbookScrollService.clearSearchAnchor();
+  }
+
+  onEntryResized() {
+    this.logbookScrollService.onEntryResized();
+    if (this.staysAtEnd && this.logbookScrollService.isEOF) this.scrollWindowTo('end');
   }
 
   scrollOnClickTo(position: 'end' | 'start') {

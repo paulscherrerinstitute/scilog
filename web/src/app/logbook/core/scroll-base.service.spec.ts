@@ -1,7 +1,45 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 
 import { ScrollBaseService } from './scroll-base.service';
 import { IDatasource } from 'ngx-ui-scroll';
+import { Subject } from 'rxjs';
+
+class StartsAt extends ScrollBaseService {
+  constructor(private readonly start: number) {
+    super();
+  }
+
+  override async setupStart() {
+    this.startIndex = this.start;
+  }
+
+  override getDataBuffer() {
+    return Promise.resolve([]) as never;
+  }
+}
+
+class StartsLater extends ScrollBaseService {
+  readonly fetched: number[] = [];
+  know: () => void = () => {};
+  private readonly known = new Promise<void>((resolve) => (this.know = resolve));
+
+  constructor(private readonly start: number) {
+    super();
+  }
+
+  override async setupStart() {
+    await this.known;
+    this.startIndex = this.start;
+  }
+
+  override getDataBuffer(index: number) {
+    this.fetched.push(index);
+    return Promise.resolve([{ id: `entry ${index}` }]) as never;
+  }
+}
+
+const page = (list: ScrollBaseService, index: number) =>
+  (list.datasource.get as (index: number, count: number) => Promise<unknown[]>)(index, 50);
 
 describe('ScrollBaseService', () => {
   let service: ScrollBaseService;
@@ -28,5 +66,152 @@ describe('ScrollBaseService', () => {
     service.isLoaded = true;
     service.reset();
     expect(service.isLoaded).toEqual(false);
+  });
+
+  describe('the place a list starts at', () => {
+    let init$: Subject<boolean>;
+    let adapter: {
+      init: boolean;
+      init$: Subject<boolean>;
+      reload: jasmine.Spy;
+      reset: jasmine.Spy;
+    };
+
+    const listOn = (list: ScrollBaseService, running = false) => {
+      init$ = new Subject();
+      adapter = {
+        init: running,
+        init$,
+        reload: jasmine.createSpy('reload').and.resolveTo(),
+        reset: jasmine.createSpy('reset').and.resolveTo(),
+      };
+      list.datasource = { adapter } as unknown as IDatasource;
+    };
+    const lastStart = () => adapter.reset.calls.mostRecent().args[0].settings.startIndex;
+
+    it('is handed over once the list runs, when it was found out before that', fakeAsync(() => {
+      const list = new StartsAt(451);
+      listOn(list);
+      let ready = false;
+      void list.initialize(null).then(() => (ready = true));
+      flushMicrotasks();
+      expect(adapter.reset.calls.count()).toBe(1);
+      expect(lastStart()).toBe(0);
+      expect(ready).toBeFalse();
+
+      init$.next(false);
+      flushMicrotasks();
+      expect(adapter.reset.calls.count()).toBe(1);
+
+      init$.next(true);
+      flushMicrotasks();
+      expect(adapter.reset.calls.count()).toBe(2);
+      expect(lastStart()).toBe(451);
+      expect(adapter.reload.calls.count()).toBe(2);
+      expect(ready).toBeTrue();
+      expect(init$.observed).toBeFalse();
+    }));
+
+    it('is not waited with when it is the one that was assumed', fakeAsync(() => {
+      const list = new StartsAt(0);
+      listOn(list);
+      let ready = false;
+      void list.initialize(null).then(() => (ready = true));
+      flushMicrotasks();
+      expect(adapter.reset.calls.count()).toBe(2);
+      expect(ready).toBeTrue();
+      expect(init$.observed).toBeFalse();
+    }));
+
+    it('is handed to a list that already runs right away', fakeAsync(() => {
+      const list = new StartsAt(451);
+      listOn(list, true);
+      let ready = false;
+      void list.initialize(null).then(() => (ready = true));
+      flushMicrotasks();
+      expect(lastStart()).toBe(451);
+      expect(ready).toBeTrue();
+      expect(init$.observed).toBeFalse();
+    }));
+
+    it('is not kept back for good by a list that never starts', fakeAsync(() => {
+      const list = new StartsAt(451);
+      listOn(list);
+      let ready = false;
+      void list.initialize(null).then(() => (ready = true));
+      tick(1999);
+      expect(ready).toBeFalse();
+      tick(1);
+      expect(lastStart()).toBe(451);
+      expect(ready).toBeTrue();
+      expect(init$.observed).toBeFalse();
+    }));
+
+    const runningListOn = (list: ScrollBaseService) => {
+      listOn(list, true);
+      adapter.reset.and.callFake(async (to: IDatasource) => {
+        Object.assign(list.datasource, { get: to.get, settings: to.settings });
+      });
+    };
+
+    it('is known before a list that runs already fetches a page', fakeAsync(() => {
+      const list = new StartsLater(451);
+      runningListOn(list);
+      void list.initialize(null);
+      flushMicrotasks();
+      let first: unknown[] | undefined;
+      void page(list, 0).then((items) => (first = items));
+      flushMicrotasks();
+      expect(list.fetched).toEqual([]);
+      expect(first).toBeUndefined();
+
+      list.know();
+      flushMicrotasks();
+      expect(first).toEqual([]);
+      expect(list.fetched).toEqual([]);
+      void page(list, 451);
+      flushMicrotasks();
+      expect(list.fetched).toEqual([451]);
+    }));
+
+    it('does not cost a list that starts later its first page', fakeAsync(() => {
+      const list = new StartsLater(0);
+      void list.initialize(null);
+      flushMicrotasks();
+      void page(list, 0);
+      flushMicrotasks();
+      expect(list.fetched).toEqual([]);
+
+      list.know();
+      flushMicrotasks();
+      expect(list.fetched).toEqual([0]);
+    }));
+
+    it('does not keep pages back when it cannot be found out', fakeAsync(() => {
+      class Fails extends StartsLater {
+        override async setupStart() {
+          throw new Error('no count');
+        }
+      }
+      const list = new Fails(0);
+      let failed = false;
+      void list.initialize(null).catch(() => (failed = true));
+      flushMicrotasks();
+      expect(failed).toBeTrue();
+      void page(list, 0);
+      flushMicrotasks();
+      expect(list.fetched).toEqual([0]);
+    }));
+
+    it('is not kept back by a list that went away before it started', fakeAsync(() => {
+      const list = new StartsAt(451);
+      listOn(list);
+      let ready = false;
+      void list.initialize(null).then(() => (ready = true));
+      flushMicrotasks();
+      init$.complete();
+      flushMicrotasks();
+      expect(ready).toBeTrue();
+    }));
   });
 });

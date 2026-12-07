@@ -1,6 +1,9 @@
 import { Injectable } from '@angular/core';
 import { IDatasource, Datasource, SizeStrategy } from 'ngx-ui-scroll';
 import { WidgetItemConfig } from '@model/config';
+import { filter, firstValueFrom, race, timer } from 'rxjs';
+
+const LIST_START_WAIT_MS = 2000;
 
 @Injectable()
 export class ScrollBaseService {
@@ -8,6 +11,10 @@ export class ScrollBaseService {
   startIndex = 0;
   config: WidgetItemConfig = null;
   isLoaded = false;
+  private startKnown: Promise<void> = Promise.resolve();
+  private letPagesGo: () => void = () => {};
+  private setUps = 0;
+  private pages = { givenUp: false };
 
   constructor() {
     this.getDataBuffer = this.isLoadedDecorator(this.getDataBuffer.bind(this));
@@ -18,8 +25,16 @@ export class ScrollBaseService {
     this.config = config;
     this.setupDatasource();
     await this.datasource.adapter.reload();
-    await this.setupStart();
-    this.setupDatasource();
+    this.holdPages();
+    try {
+      const assumed = this.startIndex;
+      await this.setupStart();
+      // ngx-ui-scroll ignores a reset until it has started.
+      if (this.startIndex !== assumed) await this.listStarted();
+      this.setupDatasource();
+    } finally {
+      this.releasePages();
+    }
     await this.datasource.adapter.reload();
 
     // this.datasource.adapter.loopPending$.subscribe((val)=>{
@@ -28,11 +43,33 @@ export class ScrollBaseService {
     // })
   }
 
+  private listStarted(): Promise<unknown> {
+    const adapter = this.datasource?.adapter;
+    if (!adapter || adapter.init || !adapter.init$) return Promise.resolve();
+    const running = adapter.init$.pipe(filter((started) => started));
+    return firstValueFrom(race(running, timer(LIST_START_WAIT_MS)), { defaultValue: undefined });
+  }
+
+  private holdPages() {
+    if (this.setUps++ === 0) {
+      this.startKnown = new Promise<void>((resolve) => (this.letPagesGo = resolve));
+    }
+  }
+
+  private releasePages() {
+    if (--this.setUps === 0) this.letPagesGo();
+  }
+
   protected readonly preserveItemSizesOnJump: boolean = false;
 
   protected setupDatasource() {
+    const pages = { givenUp: false };
     const datasource = new Datasource({
-      get: async (index: number, count: number) => this.getDataBuffer(index, count, this.config),
+      get: async (index: number, count: number) => {
+        await this.startKnown;
+        if (pages.givenUp) return [];
+        return this.getDataBuffer(index, count, this.config);
+      },
       settings: {
         minIndex: 0,
         startIndex: this.startIndex,
@@ -43,9 +80,15 @@ export class ScrollBaseService {
       devSettings: { cacheOnReload: this.preserveItemSizesOnJump },
     });
     if (this.datasource) {
+      const asked = this.datasource.get;
       this.datasource.adapter.reset(datasource);
+      if (this.datasource.get !== asked) {
+        this.pages.givenUp = true;
+        this.pages = pages;
+      }
     } else {
       this.datasource = datasource;
+      this.pages = pages;
     }
   }
 
