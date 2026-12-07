@@ -1,1 +1,6 @@
 .DS_Store
+
+# Documentation build and local environment
+/site/
+/.cache/
+/.venv-docs/

@@ -1,0 +1,75 @@
+[project]
+site_name = "SciLog Documentation"
+site_url = "https://paulscherrerinstitute.github.io/scilog/"
+site_description = "User, ingestor, and operator guides for SciLog"
+repo_url = "https://github.com/paulscherrerinstitute/scilog"
+edit_uri = "edit/main/docs/"
+docs_dir = "docs"
+site_dir = "site"
+extra_css = ["stylesheets/extra.css"]
+exclude_docs = "requirements.txt"
+nav = [
+  { "SciLog Overview and Concepts" = "index.md" },
+  { "User Guide" = [
+    "Users/index.md",
+    { "Login" = "Users/Login.md" },
+    { "Overview Dashboard" = "Users/Dashboard.md" },
+    { "Logbook" = "Users/Logbook.md" },
+    { "Sharing" = "Users/Sharing.md" },
+    { "Smartphone" = "Users/SmartphoneUsage.md" },
+  ] },
+  { "Ingestor Guide" = [
+    "Ingestor/index.md",
+    { "REST API Examples" = "Ingestor/RestAPI.md" },
+    { "Python SDK Usage" = "Ingestor/PythonSDK.md" },
+    { "ELN Conventions" = "Ingestor/eln-conventions.md" },
+  ] },
+  { "Operator Guide" = [
+    "Operator/index.md",
+    { "Step by Step Setup" = "Operator/Step_by_Step_Setup.md" },
+    { "Deploy with Docker Compose" = "Operator/Step_by_Step_Setup_Docker.md" },
+    { "Deploy with Kubernetes" = "Operator/Step_by_Step_Setup_Kubernetes.md" },
+  ] },
+  { "Example of API Documentation" = "https://scilog.psi.ch/api/v1/explorer" },
+]
+
+[project.theme]
+logo = "assets/scilog_logo.png"
+favicon = "assets/scilog_logo.png"
+features = [
+  "navigation.indexes",
+  "navigation.footer",
+  "navigation.top",
+  "content.code.copy",
+  "search.suggest",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+accent = "indigo"
+
+[project.theme.palette.toggle]
+icon = "material/toggle-switch-off"
+name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "black"
+accent = "indigo"
+
+[project.theme.palette.toggle]
+icon = "material/toggle-switch"
+name = "Switch to light mode"
+
+[project.markdown_extensions.toc]
+permalink = true
+
+[project.markdown_extensions.pymdownx.superfences]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
