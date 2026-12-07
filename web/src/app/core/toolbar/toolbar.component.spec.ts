@@ -37,9 +37,9 @@ describe('ToolbarComponent', () => {
   });
 
   it('logs out to the local login page when OAuth is not configured', () => {
-    const logout = spyOn(component['authService'], 'logout');
-    const token = spyOnProperty(component['cookie'], 'idToken', 'set');
-    const clear = spyOn(component['cookie'], 'clearIdToken');
+    const logout = vi.spyOn(component['authService'], 'logout').mockImplementation(() => undefined);
+    const token = vi.spyOn(component['cookie'], 'idToken', 'set');
+    const clear = vi.spyOn(component['cookie'], 'clearIdToken').mockImplementation(() => undefined);
     const location = { href: '' };
     Object.defineProperty(component, 'location', { value: location });
     component.appConfig = {};
@@ -51,16 +51,15 @@ describe('ToolbarComponent', () => {
   });
 
   it('preserves the configured OAuth logout redirect', () => {
-    spyOn(localStorage, 'getItem')
-      .and.callThrough()
-      .withArgs('id_token')
-      .and.returnValue('oauth-token');
-    const clear = spyOn(component['cookie'], 'clearIdToken');
-    const token = spyOnProperty(component['cookie'], 'idToken', 'set').and.callFake(() => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) =>
+      key === 'id_token' ? 'oauth-token' : null,
+    );
+    const clear = vi.spyOn(component['cookie'], 'clearIdToken').mockImplementation(() => undefined);
+    const token = vi.spyOn(component['cookie'], 'idToken', 'set').mockImplementation(() => {
       expect(clear).toHaveBeenCalledTimes(1);
     });
-    const logout = spyOn(component['authService'], 'logout').and.callFake(() => {
-      expect(token).toHaveBeenCalledOnceWith('oauth-token');
+    const logout = vi.spyOn(component['authService'], 'logout').mockImplementation(() => {
+      expect(token).toHaveBeenCalledExactlyOnceWith('oauth-token');
     });
     const location = { href: '' };
     Object.defineProperty(component, 'location', { value: location });
@@ -70,7 +69,7 @@ describe('ToolbarComponent', () => {
     };
     component.logout();
     expect(clear).toHaveBeenCalledTimes(1);
-    expect(token).toHaveBeenCalledOnceWith('oauth-token');
+    expect(token).toHaveBeenCalledExactlyOnceWith('oauth-token');
     expect(logout).toHaveBeenCalledTimes(1);
     expect(location.href).toBe('https://api.example/v1/auth/oidc/logout');
   });

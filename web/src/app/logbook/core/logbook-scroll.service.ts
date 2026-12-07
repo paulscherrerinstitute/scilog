@@ -3,6 +3,7 @@ import { Subscription, Subject, auditTime, concatMap, filter } from 'rxjs';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { ScrollBaseService } from './scroll-base.service';
 import { Basesnippets } from '@model/basesnippets';
+import { WidgetItemConfig } from '@model/config';
 
 @Injectable()
 export class LogbookScrollService extends ScrollBaseService implements OnDestroy {
@@ -79,19 +80,13 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
     });
   }
 
-  async setupStart() {
-    console.log(this.config);
-    let _descending = false;
-    if (typeof this.config.view.order != 'undefined' && this.config.view.order.length > 0) {
-      _descending = this.config.view.order[0].split(' ')[1] == 'DESC' ? true : false;
-    }
-    if (_descending) {
-      this.startIndex = 0;
-    } else {
-      let count = await this.logbookItemDataService.getCount(this.config);
-      console.log(count);
-      this.startIndex = count.count - 1;
-    }
+  protected override async calculateStartIndex(config: WidgetItemConfig): Promise<number> {
+    const descending: boolean = config.view.order?.[0]?.split(' ')[1] === 'DESC';
+    if (descending) return 0;
+
+    const { count } = await this.logbookItemDataService.getCount(config);
+
+    return count - 1;
   }
 
   setItemStatus(id: string, isLoading: boolean) {

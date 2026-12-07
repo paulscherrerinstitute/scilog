@@ -19,7 +19,7 @@ import { of } from 'rxjs';
 import { WidgetConfig } from '@model/config';
 import { Views } from '@model/views';
 import { Logbooks } from '@model/logbooks';
-import { Datasource } from 'ngx-ui-scroll';
+import { Datasource, IDatasource } from 'ngx-ui-scroll';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { LogbookDataService } from '@shared/remote-data.service';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
@@ -463,6 +463,158 @@ describe('LogbookItemComponent', () => {
     remove.mockClear();
     await vi.advanceTimersByTimeAsync(5000);
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('passes view freshness through the real scroll initialization', async () => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    const scroll = component.logbookScrollService;
+    const reset = vi.fn().mockName('reset');
+    const reload = vi.fn().mockName('reload').mockResolvedValue(undefined);
+    scroll.datasource = { adapter: { reset, reload } } as unknown as IDatasource;
+    let finishOlder!: (value: { count: number }) => void;
+    vi.spyOn(scroll['logbookItemDataService'], 'getCount')
+      .mockReturnValueOnce(new Promise((resolve) => (finishOlder = resolve)))
+      .mockReturnValueOnce(Promise.resolve({ count: 20 }))
+      .mockReturnValueOnce(Promise.resolve({ count: 20 }));
+    const start = vi
+      .spyOn(component, 'startNotificationManager')
+      .mockImplementation(() => undefined);
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    await vi.advanceTimersByTimeAsync(0);
+    const newer = structuredClone(defaultConfig);
+    configs.next(newer);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scroll.startIndex).toBe(19);
+    finishOlder({ count: 10 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scroll.startIndex).toBe(19);
+    expect(scroll.config).toBe(newer[component.configIndex].config);
+    expect(reset).toHaveBeenCalledTimes(3);
+    expect(reload).toHaveBeenCalledTimes(3);
+    expect(component.logbookCount).toBe(20);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops real scroll initialization when the owning component is destroyed', async () => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    const scroll = component.logbookScrollService;
+    const reset = vi.fn().mockName('reset');
+    const reload = vi.fn().mockName('reload').mockResolvedValue(undefined);
+    scroll.datasource = { adapter: { reset, reload } } as unknown as IDatasource;
+    scroll.startIndex = 123;
+    let finishCount!: (value: { count: number }) => void;
+    vi.spyOn(scroll['logbookItemDataService'], 'getCount').mockReturnValue(
+      new Promise((resolve) => (finishCount = resolve)),
+    );
+    const start = vi
+      .spyOn(component, 'startNotificationManager')
+      .mockImplementation(() => undefined);
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    await vi.advanceTimersByTimeAsync(0);
+    component.ngOnDestroy();
+    finishCount({ count: 40 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scroll.startIndex).toBe(123);
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('ignores an older count after a newer configuration has finished', async () => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    vi.spyOn(component['logbookScrollService'], 'initialize').mockResolvedValue(undefined);
+    let finishOlder!: (value: { count: number }) => void;
+    vi.spyOn(component['logbookItemDataService'], 'getCount')
+      .mockReturnValueOnce(new Promise((resolve) => (finishOlder = resolve)))
+      .mockReturnValueOnce(Promise.resolve({ count: 20 }));
+    const start = vi
+      .spyOn(component, 'startNotificationManager')
+      .mockImplementation(() => undefined);
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    await vi.advanceTimersByTimeAsync(0);
+    const newer = structuredClone(defaultConfig);
+    configs.next(newer);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(component.logbookCount).toBe(20);
+    expect(start).toHaveBeenCalledTimes(1);
+    finishOlder({ count: 10 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(component.logbookCount).toBe(20);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not request a count after a superseded initialization completes', async () => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    let finishOlder!: () => void;
+    vi.spyOn(component['logbookScrollService'], 'initialize')
+      .mockReturnValueOnce(new Promise<void>((resolve) => (finishOlder = resolve)))
+      .mockReturnValueOnce(Promise.resolve());
+    const count = vi.spyOn(component['logbookItemDataService'], 'getCount').mockResolvedValue({
+      count: 20,
+    });
+    const start = vi
+      .spyOn(component, 'startNotificationManager')
+      .mockImplementation(() => undefined);
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    configs.next(structuredClone(defaultConfig));
+    await vi.advanceTimersByTimeAsync(0);
+    finishOlder();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not register a destroyed timeline after initialization completes', async () => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    let finish: () => void;
+    vi.spyOn(component['logbookScrollService'], 'initialize').mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const start = vi
+      .spyOn(component, 'startNotificationManager')
+      .mockImplementation(() => undefined);
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    component.ngOnDestroy();
+    finish!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('does not register a destroyed timeline after its count completes', async () => {
+    const configs = new Subject<WidgetConfig[]>();
+    component['views'].currentWidgetConfigs = configs;
+    vi.spyOn(component['logbookScrollService'], 'initialize').mockResolvedValue(undefined);
+    let finish: (count: { count: number }) => void;
+    const getCount = vi.spyOn(component['logbookItemDataService'], 'getCount').mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const start = vi
+      .spyOn(component, 'startNotificationManager')
+      .mockImplementation(() => undefined);
+    component.updateViewSubscription();
+    configs.next(defaultConfig);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getCount).toHaveBeenCalledExactlyOnceWith(component.config);
+    const previousCount = component.logbookCount;
+    component.ngOnDestroy();
+    finish!({ count: previousCount + 7 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(component.logbookCount).toBe(previousCount);
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('fetches and attaches a buffered child moved to a rendered parent', async () => {

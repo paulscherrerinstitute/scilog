@@ -4,7 +4,7 @@ import { AuthSessionService } from './auth-session.service';
 
 describe('AuthSessionService', () => {
   let service: AuthSessionService;
-  let reload: jasmine.Spy;
+  let reload: ReturnType<typeof vi.fn>;
   let token: string | null;
   let sessionId: string | null;
   let storageEvents: EventTarget & { localStorage: Storage };
@@ -12,7 +12,7 @@ describe('AuthSessionService', () => {
   beforeEach(() => {
     token = localStorage.getItem('id_token');
     sessionId = localStorage.getItem('id_session');
-    reload = jasmine.createSpy('reload');
+    reload = vi.fn().mockName('reload');
     storageEvents = Object.assign(new EventTarget(), { localStorage });
     TestBed.configureTestingModule({
       teardown: { destroyAfterEach: true },
@@ -54,8 +54,8 @@ describe('AuthSessionService', () => {
   });
 
   it('reloads once and notifies every observer after external credentials change', () => {
-    const first = jasmine.createSpy('first'),
-      second = jasmine.createSpy('second');
+    const first = vi.fn().mockName('first'),
+      second = vi.fn().mockName('second');
     const a = service.changes.subscribe(first),
       b = service.changes.subscribe(second);
     storageEvents.dispatchEvent(new StorageEvent('storage', { key: 'id_token' }));
@@ -90,7 +90,7 @@ describe('AuthSessionService', () => {
   });
 
   it('removes its storage listener and completes changes when destroyed', () => {
-    const complete = jasmine.createSpy('complete');
+    const complete = vi.fn().mockName('complete');
     service.changes.subscribe({ complete });
     TestBed.resetTestingModule();
     storageEvents.dispatchEvent(new StorageEvent('storage', { key: 'id_token' }));

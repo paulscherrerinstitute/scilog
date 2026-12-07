@@ -12,15 +12,15 @@ describe('CookiesService', () => {
   });
 
   it('sets the token handoff cookie at the root path', () => {
-    const set = spyOn(service['cookieService'], 'set');
+    const set = vi.spyOn(service['cookieService'], 'set').mockImplementation(() => undefined);
     service.idToken = 'token';
-    expect(set).toHaveBeenCalledOnceWith('id_token', 'token', { path: '/' });
+    expect(set).toHaveBeenCalledExactlyOnceWith('id_token', 'token', { path: '/' });
   });
 
   it('clears the root token cookie', () => {
-    const remove = spyOn(service['cookieService'], 'delete');
+    const remove = vi.spyOn(service['cookieService'], 'delete').mockImplementation(() => undefined);
     service.clearIdToken();
-    expect<unknown>(remove.calls.allArgs()).toEqual([['id_token', '/']]);
+    expect<unknown>(remove.mock.calls).toEqual([['id_token', '/']]);
   });
 });
 
@@ -50,10 +50,10 @@ describe('CookiesService browser path handling', () => {
 
   it('removes the root cookie from a nested route', () => {
     service.idToken = 'handoff-token';
-    expect(cookies.check('id_token')).toBeTrue();
+    expect(cookies.check('id_token')).toBe(true);
     service.clearIdToken();
-    expect(cookies.check('id_token')).toBeFalse();
+    expect(cookies.check('id_token')).toBe(false);
     window.history.replaceState(null, '', '/auth/oidc/logout');
-    expect(cookies.check('id_token')).toBeFalse();
+    expect(cookies.check('id_token')).toBe(false);
   });
 });
