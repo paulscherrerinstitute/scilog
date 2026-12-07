@@ -82,6 +82,7 @@
     "@types/ws": "8.18.2",
     "@types/yauzl": "3.4.0",
     "eslint": "8.57.1",
+    "fast-check": "4.11.0",
     "typescript": "5.9.3"
   },
   "overrides": {
