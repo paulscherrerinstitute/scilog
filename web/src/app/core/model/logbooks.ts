@@ -10,4 +10,5 @@ export interface Logbooks extends Basesnippets {
   deleteACL?: string[];
   adminACL?: string[];
   expiresAt?: string;
+  touchedAt?: string;
 }

@@ -1,22 +1,23 @@
 <cdk-virtual-scroll-viewport
   [itemSize]="itemSize"
+  [minBufferPx]="itemSize * 2"
+  [maxBufferPx]="itemSize * 3"
   class="logbook-container"
   (appResized)="onResized($event)"
 >
   <div
     *cdkVirtualFor="let logbookGroup of logbooks; trackBy: trackByGroupId"
     class="logbook-content"
+    [style.--cols]="columns"
   >
     @for (logbook of logbookGroup; track logbook) {
-      <span class="logbook-inline">
-        <app-logbook-cover
-          [logbook]="logbook"
-          (logbookEdit)="editLogbook($event)"
-          (logbookSelection)="logbookSelected($event)"
-          (logbookDelete)="deleteLogbook($event)"
-        >
-        </app-logbook-cover>
-      </span>
+      <app-logbook-cover
+        [logbook]="logbook"
+        (logbookEdit)="editLogbook($event)"
+        (logbookSelection)="logbookSelected($event)"
+        (logbookDelete)="deleteLogbook($event)"
+      >
+      </app-logbook-cover>
     }
   </div>
 </cdk-virtual-scroll-viewport>

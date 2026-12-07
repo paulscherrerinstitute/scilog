@@ -25,15 +25,6 @@ import {
   MatDialogActions,
 } from '@angular/material/dialog';
 import { Observable, Subscription } from 'rxjs';
-import {
-  CompactType,
-  DisplayGrid,
-  GridsterConfig,
-  GridsterItemConfig,
-  GridType,
-  Gridster,
-  GridsterItem,
-} from 'angular-gridster2';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import {
   MatAutocompleteSelectedEvent,
@@ -61,8 +52,9 @@ import { AsyncPipe } from '@angular/common';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { MatIcon } from '@angular/material/icon';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
-import { MatCardImage } from '@angular/material/card';
 import { MatButton } from '@angular/material/button';
+import { MatHint } from '@angular/material/form-field';
+import { BrandMarkComponent } from '@shared/brand/brand-mark.component';
 
 function ownerGroupMemberValidator(groups: string[]): ValidatorFn {
   return (control: AbstractControl): { forbiddenGroup: { value: string } } | null => {
@@ -91,8 +83,6 @@ function groupCreationValidator(
     MatDialogTitle,
     CdkScrollable,
     MatDialogContent,
-    Gridster,
-    GridsterItem,
     FormsModule,
     ReactiveFormsModule,
     MatFormField,
@@ -110,9 +100,10 @@ function groupCreationValidator(
     MatChipRemove,
     MatChipInput,
     MatSlideToggle,
-    MatCardImage,
     MatDialogActions,
     MatButton,
+    MatHint,
+    BrandMarkComponent,
     AsyncPipe,
   ],
 })
@@ -131,52 +122,10 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   locationsNote = 'Loading locations…';
   selectedLocation: any;
 
-  thumbnailText = 'Add thumbnail';
+  thumbnailText = 'Choose image';
+  isEdit = false;
+  saving = false;
   uploadThumbnailFile: File = null;
-
-  // grid settings
-  formGrid: Array<GridsterItemConfig>;
-
-  optionsGrid: GridsterConfig = {
-    gridType: GridType.Fit,
-    compactType: CompactType.None,
-    margin: 2,
-    outerMargin: true,
-    outerMarginTop: null,
-    outerMarginRight: null,
-    outerMarginBottom: null,
-    outerMarginLeft: null,
-    useTransformPositioning: true,
-    mobileBreakpoint: 640,
-    keepFixedHeightInMobile: false,
-    keepFixedWidthInMobile: false,
-    scrollSensitivity: 10,
-    scrollSpeed: 20,
-    enableEmptyCellClick: false,
-    enableEmptyCellContextMenu: false,
-    enableEmptyCellDrop: false,
-    enableEmptyCellDrag: false,
-    enableOccupiedCellDrop: false,
-    emptyCellDragMaxCols: 50,
-    emptyCellDragMaxRows: 50,
-    ignoreMarginInRow: true,
-    draggable: {
-      enabled: false,
-    },
-    resizable: {
-      enabled: false,
-    },
-    swap: true,
-    pushItems: true,
-    disablePushOnDrag: false,
-    disablePushOnResize: false,
-    pushDirections: { north: true, east: true, south: true, west: true },
-    pushResizeItems: false,
-    displayGrid: DisplayGrid.None,
-    disableWindowResize: false,
-    disableWarnings: false,
-    scrollToNewItems: true,
-  };
 
   // chips for accessGroups
   visible = true;
@@ -212,8 +161,8 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
       isPrivate: new UntypedFormControl(false),
     });
     this.logbook = data;
+    this.isEdit = !!data?.id;
     this.isActionAllowed.snippet = data;
-    console.log('inputData: ', data);
   }
 
   ngOnInit(): void {
@@ -261,7 +210,6 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
       if (this.fileId) {
         this.getImageFromService();
       }
-      console.log('editing existing logbook');
     } else {
       this.accessGroups.addValidators(groupCreationValidator);
       this.getForm('ownerGroup').addValidators(groupCreationValidator);
@@ -322,8 +270,17 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   }
 
   async addLogbook($event) {
+    if (this.saving) return;
+    this.saving = true;
+    try {
+      await this.saveLogbook();
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  private async saveLogbook() {
     if (this.optionsFormGroup.invalid) {
-      console.log('form invalid');
       const invalidKeys = [];
       for (const key in this.optionsFormGroup.controls) {
         if (this.getForm(key).invalid) {
@@ -331,7 +288,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
           this.getForm(key).setErrors({ required: true });
         }
       }
-      this.snackBar.showSnackbarMessage(`Invalid keys: '${invalidKeys}'`, 'warning');
+      this.snackBar.showSnackbarMessage(`Check these fields: ${invalidKeys.join(', ')}`, 'warning');
       return;
     }
 
@@ -368,14 +325,14 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
       } catch (error) {
         console.error('Failed to update logbook', error?.message ?? String(error));
         this.snackBar.showSnackbarMessage(
-          'Error while updating the logbook. If the error persists contact an administrator',
+          'The logbook could not be saved. If this keeps happening, contact an administrator.',
           'warning',
         );
         return;
       } finally {
         this.logbook.id = logbookId;
       }
-      this.snackBar.showSnackbarMessage('Edit successful', 'resolved');
+      this.snackBar.showSnackbarMessage('Logbook saved', 'resolved');
     } else {
       // create new logbook
       try {
@@ -384,24 +341,21 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
       } catch (error) {
         console.error('Failed to create logbook', error?.message ?? String(error));
         this.snackBar.showSnackbarMessage(
-          'Error while creating the logbook. If the error persists contact an administrator',
+          'The logbook could not be created. If this keeps happening, contact an administrator.',
           'warning',
         );
         return;
       }
-      this.snackBar.showSnackbarMessage('Creation successful', 'resolved');
+      this.snackBar.showSnackbarMessage('Logbook created', 'resolved');
     }
     this.dialogRef.close(this.logbook);
   }
 
   selectLocation(id: any) {
-    console.log('locationId:', id.value);
     this.availLocations.forEach((loc) => {
       if (loc.id == id.value) {
         this.selectedLocation = loc;
-        console.log(this.selectedLocation);
         if (!this.customImageLoaded) {
-          console.log(this.selectedLocation);
           if (this.selectedLocation?.files?.[0]) {
             this.fileId = this.selectedLocation?.files[0].fileId;
             this.getImageFromService();
@@ -461,7 +415,6 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     // For now, just save the file name and show the image.
     // If the user really decides to add the logbook, the upload of the image will be triggered
     this.uploadThumbnailFile = $event.target.files[0];
-    console.log(this.uploadThumbnailFile);
     this.fileId = this.uploadThumbnailFile.name;
     this.createImageFromBlob(this.uploadThumbnailFile);
     this.showThumbnail();
@@ -476,12 +429,12 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
 
   showThumbnail() {
     this.imageLoaded = true;
-    this.thumbnailText = 'Change thumbnail';
+    this.thumbnailText = 'Change image';
   }
 
   hideThumbnail() {
     this.imageLoaded = false;
-    this.thumbnailText = 'Add thumbnail';
+    this.thumbnailText = 'Choose image';
   }
 
   ngOnDestroy(): void {
