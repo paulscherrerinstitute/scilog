@@ -1422,7 +1422,40 @@ describe('LogbookItemComponent', () => {
     finishOlder();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(vi.mocked(jump).mock.calls.map(([index]) => index)).toEqual([248, 119]);
-    expect(vi.mocked(anchor).mock.calls).toEqual([['newer']]);
+    expect(jump.mock.calls.map(([index]) => index)).toEqual([248, 119]);
+    expect(anchor.mock.calls).toEqual([['newer']]);
+  });
+  it('reloads the filtered timeline for a replacement without appending a duplicate', async () => {
+    const count = vi.spyOn(component['logbookItemDataService'], 'getCount').mockResolvedValue({
+      count: 7,
+    });
+    const reload = vi.spyOn(component.logbookScrollService, 'reload').mockResolvedValue(undefined);
+    const append = vi
+      .spyOn(component.logbookScrollService, 'appendToEOF')
+      .mockImplementation(() => undefined);
+    const content = { id: 'replaced', snippetType: 'paragraph', textcontent: 'new' };
+    await component.parseNotification({ id: content.id, operationType: 'replace', content });
+    expect(count).toHaveBeenCalledWith(component.config);
+    expect(component.logbookCount).toBe(7);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(append).not.toHaveBeenCalled();
+  });
+
+  it('does not reload a superseded view after a replacement count resolves', async () => {
+    let finish!: (result: { count: number }) => void;
+    const reload = vi.spyOn(component.logbookScrollService, 'reload').mockResolvedValue(undefined);
+    vi.spyOn(component['logbookItemDataService'], 'getCount').mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    const pending = component.parseNotification({
+      id: 'replaced',
+      operationType: 'replace',
+      content: { id: 'replaced' },
+    });
+    component.config = { ...component.config };
+    finish({ count: 7 });
+    await pending;
+    expect(reload).not.toHaveBeenCalled();
+    expect(component.logbookCount).toBe(10);
   });
 });

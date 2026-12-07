@@ -7,7 +7,7 @@ import {
   OnDestroy,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { Observable, Subscription } from 'rxjs';
+import { catchError, concatMap, EMPTY, from, map, Observable, of, Subscription } from 'rxjs';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ViewsService } from '@shared/views.service';
@@ -63,7 +63,27 @@ export class SnippetViewerComponent implements OnInit, OnDestroy {
     }
     this.notificationSubscription = this.notificationService
       .getNotification(this.logbookInfo.logbookInfo.id, this.config)
-      .subscribe((data) => {
+      .pipe(
+        concatMap((data) => {
+          if (data.operationType !== 'replace') return of({ data, snapshot: null });
+          return from(this.dataService.getSnippetViewerData(this.snippetId)).pipe(
+            map((snapshot) => ({ data, snapshot })),
+            catchError((error) => {
+              console.error('Failed to reload replaced snippet', error);
+              return EMPTY;
+            }),
+          );
+        }),
+        catchError((error) => {
+          console.error('Snippet viewer notification stream failed', error);
+          return EMPTY;
+        }),
+      )
+      .subscribe(({ data, snapshot }) => {
+        if (snapshot !== null) {
+          this.snippetData = snapshot;
+          return;
+        }
         console.log(data);
         this.snippetData.forEach((snippet) => {
           if (data.id == snippet.id) {

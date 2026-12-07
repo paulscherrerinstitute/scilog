@@ -3,7 +3,7 @@ import { Tasks } from '@model/tasks';
 import { TasksService } from '@shared/tasks.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ChangeStreamService } from '@shared/change-stream.service';
-import { Subscription } from 'rxjs';
+import { catchError, EMPTY, Subscription } from 'rxjs';
 import { ViewsService } from '@shared/views.service';
 import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -58,6 +58,12 @@ export class TodosComponent implements OnInit, OnDestroy {
 
           this.notificationSubscription = this.notificationService
             .getNotification(this.logbookInfo.logbookInfo.id, configTasks)
+            .pipe(
+              catchError((error) => {
+                console.error('Task notification stream failed', error);
+                return EMPTY;
+              }),
+            )
             .subscribe((data) => {
               console.log(data);
               this.tasksService.taskChange(data);

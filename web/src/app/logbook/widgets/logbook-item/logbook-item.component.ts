@@ -385,6 +385,15 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   async parseNotification(notification: ChangeStreamNotification) {
     switch (notification.operationType) {
+      case 'replace': {
+        const config = this.config;
+        const { count } = await this.logbookItemDataService.getCount(config);
+        if (this.destroyed || this.config !== config) return;
+        this.clearPendingSubsnippets();
+        this.logbookCount = count;
+        await this.logbookScrollService.reload();
+        break;
+      }
       case 'update':
         const pending = this.pendingSubsnippets.get(notification.id);
         if (

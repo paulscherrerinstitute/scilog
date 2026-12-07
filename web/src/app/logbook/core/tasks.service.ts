@@ -62,6 +62,19 @@ export class TasksService implements OnDestroy {
       return;
     }
     switch (data.operationType) {
+      case 'replace': {
+        const index = this.tasks.findIndex((task) => task.id === data.id);
+        const replacement = data.content;
+        const isTask = replacement.snippetType === 'task' && !replacement.deleted;
+        if (index >= 0) {
+          if (isTask) this.tasks[index] = replacement;
+          else this.tasks.splice(index, 1);
+        } else if (isTask) {
+          this.tasks.push(replacement);
+        }
+        this.tasksSource.next(this.tasks);
+        break;
+      }
       case 'insert':
         if (data.content.snippetType == 'task') {
           this.tasks.push(data.content);
