@@ -1,299 +1,165 @@
 import {TokenService} from '@loopback/authentication';
 import {TokenServiceBindings} from '@loopback/authentication-jwt';
-import {AnyObject} from '@loopback/repository';
-import {UserProfile} from '@loopback/security';
-import {MongoClient, ObjectId} from 'mongodb';
-import {SciLogDbApplication} from '../application';
-import {MongoDataSource} from '../datasources';
-import {Basesnippet} from '../models';
+import {CoreTags} from '@loopback/core';
+import {ChangeStream, MongoClient} from 'mongodb';
+import WebSocket, {RawData, WebSocketServer} from 'ws';
+import type {SciLogDbApplication} from '../application';
+import type {MongoDataSource} from '../datasources';
+import type {Basesnippet} from '../models';
+import {WebsocketChangeDispatcher} from './websocket-changes';
+import {
+  closeWebsocketSession,
+  handleWebsocketMessage,
+  sendSocketMessage,
+  WebsocketContainer,
+} from './websocket-subscriptions';
 
-export interface WebsocketClient {
-  // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-  ws?: any;
-  // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-  user?: any;
-  // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-  config?: any;
+/**
+ * Start the WebSocket server, heartbeat, and MongoDB change stream.
+ *
+ * Registers application shutdown cleanup before allocating resources. A startup
+ * failure releases allocated resources and propagates to the caller.
+ *
+ * @param app - Application providing the HTTP server, token service, and datasource.
+ * @returns Resolves once startup finishes or application shutdown overtakes it.
+ */
+export async function startWebsocket(app: SciLogDbApplication): Promise<void> {
+  const runtime = new WebsocketRuntime(app);
+  // Stop upgraded sockets alongside HTTP, before HTTP close waits for them.
+  app
+    .onStop(() => runtime.stop())
+    .tag({
+      [CoreTags.LIFE_CYCLE_OBSERVER_GROUP]: 'server',
+    });
+  await runtime.start();
 }
-export interface WebsocketContainer {
-  [index: string]: WebsocketClient[];
-}
 
-export async function startWebsocket(app: SciLogDbApplication) {
-  const WebSocket = require('ws');
-  const websocketMap: WebsocketContainer = {};
+/** Owns the sockets, heartbeat, and database resources for one application. */
+class WebsocketRuntime {
+  private server?: WebSocketServer;
+  private readonly subscriptions: WebsocketContainer = Object.create(null);
+  private readonly alive = new WeakSet<WebSocket>();
+  private heartbeat?: ReturnType<typeof setInterval>;
+  private client?: MongoClient;
+  private changeStream?: ChangeStream<Basesnippet>;
+  private dispatcher?: WebsocketChangeDispatcher;
+  private stopped = false;
 
-  const jwtService = await app.get(TokenServiceBindings.TOKEN_SERVICE);
+  constructor(private readonly app: SciLogDbApplication) {}
 
-  // console.log(app.restServer)
-  const wss = new WebSocket.Server({server: app.restServer.httpServer?.server});
-
-  // console.log(app.restServer)
-  // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-  wss.on('connection', function connection(ws: any) {
-    // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-    ws.on('message', async (message: any) => {
-      await handleWebsocketMessage(ws, message, jwtService, websocketMap);
-    });
-
-    ws.isAlive = true;
-    ws.on('pong', () => {
-      heartbeat(ws);
-    });
-
-    // handle disconnection
-    // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-    ws.on('close', function close(msg: any) {
-      // console.log("Disconnected", msg);
-      // console.log(websocketMap)
-      for (const key in websocketMap) {
-        websocketMap[key] = websocketMap[key].filter(client => {
-          // console.log(client.ws.readyState)
-          return client.ws.readyState === WebSocket.OPEN;
-        });
-        if (websocketMap[key].length === 0) {
-          delete websocketMap[key];
-        }
-      }
-      // console.log(websocketMap)
-    });
-
-    // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-    ws.on('error', (err: any) => {
-      console.error('WebSocket connection failed', err);
-    });
-  });
-
-  // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-  const heartbeat = (ws: any) => {
-    ws.isAlive = true;
-    // console.log("alive")
-  };
-  // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-  const ping = (ws: any) => {
-    ws.send(JSON.stringify({ping: 'ping'}));
-    // console.log('server: ping');
-  };
-
-  setInterval(() => {
-    // console.log("running ping routine")
-    // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-    wss.clients.forEach(async (ws: any) => {
-      if (ws.isAlive === false) {
-        return ws.terminate();
-      }
-
-      ws.isAlive = false;
-      ws.ping(() => {
-        ping(ws);
+  async start(): Promise<void> {
+    try {
+      const jwtService = await this.app.get(TokenServiceBindings.TOKEN_SERVICE);
+      if (this.stopped) return;
+      this.server = new WebSocketServer({
+        server: this.app.restServer.httpServer?.server,
       });
-    });
-  }, 10000);
-
-  const getId = (function () {
-    const findParentLogbook = (
-      // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-      db: any,
-      parentId: string,
-      // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-      sendSocketMessage: any,
-    ) => {
-      const parentDoc = db
-        .collection('Basesnippet')
-        .findOne({_id: new ObjectId(parentId)});
-      // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-      return parentDoc.then((document: any) => {
-        if (document?.snippetType === 'logbook') {
-          sendSocketMessage(document._id);
-          return document._id;
-        } else if (document?.parentId) {
-          findParentLogbook(db, document.parentId, sendSocketMessage).then(
-            // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-            (d: any) => {
-              // handle case when last parent is not a a logbook (document is null)
-              if (d) {
-                return d._id;
-              } else {
-                return null;
-              }
-            },
-          );
-        } else {
-          return null;
-        }
-      });
-    };
-    return {
-      // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-      parentId: function (db: any, parentId: string, callback: any) {
-        return findParentLogbook(db, parentId, callback);
-      },
-    };
-  })();
-
-  const dataSourceSettings: AnyObject = (
-    app.getSync('datasources.mongo') as MongoDataSource
-  ).settings;
-  await MongoClient.connect(dataSourceSettings.url).then(client => {
-    const db = client.db(dataSourceSettings.database);
-    const collection = db.collection<Basesnippet>('Basesnippet');
-    const changeStream = collection.watch(); //[{'$match': {'fullDocument.ownerGroup': 'p17301'}}]
-    // console.log(collection);
-    // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-    changeStream.on('change', function (change: any) {
-      if (change.fullDocument) {
-        change.fullDocument.ownerGroup = change.fullDocument.readACL?.[0] ?? '';
-        change.fullDocument.accessGroups = change.fullDocument.readACL ?? [];
-      }
-      if (change.operationType !== 'delete') {
-        getId.parentId(db, change.documentKey._id, async (id: string) => {
-          if (id != null) {
-            // console.log("sending data to group ", id);
-            // console.log("change: ", change);
-
-            // make sure all subscribers have the permission to read the changestream
-            const doc = await collection.findOne({
-              _id: new ObjectId(change.documentKey._id),
-            });
-            if (!doc) return;
-            // console.log(websocketMap[id])
-            if (typeof websocketMap[id] != 'undefined') {
-              // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-              websocketMap[id].forEach((c: any) => {
-                if (
-                  doc['readACL']?.some((r: string) => c.user.roles.includes(r))
-                ) {
-                  if (
-                    matchesFilterSettings(
-                      doc,
-                      c.config,
-                      change.updateDescription,
-                    )
-                  )
-                    c.ws.send(JSON.stringify({'new-notification': change}));
-                }
-              });
-            }
-            // delete field
-            // NB: In order to have everyone notified about the deletion, this
-            //      cannot be done by simply sending a delete command. Instead
-            //      an update of the document is requested and the tags are
-            //      set to _delete_.
-            // if (change.operationType === 'update') {
-            //   const updatedFields = change.updateDescription.updatedFields;
-            //   if (updatedFields.deleted) {
-            //     console.log('delete');
-            //     console.log('updated doc', doc);
-            //     if (doc?.versionable) {
-            //       const history = await collection.findOne({
-            //         parentId: Mongo.ObjectId(doc.parentId),
-            //         snippetType: 'history',
-            //       });
-            //       console.log('history: ', history);
-            //       collection.updateOne(
-            //         {_id: Mongo.ObjectId(change.documentKey._id)},
-            //         {$set: {parentId: Mongo.ObjectId(history._id)}},
-            //       );
-            //     } else {
-            //       collection.deleteOne({
-            //         _id: Mongo.ObjectId(change.documentKey._id),
-            //       });
-            //     }
-            //   }
-            // }
-            // io.to(id).emit('new-notification', change);
-          }
-        });
-      }
-    });
-    changeStream.on('error', err => {
-      console.error('MongoDB change stream failed', err);
-    });
-  });
-}
-
-function isObject(value: unknown): value is AnyObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export async function handleWebsocketMessage(
-  // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-  ws: any,
-  // eslint-disable-next-line  @typescript-eslint/no-explicit-any
-  message: any,
-  jwtService: TokenService,
-  websocketMap: WebsocketContainer,
-): Promise<void> {
-  let msgContainer: unknown = null;
-  try {
-    msgContainer = JSON.parse(message);
-  } catch {
-    // an unparsable frame is reported below, together with a parsed non object
+      this.server.on('connection', socket =>
+        this.onConnection(socket, jwtService),
+      );
+      this.heartbeat = setInterval(() => this.sendHeartbeat(), 10_000);
+      await this.startChangeStream();
+    } catch (error) {
+      await this.stop();
+      throw error;
+    }
   }
-  if (!isObject(msgContainer)) {
-    ws.send(JSON.stringify({error: 'Message invalid'}));
-    return;
-  }
-  const request = msgContainer['message'];
-  if (!isObject(request)) return;
-  if (!('join' in request) || !('token' in request)) return;
 
-  let userProfileFromToken: UserProfile | null = null;
-  try {
-    userProfileFromToken = await jwtService.verifyToken(request['token']);
-  } catch {
-    ws.send(JSON.stringify({error: 'Token invalid'}));
-  }
-  if (userProfileFromToken == null) return;
-
-  const logbookID: string = request['join'];
-  const config = request['config'] ?? {filter: {}};
-  websocketMap[logbookID] ??= [];
-  websocketMap[logbookID].push({
-    ws: ws,
-    user: userProfileFromToken,
-    config: config,
-  });
-}
-
-export function matchesFilterSettings(
-  snippet: Basesnippet,
-  config: {filter?: {tags?: string[]; snippetType?: string[]}},
-  changeUpdate:
-    | {
-        updatedFields: {tags?: string[]; snippetType?: string};
-        removedFields: {tags?: string[]; snippetType?: string};
+  async stop(): Promise<void> {
+    if (this.stopped) return;
+    this.stopped = true;
+    this.dispatcher?.stop();
+    clearInterval(this.heartbeat);
+    const server = this.server;
+    if (server) {
+      for (const socket of server.clients) {
+        closeWebsocketSession(socket, this.subscriptions);
+        socket.terminate();
       }
-    | undefined,
-): boolean {
-  if (snippet.snippetType === 'edit') return true;
-  const tagCondition =
-    matchFilterField(config, changeUpdate, 'tags') ||
-    (config.filter as {tags: string[]}).tags?.some(tag =>
-      snippet.tags?.includes(tag),
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+    try {
+      await this.changeStream?.close();
+    } finally {
+      await this.client?.close();
+    }
+  }
+
+  private onConnection(socket: WebSocket, jwtService: TokenService): void {
+    this.alive.add(socket);
+    socket.on('message', message =>
+      this.onMessage(socket, message, jwtService),
     );
-  const snippetTypeCondition =
-    matchFilterField(config, changeUpdate, 'snippetType') ||
-    (config.filter as {snippetType: string[]}).snippetType?.includes(
-      snippet.snippetType,
+    socket.on('pong', () => {
+      this.alive.add(socket);
+    });
+    socket.on('close', () => closeWebsocketSession(socket, this.subscriptions));
+    socket.on('error', (error: Error) =>
+      console.error('WebSocket connection failed', error),
     );
-  return tagCondition && snippetTypeCondition;
-}
+  }
 
-function matchFilterField(
-  config: {filter?: {tags?: string[]; snippetType?: string[]}},
-  changeUpdate:
-    | {
-        updatedFields: {tags?: string[]; snippetType?: string};
-        removedFields: {tags?: string[]; snippetType?: string};
+  private onMessage(
+    socket: WebSocket,
+    message: RawData,
+    jwtService: TokenService,
+  ): void {
+    handleWebsocketMessage(
+      socket,
+      message.toString(),
+      jwtService,
+      this.subscriptions,
+    ).catch((error: unknown) => {
+      console.error('Live subscription request failed', error);
+      sendSocketMessage(socket, {error: 'Subscription failed'});
+      socket.close(1011, 'Subscription failed');
+    });
+  }
+
+  private sendHeartbeat(): void {
+    for (const socket of this.server?.clients ?? []) {
+      if (!this.alive.has(socket)) {
+        socket.terminate();
+        continue;
       }
-    | undefined,
-  field: 'tags' | 'snippetType',
-) {
-  return (
-    !config.filter?.[field] ||
-    config.filter[field]?.length === 0 ||
-    changeUpdate?.removedFields?.[field] !== undefined ||
-    changeUpdate?.updatedFields?.[field] !== undefined
-  );
+      this.alive.delete(socket);
+      socket.ping(() => sendSocketMessage(socket, {ping: 'ping'}));
+    }
+  }
+
+  private async startChangeStream(): Promise<void> {
+    const settings =
+      this.app.getSync<MongoDataSource>('datasources.mongo').settings;
+    const url: unknown = settings.url;
+    const database: unknown = settings.database;
+    if (
+      typeof url !== 'string' ||
+      (database !== undefined && typeof database !== 'string')
+    ) {
+      throw new Error('MongoDB URL and optional database must be strings');
+    }
+    this.client = await MongoClient.connect(url);
+    if (this.stopped) {
+      await this.client.close();
+      return;
+    }
+    const collection = this.client
+      .db(database)
+      .collection<Basesnippet>('Basesnippet');
+    const dispatcher = new WebsocketChangeDispatcher(
+      collection,
+      this.subscriptions,
+    );
+    this.dispatcher = dispatcher;
+    this.changeStream = collection.watch();
+    // EventEmitter does not await listeners, so observe delivery failures here.
+    this.changeStream.on('change', change => {
+      dispatcher
+        .deliver(change)
+        .catch(error => console.error('Failed to deliver live update', error));
+    });
+    this.changeStream.on('error', error =>
+      console.error('MongoDB change stream failed', error),
+    );
+  }
 }

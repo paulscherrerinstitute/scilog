@@ -2,12 +2,13 @@ import {TokenService} from '@loopback/authentication';
 import {expect} from '@loopback/testlab';
 import {securityId} from '@loopback/security';
 import {Suite} from 'mocha';
+import {UpdateDescription} from 'mongodb';
 import {Basesnippet} from '../../models';
 import {
   handleWebsocketMessage,
   matchesFilterSettings,
   WebsocketContainer,
-} from '../../utils/websocket';
+} from '../../utils/websocket-subscriptions';
 
 describe('Websocket unit tests', function (this: Suite) {
   [
@@ -81,7 +82,7 @@ describe('Websocket unit tests', function (this: Suite) {
       input: [
         {tags: [], snippetType: 'aType'},
         {filter: {tags: ['a', 'c'], snippetType: ['aType']}},
-        {updatedFields: {tags: []}, removedFields: {}},
+        {updatedFields: {tags: []}, removedFields: []},
       ],
       expected: true,
     },
@@ -91,12 +92,24 @@ describe('Websocket unit tests', function (this: Suite) {
         matchesFilterSettings(
           t.input[0] as Basesnippet,
           t.input[1],
-          t.input[2] as {updatedFields: object; removedFields: object},
+          t.input[2] as UpdateDescription<Basesnippet>,
         ),
       ).to.be.eql(t.expected);
     });
   });
 });
+
+for (const field of ['tags', 'snippetType'] as const) {
+  it(`notifies filtered subscribers when MongoDB removes ${field}`, () => {
+    expect(
+      matchesFilterSettings(
+        {snippetType: 'paragraph', tags: []},
+        {filter: {[field]: ['matching-value']}},
+        {updatedFields: {}, removedFields: [field]},
+      ),
+    ).to.equal(true);
+  });
+}
 
 describe('Websocket message handling', function (this: Suite) {
   const userProfile = {[securityId]: 'anId', roles: ['aGroup']};
@@ -181,6 +194,34 @@ describe('Websocket message handling', function (this: Suite) {
     });
     expect(websocketMap['aLogbook'][0].config).to.be.eql(config);
   });
+
+  for (const request of [
+    {join: 12, token: validToken},
+    {join: 'book', token: false},
+    {join: 'book', token: validToken, config: {filter: []}},
+    {join: 'book', token: validToken, config: {filter: {tags: [null]}}},
+  ]) {
+    it(`rejects invalid request fields: ${JSON.stringify(request)}`, async () => {
+      await join({message: request});
+      expect(sent).to.eql([JSON.stringify({error: 'Message invalid'})]);
+      expect(websocketMap).to.eql({});
+    });
+  }
+
+  for (const config of [
+    [],
+    {filter: {tags: {}}},
+    {filter: {snippetType: 'paragraph'}},
+    {filter: {excludeTags: [1]}},
+  ]) {
+    it(`rejects malformed filters before they can enter the subscriber list: ${JSON.stringify(config)}`, async () => {
+      await join({message: {join: 'aLogbook', token: validToken, config}});
+      expect(sent).to.eql([JSON.stringify({error: 'Message invalid'})]);
+      expect(websocketMap).to.eql({});
+      await join({message: {join: 'aLogbook', token: validToken}});
+      expect(websocketMap.aLogbook).to.have.length(1);
+    });
+  }
 
   it('Should append a second client to the same logbook', async () => {
     await join({message: {join: 'aLogbook', token: validToken}});
