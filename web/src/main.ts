@@ -23,6 +23,7 @@ import { AppRoutingModule } from './app/app-routing.module';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { AppComponent } from './app/app.component';
 import { ApiModule, Configuration } from '@scicatproject/scicat-sdk-ts-angular';
+import { OVERLAY_DEFAULT_CONFIG } from '@angular/cdk/overlay';
 
 const appConfigInitializerFn = (appConfig: AppConfigService) => {
   return () => appConfig.loadAppConfig();
@@ -60,6 +61,11 @@ bootstrapApplication(AppComponent, {
     CookieService,
     provideHttpClient(withXhr(), withInterceptorsFromDi()),
     provideAnimations(),
+    // Dialogs and menus stay in the overlay container and stack by z-index. The default puts them
+    // in the browser's top layer, and nothing on the page is painted over that: the editor's own
+    // pop-ups live on <body> (the link form, the bars of a picture and a table, the lists for @
+    // and :), so they opened behind every dialog that holds an editor.
+    { provide: OVERLAY_DEFAULT_CONFIG, useValue: { usePopover: false } },
     {
       provide: Configuration,
       useFactory: apiConfigurationFn,
