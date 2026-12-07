@@ -1,51 +1,52 @@
-<h2 mat-dialog-title>Import logbook from ELN</h2>
+<h2 mat-dialog-title>Import a logbook</h2>
 
-<mat-dialog-content>
-  @if (inProgress) {
-    <mat-progress-bar mode="query" color="accent"></mat-progress-bar>
-  }
+<mat-dialog-content class="import">
+  <p class="import__lede">
+    Bring in a logbook that was exported as an ELN archive: an .eln file from SciLog, or a .zip from
+    openBIS.
+    <a href="https://the.elnconsortium.org" target="_blank" rel="noopener">About the format</a>
+  </p>
 
-  <label class="field-label">
-    ELN file <span class="required-marker" aria-hidden="true">*</span>
-    <a
-      class="hint-link"
-      href="https://the.elnconsortium.org"
-      target="_blank"
-      rel="noopener"
-      matTooltip="An ELN archive is a logbook exported in the ELN file format. SciLog (Export → ELN, .eln) and openBIS (.zip) exports can be imported."
-      aria-label="About ELN archives"
-    >
-      <mat-icon class="hint-icon">help_outline</mat-icon>
-    </a>
-  </label>
-  <div
+  <button
+    type="button"
     class="drop-zone"
     [class.drag-over]="isDragging"
+    [class.has-file]="file"
     (click)="fileInput.click()"
     (dragover)="onDragOver($event)"
     (dragleave)="onDragLeave($event)"
     (drop)="onDrop($event)"
   >
-    <mat-icon>upload_file</mat-icon>
+    <mat-icon>{{ file ? 'description' : 'upload_file' }}</mat-icon>
     @if (file) {
-      <span>{{ file.name }}</span>
+      <span class="drop-zone__name">{{ file.name }}</span>
+      <span class="drop-zone__hint">Choose another file</span>
     } @else {
-      <span>Drag a .eln or .zip file here, or click to browse (max {{ maxFileSizeMb }} MB)</span>
+      <span class="drop-zone__name">Drop the archive here, or choose a file</span>
+      <span class="drop-zone__hint">.eln or .zip, up to {{ maxFileSizeMb }} MB</span>
     }
-  </div>
+  </button>
   <input hidden type="file" [accept]="accept" (change)="onFileSelected($event)" #fileInput />
 
-  <mat-form-field>
-    <mat-label>Location (Beamline or Instrument)</mat-label>
+  <mat-form-field class="import__field">
+    <mat-label>Location</mat-label>
     <mat-select [(value)]="locationId" required>
       @for (location of availLocations; track location.id) {
         <mat-option [value]="location.id">{{ location.location }}</mat-option>
       }
     </mat-select>
+    <mat-hint>The beamline or instrument the logbook belongs to</mat-hint>
   </mat-form-field>
 
+  @if (inProgress) {
+    <div class="import__busy" role="status">
+      <mat-progress-bar mode="query" aria-label="Importing the archive"></mat-progress-bar>
+      <span>Importing. A large archive can take a minute.</span>
+    </div>
+  }
+
   @if (errors.length) {
-    <div class="import-errors">
+    <div class="import-errors" role="alert">
       <p>The archive could not be imported:</p>
       <ul>
         @for (error of errors; track error.code + error.message) {
@@ -57,6 +58,8 @@
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
-  <button mat-button mat-dialog-close>Cancel</button>
-  <button mat-button (click)="importEln()" [disabled]="!canImport">Import</button>
+  <button mat-button type="button" mat-dialog-close>Cancel</button>
+  <button mat-flat-button type="button" (click)="importEln()" [disabled]="!canImport">
+    Import
+  </button>
 </mat-dialog-actions>

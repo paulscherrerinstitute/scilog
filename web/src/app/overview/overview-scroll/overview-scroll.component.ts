@@ -57,7 +57,9 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
 
   logbooks: Logbooks[][] = [];
   isLoaded: boolean;
-  private contentSize: Sizes = { width: 300, height: 400 };
+  // A card is at least `width` wide; a row of cards is `height` tall including the gap below it.
+  private contentSize: Sizes = { width: 296, height: 176 };
+  private readonly gap = 12;
   private minPageSize = 20;
   private pageSize: number;
   /** How many logbooks, from the top of the list on, the server was asked for so far. */
@@ -95,6 +97,21 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     return this.contentSize.height;
   }
 
+  /** How many cards share a row. */
+  get columns() {
+    return this.groupSize ?? 1;
+  }
+
+  /** The next page is on its way, below what is shown. */
+  get isAddingMore() {
+    return this.isLoadingMore && this.asked > 0;
+  }
+
+  /** Loaded, and there is nothing to show. */
+  get isEmpty() {
+    return !!this.isLoaded && this.logbooks.length === 0;
+  }
+
   private setPageSize(pageSize: number) {
     const minSize = this.minPageSize;
     if (this.pageSize && this.pageSize % this.groupSize === 0) return;
@@ -103,7 +120,10 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   }
 
   private setGroupSize(containerSize: Sizes) {
-    const cols = Math.max(Math.round(containerSize.width / this.contentSize.width) - 1, 1);
+    const cols = Math.max(
+      Math.floor((containerSize.width + this.gap) / (this.contentSize.width + this.gap)),
+      1,
+    );
     const rows = Math.ceil(containerSize.height / this.contentSize.height);
     this.groupSize = cols;
     this.setPageSize(cols * rows * 2);
