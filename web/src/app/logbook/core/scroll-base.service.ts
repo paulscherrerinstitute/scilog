@@ -1,6 +1,10 @@
 import { Injectable } from '@angular/core';
 import { IDatasource, Datasource, SizeStrategy } from 'ngx-ui-scroll';
 import { WidgetItemConfig } from '@model/config';
+import { filter, firstValueFrom, race, timer } from 'rxjs';
+
+/** How long a list is given to start on the page before it is set up without it. */
+const LIST_START_WAIT_MS = 2000;
 
 @Injectable()
 export class ScrollBaseService {
@@ -8,6 +12,16 @@ export class ScrollBaseService {
   startIndex = 0;
   config: WidgetItemConfig = null;
   isLoaded = false;
+  /**
+   * Resolved while the list may ask for pages. While it is being set up they wait: a list that
+   * runs before the place to start at is known would read its first page from the oldest
+   * entry, only to have it thrown away for the page with the newest.
+   */
+  private startKnown: Promise<void> = Promise.resolve();
+  private letPagesGo: () => void = () => {};
+  private setUps = 0;
+  /** The pages asked for with the settings the list has; given up when it takes new ones. */
+  private pages = { givenUp: false };
 
   constructor() {
     this.getDataBuffer = this.isLoadedDecorator(this.getDataBuffer.bind(this));
@@ -18,8 +32,18 @@ export class ScrollBaseService {
     this.config = config;
     this.setupDatasource();
     await this.datasource.adapter.reload();
-    await this.setupStart();
-    this.setupDatasource();
+    this.holdPages();
+    try {
+      const assumed = this.startIndex;
+      await this.setupStart();
+      // The list on the page starts a moment after it is drawn, and until then it hears neither
+      // a reset nor a reload. When the place to start at is known first, the list is waited
+      // for: otherwise a long logbook opens at its first entry instead of its newest.
+      if (this.startIndex !== assumed) await this.listStarted();
+      this.setupDatasource();
+    } finally {
+      this.releasePages();
+    }
     await this.datasource.adapter.reload();
 
     // this.datasource.adapter.loopPending$.subscribe((val)=>{
@@ -28,11 +52,35 @@ export class ScrollBaseService {
     // })
   }
 
+  /** Resolves once the list on the page runs. A list that does not start is not waited for. */
+  private listStarted(): Promise<unknown> {
+    const adapter = this.datasource?.adapter;
+    if (!adapter || adapter.init || !adapter.init$) return Promise.resolve();
+    const running = adapter.init$.pipe(filter((started) => started));
+    return firstValueFrom(race(running, timer(LIST_START_WAIT_MS)), { defaultValue: undefined });
+  }
+
+  private holdPages() {
+    if (this.setUps++ === 0) {
+      this.startKnown = new Promise<void>((resolve) => (this.letPagesGo = resolve));
+    }
+  }
+
+  private releasePages() {
+    if (--this.setUps === 0) this.letPagesGo();
+  }
+
   protected readonly preserveItemSizesOnJump: boolean = false;
 
   protected setupDatasource() {
+    const pages = { givenUp: false };
     const datasource = new Datasource({
-      get: async (index: number, count: number) => this.getDataBuffer(index, count, this.config),
+      get: async (index: number, count: number) => {
+        await this.startKnown;
+        // The list took other settings meanwhile and no longer waits for this page.
+        if (pages.givenUp) return [];
+        return this.getDataBuffer(index, count, this.config);
+      },
       settings: {
         minIndex: 0,
         startIndex: this.startIndex,
@@ -43,9 +91,17 @@ export class ScrollBaseService {
       devSettings: { cacheOnReload: this.preserveItemSizesOnJump },
     });
     if (this.datasource) {
+      const asked = this.datasource.get;
       this.datasource.adapter.reset(datasource);
+      // A list that runs takes the new settings at once. One that has not started does not hear
+      // the reset and will start with the settings it has, so its pages still count.
+      if (this.datasource.get !== asked) {
+        this.pages.givenUp = true;
+        this.pages = pages;
+      }
     } else {
       this.datasource = datasource;
+      this.pages = pages;
     }
   }
 

@@ -25,7 +25,7 @@
   >
     <div
       *uiScroll="let snippet of logbookScrollService.datasource; let i = index"
-      (appResized)="logbookScrollService.onEntryResized()"
+      (appResized)="onEntryResized()"
     >
       <app-snippet
         [snippet]="snippet"
