@@ -5,8 +5,10 @@ import json
 import logging
 import os
 import re
+import threading
 import uuid
 import warnings
+from collections.abc import Callable, Sequence
 from typing import Tuple, TypeVar, cast
 
 from typeguard import typechecked
@@ -15,6 +17,7 @@ import scilog.logbook_message as lm
 from .authmixin import HEADER_JSON
 from .httpclient import HttpClient
 from .models import Basesnippet, Filesnippet, Location, Logbook, Paragraph, snippet_factory
+from .subscriptions import SnippetChange, Subscription, _callback, _Connection, _filters, _timeout
 
 T = TypeVar("T", bound="Basesnippet")
 
@@ -392,20 +395,132 @@ class SciLogCore:
 
 class SciLog:
     def __init__(self, address: str, options: dict | None = None, **kwargs):
-        """
-        Initialize the SciLog client.
+        """Initialize the REST client without opening a subscription socket.
 
         Args:
-            address (str): The base URL of the SciLog server, e.g. "https://scilog.psi.ch/api/v1"
-            options (dict | None): Optional dictionary containing authentication options such as
-                    "token", "username", "password", "login_path" and "auto_save_token". If not
-                    provided, the client will attempt to retrieve these from the environment or
-                    prompt the user.
-            **kwargs: Additional keyword arguments for authentication, if needed.
+            address: API base URL, for example https://scilog.psi.ch/api/v1.
+            options: Authentication settings such as token, username, password,
+                login_path, and auto_save_token. If omitted, authentication may use
+                the token cache or prompt for credentials when first needed.
+            **kwargs: Additional arguments forwarded to the REST client.
         """
         self.http_client = SciLogRestAPI(address=address, options=options, **kwargs)
         self.logbook = None
         self.core = SciLogCore(self)
+        self._subscription_lock = threading.RLock()
+        self._connection: _Connection | None = None
+        self._closed = False
+
+    def subscribe(
+        self,
+        callback: Callable[[SnippetChange], None],
+        *,
+        logbook: Logbook | str | None = None,
+        tags: Sequence[str] | None = None,
+        snippet_types: Sequence[str] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+        on_reconnect: Callable[[], None] | None = None,
+        timeout: float = 30.0,
+    ) -> Subscription:
+        """Subscribe to snippet changes and await server acknowledgement.
+
+        Share one lazy socket across this client's subscriptions. Callbacks execute
+        serially per subscription on separate workers. Transient disconnects retry
+        automatically, but missed events are not replayed. Authentication failures
+        are terminal; close the client and create a new one after reauthentication.
+
+        Server filters also deliver edit records and changes to filtered fields so
+        consumers can reconcile snippets that stop matching. More than 128 queued
+        callbacks fails only the slow subscription with a BACKPRESSURE error.
+
+        Args:
+            callback: Synchronous callback receiving a SnippetChange for each event.
+            logbook: Logbook model or ID to observe. None captures the currently
+                selected logbook; later selection changes do not move the handle.
+            tags: Matching tags. None or an empty sequence means unrestricted.
+            snippet_types: Matching snippet types. None or an empty sequence means
+                unrestricted.
+            on_error: Synchronous handler for server or callback errors. None logs
+                errors instead.
+            on_reconnect: Synchronous callback invoked after a previously active
+                registration is restored. None disables this callback.
+            timeout: Positive, finite acknowledgement timeout in seconds.
+
+        Returns:
+            An acknowledged subscription handle that supports a context manager.
+
+        Raises:
+            TypeError: A callback is invalid or asynchronous, a filter is not a
+                sequence of strings, or timeout is not a number.
+            ValueError: No logbook ID is available, the API URL scheme is invalid,
+                or timeout is nonpositive or not finite.
+            RuntimeError: This client is closed.
+            HTTPError: REST authentication fails while acquiring a token.
+            SubscriptionError: Authentication or registration fails on the socket.
+            TimeoutError: Registration is not acknowledged before the deadline.
+
+        Examples:
+            Subscribe using the currently selected logbook:
+
+                with log.subscribe(print, tags=["alignment"]) as subscription:
+                    log.new("Started").add_tag("alignment").send()
+                    subscription.update_filters(tags=["measurement"])
+        """
+        _callback(callback, required=True)
+        _callback(on_error)
+        _callback(on_reconnect)
+        timeout = _timeout(timeout)
+        tags, snippet_types = _filters(tags), _filters(snippet_types)
+        selected = self.logbook if logbook is None else logbook
+        logbook_id = selected.id if isinstance(selected, Logbook) else selected
+        if not isinstance(logbook_id, str) or not logbook_id.strip():
+            raise ValueError("Select a logbook or supply a logbook id")
+        with self._subscription_lock:
+            if self._closed:
+                raise RuntimeError("SciLog client is closed")
+            if self._connection is None:
+                token = self.http_client.token
+                if token.lower().startswith("bearer "):
+                    token = token[7:]
+                self._connection = _Connection(
+                    self.http_client.address, token, self.http_client._verify_certificate
+                )
+            connection = self._connection
+        subscription = Subscription(
+            connection, logbook_id, callback, tags, snippet_types, on_error, on_reconnect
+        )
+        return connection.subscribe(subscription, timeout)
+
+    def close(self) -> None:
+        """Close all subscriptions and their socket; safe to call repeatedly.
+
+        Prevent new subscriptions and wait for background workers to stop. When
+        called from an SDK callback, skip callback-worker joins to avoid deadlocks.
+        REST operations retain their existing behavior.
+        """
+        with self._subscription_lock:
+            self._closed = True
+            connection = self._connection
+        if connection is not None:
+            connection.close()
+
+    def __enter__(self) -> SciLog:
+        """Return this client for use in a context manager.
+
+        Returns:
+            This SciLog client.
+        """
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        """Close the client's subscriptions when leaving its context.
+
+        Args:
+            *_: Exception details supplied by the context manager, unused.
+
+        Exceptions from the context body are not suppressed.
+        """
+        self.close()
 
     def select_logbook(self, logbook: Logbook):
         """
