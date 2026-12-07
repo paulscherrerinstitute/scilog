@@ -11,9 +11,8 @@ import { AuthService } from '@shared/auth-services/auth.service';
 import { afterLoginUrl, safeReturnUrl } from '@shared/auth-services/return-url';
 import { AppConfig, AppConfigService, Oauth2Endpoint } from '../app-config.service';
 import { DOCUMENT } from '@angular/common';
-import { MatCard, MatCardTitle, MatCardImage, MatCardContent } from '@angular/material/card';
-import { MatTabGroup, MatTab, MatTabLabel } from '@angular/material/tabs';
 import { MatTooltip } from '@angular/material/tooltip';
+import { BrandMarkComponent } from '@shared/brand/brand-mark.component';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -25,13 +24,7 @@ import { MatIcon } from '@angular/material/icon';
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.css'],
   imports: [
-    MatCard,
-    MatCardTitle,
-    MatCardImage,
-    MatCardContent,
-    MatTabGroup,
-    MatTab,
-    MatTabLabel,
+    BrandMarkComponent,
     MatTooltip,
     MatButton,
     FormsModule,
@@ -48,6 +41,8 @@ export class LoginComponent implements OnInit {
   hide = true;
   form: UntypedFormGroup;
   loginMessage = ' ';
+  showLocal = false;
+  busy = false;
   appConfig: AppConfig = this.appConfigService.getConfig();
   oAuth2Endpoint: Oauth2Endpoint;
 
@@ -80,24 +75,28 @@ export class LoginComponent implements OnInit {
 
   async login() {
     const val = this.form.value;
-    if (val.email && val.password) {
-      try {
-        await this.authService.login(val.email, val.password).toPromise();
-        console.log('User is logged in');
-        this.returnToPage();
-      } catch (error) {
-        switch (error.statusText) {
-          case 'Unknown Error':
-            this.loginMessage = 'Authentication failed.';
-            return;
-          case 'Unauthorized':
-            this.loginMessage = 'User name / email or password are not correct.';
-            return;
-          default:
-            this.loginMessage = 'Authentication failed.';
-            return;
-        }
+    if (!val.email || !val.password) {
+      this.loginMessage = 'Enter your user name and your password.';
+      return;
+    }
+    this.busy = true;
+    this.loginMessage = ' ';
+    try {
+      await this.authService.login(val.email, val.password).toPromise();
+      this.returnToPage();
+    } catch (error) {
+      switch (error?.statusText) {
+        case 'Unauthorized':
+          this.loginMessage = 'User name or password is not correct.';
+          break;
+        case 'Unknown Error':
+          this.loginMessage = 'Sign-in failed: the server cannot be reached.';
+          break;
+        default:
+          this.loginMessage = 'Sign-in failed. Try again in a moment.';
       }
+    } finally {
+      this.busy = false;
     }
   }
 
