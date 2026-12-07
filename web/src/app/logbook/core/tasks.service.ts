@@ -15,6 +15,10 @@ export class TasksService implements OnDestroy {
   private tasksSource = new BehaviorSubject(this.tasks);
   public currentTasks = this.tasksSource.asObservable();
   subscriptions: Subscription[] = [];
+  private changeCount = 0;
+  private listedAt = 0;
+  private toldAt = new Map<string, number>();
+  private patching = new Map<string, { open: number; best?: { at: number; payload: Object } }>();
 
   constructor(
     private dataService: TaskDataService,
@@ -34,6 +38,7 @@ export class TasksService implements OnDestroy {
 
   async getTasks(id: string) {
     this.tasks = await this.dataService.getTasksData(id);
+    this.listedAt = ++this.changeCount;
     this.tasksSource.next(this.tasks);
   }
 
@@ -44,10 +49,39 @@ export class TasksService implements OnDestroy {
 
   async deleteTask(id: string) {
     await this.dataService.deleteTask(id);
+    const index = this.tasks?.findIndex((task) => task.id === id) ?? -1;
+    if (index >= 0) {
+      this.tasks.splice(index, 1);
+      this.tasksSource.next(this.tasks);
+    }
   }
 
   async updateTask(payload: Object, id: string) {
-    await this.dataService.patchTask(payload, id);
+    const at = ++this.changeCount;
+    const patch = this.patching.get(id) ?? { open: 0 };
+    this.patching.set(id, patch);
+    patch.open++;
+    try {
+      await this.dataService.patchTask(payload, id);
+      if (!patch.best || patch.best.at < at) patch.best = { at, payload };
+    } finally {
+      if (--patch.open === 0) {
+        this.patching.delete(id);
+        this.applyPatch(id, patch.best);
+      }
+    }
+  }
+
+  private applyPatch(id: string, best?: { at: number; payload: Object }) {
+    if (!best || best.at < this.listedAt || best.at < (this.toldAt.get(id) ?? 0)) return;
+    const task = this.tasks?.find((item) => item.id === id);
+    if (!task) return;
+    Object.assign(task, best.payload);
+    this.tasksSource.next(this.tasks);
+  }
+
+  private told(id: string) {
+    this.toldAt.set(id, ++this.changeCount);
   }
 
   get numTasks() {
@@ -61,6 +95,7 @@ export class TasksService implements OnDestroy {
     if (!data.id) {
       return;
     }
+    this.told(data.id);
     switch (data.operationType) {
       case 'replace': {
         const index = this.tasks.findIndex((task) => task.id === data.id);
