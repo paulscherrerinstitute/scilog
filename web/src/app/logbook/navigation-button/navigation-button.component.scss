@@ -1,7 +1,10 @@
-@import '../../../styles/fab-button';
+// The button is styled by the shared rail rules (styles/_shell.scss). The host itself must not
+// add a box around it, or the rail's layout would see a wrapper instead of the item.
+:host {
+  display: contents;
+}
 
-@include fab-button-nav;
-.divButtons {
-  margin: 10px;
-  display: block;
+.is-current {
+  color: var(--sl-primary);
+  font-weight: var(--sl-fw-semibold);
 }

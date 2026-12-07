@@ -1,20 +1,33 @@
-<mat-dialog-content>
-  <table>
-    @for (group of hotkeyGroups; track group) {
-      <tbody>
-        <h3>{{ group }}</h3>
-        @for (keys of hotkeysSorted[group]; track keys) {
-          <tr>
-            <td>{{ keys['label'] }}</td>
+<h2 mat-dialog-title>Keyboard shortcuts</h2>
 
-            <td class="text-right">
-              <kbd>{{ keys['key'] }}</kbd>
-            </td>
-          </tr>
+<mat-dialog-content class="keys">
+  @for (group of hotkeyGroups; track group) {
+    <section class="keys__group">
+      <h3 class="sl-eyebrow keys__heading">{{ group }}</h3>
+      <dl class="keys__list">
+        @for (keys of hotkeysSorted[group]; track keys.key) {
+          <div class="keys__row">
+            <dt>{{ keys.label }}</dt>
+            <dd>
+              @for (cap of caps(keys.key); track $index) {
+                <kbd class="sl-kbd">{{ cap }}</kbd>
+              }
+            </dd>
+          </div>
         }
-      </tbody>
-    }
-  </table>
-
-  <span><br /><a href="{{ help }}" target="_blank" rel="noopener noreferrer">Help manual</a></span>
+      </dl>
+    </section>
+  } @empty {
+    <p class="keys__none">No shortcuts are available on this page.</p>
+  }
 </mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  @if (help) {
+    <a mat-button class="keys__manual" [href]="help" target="_blank" rel="noopener noreferrer">
+      Help manual
+      <mat-icon iconPositionEnd>open_in_new</mat-icon>
+    </a>
+  }
+  <button mat-button type="button" mat-dialog-close cdkFocusInitial>Close</button>
+</mat-dialog-actions>
