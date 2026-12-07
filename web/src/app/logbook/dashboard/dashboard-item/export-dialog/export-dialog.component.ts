@@ -1,10 +1,17 @@
 import { Component, ElementRef, Inject, ViewChild, ChangeDetectionStrategy } from '@angular/core';
-import { MatDialogRef, MAT_DIALOG_DATA, MatDialogContent } from '@angular/material/dialog';
+import {
+  MatDialogRef,
+  MAT_DIALOG_DATA,
+  MatDialogActions,
+  MatDialogContent,
+  MatDialogTitle,
+} from '@angular/material/dialog';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { DatePipe } from '@angular/common';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LoopBackError } from '@model/loopback-error';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -14,9 +21,18 @@ import { ScicatExportComponent } from './scicat-export/scicat-export.component';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-export-dialog',
   templateUrl: './export-dialog.component.html',
-  styleUrls: ['./export-dialog.component.css'],
+  styleUrls: ['./export-dialog.component.scss'],
   providers: [DatePipe],
-  imports: [CdkScrollable, MatDialogContent, MatProgressBar, MatButton, ScicatExportComponent],
+  imports: [
+    CdkScrollable,
+    MatDialogTitle,
+    MatDialogContent,
+    MatDialogActions,
+    MatProgressBar,
+    MatButton,
+    MatIcon,
+    ScicatExportComponent,
+  ],
 })
 export class ExportDialogComponent {
   config: any;

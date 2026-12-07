@@ -16,13 +16,14 @@ import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { SnippetViewerDataService } from '@shared/remote-data.service';
 import { WidgetItemConfig, WidgetConfig } from '@model/config';
 import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snippet.component';
+import { MatIcon } from '@angular/material/icon';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-viewer',
   templateUrl: './snippet-viewer.component.html',
-  styleUrls: ['./snippet-viewer.component.css'],
-  imports: [SnippetComponent_1],
+  styleUrls: ['./snippet-viewer.component.scss'],
+  imports: [SnippetComponent_1, MatIcon],
 })
 export class SnippetViewerComponent implements OnInit, OnDestroy {
   @Input()
@@ -47,7 +48,6 @@ export class SnippetViewerComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    console.log('create SnippetViewerComponent');
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((config) => {
         this.getSnippetData(config);
@@ -64,27 +64,23 @@ export class SnippetViewerComponent implements OnInit, OnDestroy {
     this.notificationSubscription = this.notificationService
       .getNotification(this.logbookInfo.logbookInfo.id, this.config)
       .subscribe((data) => {
-        console.log(data);
         this.snippetData.forEach((snippet) => {
           if (data.id == snippet.id) {
             for (const key in data.content) {
               snippet[key] = data.content[key];
             }
           }
-          console.log(this.childSnippets.length);
           this.childSnippets.toArray()[0].updateContent();
         });
       });
   }
 
   async getSnippetData(config: WidgetConfig[]) {
-    console.log(this.configIndex);
     if (
       config != null &&
       typeof this.configIndex != 'undefined' &&
       this.configIndex < config.length
     ) {
-      console.log(config);
       this.snippetId = config[this.configIndex].config.filter.targetId;
       this.snippetData = await this.dataService.getSnippetViewerData(this.snippetId);
     }
@@ -93,7 +89,6 @@ export class SnippetViewerComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     //Called once, before the instance is destroyed.
     //Add 'implements OnDestroy' to the class.
-    console.log('destroy snippetViewerComponent');
     this.subscriptions.forEach((sub) => {
       sub.unsubscribe();
     });
