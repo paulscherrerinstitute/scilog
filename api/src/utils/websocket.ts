@@ -8,10 +8,9 @@ import type {MongoDataSource} from '../datasources';
 import type {Basesnippet} from '../models';
 import {WebsocketChangeDispatcher} from './websocket-changes';
 import {
-  closeWebsocketSession,
-  handleWebsocketMessage,
   sendSocketMessage,
   WebsocketContainer,
+  WebsocketSession,
 } from './websocket-subscriptions';
 
 /**
@@ -38,6 +37,7 @@ export async function startWebsocket(app: SciLogDbApplication): Promise<void> {
 class WebsocketRuntime {
   private server?: WebSocketServer;
   private readonly subscriptions: WebsocketContainer = Object.create(null);
+  private readonly sessions = new Map<WebSocket, WebsocketSession>();
   private readonly alive = new WeakSet<WebSocket>();
   private heartbeat?: ReturnType<typeof setInterval>;
   private client?: MongoClient;
@@ -73,7 +73,7 @@ class WebsocketRuntime {
     const server = this.server;
     if (server) {
       for (const socket of server.clients) {
-        closeWebsocketSession(socket, this.subscriptions);
+        this.sessions.get(socket)?.close();
         socket.terminate();
       }
       await new Promise<void>(resolve => server.close(() => resolve()));
@@ -86,14 +86,21 @@ class WebsocketRuntime {
   }
 
   private onConnection(socket: WebSocket, jwtService: TokenService): void {
-    this.alive.add(socket);
-    socket.on('message', message =>
-      this.onMessage(socket, message, jwtService),
+    const session = new WebsocketSession(
+      socket,
+      jwtService,
+      this.subscriptions,
     );
+    this.sessions.set(socket, session);
+    this.alive.add(socket);
+    socket.on('message', message => this.onMessage(socket, session, message));
     socket.on('pong', () => {
       this.alive.add(socket);
     });
-    socket.on('close', () => closeWebsocketSession(socket, this.subscriptions));
+    socket.on('close', () => {
+      session.close();
+      this.sessions.delete(socket);
+    });
     socket.on('error', (error: Error) =>
       console.error('WebSocket connection failed', error),
     );
@@ -101,17 +108,17 @@ class WebsocketRuntime {
 
   private onMessage(
     socket: WebSocket,
+    session: WebsocketSession,
     message: RawData,
-    jwtService: TokenService,
   ): void {
-    handleWebsocketMessage(
-      socket,
-      message.toString(),
-      jwtService,
-      this.subscriptions,
-    ).catch((error: unknown) => {
+    session.handleMessage(message.toString()).catch((error: unknown) => {
       console.error('Live subscription request failed', error);
-      sendSocketMessage(socket, {error: 'Subscription failed'});
+      sendSocketMessage(socket, {
+        type: 'error',
+        message: 'Subscription failed',
+        code: 'SUBSCRIPTION_FAILED',
+      });
+      session.close();
       socket.close(1011, 'Subscription failed');
     });
   }
@@ -123,7 +130,7 @@ class WebsocketRuntime {
         continue;
       }
       this.alive.delete(socket);
-      socket.ping(() => sendSocketMessage(socket, {ping: 'ping'}));
+      socket.ping(() => sendSocketMessage(socket, {type: 'ping'}));
     }
   }
 

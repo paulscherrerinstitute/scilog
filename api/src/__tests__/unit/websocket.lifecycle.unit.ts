@@ -105,11 +105,27 @@ it('continues delivering after a lookup failure and ignores cyclic parents and c
       socket.once('open', resolve);
       socket.once('error', reject);
     });
-    socket.send(
-      JSON.stringify({message: {join: String(bookId), token: 'token'}}),
+    const receive = () =>
+      new Promise<void>(resolve => socket.once('message', () => resolve()));
+    let acknowledged = receive();
+    const token = require('jsonwebtoken').sign(
+      {exp: Math.floor(Date.now() / 1000) + 3600},
+      'test',
     );
+    socket.send(
+      JSON.stringify({type: 'authenticate', token: token, version: 1}),
+    );
+    await acknowledged;
     await verified;
-    await new Promise<void>(resolve => setImmediate(resolve));
+    acknowledged = receive();
+    socket.send(
+      JSON.stringify({
+        type: 'subscribe',
+        subscriptionId: 'channel',
+        logbookId: String(bookId),
+      }),
+    );
+    await acknowledged;
     const change = {
       operationType: 'insert',
       documentKey: {_id: bookId},
@@ -125,9 +141,9 @@ it('continues delivering after a lookup failure and ignores cyclic parents and c
       socket.once('message', (data: Buffer) => resolve(String(data))),
     );
     stream.emit('change', change);
-    expect(
-      JSON.parse(await received)['new-notification'].documentKey._id,
-    ).to.equal(String(bookId));
+    expect(JSON.parse(await received).event.documentKey._id).to.equal(
+      String(bookId),
+    );
     expect(findOne.callCount).to.equal(4);
   } finally {
     socket?.terminate();

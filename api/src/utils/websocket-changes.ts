@@ -1,3 +1,4 @@
+import {changeEventSchema, ChangeEvent} from './websocket-protocol';
 import {ChangeStreamDocument, Collection, ObjectId} from 'mongodb';
 import type {Basesnippet} from '../models';
 import {
@@ -26,6 +27,10 @@ export class WebsocketChangeDispatcher {
    * Uses the current document's read ACL for authorization and normalizes ACL
    * fields on the event's fullDocument before sending. Other event types,
    * missing documents, and cyclic parent chains produce no notifications.
+   * Registrations must exist when delivery starts and still be active after
+   * lookups finish; new or replaced subscriptions do not receive older changes.
+   * Replacements bypass content filters so clients can remove items that no
+   * longer match after fields are replaced.
    *
    * @param change - MongoDB event to resolve and deliver.
    * @returns Resolves after delivery; database lookup failures propagate.
@@ -39,6 +44,9 @@ export class WebsocketChangeDispatcher {
       !change.documentKey?._id
     )
       return;
+    const eligibleSubscribers = new Set(
+      Object.values(this.subscriptions).flat(),
+    );
     const id = await this.findLogbook(change.documentKey._id);
     if (!id || this.stopped) return;
     const document = await this.collection.findOne({
@@ -51,11 +59,23 @@ export class WebsocketChangeDispatcher {
     }
     const update =
       change.operationType === 'update' ? change.updateDescription : undefined;
+    let event: ChangeEvent | undefined;
     for (const subscriber of this.subscriptions[String(id)] ?? []) {
+      if (!eligibleSubscribers.has(subscriber)) continue;
+      if (!subscriber.session.isAuthenticated()) continue;
       if (!document.readACL?.some(role => subscriber.user.roles.includes(role)))
         continue;
-      if (!matchesFilterSettings(document, subscriber.config, update)) continue;
-      sendSocketMessage(subscriber.ws, {'new-notification': change});
+      if (
+        change.operationType !== 'replace' &&
+        !matchesFilterSettings(document, subscriber.config, update)
+      )
+        continue;
+      event ??= changeEventSchema.parse(JSON.parse(JSON.stringify(change)));
+      sendSocketMessage(subscriber.ws, {
+        subscriptionId: subscriber.subscriptionId,
+        type: 'notification',
+        event,
+      });
     }
   }
 
