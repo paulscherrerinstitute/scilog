@@ -12,8 +12,6 @@ export function existingNameValidator(views: Views[]): ValidatorFn {
   return (control: AbstractControl): { [key: string]: any } | null => {
     const viewsForbidden = (view: Views) => view.name == control.value;
     const forbidden = views.some(viewsForbidden);
-    // console.log(forbidden)
-    // console.log(views)
     return forbidden ? { existingName: { value: control.value } } : null;
   };
 }
@@ -31,9 +29,6 @@ export function accessGroupsMemberValidator(groups: string[], chips: string[]): 
     const forbidden =
       (control.value != null && control.value !== '' && !groups.includes(control.value)) ||
       (chips.length > 0 && chips.some(groupEntriesForbidden));
-    console.log(typeof control.value);
-    console.log(control.value);
-    console.log(chips);
     return forbidden ? { forbiddenGroup: { value: control.value } } : null;
   };
 }

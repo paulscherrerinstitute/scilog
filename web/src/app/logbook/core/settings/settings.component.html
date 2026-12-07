@@ -1,39 +1,31 @@
-<div class="settings-container">
-  <mat-sidenav-container class="sidenav-container">
-    <mat-sidenav #sidenav [(mode)]="sidenavOver" [(opened)]="sidenavOpened" class="left-sidenav">
-      <div class="logo">
-        <img src="../../assets/logo.png" alt="SciLog" width="50" height="50" />
-      </div>
-      <div class="divButtons">
-        <button
-          mat-fab
-          [routerLink]="[{ outlets: { settings: ['profileSettings'] } }]"
-          matTooltip="Profile"
-        >
-          <mat-icon>account_circle</mat-icon>
-        </button>
-      </div>
-      <div class="divButtons">
-        <button
-          mat-fab
-          [routerLink]="[{ outlets: { settings: ['viewSettings'] } }]"
-          matTooltip="Views"
-        >
-          <mat-icon>preview</mat-icon>
-        </button>
-      </div>
-      <!-- <div class="divButtons">
-                <button mat-icon-button>
-                    <mat-icon matTooltip="Collection">apps</mat-icon>
-                    <span style="padding-left: 8px;">Widgets</span>
-                </button>
-            </div> -->
-    </mat-sidenav>
-    <mat-sidenav-content class="main-content">
-      <button mat-mini-fab (click)="close()" class="dialog-footer" matTooltip="Close">
-        <mat-icon>close</mat-icon>
-      </button>
-      <router-outlet name="settings"></router-outlet>
-    </mat-sidenav-content>
-  </mat-sidenav-container>
+<header class="settings__head">
+  <h2 class="settings__title">Settings</h2>
+  <button mat-icon-button type="button" (click)="close()" aria-label="Close settings">
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<nav class="settings__nav" aria-label="Settings">
+  <a
+    class="settings__link"
+    [class.is-active]="section === 'profileSettings'"
+    [attr.aria-current]="section === 'profileSettings' ? 'page' : null"
+    [routerLink]="[{ outlets: { settings: ['profileSettings'] } }]"
+  >
+    <mat-icon>account_circle</mat-icon>
+    <span>Profile</span>
+  </a>
+  <a
+    class="settings__link"
+    [class.is-active]="section === 'viewSettings'"
+    [attr.aria-current]="section === 'viewSettings' ? 'page' : null"
+    [routerLink]="[{ outlets: { settings: ['viewSettings'] } }]"
+  >
+    <mat-icon>preview</mat-icon>
+    <span>Views</span>
+  </a>
+</nav>
+
+<div class="settings__body">
+  <router-outlet name="settings"></router-outlet>
 </div>

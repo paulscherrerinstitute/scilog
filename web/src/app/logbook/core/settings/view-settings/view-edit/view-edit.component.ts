@@ -36,10 +36,9 @@ import { Views } from '@model/views';
 import { map, startWith } from 'rxjs/operators';
 import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-validators';
 import { ViewDataService } from '@shared/remote-data.service';
-import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
+import { MatFormField, MatLabel, MatError, MatHint } from '@angular/material/form-field';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { AsyncPipe } from '@angular/common';
-import { MatDivider } from '@angular/material/divider';
 import { MatInput } from '@angular/material/input';
 import { MatIcon } from '@angular/material/icon';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
@@ -49,15 +48,15 @@ import { MatButton } from '@angular/material/button';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-view-edit',
   templateUrl: './view-edit.component.html',
-  styleUrls: ['./view-edit.component.css'],
+  styleUrls: ['./view-edit.component.scss'],
   imports: [
     FormsModule,
     ReactiveFormsModule,
     MatFormField,
     MatLabel,
+    MatHint,
     MatSelect,
     MatOption,
-    MatDivider,
     MatInput,
     MatError,
     MatAutocompleteTrigger,
@@ -130,7 +129,7 @@ export class ViewEditComponent implements OnInit {
         this.currentLocation = loc;
         this.userPreferences.userInfo.roles.forEach((role) => {
           if (role == this.currentLocation.ownerGroup) {
-            this.editFormGroup.get('shareWithLocation').setValue({ value: false, disabled: false });
+            this.editFormGroup.get('shareWithLocation').reset({ value: false, disabled: false });
           }
         });
       }
@@ -153,11 +152,9 @@ export class ViewEditComponent implements OnInit {
   }
 
   selectLocation(id: any) {
-    console.log('locationId:', id.value);
     this.availLocations.forEach((loc) => {
       if (loc.id == id.value) {
         this.selectedLocation = loc;
-        console.log(this.selectedLocation);
       }
     });
   }
@@ -194,7 +191,6 @@ export class ViewEditComponent implements OnInit {
   }
 
   private _filter(value: string): string[] {
-    console.log(value);
     const filterValue = value.toLowerCase();
 
     return this.accessGroupsAvail.filter(
@@ -203,7 +199,6 @@ export class ViewEditComponent implements OnInit {
   }
 
   selectView(id: any) {
-    console.log(id);
     this.views.forEach((view) => {
       if (view.id == id.value) {
         this.selectedView = view;
@@ -234,36 +229,39 @@ export class ViewEditComponent implements OnInit {
       this.editFormGroup.get('description').setValue(this.selectedView.description);
       this.editFormGroup.get('location').setValue(this.selectedView.location);
       this.accessGroupsAvail = this.userPreferences.userInfo?.roles;
-      if (this.selectedView.accessGroups.length > 0) {
-        this.editFormGroup.get('accessGroupsCtrl').setValue(this.selectedView.accessGroups);
-      } else {
-        this.editFormGroup.get('accessGroupsCtrl').setValue('');
-      }
+      // Changed in place: the validator holds on to the array.
+      this.accessGroupsSelected.splice(
+        0,
+        this.accessGroupsSelected.length,
+        ...(this.selectedView.accessGroups ?? []),
+      );
+      this.editFormGroup.get('accessGroupsCtrl').setValue('');
       this.editFormGroup.get('ownerGroup').setValue(this.selectedView.ownerGroup);
     }
   }
 
   async saveLogbook() {
-    console.log(this.editFormGroup.get('shareWithLogbook'));
-    let payload: Views = {
+    const view = this.selectedView;
+    if (!view) return;
+    const payload: Views = {
       name: this.editFormGroup.get('name').value,
       location: this.editFormGroup.get('location').value,
       ownerGroup: this.editFormGroup.get('ownerGroup').value,
       accessGroups: this.accessGroupsSelected,
       snippetType: 'view',
-      configuration: this.currentView.configuration,
+      configuration: this.editFormGroup.get('applyCurrentView').value
+        ? this.currentView.configuration
+        : view.configuration,
     };
-    if (payload.ownerGroup == this.currentLocation.ownerGroup) {
+    if (payload.ownerGroup == this.currentLocation?.ownerGroup) {
       payload.parentId = this.currentLocation.id;
     } else {
       payload.parentId = this.logbook.id;
     }
 
-    let data = await this.viewDataService.patchView(payload, this.currentView.id);
-    console.log(payload);
-    console.log(data);
+    await this.viewDataService.patchView(payload, view.id);
     this.showSaveMessage = true;
-    this.saveMessage = 'Saved successfully';
+    this.saveMessage = 'Changes saved';
     setTimeout(() => {
       this.showSaveMessage = false;
     }, 5000);

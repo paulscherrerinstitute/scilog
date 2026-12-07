@@ -13,12 +13,15 @@ import { AuthService } from '@shared/auth-services/auth.service';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltip } from '@angular/material/tooltip';
+import { UserInfo } from '@model/user-info';
+import { initialsOf, toneOf } from '@shared/format/people';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-profile-settings',
   templateUrl: './profile-settings.component.html',
-  styleUrls: ['./profile-settings.component.css'],
+  styleUrls: ['./profile-settings.component.scss'],
   imports: [
     FormsModule,
     ReactiveFormsModule,
@@ -26,11 +29,13 @@ import { MatSnackBar } from '@angular/material/snack-bar';
     MatInputModule,
     MatButtonModule,
     MatIconModule,
+    MatTooltip,
   ],
 })
 export class ProfileSettingsComponent implements OnInit {
   formBuilder: UntypedFormBuilder;
   profileFormGroup: UntypedFormGroup;
+  tokenVisible = false;
 
   constructor(
     private userPreferences: UserPreferencesService,
@@ -66,20 +71,40 @@ export class ProfileSettingsComponent implements OnInit {
     });
   }
 
+  get user(): UserInfo | undefined {
+    return this.userPreferences.userInfo;
+  }
+
+  get fullName(): string {
+    return [this.user?.firstName, this.user?.lastName].filter(Boolean).join(' ');
+  }
+
+  get initials(): string {
+    return initialsOf(this.fullName || this.user?.email);
+  }
+
+  get tone(): number {
+    return toneOf(this.user?.email ?? this.user?.username);
+  }
+
+  get groups(): string[] {
+    return this.user?.roles ?? [];
+  }
+
   copyToClipboard() {
     const token = this.profileFormGroup.get('token')?.value;
     if (token) {
       navigator.clipboard
         .writeText(token)
         .then(() => {
-          this.snackBar.open('Token copied to clipboard', 'Dismiss', {
+          this.snackBar.open('Token copied', 'Dismiss', {
             duration: 3000,
             verticalPosition: 'top',
           });
         })
         .catch((err) => {
           console.error('Failed to copy token: ', err);
-          this.snackBar.open('Failed to copy token to clipboard', 'Dismiss', {
+          this.snackBar.open('The token could not be copied', 'Dismiss', {
             duration: 3000,
             verticalPosition: 'top',
           });
