@@ -44,10 +44,20 @@ export class TasksService implements OnDestroy {
 
   async deleteTask(id: string) {
     await this.dataService.deleteTask(id);
+    const index = this.tasks?.findIndex((task) => task.id === id) ?? -1;
+    if (index >= 0) {
+      this.tasks.splice(index, 1);
+      this.tasksSource.next(this.tasks);
+    }
   }
 
   async updateTask(payload: Object, id: string) {
     await this.dataService.patchTask(payload, id);
+    const task = this.tasks?.find((item) => item.id === id);
+    if (task) {
+      Object.assign(task, payload);
+      this.tasksSource.next(this.tasks);
+    }
   }
 
   get numTasks() {
