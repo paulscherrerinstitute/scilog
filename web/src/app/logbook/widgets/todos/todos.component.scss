@@ -1,29 +1,96 @@
-.counter {
-  text-align: right;
+:host {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
-.add-task {
-  padding-left: 20px;
+.tasks {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 8px var(--sl-feed-gutter, 12px) 16px;
+  overflow-y: auto;
 }
 
-.task-mat-card {
-  margin-bottom: 1px;
-  margin-left: 20px;
-  margin-right: 20px;
-  margin-top: 1px;
-  min-height: 100%;
-  text-align: left;
-  border-radius: 5px;
-  padding: 4px 0px;
-  box-shadow:
-    0 1px 4px 0 rgba(0, 0, 0, 0.2),
-    0 2px 8px 0 rgba(0, 0, 0, 0.14),
-    0 4px 8px -1px rgba(0, 0, 0, 0.12);
-  // background-color: var(--sidenav-color);
-  color: var(--default-text-color);
+.tasks__add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--sl-border-control);
+  border-radius: var(--sl-r-control);
+  background: var(--sl-surface);
+  color: var(--sl-text-3);
+  cursor: text;
+  transition:
+    border-color var(--sl-dur-1) var(--sl-ease),
+    box-shadow var(--sl-dur-1) var(--sl-ease);
 }
 
-/* TODO(mdc-migration): The following rule targets internal classes of checkbox that may no longer apply for the MDC version.*/
-::ng-deep .mat-checkbox-checked.mat-accent .mat-checkbox-background {
-  background-color: var(--button-accent);
+.tasks__add:focus-within {
+  border-color: var(--sl-focus);
+  box-shadow: 0 0 0 3px var(--sl-focus-halo);
+}
+
+.tasks__add .mat-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
+
+.new-task {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--sl-text);
+}
+
+.new-task::placeholder {
+  color: var(--sl-text-3);
+  opacity: 1;
+}
+
+.tasks__count {
+  margin: 14px 2px 4px;
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-xs);
+}
+
+.tasks__count strong {
+  color: var(--sl-text);
+  font-weight: var(--sl-fw-bold);
+}
+
+.tasks__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tasks__list li + li {
+  border-top: 1px solid var(--sl-border);
+}
+
+:host-context(.is-page) .tasks__list {
+  padding: 0 14px;
+  border: 1px solid var(--sl-border);
+  border-radius: var(--sl-r-card);
+  background: var(--sl-surface);
+}
+
+:host-context(.is-page) .tasks__count {
+  margin-bottom: 8px;
+}
+
+@media (pointer: coarse) {
+  .new-task {
+    font-size: 16px;
+  }
 }
