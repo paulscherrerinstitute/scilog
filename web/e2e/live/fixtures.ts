@@ -228,7 +228,7 @@ export async function waitForTimelineSubscription(
     let delivered = false;
     let id: string | undefined;
     const receive = ({ payload }: { payload: string | Buffer }) => {
-      const event = JSON.parse(String(payload))['new-notification'];
+      const event = JSON.parse(String(payload)).event;
       if (event?.operationType === 'insert' && event?.fullDocument?.textcontent === content) {
         delivered = true;
       }
