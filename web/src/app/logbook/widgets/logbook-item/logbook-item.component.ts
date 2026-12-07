@@ -56,7 +56,7 @@ import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-edito
   selector: 'app-logbook-item',
   templateUrl: './logbook-item.component.html',
   styleUrls: ['./logbook-item.component.scss'],
-  providers: [ChangeStreamService, LogbookScrollService],
+  providers: [LogbookScrollService],
   animations: [
     trigger('rotatedState', [
       state('default', style({ transform: 'rotate(0)' })),

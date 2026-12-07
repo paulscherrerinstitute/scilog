@@ -1,5 +1,4 @@
 import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
-import { ChangeStreamService } from '@shared/change-stream.service';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { Subscription } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
@@ -30,7 +29,6 @@ import { LogbookDataService } from '@shared/remote-data.service';
   selector: 'app-logbook',
   templateUrl: './logbook.component.html',
   styleUrls: ['./logbook.component.scss'],
-  providers: [ChangeStreamService],
   imports: [
     ToolbarComponent,
     ResizedDirective,

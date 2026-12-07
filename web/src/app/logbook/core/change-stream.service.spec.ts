@@ -27,19 +27,11 @@ class TestSocket {
   constructor() {
     TestSocket.instances.push(this);
   }
-  open(authenticate = true) {
+  open() {
     this.readyState = 1;
     this.onopen();
-    if (authenticate) this.receive({ type: 'authenticated', version: 1 });
   }
   receive(message: object) {
-    const value = message as { type?: string; subscriptionId?: string };
-    if (['joined', 'notification'].includes(value.type) && value.subscriptionId === undefined) {
-      const join = this.send.mock.calls
-        .map(([data]) => JSON.parse(data))
-        .find((request) => request.type === 'subscribe');
-      if (join) message = { ...message, subscriptionId: join.subscriptionId };
-    }
     this.onmessage({ data: JSON.stringify(message) });
   }
   serverClose(wasClean = true) {
@@ -52,12 +44,46 @@ class TestSocket {
   }
 }
 
-describe('ChangeStreamService', () => {
+type Join = {
+  type: 'subscribe';
+  subscriptionId: string;
+  logbookId: string;
+  config: WidgetItemConfig;
+};
+const messages = (socket: TestSocket) => socket.send.mock.calls.map(([data]) => JSON.parse(data));
+const joins = (socket: TestSocket): Join[] =>
+  messages(socket).filter((message) => message.type === 'subscribe');
+const authenticate = (socket = TestSocket.instances.at(-1)): TestSocket => {
+  socket.open();
+  socket.receive({ type: 'authenticated', version: 1 });
+  return socket;
+};
+const acknowledge = (socket: TestSocket, join: Join) =>
+  socket.receive({
+    type: 'joined',
+    subscriptionId: join.subscriptionId,
+    logbookId: join.logbookId,
+  });
+const event = (subscriptionId: string, id = 'entry') => ({
+  type: 'notification',
+  subscriptionId,
+  event: {
+    documentKey: { _id: id },
+    operationType: 'insert',
+    fullDocument: { _id: id, content: 'New entry' },
+  },
+});
+
+describe('ChangeStreamService shared connection', () => {
   let service: ChangeStreamService;
+  let session: AuthSessionService;
   let originalSocket: typeof WebSocket;
   let snackbar: Record<string, ReturnType<typeof vi.fn>>;
   let subscriptions: Subscription[];
   let previousToken: string | null;
+  let previousSession: string | null;
+  let events: EventTarget & { localStorage: Storage };
+  let reload: ReturnType<typeof vi.fn>;
   const firstConfig = { filter: { snippetType: ['task'] } } as WidgetItemConfig;
   const secondConfig = { filter: { tags: ['alignment'] } } as WidgetItemConfig;
   const run = (body: () => void | Promise<void>) => async () => {
@@ -65,6 +91,7 @@ describe('ChangeStreamService', () => {
       await body();
     } finally {
       subscriptions.forEach((subscription) => subscription.unsubscribe());
+      TestBed.resetTestingModule();
     }
   };
   const subscribe = (
@@ -78,13 +105,13 @@ describe('ChangeStreamService', () => {
     subscriptions.push(subscription);
     return subscription;
   };
-  const message = (socket: TestSocket) => JSON.parse(socket.send.mock.calls.at(-1)[0]);
 
   beforeEach(() => {
     subscriptions = [];
     TestSocket.instances = [];
     originalSocket = globalThis.WebSocket;
     previousToken = localStorage.getItem('id_token');
+    previousSession = localStorage.getItem('id_session');
     localStorage.setItem('id_token', 'session-token');
     globalThis.WebSocket = TestSocket as unknown as typeof WebSocket;
     snackbar = {
@@ -93,11 +120,12 @@ describe('ChangeStreamService', () => {
       showSnackbarMessage: vi.fn(),
       showProtocolMismatchMessage: vi.fn(),
     };
+    events = Object.assign(new EventTarget(), { localStorage });
+    reload = vi.fn().mockName('reload');
     TestBed.configureTestingModule({
       teardown: { destroyAfterEach: true },
       providers: [
-        ChangeStreamService,
-        { provide: DOCUMENT, useValue: { location: { reload: vi.fn().mockName('reload') } } },
+        { provide: DOCUMENT, useValue: { location: { reload }, defaultView: events } },
         { provide: SnackbarService, useValue: snackbar },
         {
           provide: ServerSettingsService,
@@ -106,359 +134,526 @@ describe('ChangeStreamService', () => {
       ],
     });
     service = TestBed.inject(ChangeStreamService);
+    session = TestBed.inject(AuthSessionService);
   });
 
   afterEach(() => {
-    subscriptions.forEach((subscription) => subscription.unsubscribe());
+    TestBed.resetTestingModule();
     globalThis.WebSocket = originalSocket;
     if (previousToken === null) localStorage.removeItem('id_token');
     else localStorage.setItem('id_token', previousToken);
+    if (previousSession === null) localStorage.removeItem('id_session');
+    else localStorage.setItem('id_session', previousSession);
   });
 
   it(
-    'waits for registration rather than a heartbeat and reports readiness once',
+    'opens lazily and authenticates one socket for independent observers',
     run(() => {
-      const onReady = vi.fn().mockName('ready');
-      const onReconnect = vi.fn().mockName('reconnect');
-      subscribe('book-a', firstConfig, { onReady, onReconnect });
-      const socket = TestSocket.instances[0];
-      socket.open();
-      socket.receive({ type: 'ping' });
-      socket.receive({ type: 'joined', logbookId: 'another-book' });
-      expect(onReady).not.toHaveBeenCalled();
-      socket.receive({ type: 'joined', logbookId: 'book-a' });
-      socket.receive({ type: 'joined', logbookId: 'book-a' });
-      expect(onReady).toHaveBeenCalledTimes(1);
-      expect(onReconnect).not.toHaveBeenCalled();
-      expect(message(socket)).toEqual(
-        expect.objectContaining({
-          logbookId: 'book-a',
-          config: firstConfig,
-          type: 'subscribe',
-          subscriptionId: expect.any(String),
-        }),
-      );
-    }),
-  );
-
-  it(
-    'reconnects only its own socket and preserves its filter',
-    run(async () => {
-      localStorage.setItem('id_token', 'old-token');
+      expect(TestSocket.instances).toHaveLength(0);
       subscribe();
       subscribe('book-b', secondConfig);
-      const [first, second] = TestSocket.instances;
-      first.open();
-      second.open();
-      first.receive({ type: 'joined', logbookId: 'book-a' });
-      second.receive({ type: 'joined', logbookId: 'book-b' });
-      first.fail();
-      await vi.advanceTimersByTimeAsync(10_000);
-      const replacement = TestSocket.instances[2];
-      replacement.open();
-      expect(message(replacement)).toEqual(
-        expect.objectContaining({
-          logbookId: 'book-a',
-          config: firstConfig,
-          type: 'subscribe',
-          subscriptionId: expect.any(String),
-        }),
-      );
-      expect(second.close).not.toHaveBeenCalled();
+      subscribe('book-a', secondConfig);
+      expect(TestSocket.instances).toHaveLength(1);
+      const socket = TestSocket.instances[0];
+      socket.open();
+      expect(messages(socket)).toEqual([
+        { type: 'authenticate', token: 'session-token', version: 1 },
+      ]);
+      socket.receive({ type: 'ping' });
+      expect(joins(socket)).toEqual([]);
+      socket.receive({ type: 'authenticated', version: 1 });
+      expect(joins(socket).map((join) => [join.logbookId, join.config])).toEqual([
+        ['book-a', firstConfig],
+        ['book-b', secondConfig],
+        ['book-a', secondConfig],
+      ]);
+      expect(new Set(joins(socket).map((join) => join.subscriptionId)).size).toBe(3);
+      socket.receive({ type: 'authenticated', version: 1 });
+      expect(joins(socket)).toHaveLength(3);
     }),
   );
 
   it(
-    'snapshots configuration so later caller mutations cannot change a reconnect',
+    'routes only acknowledged events to their own subscription',
+    run(() => {
+      const a = vi.fn().mockName('a'),
+        b = vi.fn().mockName('b');
+      subscribe('book-a', firstConfig, {}, a);
+      subscribe('book-a', secondConfig, {}, b);
+      const socket = authenticate(),
+        [first, second] = joins(socket);
+      socket.receive(event(first.subscriptionId));
+      expect(a).not.toHaveBeenCalled();
+      acknowledge(socket, first);
+      acknowledge(socket, second);
+      socket.receive(event(first.subscriptionId));
+      socket.receive(event(second.subscriptionId, 'other'));
+      socket.receive(event('unknown'));
+      expect(a).toHaveBeenCalledExactlyOnceWith({
+        id: 'entry',
+        operationType: 'insert',
+        content: { id: 'entry', content: 'New entry' },
+      });
+      expect(b).toHaveBeenCalledExactlyOnceWith({
+        id: 'other',
+        operationType: 'insert',
+        content: { id: 'other', content: 'New entry' },
+      });
+    }),
+  );
+
+  it(
+    'keeps the idle session socket and reuses it after widgets leave',
+    run(() => {
+      const next = vi.fn().mockName('next');
+      const subscription = subscribe('book-a', firstConfig, {}, next);
+      const socket = authenticate(),
+        join = joins(socket)[0];
+      acknowledge(socket, join);
+      subscription.unsubscribe();
+      expect(messages(socket)).toContainEqual({
+        type: 'unsubscribe',
+        subscriptionId: join.subscriptionId,
+      });
+      socket.receive(event(join.subscriptionId));
+      expect(next).not.toHaveBeenCalled();
+      expect(socket.close).not.toHaveBeenCalled();
+      subscribe('book-b', secondConfig);
+      expect(TestSocket.instances).toHaveLength(1);
+      expect(joins(socket)).toHaveLength(2);
+    }),
+  );
+
+  it(
+    'does not register consumers cancelled before authentication',
+    run(() => {
+      subscribe().unsubscribe();
+      const socket = authenticate();
+      expect(joins(socket)).toEqual([]);
+      expect(socket.close).not.toHaveBeenCalled();
+    }),
+  );
+
+  it(
+    'replaces filters over the existing socket and ignores canceled frames',
+    run(() => {
+      const oldNext = vi.fn().mockName('old'),
+        next = vi.fn().mockName('new');
+      const old = subscribe('book-a', firstConfig, {}, oldNext);
+      const socket = authenticate(),
+        oldJoin = joins(socket)[0];
+      acknowledge(socket, oldJoin);
+      old.unsubscribe();
+      subscribe('book-a', secondConfig, {}, next);
+      const newJoin = joins(socket)[1];
+      expect(newJoin.subscriptionId).not.toBe(oldJoin.subscriptionId);
+      expect(newJoin.config).toEqual(secondConfig);
+      acknowledge(socket, oldJoin);
+      socket.receive(event(oldJoin.subscriptionId));
+      expect(oldNext).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+      acknowledge(socket, newJoin);
+      socket.receive(event(newJoin.subscriptionId));
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(TestSocket.instances).toHaveLength(1);
+    }),
+  );
+
+  it(
+    'restores only active subscriptions with immutable configuration',
     run(async () => {
       const config = structuredClone(firstConfig);
       subscribe('book-a', config);
-      const first = TestSocket.instances[0];
-      first.open();
+      const removed = subscribe('book-b', secondConfig);
+      const first = authenticate();
+      joins(first).forEach((join) => acknowledge(first, join));
       config.filter.snippetType = ['paragraph'];
       first.fail();
+      removed.unsubscribe();
       await vi.advanceTimersByTimeAsync(10_000);
-      const replacement = TestSocket.instances[1];
-      replacement.open();
-      expect(message(replacement).config).toEqual(firstConfig);
+      const second = authenticate();
+      expect(joins(second)).toEqual([
+        expect.objectContaining({ logbookId: 'book-a', config: firstConfig }),
+      ]);
     }),
   );
 
   it(
-    'reports recovery only after replacement registration',
+    'reports readiness once per registration and recovery after acknowledgment',
     run(async () => {
-      const onReconnect = vi.fn().mockName('reconnect');
-      subscribe('book-a', firstConfig, { onReconnect });
-      const first = TestSocket.instances[0];
-      first.open();
-      first.receive({ type: 'joined', logbookId: 'book-a' });
-      first.serverClose();
-      await vi.advanceTimersByTimeAsync(10_000);
-      const replacement = TestSocket.instances[1];
-      replacement.open();
-      replacement.receive({ type: 'ping' });
+      const onReady = vi.fn().mockName('ready'),
+        onReconnect = vi.fn().mockName('recovered');
+      subscribe('book-a', firstConfig, { onReady, onReconnect });
+      const first = authenticate(),
+        join = joins(first)[0];
+      first.receive({ type: 'joined', subscriptionId: join.subscriptionId, logbookId: 'wrong' });
+      expect(onReady).not.toHaveBeenCalled();
+      acknowledge(first, join);
+      acknowledge(first, join);
+      expect(onReady).toHaveBeenCalledTimes(1);
       expect(onReconnect).not.toHaveBeenCalled();
-      expect(snackbar.hideServerMessage).not.toHaveBeenCalled();
-      replacement.receive({ type: 'joined', logbookId: 'book-a' });
+      first.fail();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const second = authenticate();
+      expect(onReconnect).not.toHaveBeenCalled();
+      acknowledge(second, joins(second)[0]);
+      expect(onReady).toHaveBeenCalledTimes(2);
       expect(onReconnect).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  it(
+    'does not report recovery after readiness synchronously interrupts the connection',
+    run(async () => {
+      let interrupt = false;
+      const onReconnect = vi.fn().mockName('recovered');
+      subscribe('book-a', firstConfig, {
+        onReady: () => {
+          if (interrupt) TestSocket.instances.at(-1).fail();
+        },
+        onReconnect,
+      });
+      const first = authenticate();
+      acknowledge(first, joins(first)[0]);
+      first.fail();
+      await vi.advanceTimersByTimeAsync(10_000);
+      interrupt = true;
+      const second = authenticate();
+      acknowledge(second, joins(second)[0]);
+      expect(onReconnect).not.toHaveBeenCalled();
+    }),
+  );
+
+  it(
+    'keeps the outage warning until all restored subscriptions are ready',
+    run(async () => {
+      subscribe();
+      subscribe('book-b', secondConfig);
+      const first = authenticate();
+      joins(first).forEach((join) => acknowledge(first, join));
+      first.fail();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const second = authenticate(),
+        [a, b] = joins(second);
+      acknowledge(second, a);
+      expect(snackbar.hideServerMessage).not.toHaveBeenCalled();
+      acknowledge(second, b);
       expect(snackbar.hideServerMessage).toHaveBeenCalledTimes(1);
     }),
   );
 
   it(
-    'detects initial silence and keeps only one pending retry',
+    'retries a registration timeout without disrupting healthy subscriptions',
     run(async () => {
-      subscribe();
-      const first = TestSocket.instances[0];
-      first.open();
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(first.close).toHaveBeenCalledTimes(1);
-      expect(snackbar.showServerMessage).toHaveBeenCalledTimes(1);
-      expect(TestSocket.instances.length).toBe(1);
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(TestSocket.instances.length).toBe(2);
-    }),
-  );
-
-  it(
-    'times out registration even while heartbeats continue',
-    run(async () => {
-      subscribe();
-      const first = TestSocket.instances[0];
-      first.open();
-      for (let i = 0; i < 3; i++) {
-        await vi.advanceTimersByTimeAsync(9_000);
-        first.receive({ type: 'ping' });
-      }
-      await vi.advanceTimersByTimeAsync(3_000);
-      expect(snackbar.showServerMessage).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(TestSocket.instances.length).toBe(2);
-    }),
-  );
-
-  it(
-    'maintains independent heartbeat watchdogs',
-    run(async () => {
-      subscribe();
-      subscribe('book-b', secondConfig);
-      const [first, second] = TestSocket.instances;
-      first.open();
-      second.open();
-      first.receive({ type: 'joined', logbookId: 'book-a' });
-      second.receive({ type: 'joined', logbookId: 'book-b' });
+      const a = vi.fn().mockName('a'),
+        b = vi.fn().mockName('b');
+      subscribe('book-a', firstConfig, {}, a);
+      subscribe('book-b', secondConfig, {}, b);
+      const socket = authenticate(),
+        [first, second] = joins(socket);
+      acknowledge(socket, second);
       await vi.advanceTimersByTimeAsync(20_000);
-      second.receive({ type: 'ping' });
+      socket.receive({ type: 'ping' });
       await vi.advanceTimersByTimeAsync(10_000);
-      expect(first.close).toHaveBeenCalled();
-      expect(second.close).not.toHaveBeenCalled();
-    }),
-  );
-
-  for (const clean of [true, false]) {
-    it(
-      `retries after ${clean ? 'clean' : 'unclean'} server closure`,
-      run(async () => {
-        subscribe();
-        const socket = TestSocket.instances[0];
-        socket.open();
-        socket.serverClose(clean);
-        await vi.advanceTimersByTimeAsync(10_000);
-        expect(TestSocket.instances.length).toBe(2);
-      }),
-    );
-  }
-
-  it(
-    'cancels pending retries when unsubscribed',
-    run(async () => {
-      const subscription = subscribe();
-      const socket = TestSocket.instances[0];
-      socket.open();
-      socket.fail();
-      const connection = snackbar.showServerMessage.mock.calls.at(-1)[0];
-      subscription.unsubscribe();
-      await vi.advanceTimersByTimeAsync(120_000);
-      expect(TestSocket.instances.length).toBe(1);
-      expect(snackbar.hideServerMessage).toHaveBeenCalledExactlyOnceWith(connection, false);
-    }),
-  );
-
-  it(
-    'closes the replacement socket and all timers when unsubscribed',
-    run(async () => {
-      const subscription = subscribe();
-      const first = TestSocket.instances[0];
-      first.open();
-      first.fail();
+      expect(messages(socket)).toContainEqual({
+        type: 'unsubscribe',
+        subscriptionId: first.subscriptionId,
+      });
+      expect(socket.close).not.toHaveBeenCalled();
+      socket.receive(event(second.subscriptionId));
+      expect(b).toHaveBeenCalledTimes(1);
+      acknowledge(socket, first);
+      socket.receive(event(first.subscriptionId));
+      expect(a).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(10_000);
-      const replacement = TestSocket.instances[1];
-      replacement.open();
-      replacement.receive({ type: 'joined', logbookId: 'book-a' });
-      subscription.unsubscribe();
-      await vi.advanceTimersByTimeAsync(120_000);
-      expect(replacement.close).toHaveBeenCalledTimes(1);
-      expect(TestSocket.instances.length).toBe(2);
+      const replacement = joins(socket)[2];
+      expect(replacement.subscriptionId).not.toBe(first.subscriptionId);
+      acknowledge(socket, replacement);
+      socket.receive(event(replacement.subscriptionId));
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(TestSocket.instances).toHaveLength(1);
     }),
   );
 
   it(
-    'closes live connections and cancels retries on service destruction',
+    'cancels pending registration retries when their consumer leaves',
     run(async () => {
-      subscribe();
+      const removed = subscribe();
       subscribe('book-b', secondConfig);
-      const [first, second] = TestSocket.instances;
-      first.open();
-      second.open();
-      first.fail();
-      TestBed.resetTestingModule();
-      await vi.advanceTimersByTimeAsync(120_000);
-      expect(second.close).toHaveBeenCalledTimes(1);
-      expect(subscriptions.every((subscription) => subscription.closed)).toBe(true);
-      expect(TestSocket.instances.length).toBe(2);
+      const socket = authenticate();
+      acknowledge(socket, joins(socket)[1]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      socket.receive({ type: 'ping' });
+      await vi.advanceTimersByTimeAsync(10_000);
+      removed.unsubscribe();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(joins(socket)).toHaveLength(2);
+      expect(socket.close).not.toHaveBeenCalled();
     }),
   );
 
   it(
-    'surfaces rejected authentication and does not retry permanently invalid credentials',
-    run(async () => {
-      const error = vi.fn().mockName('error');
+    'rejects one addressed subscription without interrupting another',
+    run(() => {
+      const error = vi.fn().mockName('error'),
+        next = vi.fn().mockName('next');
       subscribe('book-a', firstConfig, {}, undefined, error);
-      const socket = TestSocket.instances[0];
-      socket.open();
-      socket.receive({ type: 'error', message: 'Token invalid', code: 'AUTHENTICATION_FAILED' });
+      subscribe('book-b', secondConfig, {}, next);
+      const socket = authenticate(),
+        [a, b] = joins(socket);
+      acknowledge(socket, b);
+      socket.receive({
+        type: 'error',
+        code: 'INVALID_SUBSCRIPTION',
+        message: 'Rejected',
+        subscriptionId: a.subscriptionId,
+      });
       expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(WebSocketSubscriptionError));
-      expect(error.mock.calls.at(-1)[0].code).toBe('AUTHENTICATION_FAILED');
-      expect(snackbar.showSnackbarMessage).toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(120_000);
-      expect(TestSocket.instances.length).toBe(1);
+      expect(socket.close).not.toHaveBeenCalled();
+      socket.receive(event(b.subscriptionId));
+      expect(next).toHaveBeenCalledTimes(1);
     }),
   );
 
   it(
-    'forwards ordered application notifications, normalizes identifiers and excludes control messages',
+    'ignores errors belonging to canceled registrations',
     run(() => {
+      const old = subscribe();
+      const socket = authenticate(),
+        join = joins(socket)[0];
+      old.unsubscribe();
       const next = vi.fn().mockName('next');
-      subscribe('book-a', firstConfig, {}, next);
-      const socket = TestSocket.instances[0];
-      socket.open();
-      socket.receive({ type: 'ping' });
-      socket.receive({ type: 'joined', logbookId: 'book-a' });
+      subscribe('book-b', secondConfig, {}, next);
+      const current = joins(socket)[1];
+      acknowledge(socket, current);
       socket.receive({
-        type: 'notification',
-        event: {
-          documentKey: { _id: 'task' },
-          operationType: 'insert',
-          fullDocument: { _id: 'task', content: 'New task' },
-        },
+        type: 'error',
+        code: 'SUBSCRIPTION_FAILED',
+        message: 'Late error',
+        subscriptionId: join.subscriptionId,
       });
-      socket.receive({
-        type: 'notification',
-        event: {
-          documentKey: { _id: 'task' },
-          operationType: 'update',
-          updateDescription: { updatedFields: { isDone: true }, removedFields: [] },
-        },
-      });
-      expect(next.mock.calls).toEqual([
-        [{ id: 'task', operationType: 'insert', content: { id: 'task', content: 'New task' } }],
-        [{ id: 'task', operationType: 'update', content: { isDone: true } }],
-      ]);
-    }),
-  );
-  it(
-    'waits for authentication before registering its subscription',
-    run(() => {
-      subscribe();
-      const socket = TestSocket.instances[0];
-      socket.open(false);
-      expect(message(socket)).toEqual({ type: 'authenticate', token: 'session-token', version: 1 });
-      socket.receive({ type: 'ping' });
-      expect(socket.send.mock.calls.length).toBe(1);
-      socket.receive({ type: 'authenticated', version: 1 });
-      expect(message(socket)).toEqual(
-        expect.objectContaining({
-          type: 'subscribe',
-          subscriptionId: expect.any(String),
-          logbookId: 'book-a',
-        }),
-      );
+      socket.receive(event(current.subscriptionId));
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(snackbar.showSnackbarMessage).not.toHaveBeenCalled();
     }),
   );
 
   it(
-    'unsubscribes its addressed subscription before closing its own socket',
-    run(() => {
-      const subscription = subscribe();
-      const socket = TestSocket.instances[0];
-      socket.open();
-      const id = message(socket).subscriptionId;
-      subscription.unsubscribe();
-      expect(message(socket)).toEqual({ type: 'unsubscribe', subscriptionId: id });
-      expect(socket.close).toHaveBeenCalledTimes(1);
-    }),
-  );
-
-  it(
-    'ignores acknowledgements and events addressed to another subscription',
-    run(() => {
-      const next = vi.fn().mockName('next'),
-        ready = vi.fn().mockName('ready');
-      subscribe('book-a', firstConfig, { onReady: ready }, next);
-      const socket = TestSocket.instances[0];
-      socket.open();
-      socket.receive({ subscriptionId: 'wrong', type: 'joined', logbookId: 'book-a' });
-      socket.receive({
-        subscriptionId: 'wrong',
-        type: 'notification',
-        event: {
-          documentKey: { _id: 'entry' },
-          operationType: 'insert',
-          fullDocument: { _id: 'entry' },
-        },
-      });
-      expect(ready).not.toHaveBeenCalled();
-      expect(next).not.toHaveBeenCalled();
-      socket.receive({ type: 'joined', logbookId: 'book-a' });
-      expect(ready).toHaveBeenCalledTimes(1);
-    }),
-  );
-
-  it(
-    'closes active sockets and pending reconnects on session replacement',
+    'ends every subscription and latches rejected authentication until session replacement',
     run(async () => {
+      const a = vi.fn().mockName('a'),
+        b = vi.fn().mockName('b');
+      subscribe('book-a', firstConfig, {}, undefined, a);
+      subscribe('book-b', secondConfig, {}, undefined, b);
+      const socket = authenticate();
+      socket.receive({ type: 'error', code: 'AUTHENTICATION_FAILED', message: 'Token expired' });
+      expect(a).toHaveBeenCalledExactlyOnceWith(expect.any(WebSocketSubscriptionError));
+      expect(b).toHaveBeenCalledExactlyOnceWith(expect.any(WebSocketSubscriptionError));
       subscribe();
-      subscribe('book-b', secondConfig);
-      const [first, second] = TestSocket.instances;
-      first.open();
-      second.open();
-      first.fail();
-      TestBed.inject(AuthSessionService).start('replacement', 'session');
       await vi.advanceTimersByTimeAsync(120_000);
-      expect(second.close).toHaveBeenCalledTimes(1);
-      expect(subscriptions.every((subscription) => subscription.closed)).toBe(true);
-      expect(TestSocket.instances.length).toBe(2);
+      expect(TestSocket.instances).toHaveLength(1);
+      session.start('new-token', 'new-session');
+      subscribe();
+      const replacement = authenticate();
+      expect(messages(replacement)[0]).toEqual({
+        type: 'authenticate',
+        token: 'new-token',
+        version: 1,
+      });
     }),
   );
+
   it(
-    'shows a persistent refresh message for an unsupported protocol without retrying',
+    'shows a persistent refresh message for protocol rejection without retrying',
     run(async () => {
       const error = vi.fn().mockName('error');
       subscribe('book-a', firstConfig, {}, undefined, error);
       const socket = TestSocket.instances[0];
-      socket.open(false);
+      socket.open();
       socket.receive({ type: 'authenticated', version: 2 });
       expect(error.mock.calls.at(-1)[0].code).toBe('PROTOCOL_MISMATCH');
       expect(snackbar.showProtocolMismatchMessage).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(120_000);
-      expect(TestSocket.instances.length).toBe(1);
+      expect(TestSocket.instances).toHaveLength(1);
+    }),
+  );
+
+  for (const clean of [true, false])
+    it(
+      `reconnects after ${clean ? 'clean' : 'unclean'} closure`,
+      run(async () => {
+        subscribe();
+        const socket = authenticate();
+        socket.serverClose(clean);
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(TestSocket.instances).toHaveLength(2);
+      }),
+    );
+
+  it(
+    'times out authentication despite continuing heartbeats',
+    run(async () => {
+      subscribe();
+      const socket = TestSocket.instances[0];
+      socket.open();
+      for (let i = 0; i < 3; i++) {
+        await vi.advanceTimersByTimeAsync(9_000);
+        socket.receive({ type: 'ping' });
+      }
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(socket.close).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(TestSocket.instances).toHaveLength(2);
     }),
   );
 
   it(
-    'contains a failed readiness callback',
+    'detects initial silence and schedules only one reconnect',
     run(async () => {
+      subscribe();
+      subscribe('book-b', secondConfig);
+      const socket = TestSocket.instances[0];
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(snackbar.showServerMessage).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(TestSocket.instances).toHaveLength(2);
+      socket.onclose?.({ wasClean: true });
+      expect(TestSocket.instances).toHaveLength(2);
+    }),
+  );
+
+  it(
+    'uses one heartbeat watchdog for the shared connection',
+    run(async () => {
+      subscribe();
+      subscribe('book-b', secondConfig);
+      const socket = authenticate();
+      joins(socket).forEach((join) => acknowledge(socket, join));
+      await vi.advanceTimersByTimeAsync(20_000);
+      socket.receive({ type: 'ping' });
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(socket.close).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(socket.close).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(TestSocket.instances).toHaveLength(2);
+    }),
+  );
+
+  it(
+    'maintains the session connection while idle, then closes it on logout',
+    run(async () => {
+      const subscription = subscribe();
+      const socket = authenticate();
+      subscription.unsubscribe();
+      session.end();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(socket.close).toHaveBeenCalledTimes(1);
+      expect(TestSocket.instances).toHaveLength(1);
+    }),
+  );
+
+  it(
+    'reconnects an idle session without restoring canceled subscriptions',
+    run(async () => {
+      const subscription = subscribe();
+      const socket = authenticate();
+      subscription.unsubscribe();
+      socket.fail();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const replacement = authenticate();
+      expect(joins(replacement)).toEqual([]);
+    }),
+  );
+
+  it(
+    'completes old observers and cancels pending retries on session replacement',
+    run(async () => {
+      const subscription = subscribe();
+      const socket = authenticate();
+      socket.fail();
+      session.start('new-token', 'new-session');
+      expect(subscription.closed).toBe(true);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(TestSocket.instances).toHaveLength(1);
+      subscribe();
+      const replacement = authenticate();
+      expect(messages(replacement)[0]).toEqual({
+        type: 'authenticate',
+        token: 'new-token',
+        version: 1,
+      });
+    }),
+  );
+
+  it(
+    'closes active subscriptions before reloading after cross-tab logout',
+    run(() => {
+      const subscription = subscribe();
+      const socket = authenticate();
+      localStorage.removeItem('id_token');
+      events.dispatchEvent(new StorageEvent('storage', { key: 'id_token' }));
+      expect(subscription.closed).toBe(true);
+      expect(socket.close).toHaveBeenCalledTimes(1);
+      expect(reload).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  it(
+    'detects silent token replacement before opening a new connection',
+    run(() => {
+      const old = subscribe();
+      const socket = authenticate();
+      localStorage.setItem('id_token', 'replacement');
+      subscribe();
+      expect(old.closed).toBe(true);
+      expect(socket.close).toHaveBeenCalledTimes(1);
+      expect(TestSocket.instances).toHaveLength(2);
+    }),
+  );
+
+  it(
+    'closes the root service connection and every observer on destruction',
+    run(async () => {
+      subscribe();
+      subscribe('book-b', secondConfig);
+      const socket = authenticate();
+      TestBed.resetTestingModule();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(socket.close).toHaveBeenCalledTimes(1);
+      expect(subscriptions.every((subscription) => subscription.closed)).toBe(true);
+      expect(TestSocket.instances).toHaveLength(1);
+    }),
+  );
+
+  it(
+    'cancels an outstanding reconnect when the service is destroyed',
+    run(async () => {
+      subscribe();
+      const socket = authenticate();
+      socket.fail();
+      TestBed.resetTestingModule();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(TestSocket.instances).toHaveLength(1);
+    }),
+  );
+
+  it(
+    'does not connect without an authenticated session',
+    run(() => {
+      session.end();
       const error = vi.fn().mockName('error');
+      subscribe('book-a', firstConfig, {}, undefined, error);
+      expect(error.mock.calls.at(-1)[0].code).toBe('AUTHENTICATION_FAILED');
+      expect(TestSocket.instances).toHaveLength(0);
+    }),
+  );
+
+  it(
+    'contains a failed readiness callback within its subscription',
+    run(() => {
+      const error = vi.fn().mockName('error'),
+        next = vi.fn().mockName('next');
       subscribe(
         'book-a',
         firstConfig,
@@ -470,17 +665,49 @@ describe('ChangeStreamService', () => {
         undefined,
         error,
       );
-      const socket = TestSocket.instances[0];
-      socket.open();
-      socket.receive({ type: 'joined', logbookId: 'book-a' });
+      subscribe('book-b', secondConfig, {}, next);
+      const socket = authenticate(),
+        [a, b] = joins(socket);
+      acknowledge(socket, a);
+      acknowledge(socket, b);
       expect(error.mock.calls.at(-1)[0].code).toBe('SUBSCRIPTION_FAILED');
-      await vi.advanceTimersByTimeAsync(120_000);
-      expect(TestSocket.instances.length).toBe(1);
+      socket.receive(event(b.subscriptionId));
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(socket.close).not.toHaveBeenCalled();
     }),
   );
 
   it(
-    'ignores a readiness failure after the consumer has unsubscribed',
+    'ignores late readiness failures after registration was superseded',
+    run(async () => {
+      let reject!: (error: Error) => void;
+      const error = vi.fn().mockName('error');
+      subscribe(
+        'book-a',
+        firstConfig,
+        {
+          onReady: () =>
+            new Promise<void>((_resolve, failed) => {
+              reject = failed;
+            }),
+        },
+        undefined,
+        error,
+      );
+      const first = authenticate();
+      acknowledge(first, joins(first)[0]);
+      first.fail();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const second = authenticate();
+      reject(new Error('late failure'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(error).not.toHaveBeenCalled();
+      expect(second.close).not.toHaveBeenCalled();
+    }),
+  );
+
+  it(
+    'ignores readiness failures after a consumer unsubscribes',
     run(async () => {
       let reject!: (error: Error) => void;
       const subscription = subscribe('book-a', firstConfig, {
@@ -489,13 +716,39 @@ describe('ChangeStreamService', () => {
             reject = failed;
           }),
       });
-      const socket = TestSocket.instances[0];
-      socket.open();
-      socket.receive({ type: 'joined', logbookId: 'book-a' });
+      const socket = authenticate();
+      acknowledge(socket, joins(socket)[0]);
       subscription.unsubscribe();
       reject(new Error('late failure'));
       await vi.advanceTimersByTimeAsync(0);
       expect(snackbar.showSnackbarMessage).not.toHaveBeenCalled();
+    }),
+  );
+
+  it(
+    'preserves update parsing and ignores unsubscribe control messages',
+    run(() => {
+      const next = vi.fn().mockName('next');
+      subscribe('book-a', firstConfig, {}, next);
+      const socket = authenticate(),
+        join = joins(socket)[0];
+      acknowledge(socket, join);
+      socket.receive({
+        type: 'notification',
+        subscriptionId: join.subscriptionId,
+        event: {
+          documentKey: { _id: 'task' },
+          operationType: 'update',
+          updateDescription: { updatedFields: { isDone: true }, removedFields: [] },
+        },
+      });
+      socket.receive({ type: 'unsubscribed', subscriptionId: join.subscriptionId });
+      socket.receive({ type: 'ping' });
+      expect(next).toHaveBeenCalledExactlyOnceWith({
+        id: 'task',
+        operationType: 'update',
+        content: { isDone: true },
+      });
     }),
   );
 });
