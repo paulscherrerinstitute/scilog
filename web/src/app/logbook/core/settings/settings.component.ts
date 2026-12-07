@@ -1,32 +1,19 @@
 import { Component, OnInit, Inject, ChangeDetectionStrategy } from '@angular/core';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
-import { MatSidenavContainer, MatSidenav, MatSidenavContent } from '@angular/material/sidenav';
-import { MatFabButton, MatMiniFabButton } from '@angular/material/button';
-import { MatTooltip } from '@angular/material/tooltip';
+import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-settings',
   templateUrl: './settings.component.html',
-  styleUrls: ['./settings.component.css'],
-  imports: [
-    MatSidenavContainer,
-    MatSidenav,
-    MatFabButton,
-    MatTooltip,
-    RouterLink,
-    MatIcon,
-    MatSidenavContent,
-    MatMiniFabButton,
-    RouterOutlet,
-  ],
+  styleUrls: ['./settings.component.scss'],
+  host: { class: 'sl-full' },
+  imports: [MatIconButton, RouterLink, MatIcon, RouterOutlet],
 })
 export class SettingsComponent implements OnInit {
   data: any;
-  sidenavOpened = true;
-  sidenavOver = 'side';
 
   constructor(
     private dialogRef: MatDialogRef<SettingsComponent>,
@@ -39,8 +26,15 @@ export class SettingsComponent implements OnInit {
     this.router.navigate([{ outlets: { settings: [this.data] } }]);
   }
 
+  /** The section shown in the `settings` outlet, read from the address. */
+  get section(): string {
+    return /\(settings:(\w+)/.exec(this.router.url ?? '')?.[1] ?? this.data;
+  }
+
   close() {
     this.dialogRef.close();
+    // The section is part of the address while the dialog is open; take it out again.
+    this.router.navigate([{ outlets: { settings: null } }]);
   }
 
   applyChanges($event) {

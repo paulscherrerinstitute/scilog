@@ -1,0 +1,36 @@
+.edit {
+  display: grid;
+  gap: 10px;
+  padding-top: 22px;
+}
+
+.edit__group {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sl-border);
+}
+
+.edit__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sl-border);
+}
+
+.edit__saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-success);
+  font-size: var(--sl-fs-sm);
+  font-weight: var(--sl-fw-medium);
+}
+
+.edit__saved .mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
