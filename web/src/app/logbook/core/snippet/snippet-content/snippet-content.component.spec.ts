@@ -1,12 +1,18 @@
+import type { MockInstance } from 'vitest';
 import { SecurityContext } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
 
+import { MatDialog } from '@angular/material/dialog';
+
 import { SnippetContentComponent } from './snippet-content.component';
 import { AppConfigService } from 'src/app/app-config.service';
 import { entryContentFromEditorHtml } from '../../../../entries/entry-content';
+import { ImageViewerData } from '../../image-viewer/image-viewer.component';
+import { clockTime, dayLabel } from 'src/app/core/format/time';
 
-const getConfig = () => ({});
+let config: { lbBaseURL?: string } = {};
+const getConfig = () => config;
 
 describe('SnippetContentComponent', () => {
   let component: SnippetContentComponent;
@@ -241,5 +247,242 @@ describe('SnippetContentComponent', () => {
       '<p>some text</p>',
     );
     expect(component.htmlContent.emit).toHaveBeenCalledWith('<p>some text</p>');
+  });
+
+  describe('pictures', () => {
+    const base = `${location.origin}${location.pathname}?`;
+    const written = '2021-03-29T11:55:20.128Z';
+    const attached = (hash: string, alt = '') =>
+      `<figure class="image"><img src="" title="${hash}" alt="${alt}"></figure>`;
+    let open: MockInstance;
+
+    beforeEach(() => {
+      config = { lbBaseURL: base };
+      open = vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue(undefined);
+    });
+
+    afterEach(() => {
+      config = {};
+    });
+
+    function show(textcontent: string, hashes: string[] = []): HTMLElement {
+      component.snippet = {
+        textcontent,
+        files: hashes.map((hash) => ({
+          fileHash: hash,
+          fileId: `id-${hash}`,
+          fileExtension: 'image/png',
+        })),
+        createdAt: written,
+        createdBy: 'wakonig_k@psi.ch',
+      };
+      component.prepareContent();
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('.snippet-content');
+    }
+
+    function click(target: Element, init: MouseEventInit = {}): boolean {
+      let kept = false;
+      const guard = (event: Event) => {
+        kept = event.defaultPrevented;
+        event.preventDefault();
+      };
+      fixture.nativeElement.addEventListener('click', guard);
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+      fixture.nativeElement.removeEventListener('click', guard);
+      return kept;
+    }
+
+    function press(target: Element, key: string): boolean {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
+    const shown = (): ImageViewerData => open.mock.lastCall[1].data;
+
+    it('shows the pictures of an entry large, starting at the one clicked', () => {
+      const content = show(
+        attached('a', 'Alignment scan') + '<p>and the mesh</p>' + attached('b', 'Mesh scan'),
+        ['a', 'b'],
+      );
+
+      const kept = click(content.querySelectorAll('img')[1]);
+
+      expect(kept, 'the file must not open in another tab').toBe(true);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(shown()).toEqual({
+        index: 1,
+        byline: `wakonig_k · ${dayLabel(written)} ${clockTime(written)}`,
+        pictures: [
+          { src: `${base}images/id-a`, alt: 'Alignment scan', caption: 'Alignment scan' },
+          { src: `${base}images/id-b`, alt: 'Mesh scan', caption: 'Mesh scan' },
+        ],
+      });
+    });
+
+    it('hands over what the author wrote under a picture, else its description', () => {
+      const captioned = (hash: string, alt: string, caption: string) =>
+        `<figure class="image"><img src="" title="${hash}" alt="${alt}">` +
+        `<figcaption>${caption}</figcaption></figure>`;
+      const content = show(
+        captioned('a', 'A line scan', 'Scan 1018,\n  samx') +
+          captioned('b', '', 'Mesh of the holder') +
+          attached('c', 'Fe K-edge') +
+          attached('d'),
+        ['a', 'b', 'c', 'd'],
+      );
+
+      click(content.querySelector('img'));
+
+      expect(shown().pictures).toEqual([
+        { src: `${base}images/id-a`, alt: 'A line scan', caption: 'Scan 1018, samx' },
+        { src: `${base}images/id-b`, alt: 'Mesh of the holder', caption: 'Mesh of the holder' },
+        { src: `${base}images/id-c`, alt: 'Fe K-edge', caption: 'Fe K-edge' },
+        { src: `${base}images/id-d`, alt: 'Picture 4 of 4' },
+      ]);
+      expect(content.querySelector('a').getAttribute('aria-label')).toBe(
+        'View picture: Scan 1018, samx',
+      );
+    });
+
+    it('shows a picture large for a click on the frame of its link', () => {
+      const content = show(attached('a', 'Alignment scan'), ['a']);
+
+      expect(click(content.querySelector('a'))).toBe(true);
+
+      expect(shown().index).toBe(0);
+      expect(shown().pictures).toEqual([
+        { src: `${base}images/id-a`, alt: 'Alignment scan', caption: 'Alignment scan' },
+      ]);
+    });
+
+    it('names pictures without a description by their place', () => {
+      const several = show(attached('a') + attached('b'), ['a', 'b']);
+      click(several.querySelector('img'));
+      expect(shown().pictures.map((picture) => picture.alt)).toEqual([
+        'Picture 1 of 2',
+        'Picture 2 of 2',
+      ]);
+
+      const single = show(attached('a'), ['a']);
+      click(single.querySelector('img'));
+      expect(shown().pictures.map((picture) => picture.alt)).toEqual(['Picture']);
+    });
+
+    it('leaves a picture that links to another page a link', () => {
+      const content = show(
+        `<p><a href="https://example.org/paper"><img src="${base}figure" alt="Figure 2"></a></p>` +
+          `<p><img src="${base}pasted" alt="Beam profile"></p>`,
+      );
+      const [elsewhere, pasted] = Array.from(content.querySelectorAll('img'));
+
+      expect(click(elsewhere)).toBe(false);
+      expect(open).not.toHaveBeenCalled();
+      expect(content.querySelectorAll('.sl-zoom').length).toBe(1);
+      expect(elsewhere.hasAttribute('role')).toBe(false);
+
+      click(pasted);
+      expect(shown().pictures).toEqual([
+        { src: `${base}pasted`, alt: 'Beam profile', caption: 'Beam profile' },
+      ]);
+    });
+
+    it('leaves a click with a modifier key or another mouse button to the browser', () => {
+      const picture = show(attached('a'), ['a']).querySelector('img');
+
+      for (const init of [
+        { ctrlKey: true },
+        { metaKey: true },
+        { shiftKey: true },
+        { altKey: true },
+        { button: 1 },
+      ]) {
+        expect(click(picture, init), JSON.stringify(init)).toBe(false);
+      }
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('leaves other links and plain text alone', () => {
+      const content = show('<p>See <a href="https://example.org/manual">the manual</a>.</p>');
+
+      expect(click(content.querySelector('a'))).toBe(false);
+      expect(click(content.querySelector('p'))).toBe(false);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('says what a click on a picture does', () => {
+      const content = show(attached('a', 'Alignment scan') + attached('b'), ['a', 'b']);
+      const [described, plain] = Array.from(content.querySelectorAll('a'));
+
+      expect(described.classList).toContain('sl-zoom');
+      expect(described.getAttribute('aria-label')).toBe('View picture: Alignment scan');
+      expect(plain.getAttribute('aria-label')).toBe('View picture');
+      expect(described.querySelector('img').hasAttribute('tabindex')).toBe(false);
+    });
+
+    it('lets the keyboard reach and open a picture that is no link', () => {
+      const content = show(`<p><img src="${base}pasted" alt="Beam profile"></p>`);
+      const picture = content.querySelector('img');
+
+      expect(picture.classList).toContain('sl-zoom');
+      expect(picture.getAttribute('role')).toBe('button');
+      expect(picture.tabIndex).toBe(0);
+      expect(picture.getAttribute('aria-label')).toBe('View picture: Beam profile');
+
+      expect(press(picture, 'a')).toBe(false);
+      expect(open).not.toHaveBeenCalled();
+
+      expect(press(picture, 'Enter')).toBe(true);
+      expect(press(picture, ' '), 'Space must not scroll the logbook').toBe(true);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(shown().pictures).toEqual([
+        { src: `${base}pasted`, alt: 'Beam profile', caption: 'Beam profile' },
+      ]);
+
+      expect(click(picture)).toBe(true);
+      expect(open).toHaveBeenCalledTimes(3);
+
+      const held = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      picture.dispatchEvent(held);
+      expect(held.defaultPrevented).toBe(true);
+      expect(open).toHaveBeenCalledTimes(3);
+    });
+
+    it('leaves Enter on a picture link to the click the browser makes of it', () => {
+      const content = show(attached('a'), ['a']);
+
+      expect(press(content.querySelector('a'), 'Enter')).toBe(false);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('marks the pictures again when the entry changes', () => {
+      show('<p>No picture yet</p>');
+
+      const content = show(attached('a', 'Alignment scan'), ['a']);
+
+      expect(content.querySelector('a').classList).toContain('sl-zoom');
+    });
+
+    it('keeps its hands off pictures where the entry is only picked', () => {
+      component.viewPictures = false;
+      const content = show(
+        attached('a', 'Alignment scan') + `<p><img src="${base}pasted" alt="Beam profile"></p>`,
+        ['a'],
+      );
+      const [linked, pasted] = Array.from(content.querySelectorAll('img'));
+
+      expect(click(linked)).toBe(false);
+      expect(press(pasted, 'Enter')).toBe(false);
+      expect(open).not.toHaveBeenCalled();
+      expect(content.querySelector('.sl-zoom')).toBeNull();
+      expect(pasted.hasAttribute('tabindex')).toBe(false);
+      expect(pasted.hasAttribute('role')).toBe(false);
+    });
   });
 });

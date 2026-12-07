@@ -1,38 +1,47 @@
-<mat-card
-  appearance="outlined"
+<article
   #snippetContainer
-  [ngClass]="styleClass"
+  class="entry"
+  [class.entry--comment]="styleClass === 'snippetComment'"
+  [class.entry--message]="styleClass === 'messages'"
+  [class.entry--message-reply]="styleClass === 'messagesReply'"
+  [class.is-highlighted]="highlightState === 'highlight'"
   (click)="selectSnippet($event)"
-  [@highlightSnippet]="highlightState"
 >
-  <mat-card-header>
-    @if (isHighlighted) {
-      <mat-icon>star</mat-icon>
-    }
-    <mat-card-subtitle>
-      @if (config?.view?.showSnippetHeader && indexOrdered) {
-        #{{ indexOrdered }} ·
-      }
-      <span class="no-wrap">{{ snippet.createdBy }}</span>
-      &ngsp;<span class="no-wrap">· {{ snippet.createdAt | date: 'medium' }}</span>
+  <header class="entry__head">
+    <span class="sl-avatar" [attr.data-tone]="authorTone" aria-hidden="true">{{
+      authorInitials
+    }}</span>
+    <div class="entry__meta">
+      <span class="entry__author" [matTooltip]="snippet.createdBy" matTooltipShowDelay="700"
+        >{{ authorName }}<span class="entry__domain">{{ authorDomain }}</span></span
+      >
+      <time class="entry__time" [attr.datetime]="snippet.createdAt" [matTooltip]="when.full"
+        >{{ when.clock }} · {{ when.day }}</time
+      >
       @if (snippetIsAccessedByAnotherUser && !snippet.isMessage) {
-        &ngsp;<span class="no-wrap editing"
-          >· <mat-icon inline>edit</mat-icon> {{ editingBy }} is editing</span
+        <span class="entry__state entry__state--editing"
+          ><mat-icon>edit</mat-icon>{{ editingBy }} is editing</span
         >
       } @else if (isEdited) {
-        &ngsp;<span class="no-wrap">· edited</span>
+        <span class="entry__state">· edited</span>
       }
-    </mat-card-subtitle>
+    </div>
+    @if (config?.view?.showSnippetHeader && indexOrdered) {
+      <span class="entry__no sl-id" aria-label="Entry {{ indexOrdered }}">#{{ indexOrdered }}</span>
+    }
+    @if (isHighlighted) {
+      <mat-icon class="entry__star sl-fill">star</mat-icon>
+    }
     @if (showEditButtonsMenu) {
       <button
         mat-icon-button
+        class="entry__more"
         [matMenuTriggerFor]="menu"
         aria-label="Entry actions"
-        class="mat-fab-top-right"
       >
-        <mat-icon>more_vert</mat-icon>
+        <mat-icon>more_horiz</mat-icon>
       </button>
-      <mat-menu #menu="matMenu">
+      <mat-menu #menu="matMenu" xPosition="before">
         @if (showInfoButton) {
           <button mat-menu-item (click)="showInfo()">
             <mat-icon>info</mat-icon>
@@ -56,12 +65,12 @@
           [disabled]="!enableEdit.update"
           matTooltip="{{ isActionAllowed.tooltips.update }}"
         >
-          <mat-icon>assistant</mat-icon>
-          <span>Dashboard name</span>
+          <mat-icon>label</mat-icon>
+          <span>Name on the dashboard</span>
         </button>
         @if (enableComments) {
           <button mat-menu-item (click)="addComment()">
-            <mat-icon>note_add</mat-icon>
+            <mat-icon>add_comment</mat-icon>
             <span>Add comment</span>
           </button>
         }
@@ -69,10 +78,17 @@
           <mat-icon>reply</mat-icon>
           <span>Reply</span>
         </button>
-        <!-- <button mat-menu-item disabled> -->
+        @if (canCopyLink) {
+          <button mat-menu-item (click)="copyLink()">
+            <mat-icon>link</mat-icon>
+            <span>Copy link</span>
+          </button>
+        }
         @if (showEditButtons) {
+          <mat-divider />
           <button
             mat-menu-item
+            class="sl-danger"
             (click)="deleteSnippet()"
             [disabled]="!enableEdit.delete"
             matTooltip="{{ isActionAllowed.tooltips.delete }}"
@@ -83,45 +99,60 @@
         }
       </mat-menu>
     }
-  </mat-card-header>
+  </header>
 
-  <mat-card-content>
+  <div class="entry__body">
     @for (quote of quotes; track quote.id) {
       <blockquote class="quote">
-        <app-snippet-content [snippet]="quote"></app-snippet-content>
+        <span class="quote__label"><mat-icon>reply</mat-icon>In reply to</span>
+        <app-snippet-content [snippet]="quote" [viewPictures]="!pickOnly"></app-snippet-content>
       </blockquote>
     }
     <app-snippet-content
       #snippetContent
       [snippet]="snippet"
+      [viewPictures]="!pickOnly"
       (htmlContent)="updateHtmlContent($event)"
       (isLoading)="setElementLoading($event)"
     >
     </app-snippet-content>
-  </mat-card-content>
-  @if (!_hideMetadata && snippet?.tags?.length) {
-    <mat-card-content class="snippet-tags-container">
-      @for (tag of snippet.tags; track $index) {
-        <span class="snippet-tag">{{ tag }}</span>
-      }
-    </mat-card-content>
-  }
+    @if (!_hideMetadata && snippet?.tags?.length) {
+      <ul class="entry__tags" aria-label="Tags">
+        @for (tag of snippet.tags; track $index) {
+          <li>
+            @if (canSearchTag(tag)) {
+              <button
+                type="button"
+                class="sl-tag"
+                [attr.aria-label]="'Search for the tag ' + tag"
+                matTooltip="Show the entries with this tag"
+                matTooltipShowDelay="700"
+                (click)="searchTag(tag, $event)"
+              >
+                {{ tag }}
+              </button>
+            } @else {
+              <span class="sl-tag">{{ tag }}</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
   @if (comments.length) {
-    <!-- A click on a comment bubbles up to this card, so it selects the entry. -->
-    <div class="snippet-comments">
+    <div class="entry__comments">
       @for (comment of comments; track comment.id; let i = $index) {
-        <div>
-          <app-snippet
-            [snippet]="comment"
-            [updatedAt]="comment.updatedAt"
-            [index]="i"
-            [config]="config"
-            [hideMetadata]="hideMetadata"
-            [showEditButtonsMenu]="showEditButtonsMenu"
-            [subsnippets]="comment.subsnippets"
-          ></app-snippet>
-        </div>
+        <app-snippet
+          [snippet]="comment"
+          [updatedAt]="comment.updatedAt"
+          [index]="i"
+          [config]="config"
+          [showEditButtonsMenu]="showEditButtonsMenu"
+          [subsnippets]="comment.subsnippets"
+          [pickOnly]="pickOnly"
+        ></app-snippet>
       }
     </div>
   }
-</mat-card>
+</article>

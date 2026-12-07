@@ -92,8 +92,11 @@ test('entry creation, live delivery to another browser, persistence, edit and de
     .filter({ has: page.getByText(modified, { exact: true }) })
     .getByRole('button', { name: 'Entry actions' })
     .click();
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete this entry?' })
+    .getByRole('button', { name: 'Delete entry', exact: true })
+    .click();
   await expect(observer.getByText(modified, { exact: true })).toHaveCount(0);
   await reloadTimeline(observer);
   await expect(observer.getByText(survivingEntry, { exact: true })).toBeVisible();

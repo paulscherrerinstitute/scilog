@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   MatDialogModule,
@@ -14,6 +15,11 @@ import { UserPreferencesService } from '@shared/user-preferences.service';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { WidgetItemConfig } from '@model/config';
 import { AppConfigService } from 'src/app/app-config.service';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { By } from '@angular/platform-browser';
+import { SearchRequestService } from 'src/app/core/search-request.service';
+import { SnippetContentComponent } from './snippet-content/snippet-content.component';
 
 describe('SnippetComponent', () => {
   let component: SnippetComponent;
@@ -249,7 +255,7 @@ describe('SnippetComponent', () => {
       id_session: 'aSession',
     };
     const subtitle = () =>
-      fixture.nativeElement.querySelector('mat-card-subtitle').textContent as string;
+      fixture.nativeElement.querySelector('.entry__meta').textContent as string;
 
     it('should show "edited" when nobody is editing', () => {
       component.snippet = editedSnippet;
@@ -343,5 +349,135 @@ describe('SnippetComponent', () => {
       component.snippet = { createdAt: '2021-03-29T11:55:20.128Z', ...fields };
       expect(component.isEdited).toEqual(edited);
     });
+  });
+
+  function show(snippet: Paragraphs, inputs: Partial<SnippetComponent> = {}) {
+    fixture = TestBed.createComponent(SnippetComponent);
+    component = fixture.componentInstance;
+    component.snippet = snippet;
+    Object.assign(component, inputs);
+    fixture.detectChanges();
+  }
+
+  describe('link to the entry', () => {
+    const linkBase = 'http://logbook.example/logbooks/abc/dashboard-item?id=1&entry=';
+    let copy: MockInstance;
+    let toast: MockInstance;
+
+    function menu(): Map<string, HTMLElement> {
+      fixture.nativeElement.querySelector('.entry__more').click();
+      fixture.detectChanges();
+      const items = Array.from(document.querySelectorAll<HTMLElement>('.mat-mdc-menu-item'));
+      return new Map(items.map((item) => [item.querySelector('span').textContent.trim(), item]));
+    }
+
+    beforeEach(() => {
+      copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+      toast = vi.spyOn(TestBed.inject(MatSnackBar), 'open').mockReturnValue(undefined);
+    });
+
+    it('copies the address that opens the logbook at this entry, and says so', () => {
+      show(snippetMock, { linkBase });
+
+      menu().get('Copy link').click();
+
+      expect(copy).toHaveBeenCalledExactlyOnceWith(`${linkBase}6058c1dbd9574d6f51e4b650`);
+      expect(toast.mock.lastCall[0]).toBe('Link to this entry copied');
+    });
+
+    it('says so when the browser does not let the page copy', () => {
+      copy.mockReturnValue(false);
+      show(snippetMock, { linkBase });
+
+      menu().get('Copy link').click();
+
+      expect(toast.mock.lastCall[0]).toBe('The link could not be copied');
+    });
+
+    it('offers no link where the page has no address for its entries', () => {
+      show(snippetMock);
+
+      const items = menu();
+
+      expect(items.has('Reply')).toBe(true);
+      expect(items.has('Copy link')).toBe(false);
+    });
+
+    it('offers no link to a comment: it is found through its entry', () => {
+      show({ ...snippetMock, linkType: LinkType.COMMENT }, { linkBase });
+
+      const items = menu();
+
+      expect(items.has('Reply')).toBe(true);
+      expect(items.has('Copy link')).toBe(false);
+    });
+
+    it('offers no link to a message', () => {
+      show({ ...snippetMock, isMessage: true }, { linkBase });
+
+      const items = menu();
+
+      expect(items.has('Reply')).toBe(true);
+      expect(items.has('Copy link')).toBe(false);
+    });
+  });
+
+  describe('tags', () => {
+    const tagged: Paragraphs = { ...snippetMock, tags: ['handover', 'beam down'] };
+    let asked: string[];
+
+    const tags = (): HTMLElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('.entry__tags .sl-tag'));
+
+    beforeEach(() => {
+      asked = [];
+      TestBed.inject(SearchRequestService).requests.subscribe((query) => asked.push(query));
+    });
+
+    it('opens the search for a tag, without selecting the entry around it', () => {
+      show(tagged);
+      const selected = vi.fn();
+      component.selected.subscribe(selected);
+      const [handover] = tags();
+
+      expect(handover.tagName).toBe('BUTTON');
+      expect(handover.getAttribute('aria-label')).toBe('Search for the tag handover');
+      handover.click();
+
+      expect(asked).toEqual(['#handover']);
+      expect(selected).not.toHaveBeenCalled();
+    });
+
+    it('leaves a tag the search cannot look for a plain label', () => {
+      show(tagged);
+      const [, twoWords] = tags();
+
+      expect(twoWords.tagName).toBe('SPAN');
+      expect(twoWords.textContent.trim()).toBe('beam down');
+    });
+
+    it('shows plain labels where the entry is there to be picked', () => {
+      show(tagged, { pickOnly: true });
+      const selected = vi.fn();
+      component.selected.subscribe(selected);
+
+      expect(tags().map((tag) => tag.tagName)).toEqual(['SPAN', 'SPAN']);
+      tags()[0].click();
+
+      expect(asked).toEqual([]);
+      expect(selected).toHaveBeenCalledExactlyOnceWith(tagged);
+    });
+  });
+
+  it('shows pictures large in the logbook, but not where the entry is there to be picked', () => {
+    const content = () =>
+      fixture.debugElement.query(By.directive(SnippetContentComponent))
+        .componentInstance as SnippetContentComponent;
+
+    expect(content().viewPictures).toBe(true);
+
+    show(snippetMock, { pickOnly: true });
+
+    expect(content().viewPictures).toBe(false);
   });
 });
