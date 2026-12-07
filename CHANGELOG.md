@@ -1,3 +1,10 @@
+## [6.0.9](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.8...v6.0.9) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** update dependency tslib to v2.9.1 ([#1008](https://github.com/paulscherrerinstitute/scilog/issues/1008)) ([b470661](https://github.com/paulscherrerinstitute/scilog/commit/b470661ab0886f0b5570c56be6d9eca886571b7c))
+
 ## [6.0.8](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.7...v6.0.8) (2026-12-07)
 
 
