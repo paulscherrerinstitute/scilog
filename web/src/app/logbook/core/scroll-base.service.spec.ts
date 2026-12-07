@@ -51,6 +51,87 @@ describe('ScrollBaseService', () => {
     service = TestBed.inject(ScrollBaseService);
   });
 
+  describe('an item that is announced', () => {
+    type Held = { id?: string };
+    let held: Held[];
+    let calls: string[];
+    let adapter: {
+      relax: jasmine.Spy;
+      fix: jasmine.Spy;
+      append: jasmine.Spy;
+      prepend: jasmine.Spy;
+    };
+
+    const listWith = (items: Held[], arriving: Held[] = []) => {
+      held = items;
+      calls = [];
+      adapter = {
+        relax: jasmine.createSpy('relax').and.callFake(async () => {
+          calls.push('relax');
+          held = [...held, ...arriving];
+        }),
+        fix: jasmine.createSpy('fix').and.callFake(async ({ updater }) => {
+          calls.push('fix');
+          held.forEach((data, $index) => updater({ $index, data, element: null }));
+        }),
+        append: jasmine.createSpy('append').and.callFake(async () => calls.push('append')),
+        prepend: jasmine.createSpy('prepend').and.callFake(async () => calls.push('prepend')),
+      };
+      service.datasource = { adapter } as unknown as IDatasource;
+    };
+
+    beforeEach(() => spyOn(console, 'log'));
+
+    it('is added at the end, once the list has come to rest', async () => {
+      listWith([{ id: 'a' }]);
+      await service.appendToEOF({ id: 'b' });
+      expect(calls).toEqual(['relax', 'fix', 'append']);
+      expect(adapter.append).toHaveBeenCalledOnceWith({ items: [{ id: 'b' }], eof: true });
+    });
+
+    it('is added at the start, once the list has come to rest', async () => {
+      listWith([{ id: 'a' }]);
+      await service.prependToBOF({ id: 'b' });
+      expect(calls).toEqual(['relax', 'fix', 'prepend']);
+      expect(adapter.prepend).toHaveBeenCalledOnceWith({ items: [{ id: 'b' }], bof: true });
+    });
+
+    it('is added to a list that holds nothing', async () => {
+      listWith([]);
+      await service.appendToEOF({ id: 'b' });
+      expect(adapter.append).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not added at the end again when the list holds it', async () => {
+      listWith([{ id: 'a' }, { id: 'b' }]);
+      await service.appendToEOF({ id: 'b' });
+      expect(adapter.append).not.toHaveBeenCalled();
+    });
+
+    it('is not added at the start again when the list holds it', async () => {
+      listWith([{ id: 'b' }, { id: 'c' }]);
+      await service.prependToBOF({ id: 'b' });
+      expect(adapter.prepend).not.toHaveBeenCalled();
+    });
+
+    it('is not added again when the list read it from the server while it was awaited', async () => {
+      listWith([], [{ id: 'b' }]);
+      await service.appendToEOF({ id: 'b' });
+      expect(adapter.append).not.toHaveBeenCalled();
+
+      listWith([{ id: 'c' }], [{ id: 'b' }]);
+      await service.prependToBOF({ id: 'b' });
+      expect(adapter.prepend).not.toHaveBeenCalled();
+    });
+
+    it('is added when it cannot be told apart, for want of an id', async () => {
+      listWith([{}, { id: 'a' }]);
+      await service.appendToEOF({});
+      expect(adapter.append).toHaveBeenCalledTimes(1);
+      expect(adapter.fix).not.toHaveBeenCalled();
+    });
+  });
+
   it('should be created', () => {
     expect(service).toBeTruthy();
   });
