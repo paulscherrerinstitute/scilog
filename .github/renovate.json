@@ -7,8 +7,10 @@
     "helpers:pinGitHubActionDigestsToSemver",
     "security:openssf-scorecard",
     ":semanticCommits",
+    "schedule:weekly",
     "customManagers:githubActionsVersions"
   ],
+  "timezone": "Europe/Zurich",
   "packageRules": [
     {
       "description": "The sdk is a library: widen ranges instead of raising the minimum",
