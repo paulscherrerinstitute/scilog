@@ -1,3 +1,4 @@
+import type { MockedObject } from 'vitest';
 import { HttpContext, HttpHandler, HttpRequest } from '@angular/common/http';
 import { of } from 'rxjs';
 import { ConditionalHeadersInterceptor } from './conditional-headers.interceptor';
@@ -5,12 +6,14 @@ import { IF_UNMODIFIED_SINCE } from '@shared/scicat.service';
 
 describe('ConditionalHeadersInterceptor', () => {
   let interceptor: ConditionalHeadersInterceptor;
-  let mockNext: jasmine.SpyObj<HttpHandler>;
+  let mockNext: MockedObject<Pick<HttpHandler, 'handle'>>;
 
   beforeEach(() => {
     interceptor = new ConditionalHeadersInterceptor();
-    mockNext = jasmine.createSpyObj('HttpHandler', ['handle']);
-    mockNext.handle.and.returnValue(of(null));
+    mockNext = {
+      handle: vi.fn().mockName('HttpHandler.handle'),
+    };
+    mockNext.handle.mockReturnValue(of(null));
   });
 
   it('should add If-Unmodified-Since header when context token is set', () => {
@@ -21,7 +24,7 @@ describe('ConditionalHeadersInterceptor', () => {
 
     interceptor.intercept(req, mockNext);
 
-    const passedReq: HttpRequest<unknown> = mockNext.handle.calls.mostRecent().args[0];
+    const passedReq: HttpRequest<unknown> = vi.mocked(mockNext.handle).mock.lastCall[0];
     expect(passedReq.headers.get('If-Unmodified-Since')).toBe(testTimestamp);
   });
 
@@ -30,7 +33,7 @@ describe('ConditionalHeadersInterceptor', () => {
 
     interceptor.intercept(req, mockNext);
 
-    const passedReq: HttpRequest<unknown> = mockNext.handle.calls.mostRecent().args[0];
+    const passedReq: HttpRequest<unknown> = vi.mocked(mockNext.handle).mock.lastCall[0];
     expect(passedReq.headers.get('If-Unmodified-Since')).toBeNull();
   });
 });

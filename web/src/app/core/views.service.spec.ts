@@ -9,13 +9,15 @@ describe('ViewsService', () => {
   let viewDataServiceSpy: any;
   let userPreferencesServiceSpy: any;
 
-  viewDataServiceSpy = jasmine.createSpyObj('ViewDataService', [
-    'getViews',
-    'patchView',
-    'postView',
-  ]);
-  userPreferencesServiceSpy = jasmine.createSpyObj('UserPreferencesService', ['userInfo']);
-  userPreferencesServiceSpy.userInfo.and.returnValue({ username: 'test_username' });
+  viewDataServiceSpy = {
+    getViews: vi.fn().mockName('ViewDataService.getViews'),
+    patchView: vi.fn().mockName('ViewDataService.patchView'),
+    postView: vi.fn().mockName('ViewDataService.postView'),
+  };
+  userPreferencesServiceSpy = {
+    userInfo: vi.fn().mockName('UserPreferencesService.userInfo'),
+  };
+  userPreferencesServiceSpy.userInfo.mockReturnValue({ username: 'test_username' });
 
   beforeEach(() => {
     TestBed.configureTestingModule({

@@ -1,5 +1,7 @@
+import { ResizedDirective } from '@shared/directives/resized.directive';
+import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { AppConfigService } from '../app-config.service';
 
@@ -9,19 +11,29 @@ import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 const getConfig = () => ({});
 
 describe('LogbookComponent', () => {
+  const originalWidth = window.innerWidth;
+  afterEach(() => {
+    window.innerWidth = originalWidth;
+  });
+
   let component: LogbookComponent;
   let fixture: ComponentFixture<LogbookComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [RouterTestingModule, LogbookComponent],
       providers: [
         { provide: AppConfigService, useValue: { getConfig } },
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
-    }).compileComponents();
-  }));
+    })
+      .overrideComponent(LogbookComponent, {
+        remove: { imports: [ResizedDirective] },
+        add: { imports: [ResizedStubDirective] },
+      })
+      .compileComponents();
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(LogbookComponent);
@@ -50,10 +62,7 @@ describe('LogbookComponent', () => {
   });
 
   it('should call touchLogbook on init', () => {
-    const logbookDataServiceSpy = spyOn(
-      component['logbookDataService'],
-      'touchLogbook',
-    ).and.callThrough();
+    const logbookDataServiceSpy = vi.spyOn(component['logbookDataService'], 'touchLogbook');
     component.ngOnInit();
     expect(logbookDataServiceSpy).toHaveBeenCalledWith(component.logbookId);
   });

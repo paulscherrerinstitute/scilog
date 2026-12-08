@@ -8,13 +8,13 @@ describe('UserPreferencesService', () => {
   let service: UserPreferencesService;
   let dataServiceSpy: any;
 
-  dataServiceSpy = jasmine.createSpyObj('UserPreferencesDataService', [
-    'getUserPreferences',
-    'getUserInfo',
-    'postUserPreferences',
-  ]);
-  dataServiceSpy.getUserPreferences.and.returnValue(of({}));
-  dataServiceSpy.postUserPreferences.and.returnValue(Promise.resolve({ id: '1' }));
+  dataServiceSpy = {
+    getUserPreferences: vi.fn().mockName('UserPreferencesDataService.getUserPreferences'),
+    getUserInfo: vi.fn().mockName('UserPreferencesDataService.getUserInfo'),
+    postUserPreferences: vi.fn().mockName('UserPreferencesDataService.postUserPreferences'),
+  };
+  dataServiceSpy.getUserPreferences.mockReturnValue(of({}));
+  dataServiceSpy.postUserPreferences.mockResolvedValue({ id: '1' });
 
   beforeEach(() => {
     TestBed.configureTestingModule({

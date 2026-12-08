@@ -33,9 +33,9 @@
       "groupName": "semantic-release"
     },
     {
-      "description": "Update jasmine and its type definitions together",
-      "matchPackageNames": ["jasmine-core", "@types/jasmine"],
-      "groupName": "jasmine"
+      "description": "Update Vitest and its browser and coverage providers together",
+      "matchPackageNames": ["vitest", "@vitest/**"],
+      "groupName": "vitest"
     },
     {
       "description": "Update the mongodb driver together with the packages that use it",

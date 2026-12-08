@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ViewEditComponent } from './view-edit.component';
 import { UntypedFormBuilder } from '@angular/forms';
@@ -16,14 +16,14 @@ describe('ViewEditComponent', () => {
   let component: ViewEditComponent;
   let fixture: ComponentFixture<ViewEditComponent>;
   let viewDataServiceSpy: any;
-  viewDataServiceSpy = jasmine.createSpyObj('ViewDataService', [
-    'getViews',
-    'patchView',
-    'postView',
-  ]);
+  viewDataServiceSpy = {
+    getViews: vi.fn().mockName('ViewDataService.getViews'),
+    patchView: vi.fn().mockName('ViewDataService.patchView'),
+    postView: vi.fn().mockName('ViewDataService.postView'),
+  };
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       providers: [
         UntypedFormBuilder,
         { provide: UserPreferencesService, useClass: UserPreferencesMock },
@@ -31,7 +31,7 @@ describe('ViewEditComponent', () => {
       ],
       imports: [MatAutocomplete, ViewEditComponent],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(ViewEditComponent);

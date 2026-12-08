@@ -1,5 +1,5 @@
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -14,8 +14,8 @@ describe('SearchWindowComponent', () => {
   let component: SearchWindowComponent;
   let fixture: ComponentFixture<SearchWindowComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [],
       providers: [
         { provide: AppConfigService, useValue: { getConfig } },
@@ -25,7 +25,7 @@ describe('SearchWindowComponent', () => {
         provideHttpClientTesting(),
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(SearchWindowComponent);
@@ -38,11 +38,12 @@ describe('SearchWindowComponent', () => {
   });
 
   it('should submitSearch logbook', () => {
-    const resetSpy = spyOn(component['searchScrollService'], 'reset');
+    const resetSpy = vi.spyOn(component['searchScrollService'], 'reset').mockReturnValue(undefined);
     const search = 'some';
     component.searchString = search;
     component.submitSearch();
-    expect(resetSpy).toHaveBeenCalledOnceWith(search);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
+    expect(resetSpy).toHaveBeenCalledWith(search);
     expect(component.searched).toEqual(search);
   });
 
@@ -50,10 +51,11 @@ describe('SearchWindowComponent', () => {
     component.logbookId = undefined;
     const search = 'some';
     component.searchString = search;
-    const emitSpy = spyOn(component.overviewSearch, 'emit');
-    const closeSearchSpy = spyOn(component, 'closeSearch');
+    const emitSpy = vi.spyOn(component.overviewSearch, 'emit').mockReturnValue(undefined);
+    const closeSearchSpy = vi.spyOn(component, 'closeSearch').mockReturnValue(undefined);
     component.submitSearch();
-    expect(emitSpy).toHaveBeenCalledOnceWith(search);
+    expect(emitSpy).toHaveBeenCalledTimes(1);
+    expect(emitSpy).toHaveBeenCalledWith(search);
     expect(closeSearchSpy).toHaveBeenCalled();
   });
 

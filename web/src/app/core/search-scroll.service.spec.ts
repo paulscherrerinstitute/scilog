@@ -28,8 +28,9 @@ describe('SearchScrollService', () => {
   });
 
   it('should reset', () => {
-    const setSearchSpy = spyOn<any>(service, 'setSearchString');
+    const setSearchSpy = vi.spyOn<any, any>(service, 'setSearchString').mockReturnValue(undefined);
     service.reset('some');
-    expect(setSearchSpy).toHaveBeenCalledOnceWith('some');
+    expect(setSearchSpy).toHaveBeenCalledTimes(1);
+    expect(setSearchSpy).toHaveBeenCalledWith('some');
   });
 });

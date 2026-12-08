@@ -1,3 +1,4 @@
+import type { MockedObject } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 
 import { AuthInterceptor } from './auth.interceptor';
@@ -5,20 +6,25 @@ import { ServerSettingsService } from '@shared/config/server-settings.service';
 import { ScicatAuthService } from './scicat-auth.service';
 import { HttpErrorResponse, HttpEvent, HttpHandler, HttpRequest } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
-import { of, throwError } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 
 describe('AuthInterceptor', () => {
-  let serverSettingsService: jasmine.SpyObj<ServerSettingsService>;
+  let serverSettingsService: MockedObject<
+    Pick<
+      ServerSettingsService,
+      'getServerAddress' | 'getSciCatServerAddress' | 'getScicatRocrateBaseUrl'
+    >
+  >;
 
   beforeEach(() => {
-    serverSettingsService = jasmine.createSpyObj<ServerSettingsService>('ServerSettingsService', [
-      'getServerAddress',
-      'getSciCatServerAddress',
-      'getScicatRocrateBaseUrl',
-    ]);
-    serverSettingsService.getServerAddress.and.returnValue('https://scilog-backend.psi.ch/api/v1/');
-    serverSettingsService.getSciCatServerAddress.and.returnValue('https://scicat-backend.psi.ch');
-    serverSettingsService.getScicatRocrateBaseUrl.and.returnValue('https://scicat-rocrate.psi.ch');
+    serverSettingsService = {
+      getServerAddress: vi.fn().mockName('ServerSettingsService.getServerAddress'),
+      getSciCatServerAddress: vi.fn().mockName('ServerSettingsService.getSciCatServerAddress'),
+      getScicatRocrateBaseUrl: vi.fn().mockName('ServerSettingsService.getScicatRocrateBaseUrl'),
+    };
+    serverSettingsService.getServerAddress.mockReturnValue('https://scilog-backend.psi.ch/api/v1/');
+    serverSettingsService.getSciCatServerAddress.mockReturnValue('https://scicat-backend.psi.ch');
+    serverSettingsService.getScicatRocrateBaseUrl.mockReturnValue('https://scicat-rocrate.psi.ch');
 
     TestBed.configureTestingModule({
       providers: [
@@ -38,36 +44,30 @@ describe('AuthInterceptor', () => {
     expect(interceptor).toBeTruthy();
   });
 
-  it('should append scicat token if request to scicat backend', (done: DoneFn) => {
+  it('should append scicat token if request to scicat backend', async () => {
     localStorage.setItem('scicat_token', 'test_scicat_token');
     const interceptor: AuthInterceptor = TestBed.inject(AuthInterceptor);
     const req = new HttpRequest('GET', 'https://scicat-backend.psi.ch/api/v3/datasets');
-    const next = jasmine.createSpyObj<HttpHandler>('HttpHandler', ['handle']);
-    next.handle.and.returnValue(of({} as HttpEvent<any>));
-    interceptor.intercept(req, next).subscribe({
-      next: (_httpEvent: HttpEvent<any>) => {
-        const reqArg = next.handle.calls.mostRecent().args[0];
-        expect(reqArg.headers.get('Authorization')).toBe('Bearer test_scicat_token');
-        done();
-      },
-      error: done.fail,
-    });
+    const next = {
+      handle: vi.fn().mockName('HttpHandler.handle'),
+    };
+    next.handle.mockReturnValue(of({} as HttpEvent<any>));
+    await firstValueFrom(interceptor.intercept(req, next));
+    const reqArg = vi.mocked(next.handle).mock.lastCall[0];
+    expect(reqArg.headers.get('Authorization')).toBe('Bearer test_scicat_token');
   });
 
-  it('should append scilog token if request is to scilog backend', (done: DoneFn) => {
+  it('should append scilog token if request is to scilog backend', async () => {
     localStorage.setItem('id_token', 'test_scilog_token');
     const interceptor: AuthInterceptor = TestBed.inject(AuthInterceptor);
     const req = new HttpRequest('GET', 'https://scilog-backend.psi.ch/api/v1');
-    const next = jasmine.createSpyObj<HttpHandler>('HttpHandler', ['handle']);
-    next.handle.and.returnValue(of({} as HttpEvent<any>));
-    interceptor.intercept(req, next).subscribe({
-      next: (_httpEvent: HttpEvent<any>) => {
-        const reqArg = next.handle.calls.mostRecent().args[0];
-        expect(reqArg.headers.get('Authorization')).toBe('Bearer test_scilog_token');
-        done();
-      },
-      error: done.fail,
-    });
+    const next = {
+      handle: vi.fn().mockName('HttpHandler.handle'),
+    };
+    next.handle.mockReturnValue(of({} as HttpEvent<any>));
+    await firstValueFrom(interceptor.intercept(req, next));
+    const reqArg = vi.mocked(next.handle).mock.lastCall[0];
+    expect(reqArg.headers.get('Authorization')).toBe('Bearer test_scilog_token');
   });
 
   describe('on a 401 from the SciLog backend', () => {
@@ -76,8 +76,10 @@ describe('AuthInterceptor', () => {
     function failWith401() {
       TestBed.overrideProvider(DOCUMENT, { useValue: { location } });
       const interceptor = TestBed.inject(AuthInterceptor);
-      const next = jasmine.createSpyObj<HttpHandler>('HttpHandler', ['handle']);
-      next.handle.and.returnValue(
+      const next = {
+        handle: vi.fn().mockName('HttpHandler.handle'),
+      };
+      next.handle.mockReturnValue(
         throwError(
           () => new HttpErrorResponse({ status: 401, url: 'https://scilog-backend.psi.ch/api/v1' }),
         ),
@@ -113,26 +115,25 @@ describe('AuthInterceptor', () => {
     });
   });
 
-  it('should append no token if request is to any other backend', (done: DoneFn) => {
+  it('should append no token if request is to any other backend', async () => {
     localStorage.setItem('id_token', 'test_scilog_token');
     localStorage.setItem('scicat_token', 'test_scicat_token');
     const interceptor: AuthInterceptor = TestBed.inject(AuthInterceptor);
     const req = new HttpRequest('GET', 'https://other-backend.psi.ch/api/v1');
-    const next = jasmine.createSpyObj<HttpHandler>('HttpHandler', ['handle']);
-    next.handle.and.returnValue(of({} as HttpEvent<any>));
-    interceptor.intercept(req, next).subscribe({
-      next: (_httpEvent: HttpEvent<any>) => {
-        const reqArg = next.handle.calls.mostRecent().args[0];
-        expect(reqArg.headers.get('Authorization')).toBeNull();
-        done();
-      },
-      error: done.fail,
-    });
+    const next = {
+      handle: vi.fn().mockName('HttpHandler.handle'),
+    };
+    next.handle.mockReturnValue(of({} as HttpEvent<any>));
+    await firstValueFrom(interceptor.intercept(req, next));
+    const reqArg = vi.mocked(next.handle).mock.lastCall[0];
+    expect(reqArg.headers.get('Authorization')).toBeNull();
   });
 
-  function handlerReturning401(url: string): jasmine.SpyObj<HttpHandler> {
-    const next = jasmine.createSpyObj<HttpHandler>('HttpHandler', ['handle']);
-    next.handle.and.returnValue(throwError(() => new HttpErrorResponse({ status: 401, url })));
+  function handlerReturning401(url: string): MockedObject<HttpHandler> {
+    const next = {
+      handle: vi.fn().mockName('HttpHandler.handle'),
+    };
+    next.handle.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401, url })));
     return next;
   }
 
@@ -146,7 +147,7 @@ describe('AuthInterceptor', () => {
     interceptor
       .intercept(new HttpRequest('GET', url), handlerReturning401(url))
       .subscribe({ error: () => undefined });
-    expect(scicatAuth.loggedIn()).toBeFalse();
+    expect(scicatAuth.loggedIn()).toBe(false);
     expect(localStorage.getItem('scicat_token')).toBeNull();
     // the user is not redirected; they reconnect to SciCat when they choose to
     expect(location.href).toEqual('');
@@ -162,7 +163,7 @@ describe('AuthInterceptor', () => {
     interceptor
       .intercept(new HttpRequest('POST', url, null), handlerReturning401(url))
       .subscribe({ error: () => undefined });
-    expect(scicatAuth.loggedIn()).toBeFalse();
+    expect(scicatAuth.loggedIn()).toBe(false);
     expect(localStorage.getItem('scicat_token')).toBeNull();
     // the user is not redirected; they reconnect to SciCat when they choose to
     expect(location.href).toEqual('');

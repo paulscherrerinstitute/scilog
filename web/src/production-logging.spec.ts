@@ -2,7 +2,11 @@ import { disableRoutineConsoleOutput } from './production-logging';
 
 describe('production console logging', () => {
   it('discards routine messages without forwarding their object arguments', () => {
-    const output = jasmine.createSpyObj<Console>('console', ['log', 'debug', 'info']);
+    const output = {
+      log: vi.fn().mockName('console.log'),
+      debug: vi.fn().mockName('console.debug'),
+      info: vi.fn().mockName('console.info'),
+    };
     const original = { log: output.log, debug: output.debug, info: output.info };
     disableRoutineConsoleOutput(output);
 
@@ -17,13 +21,13 @@ describe('production console logging', () => {
   });
 
   it('preserves warnings and errors', () => {
-    const output = jasmine.createSpyObj<Console>('console', [
-      'log',
-      'debug',
-      'info',
-      'warn',
-      'error',
-    ]);
+    const output = {
+      log: vi.fn().mockName('console.log'),
+      debug: vi.fn().mockName('console.debug'),
+      info: vi.fn().mockName('console.info'),
+      warn: vi.fn().mockName('console.warn'),
+      error: vi.fn().mockName('console.error'),
+    };
     const warn = output.warn;
     const error = output.error;
     disableRoutineConsoleOutput(output);
@@ -31,7 +35,10 @@ describe('production console logging', () => {
     output.warn('warning');
     output.error('error');
 
-    expect(warn).toHaveBeenCalledOnceWith('warning');
-    expect(error).toHaveBeenCalledOnceWith('error');
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    expect(warn).toHaveBeenCalledWith('warning');
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith('error');
   });
 });

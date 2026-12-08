@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { SearchComponent } from './search.component';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -12,8 +12,8 @@ describe('SearchComponent', () => {
   let component: SearchComponent;
   let fixture: ComponentFixture<SearchComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [BrowserAnimationsModule, SearchComponent],
       providers: [
         { provide: AppConfigService, useValue: { getConfig } },
@@ -21,7 +21,7 @@ describe('SearchComponent', () => {
         provideHttpClientTesting(),
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(SearchComponent);
@@ -34,7 +34,7 @@ describe('SearchComponent', () => {
   });
 
   it('should selectedSnippet', () => {
-    const emitSpy = spyOn(component.closed, 'emit');
+    const emitSpy = vi.spyOn(component.closed, 'emit').mockReturnValue(undefined);
     component.selectedSnippet('event');
     expect(emitSpy).toHaveBeenCalled();
     expect(component['scrollToElementService'].selectedItem).toEqual({

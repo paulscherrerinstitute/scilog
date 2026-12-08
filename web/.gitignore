@@ -69,5 +69,7 @@ src/assets/config.json
 /config.json
 
 # Browser test artifacts
+.vitest-attachments/
+__screenshots__/
 playwright-report/
 test-results/

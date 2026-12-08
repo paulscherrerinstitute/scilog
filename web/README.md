@@ -36,7 +36,8 @@ application side effects without passing their objects to the console.
 
 ## Running unit tests
 
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
+Run `ng test` to execute the unit tests with [Vitest](https://vitest.dev/) in Node.js
+using jsdom. Real browser workflows are covered by Playwright.
 
 ## Further help
 

@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { HotkeysComponent } from './hotkeys.component';
 import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
@@ -10,8 +10,8 @@ describe('HotkeysComponent', () => {
   let component: HotkeysComponent;
   let fixture: ComponentFixture<HotkeysComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [HotkeysComponent],
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: {} },
@@ -19,7 +19,7 @@ describe('HotkeysComponent', () => {
         { provide: AppConfigService, useValue: { getConfig } },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(HotkeysComponent);

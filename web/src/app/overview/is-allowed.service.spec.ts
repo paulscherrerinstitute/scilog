@@ -21,7 +21,7 @@ describe('IsAllowedService', () => {
 
   [
     { input: '2200-12-12T00:00:00Z', output: '' },
-    { input: '2023-12-12T00:00:00Z', output: jasmine.anything() },
+    { input: '2023-12-12T00:00:00Z', output: expect.anything() },
   ].forEach((t, i) => {
     it(`should test isNotExpired ${i}`, () => {
       service.snippet = { expiresAt: t.input };
@@ -59,7 +59,9 @@ describe('IsAllowedService', () => {
     },
   ].forEach((t, i) => {
     it(`should test isAnyEditAllowed ${i}`, () => {
-      spyOn<any>(service, 'otherEnabledMembers').and.returnValues(...t.input);
+      vi.spyOn<any, any>(service, 'otherEnabledMembers')
+        .mockReturnValueOnce(t.input[0])
+        .mockReturnValueOnce(t.input[1]);
       expect(service.isAnyEditAllowed()).toEqual(!t.output ? true : false);
       expect(service.tooltips.edit).toEqual(t.output);
     });
@@ -75,8 +77,8 @@ describe('IsAllowedService', () => {
   ].forEach((t, i) => {
     it(`should test cascadeExpiration ${i}`, () => {
       service.tooltips.expired = t.input.expired;
-      spyOn(service, 'isNotExpired').and.returnValue(t.input.check);
-      spyOn(service, 'isUserAllowed').and.returnValue(true);
+      vi.spyOn(service, 'isNotExpired').mockReturnValue(t.input.check);
+      vi.spyOn(service, 'isUserAllowed').mockReturnValue(true);
       service.tooltips.update = 'Update';
       expect(service['cascadeExpiration']('update')).toEqual(t.output === 'Expired' ? false : true);
       expect(service.tooltips.update).toEqual(t.output);
@@ -89,7 +91,9 @@ describe('IsAllowedService', () => {
     [false, 0],
   ].forEach((t, i) => {
     it(`should test canDelete ${i}`, () => {
-      const cascadeExpirationSpy = spyOn<any>(service, 'cascadeExpiration');
+      const cascadeExpirationSpy = vi
+        .spyOn<any, any>(service, 'cascadeExpiration')
+        .mockReturnValue(undefined);
       service.canDelete(t[0] as boolean);
       expect(cascadeExpirationSpy).toHaveBeenCalledTimes(t[1] as number);
     });
@@ -100,7 +104,9 @@ describe('IsAllowedService', () => {
     [false, 0],
   ].forEach((t, i) => {
     it(`should test canUpdate ${i}`, () => {
-      const cascadeExpirationSpy = spyOn<any>(service, 'cascadeExpiration');
+      const cascadeExpirationSpy = vi
+        .spyOn<any, any>(service, 'cascadeExpiration')
+        .mockReturnValue(undefined);
       service.canUpdate(t[0] as boolean);
       expect(cascadeExpirationSpy).toHaveBeenCalledTimes(t[1] as number);
     });

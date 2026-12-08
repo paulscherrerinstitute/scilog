@@ -34,7 +34,7 @@ import { Basesnippets } from '@model/basesnippets';
 import { Logbooks } from '@model/logbooks';
 import { Views } from '@model/views';
 import { map, startWith } from 'rxjs/operators';
-import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-settings.component';
+import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-validators';
 import { ViewDataService } from '@shared/remote-data.service';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatSelect, MatOption } from '@angular/material/select';

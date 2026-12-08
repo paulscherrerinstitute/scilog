@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ExportDialogComponent } from './export-dialog.component';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -9,7 +9,7 @@ import { of } from 'rxjs';
 import { AppConfigService } from 'src/app/app-config.service';
 
 const mockDialogRef = {
-  close: jasmine.createSpy('close'),
+  close: vi.fn().mockName('close'),
 };
 
 class NativeElementMock {
@@ -29,22 +29,25 @@ describe('ExportDialogComponent', () => {
   let component: ExportDialogComponent;
   let fixture: ComponentFixture<ExportDialogComponent>;
   let logbookItemDataSpy: any;
-  logbookItemDataSpy = jasmine.createSpyObj('LogbookItemDataService', [
-    'exportLogbook',
-    'exportELN',
-  ]);
+  logbookItemDataSpy = {
+    exportLogbook: vi.fn().mockName('LogbookItemDataService.exportLogbook'),
+    exportELN: vi.fn().mockName('LogbookItemDataService.exportELN'),
+  };
   const resolveExport = () =>
     of(new Blob(['data:image/png;base64,iVBORw0KGgoAAAANSUhE'], { type: 'image/png' })).toPromise();
-  logbookItemDataSpy.exportLogbook.and.callFake(resolveExport);
-  logbookItemDataSpy.exportELN.and.callFake(resolveExport);
-  const appConfigServiceSpy = jasmine.createSpyObj('AppConfigService', [
-    'getConfig',
-    'getScicatSettings',
-  ]);
-  appConfigServiceSpy.getConfig.and.returnValue({});
+  logbookItemDataSpy.exportLogbook.mockImplementation(resolveExport);
+  logbookItemDataSpy.exportELN.mockImplementation(resolveExport);
+  const appConfigServiceSpy = {
+    getConfig: vi.fn().mockName('AppConfigService.getConfig'),
+    getScicatSettings: vi.fn().mockName('AppConfigService.getScicatSettings'),
+  };
+  appConfigServiceSpy.getConfig.mockReturnValue({});
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-download');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue(undefined);
+    await TestBed.configureTestingModule({
       imports: [MatDialogModule, NoopAnimationsModule, ExportDialogComponent],
       providers: [
         { provide: MatDialogRef, useValue: mockDialogRef },
@@ -53,25 +56,25 @@ describe('ExportDialogComponent', () => {
         { provide: AppConfigService, useValue: appConfigServiceSpy },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
-    appConfigServiceSpy.getScicatSettings.and.returnValue(enabledScicatSettings);
+    appConfigServiceSpy.getScicatSettings.mockReturnValue(enabledScicatSettings);
     fixture = TestBed.createComponent(ExportDialogComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
   afterEach(() => {
-    logbookItemDataSpy.exportLogbook.and.callFake(resolveExport);
-    logbookItemDataSpy.exportLogbook.calls.reset();
-    logbookItemDataSpy.exportELN.and.callFake(resolveExport);
-    logbookItemDataSpy.exportELN.calls.reset();
-    mockDialogRef.close.calls.reset();
+    logbookItemDataSpy.exportLogbook.mockImplementation(resolveExport);
+    logbookItemDataSpy.exportLogbook.mockClear();
+    logbookItemDataSpy.exportELN.mockImplementation(resolveExport);
+    logbookItemDataSpy.exportELN.mockClear();
+    mockDialogRef.close.mockClear();
   });
 
   it('should create', () => {
-    spyOn(component, 'exportData');
+    vi.spyOn(component, 'exportData').mockReturnValue(undefined);
     expect(component).toBeTruthy();
     expect(component.exportData).toHaveBeenCalledTimes(0);
   });
@@ -83,9 +86,9 @@ describe('ExportDialogComponent', () => {
 
   it('should export to PDF and close the dialog', async () => {
     component['downloadLink'].nativeElement = new NativeElementMock();
-    spyOn(component['downloadLink'].nativeElement, 'click');
+    vi.spyOn(component['downloadLink'].nativeElement, 'click').mockReturnValue(undefined);
     const datePrefix = '2023-02-1';
-    spyOn(Date, 'now').and.returnValue(Date.parse(`${datePrefix}5`));
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(`${datePrefix}5`));
     await component.exportData('pdf');
     expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
     expect(component['downloadLink'].nativeElement.click).toHaveBeenCalledTimes(1);
@@ -96,10 +99,11 @@ describe('ExportDialogComponent', () => {
 
   it('should export to ELN and close the dialog', async () => {
     component['downloadLink'].nativeElement = new NativeElementMock();
-    spyOn(component['downloadLink'].nativeElement, 'click');
+    vi.spyOn(component['downloadLink'].nativeElement, 'click').mockReturnValue(undefined);
     component.config = { filter: { targetId: 'logbook-123' } };
     await component.exportData('eln');
-    expect(logbookItemDataSpy.exportELN).toHaveBeenCalledOnceWith('logbook-123');
+    expect(logbookItemDataSpy.exportELN).toHaveBeenCalledTimes(1);
+    expect(logbookItemDataSpy.exportELN).toHaveBeenCalledWith('logbook-123');
     expect(logbookItemDataSpy.exportLogbook).not.toHaveBeenCalled();
     expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
     expect(component['downloadLink'].nativeElement.click).toHaveBeenCalledTimes(1);
@@ -116,7 +120,7 @@ describe('ExportDialogComponent', () => {
       ],
       { type: 'application/json' },
     );
-    logbookItemDataSpy.exportELN.and.rejectWith(
+    logbookItemDataSpy.exportELN.mockRejectedValue(
       new HttpErrorResponse({ error: errorBody, status: 404, statusText: 'ignored' }),
     );
     component.config = { filter: { targetId: 'logbook-123' } };
@@ -132,7 +136,7 @@ describe('ExportDialogComponent', () => {
       status: 0,
       statusText: 'ignored',
     });
-    logbookItemDataSpy.exportELN.and.rejectWith(error);
+    logbookItemDataSpy.exportELN.mockRejectedValue(error);
     component.config = { filter: { targetId: 'logbook-123' } };
     await component.exportData('eln');
     expect(component.errMessage).toBe('Export failed: contact support if the problem persists.');
@@ -141,7 +145,7 @@ describe('ExportDialogComponent', () => {
   });
 
   it('should include the status code in the generic message when the body is not parseable', async () => {
-    logbookItemDataSpy.exportELN.and.rejectWith(
+    logbookItemDataSpy.exportELN.mockRejectedValue(
       new HttpErrorResponse({
         error: new Blob([], { type: 'text/html' }),
         status: 504,
@@ -158,36 +162,36 @@ describe('ExportDialogComponent', () => {
   });
 
   it('should enable SciCat export when scicat is fully configured', () => {
-    expect(component.scicatEnabled).toBeTrue();
+    expect(component.scicatEnabled).toBe(true);
   });
 
   it('should not enable SciCat export when scicat is not configured', () => {
-    appConfigServiceSpy.getScicatSettings.and.returnValue(undefined);
-    expect(component.scicatEnabled).toBeFalse();
+    appConfigServiceSpy.getScicatSettings.mockReturnValue(undefined);
+    expect(component.scicatEnabled).toBe(false);
   });
 
   it('should not enable SciCat export when the rocrate URL is missing', () => {
-    appConfigServiceSpy.getScicatSettings.and.returnValue({
+    appConfigServiceSpy.getScicatSettings.mockReturnValue({
       ...enabledScicatSettings,
       rocrateBaseURL: '',
     });
-    expect(component.scicatEnabled).toBeFalse();
+    expect(component.scicatEnabled).toBe(false);
   });
 
   it('should not enable SciCat export when the scicat lbBaseURL is missing', () => {
-    appConfigServiceSpy.getScicatSettings.and.returnValue({
+    appConfigServiceSpy.getScicatSettings.mockReturnValue({
       ...enabledScicatSettings,
       lbBaseURL: '',
     });
-    expect(component.scicatEnabled).toBeFalse();
+    expect(component.scicatEnabled).toBe(false);
   });
 
   it('should not enable SciCat export when the frontendBaseURL is missing', () => {
-    appConfigServiceSpy.getScicatSettings.and.returnValue({
+    appConfigServiceSpy.getScicatSettings.mockReturnValue({
       ...enabledScicatSettings,
       frontendBaseURL: '',
     });
-    expect(component.scicatEnabled).toBeFalse();
+    expect(component.scicatEnabled).toBe(false);
   });
 
   it('should render the error message in the template when an export fails', () => {
@@ -208,6 +212,6 @@ describe('ExportDialogComponent', () => {
       ['Export to PDF', 'Export to ELN', 'Export to SciCat'].includes(b.textContent!.trim()),
     );
     expect(exportButtons.length).toBe(3);
-    exportButtons.forEach((b) => expect(b.disabled).toBeTrue());
+    exportButtons.forEach((b) => expect(b.disabled).toBe(true));
   });
 });

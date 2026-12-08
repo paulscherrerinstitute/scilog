@@ -27,13 +27,13 @@ describe('AppConfigService', () => {
   });
 
   it('should load the config from the provided source', async () => {
-    spyOn(service['http'], 'get').and.returnValue(of(appConfig));
+    vi.spyOn(service['http'], 'get').mockReturnValue(of(appConfig));
     await service.loadAppConfig();
     expect(service['appConfig']).toEqual(appConfig);
   });
 
   it('should return the AppConfig object', async () => {
-    spyOn(service['http'], 'get').and.returnValue(of(appConfig));
+    vi.spyOn(service['http'], 'get').mockReturnValue(of(appConfig));
     await service.loadAppConfig();
     const config = service.getConfig();
     expect(config).toEqual(appConfig);

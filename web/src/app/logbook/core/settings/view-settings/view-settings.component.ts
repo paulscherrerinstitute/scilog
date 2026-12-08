@@ -1,12 +1,10 @@
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import { Component, ElementRef, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import {
-  AbstractControl,
   AsyncValidator,
   UntypedFormBuilder,
   UntypedFormControl,
   UntypedFormGroup,
-  ValidatorFn,
   Validators,
   FormsModule,
   ReactiveFormsModule,
@@ -44,43 +42,12 @@ import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatButton } from '@angular/material/button';
 import { ViewEditComponent } from './view-edit/view-edit.component';
-
-export function forbiddenNameValidator(nameRe: RegExp): ValidatorFn {
-  return (control: AbstractControl): { [key: string]: any } | null => {
-    const forbidden = nameRe.test(control.value);
-    return forbidden ? { forbiddenName: { value: control.value } } : null;
-  };
-}
-
-export function existingNameValidator(views: Views[]): ValidatorFn {
-  return (control: AbstractControl): { [key: string]: any } | null => {
-    const viewsForbidden = (view: Views) => view.name == control.value;
-    const forbidden = views.some(viewsForbidden);
-    // console.log(forbidden)
-    // console.log(views)
-    return forbidden ? { existingName: { value: control.value } } : null;
-  };
-}
-
-export function ownerGroupMemberValidator(groups: string[]): ValidatorFn {
-  return (control: AbstractControl): { [key: string]: any } | null => {
-    const forbidden = !groups.includes(control.value);
-    return forbidden ? { forbiddenGroup: { value: control.value } } : null;
-  };
-}
-
-export function accessGroupsMemberValidator(groups: string[], chips: string[]): ValidatorFn {
-  return (control: AbstractControl): { [key: string]: any } | null => {
-    const groupEntriesForbidden = (chip: string) => !groups.includes(chip);
-    const forbidden =
-      (control.value != null && control.value !== '' && !groups.includes(control.value)) ||
-      (chips.length > 0 && chips.some(groupEntriesForbidden));
-    console.log(typeof control.value);
-    console.log(control.value);
-    console.log(chips);
-    return forbidden ? { forbiddenGroup: { value: control.value } } : null;
-  };
-}
+import {
+  forbiddenNameValidator,
+  existingNameValidator,
+  ownerGroupMemberValidator,
+  accessGroupsMemberValidator,
+} from './view-validators';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,

@@ -80,20 +80,13 @@
           }
         },
         "test": {
-          "builder": "@angular/build:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "src/test.ts",
-            "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.spec.json",
-            "karmaConfig": "karma.conf.js",
-            "assets": ["src/favicon.png", "src/assets"],
-            "styles": [
-              "./node_modules/@angular/material/prebuilt-themes/indigo-pink.css",
-              "./node_modules/ckeditor5/dist/ckeditor5.css",
-              "src/styles.scss",
-              "src/app/theme.scss"
-            ],
-            "scripts": []
+            "buildTarget": "scilog:build:development",
+            "providersFile": "src/test-providers.ts",
+            "runnerConfig": "vitest.config.mts",
+            "setupFiles": ["src/test-setup.ts"]
           }
         },
         "lint": {

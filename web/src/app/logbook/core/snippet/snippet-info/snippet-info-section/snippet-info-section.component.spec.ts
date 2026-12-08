@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { SnippetInfoSectionComponent } from './snippet-info-section.component';
 
@@ -6,11 +6,11 @@ describe('SnippetInfoSectionComponent', () => {
   let component: SnippetInfoSectionComponent;
   let fixture: ComponentFixture<SnippetInfoSectionComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [SnippetInfoSectionComponent],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(SnippetInfoSectionComponent);

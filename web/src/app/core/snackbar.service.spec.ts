@@ -14,7 +14,7 @@ describe('SnackbarService', () => {
     });
     service = TestBed.inject(SnackbarService);
     matSnackbar = TestBed.inject(MatSnackBar);
-    spyOn(matSnackbar, 'open').and.stub();
+    vi.spyOn(matSnackbar, 'open').mockReturnValue(undefined);
   });
 
   it('should be created', () => {
@@ -50,7 +50,7 @@ describe('SnackbarService', () => {
       expect(matSnackbar.open).toHaveBeenCalledWith(
         'Invalid keys',
         'Dismiss',
-        jasmine.objectContaining({ panelClass: ['warning-snackbar'] }),
+        expect.objectContaining({ panelClass: ['warning-snackbar'] }),
       );
     });
   });

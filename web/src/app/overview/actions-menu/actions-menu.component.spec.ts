@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActionsMenuComponent } from './actions-menu.component';
 import { UserPreferencesService } from 'src/app/core/user-preferences.service';
 import { MatMenuModule } from '@angular/material/menu';
@@ -13,12 +13,12 @@ describe('ActionsMenuComponent', () => {
   let component: ActionsMenuComponent;
   let fixture: ComponentFixture<ActionsMenuComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [MatMenuModule, ActionsMenuComponent],
       providers: [{ provide: UserPreferencesService, useClass: UserPreferencesMock }],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(ActionsMenuComponent);
@@ -31,7 +31,9 @@ describe('ActionsMenuComponent', () => {
   });
 
   it('should enableActions', () => {
-    const isAllowedSpy = spyOn(component['isAllowedService'], 'isAnyEditAllowed');
+    const isAllowedSpy = vi
+      .spyOn(component['isAllowedService'], 'isAnyEditAllowed')
+      .mockReturnValue(undefined);
     component['enableActions']();
     expect(isAllowedSpy).toHaveBeenCalledTimes(1);
   });

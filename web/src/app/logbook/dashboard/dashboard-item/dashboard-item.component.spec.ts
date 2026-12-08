@@ -1,23 +1,25 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule } from '@angular/material/dialog';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { DashboardItemComponent } from './dashboard-item.component';
 import { ViewsService } from '@shared/views.service';
-import { ViewsServiceMock } from '../../../logbook/widgets/logbook-item/logbook-item.component.spec';
+import { ViewsServiceMock } from 'src/testing/logbook-mocks';
 
 describe('DashboardItemComponent', () => {
   let component: DashboardItemComponent;
   let fixture: ComponentFixture<DashboardItemComponent>;
   let viewsSpy: any;
-  viewsSpy = jasmine.createSpyObj('ViewsService', ['getLogbookViews']);
+  viewsSpy = {
+    getLogbookViews: vi.fn().mockName('ViewsService.getLogbookViews'),
+  };
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       providers: [{ provide: ViewsService, useClass: ViewsServiceMock }],
       imports: [MatDialogModule, RouterTestingModule, DashboardItemComponent],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(DashboardItemComponent);
