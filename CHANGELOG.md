@@ -1,3 +1,10 @@
+## [6.0.10](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.9...v6.0.10) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update dependency tar to v8.1.3 ([#1031](https://github.com/paulscherrerinstitute/scilog/issues/1031)) ([dd88aa3](https://github.com/paulscherrerinstitute/scilog/commit/dd88aa381fb7dddfaa5573f2c53242c708faef4a))
+
 ## [6.0.9](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.8...v6.0.9) (2026-12-07)
 
 
