@@ -24,7 +24,9 @@ Run `ng generate component component-name` to generate a new component. You can 
 
 Run `npm run build` for a development build, or
 `npm run build -- --configuration production` for a production build.
-Build artifacts are written to `dist/scilog/`.
+Build artifacts are written to `dist/scilog/`. The deployable browser bundle,
+including `index.html`, is in `dist/scilog/browser/`. Serve that browser directory;
+extracted third-party licenses are written to `dist/scilog/3rdpartylicenses.txt`.
 
 Production builds suppress browser `console.log`, `console.debug`, and
 `console.info` output before application bootstrap. Warnings and errors

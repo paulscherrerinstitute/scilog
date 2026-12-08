@@ -11,8 +11,7 @@ RUN --mount=type=bind,source=package.json,target=package.json \
     --mount=type=cache,target=/root/.npm,sharing=locked \
     npm ci --no-audit --no-fund
 
-# Production bundle. angular.json uses the legacy :browser builder, so
-# the output lands directly in dist/ (no browser/ subdirectory).
+# The application builder places the browser bundle in dist/browser/.
 FROM deps AS build
 
 COPY . .
@@ -38,7 +37,8 @@ CMD ["npm", "run", "test"]
 # as uid 101 and listens on 8080 instead of 80.
 FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS production
 
-COPY --from=build /frontend/dist/ /usr/share/nginx/html/
+COPY --from=build /frontend/dist/browser/ /usr/share/nginx/html/
+COPY --from=build /frontend/dist/3rdpartylicenses.txt /usr/share/nginx/html/
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 
 USER nginx
