@@ -1,5 +1,6 @@
+import type { MockedObject } from 'vitest';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
 import { RouterTestingModule } from '@angular/router/testing';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -16,8 +17,8 @@ describe('LoginComponent', () => {
   let component: LoginComponent;
   let fixture: ComponentFixture<LoginComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [RouterTestingModule, LoginComponent],
       providers: [
         UntypedFormBuilder,
@@ -29,7 +30,7 @@ describe('LoginComponent', () => {
         provideHttpClientTesting(),
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(LoginComponent);
@@ -51,7 +52,7 @@ describe('LoginComponent', () => {
       authURL: '/auth/foo',
     };
     component.appConfig.oAuth2Endpoint = endpoint;
-    const dispatchSpy = spyOn(component, 'redirectOIDC');
+    const dispatchSpy = vi.spyOn(component, 'redirectOIDC').mockReturnValue(undefined);
     console.log(`!!!!!     ${component.document.location.href}`);
     component.redirectOIDC('/auth/foo');
 
@@ -61,20 +62,20 @@ describe('LoginComponent', () => {
   });
 
   it('does not print the token to the console after a password login', async () => {
-    const log = spyOn(console, 'log');
-    spyOn(TestBed.inject(AuthService), 'login').and.returnValue(
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined);
+    vi.spyOn(TestBed.inject(AuthService), 'login').mockReturnValue(
       of({ email: 'a@b', password: 'secret', token: 'a-secret-token' }),
     );
-    spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     component.form.setValue({ email: 'a@b', password: 'secret' });
     await component.login();
-    expect(JSON.stringify(log.calls.allArgs())).not.toContain('a-secret-token');
+    expect(JSON.stringify(vi.mocked(log).mock.calls)).not.toContain('a-secret-token');
   });
 });
 
 describe('LoginComponent return address', () => {
-  let router: jasmine.SpyObj<Router>;
-  let authService: jasmine.SpyObj<AuthService>;
+  let router: MockedObject<Pick<Router, 'navigateByUrl'>>;
+  let authService: MockedObject<Pick<AuthService, 'login' | 'setSession'>>;
 
   function createComponent(queryParams: Record<string, string>) {
     TestBed.configureTestingModule({
@@ -96,9 +97,14 @@ describe('LoginComponent return address', () => {
   }
 
   beforeEach(() => {
-    router = jasmine.createSpyObj<Router>('Router', ['navigateByUrl']);
-    authService = jasmine.createSpyObj<AuthService>('AuthService', ['login', 'setSession']);
-    authService.login.and.returnValue(of({ token: 'a-token' }));
+    router = {
+      navigateByUrl: vi.fn().mockName('Router.navigateByUrl'),
+    };
+    authService = {
+      login: vi.fn().mockName('AuthService.login'),
+      setSession: vi.fn().mockName('AuthService.setSession'),
+    };
+    authService.login.mockReturnValue(of({ token: 'a-token' }));
   });
 
   async function loginWithPassword(queryParams: Record<string, string>) {

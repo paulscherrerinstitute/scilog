@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TaskComponent } from './task.component';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -11,8 +11,8 @@ describe('TaskComponent', () => {
   let component: TaskComponent;
   let fixture: ComponentFixture<TaskComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [TaskComponent],
       providers: [
         { provide: AppConfigService, useValue: { getConfig } },
@@ -20,7 +20,7 @@ describe('TaskComponent', () => {
         provideHttpClientTesting(),
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(TaskComponent);
@@ -34,28 +34,43 @@ describe('TaskComponent', () => {
   });
 
   it('should toggleTaskIsDone', () => {
-    const updateTaskSpy = spyOn(component['tasksService'], 'updateTask');
+    const updateTaskSpy = vi
+      .spyOn(component['tasksService'], 'updateTask')
+      .mockReturnValue(undefined);
     component.toggleTaskIsDone();
-    expect(updateTaskSpy).toHaveBeenCalledOnceWith({ isDone: true }, '123');
+    expect(updateTaskSpy).toHaveBeenCalledTimes(1);
+    expect(updateTaskSpy).toHaveBeenCalledWith({ isDone: true }, '123');
   });
 
   it('should deleteTask', () => {
-    const deleteTaskSpy = spyOn(component['tasksService'], 'deleteTask');
+    const deleteTaskSpy = vi
+      .spyOn(component['tasksService'], 'deleteTask')
+      .mockReturnValue(undefined);
     component.deleteTask();
-    expect(deleteTaskSpy).toHaveBeenCalledOnceWith('123');
+    expect(deleteTaskSpy).toHaveBeenCalledTimes(1);
+    expect(deleteTaskSpy).toHaveBeenCalledWith('123');
   });
 
   it('should deleteTask', () => {
-    const deleteTaskSpy = spyOn(component['tasksService'], 'deleteTask');
+    const deleteTaskSpy = vi
+      .spyOn(component['tasksService'], 'deleteTask')
+      .mockReturnValue(undefined);
     component.deleteTask();
-    expect(deleteTaskSpy).toHaveBeenCalledOnceWith('123');
+    expect(deleteTaskSpy).toHaveBeenCalledTimes(1);
+    expect(deleteTaskSpy).toHaveBeenCalledWith('123');
   });
 
   it('should isAllowed', () => {
-    const canUpdateSpy = spyOn(component['isActionAllowed'], 'canUpdate');
-    const canDeleteSpy = spyOn(component['isActionAllowed'], 'canDelete');
+    const canUpdateSpy = vi
+      .spyOn(component['isActionAllowed'], 'canUpdate')
+      .mockReturnValue(undefined);
+    const canDeleteSpy = vi
+      .spyOn(component['isActionAllowed'], 'canDelete')
+      .mockReturnValue(undefined);
     component.isAllowed();
-    expect(canUpdateSpy).toHaveBeenCalledOnceWith(false);
-    expect(canDeleteSpy).toHaveBeenCalledOnceWith(false);
+    expect(canUpdateSpy).toHaveBeenCalledTimes(1);
+    expect(canUpdateSpy).toHaveBeenCalledWith(false);
+    expect(canDeleteSpy).toHaveBeenCalledTimes(1);
+    expect(canDeleteSpy).toHaveBeenCalledWith(false);
   });
 });

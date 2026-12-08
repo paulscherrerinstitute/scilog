@@ -18,16 +18,8 @@ COPY . .
 
 RUN npm run build -- --configuration production --output-path=dist
 
-# Unit tests. Chromium is only needed by karma, so it lives in
-# this leaf stage instead of slowing down every production build.
+# Unit tests run in Node with jsdom; real browser workflows use Playwright.
 FROM deps AS test
-
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        chromium && \
-    rm -rf /var/lib/apt/lists/*
-
-ENV CHROME_BIN=/usr/bin/chromium
 
 COPY . .
 

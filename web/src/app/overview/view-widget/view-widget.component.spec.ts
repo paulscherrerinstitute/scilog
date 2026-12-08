@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ViewWidgetComponent } from './view-widget.component';
 
@@ -6,11 +6,11 @@ describe('ViewWidgetComponent', () => {
   let component: ViewWidgetComponent;
   let fixture: ComponentFixture<ViewWidgetComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [ViewWidgetComponent],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(ViewWidgetComponent);

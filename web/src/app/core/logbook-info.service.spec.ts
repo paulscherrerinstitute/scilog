@@ -1,3 +1,4 @@
+import type { MockedObject } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 
 import { LogbookInfoService } from './logbook-info.service';
@@ -8,7 +9,7 @@ import { LogbookDataService } from '@shared/remote-data.service';
 
 describe('LogbookInfoService', () => {
   let service: LogbookInfoService;
-  let viewsMock: jasmine.SpyObj<ViewsService>;
+  let viewsMock: MockedObject<ViewsService>;
   let logbookMock: Logbooks[] = [
     {
       name: 'LogbookName',
@@ -22,13 +23,15 @@ describe('LogbookInfoService', () => {
 
   beforeEach(() => {
     // dataServiceMock = new DataServiceMock();
-    dataserviceSpy = jasmine.createSpyObj('LogbookDataService', [
-      '_getAvailLogbooks',
-      '_getLogbookInfo',
-    ]);
-    dataserviceSpy._getAvailLogbooks.and.returnValue(logbookMock);
+    dataserviceSpy = {
+      _getAvailLogbooks: vi.fn().mockName('LogbookDataService._getAvailLogbooks'),
+      _getLogbookInfo: vi.fn().mockName('LogbookDataService._getLogbookInfo'),
+    };
+    dataserviceSpy._getAvailLogbooks.mockReturnValue(logbookMock);
 
-    viewsSpy = jasmine.createSpyObj('ViewsService', ['getLogbookViews']);
+    viewsSpy = {
+      getLogbookViews: vi.fn().mockName('ViewsService.getLogbookViews'),
+    };
 
     TestBed.configureTestingModule({
       providers: [
@@ -49,7 +52,7 @@ describe('LogbookInfoService', () => {
   });
 
   it('should request logbooks if no logbooks are available', () => {
-    spyOn(service, 'getAvailLogbooks');
+    vi.spyOn(service, 'getAvailLogbooks').mockReturnValue(undefined);
 
     service.availLogbooks;
     expect(service['_availLogbooks'].length).toEqual(0);
@@ -57,7 +60,7 @@ describe('LogbookInfoService', () => {
   });
 
   it('should update logbook info', () => {
-    spyOn(service, 'updateViews');
+    vi.spyOn(service, 'updateViews').mockReturnValue(undefined);
 
     expect(service['logbook']).toBeNull();
     expect(service['oldLogbookId']).toBeNull();

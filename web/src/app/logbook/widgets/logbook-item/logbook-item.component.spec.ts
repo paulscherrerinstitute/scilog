@@ -1,12 +1,8 @@
+import { ResizedDirective } from '@shared/directives/resized.directive';
+import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
 import { QueryParams, ViewsServiceMock } from 'src/testing/logbook-mocks';
-import {
-  ComponentFixture,
-  TestBed,
-  waitForAsync,
-  fakeAsync,
-  flushMicrotasks,
-  tick,
-} from '@angular/core/testing';
+import { SnippetComponent } from '../../core/snippet/snippet.component';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { LogbookItemComponent } from './logbook-item.component';
@@ -28,7 +24,7 @@ import { ChangeStreamNotification } from '@shared/changestreamnotification.model
 import { LogbookDataService } from '@shared/remote-data.service';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
 import { AppConfigService } from 'src/app/app-config.service';
-import { Component, Renderer2, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Renderer2, ChangeDetectionStrategy, input } from '@angular/core';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { CKEditorModule } from '@ckeditor/ckeditor5-angular';
 
@@ -70,6 +66,17 @@ class DatasourceAdapterMock {
 }
 
 describe('LogbookItemComponent', () => {
+  const originalWidth = window.innerWidth;
+  afterEach(() => {
+    window.innerWidth = originalWidth;
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   let views: ViewsServiceMock;
   let component: LogbookItemComponent;
   let fixture: ComponentFixture<LogbookItemComponent>;
@@ -123,31 +130,37 @@ describe('LogbookItemComponent', () => {
     selector: 'ckeditor',
     template: '',
   })
-  class CKEditorStubComponent {}
+  class CKEditorStubComponent {
+    config = input<unknown>();
+    editor = input<unknown>();
+    data = input<string>();
+  }
 
   const activatedRouteMock = {
     parent: { url: of(queryParams) },
     snapshot: { queryParams: { id: '1234' } },
   };
-  beforeEach(waitForAsync(() => {
-    viewsSpy = jasmine.createSpyObj('ViewsService', ['getLogbookViews']);
+  beforeEach(async () => {
+    viewsSpy = {
+      getLogbookViews: vi.fn().mockName('ViewsService.getLogbookViews'),
+    };
 
-    logbookItemDataServiceSpy = jasmine.createSpyObj('LogbookItemDataService', [
-      'uploadParagraph',
-      'getCount',
-    ]);
-    scrollServiceSpy = jasmine.createSpyObj('LogbookScrollService', [
-      'initialize',
-      'updateViewportEstimate',
-      'remove',
-      'appendToEOF',
-      'relax',
-      'prependToBOF',
-      'goToSnippetIndex',
-    ]);
-    scrollServiceSpy.appendToEOF.and.returnValue(of({}));
+    logbookItemDataServiceSpy = {
+      uploadParagraph: vi.fn().mockName('LogbookItemDataService.uploadParagraph'),
+      getCount: vi.fn().mockName('LogbookItemDataService.getCount'),
+    };
+    scrollServiceSpy = {
+      initialize: vi.fn().mockName('LogbookScrollService.initialize'),
+      updateViewportEstimate: vi.fn().mockName('LogbookScrollService.updateViewportEstimate'),
+      remove: vi.fn().mockName('LogbookScrollService.remove'),
+      appendToEOF: vi.fn().mockName('LogbookScrollService.appendToEOF'),
+      relax: vi.fn().mockName('LogbookScrollService.relax'),
+      prependToBOF: vi.fn().mockName('LogbookScrollService.prependToBOF'),
+      goToSnippetIndex: vi.fn().mockName('LogbookScrollService.goToSnippetIndex'),
+    };
+    scrollServiceSpy.appendToEOF.mockReturnValue(of({}));
 
-    TestBed.configureTestingModule({
+    await TestBed.configureTestingModule({
       imports: [MatDialogModule, BrowserAnimationsModule, LogbookItemComponent],
       providers: [
         MatSnackBarModule,
@@ -168,11 +181,11 @@ describe('LogbookItemComponent', () => {
       ],
     })
       .overrideComponent(LogbookItemComponent, {
-        add: { imports: [CKEditorStubComponent] },
-        remove: { imports: [CKEditorModule] },
+        add: { imports: [CKEditorStubComponent, ResizedStubDirective] },
+        remove: { imports: [CKEditorModule, ResizedDirective] },
       })
       .compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(LogbookItemComponent);
@@ -197,7 +210,9 @@ describe('LogbookItemComponent', () => {
 
   // PARSENOTIFICATION
   it('should parse new update notification', () => {
-    spyOn(component['logbookScrollService'], 'updateViewportEstimate');
+    vi.spyOn(component['logbookScrollService'], 'updateViewportEstimate').mockReturnValue(
+      undefined,
+    );
     let notificationMock: ChangeStreamNotification[] = [
       { operationType: 'update', content: { id: '123' } },
     ];
@@ -206,8 +221,8 @@ describe('LogbookItemComponent', () => {
   });
 
   it('does not publish the editor object graph to the console', () => {
-    const log = spyOn(console, 'log');
-    const editable = { parentElement: { insertBefore: jasmine.createSpy('insertBefore') } };
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined);
+    const editable = { parentElement: { insertBefore: vi.fn().mockName('insertBefore') } };
     const repository = {};
     const plugins = { get: () => repository };
     const editor = {
@@ -220,18 +235,18 @@ describe('LogbookItemComponent', () => {
       editing: { view: { focus: () => {} } },
     };
     component.onEditorReady(editor);
-    expect(log.calls.allArgs().some((args) => args.includes(plugins))).toBeFalse();
-    expect(repository['createUploadAdapter']).toEqual(jasmine.any(Function));
+    expect(vi.mocked(log).mock.calls.some((args) => args.includes(plugins))).toBe(false);
+    expect(repository['createUploadAdapter']).toEqual(expect.any(Function));
   });
 
   it('does not publish rendered components during a live insertion', async () => {
-    const log = spyOn(console, 'log');
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined);
     const children = [
       { snippet: { id: 'first', defaultOrder: 1 } },
       { snippet: { id: 'last', defaultOrder: 3 } },
     ];
-    spyOn(component.childSnippets, 'toArray').and.returnValue(children as any);
-    spyOn(component['logbookScrollService'], 'appendToEOF').and.resolveTo();
+    vi.spyOn(component.childSnippets, 'toArray').mockReturnValue(children as any);
+    vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockResolvedValue(undefined);
     component.forceScrollToEnd = false;
     await component.parseNotification({
       operationType: 'insert',
@@ -244,12 +259,12 @@ describe('LogbookItemComponent', () => {
         textcontent: 'new',
       },
     });
-    expect(log.calls.allArgs().some((args) => args.includes(children))).toBeFalse();
+    expect(vi.mocked(log).mock.calls.some((args) => args.includes(children))).toBe(false);
     expect(component['logbookScrollService'].appendToEOF).toHaveBeenCalled();
   });
 
   it('should parse new paragraph insert notification', () => {
-    spyOn(component['logbookScrollService'], 'appendToEOF');
+    vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockReturnValue(undefined);
     let notificationMock: ChangeStreamNotification[] = [
       {
         operationType: 'insert',
@@ -267,7 +282,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should not append paragraph if parentID does not match', () => {
-    spyOn(component['logbookScrollService'], 'appendToEOF');
+    vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockReturnValue(undefined);
     let notificationMock: ChangeStreamNotification[] = [
       {
         operationType: 'insert',
@@ -285,8 +300,8 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should append paragraph with tags', () => {
-    spyOn(component['logbookScrollService'], 'appendToEOF');
-    spyOn(component['tagService'], 'addTags');
+    vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockReturnValue(undefined);
+    vi.spyOn(component['tagService'], 'addTags').mockReturnValue(undefined);
     let notificationMock: ChangeStreamNotification[] = [
       {
         operationType: 'insert',
@@ -306,8 +321,8 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should not append paragraph without content', () => {
-    spyOn(component['logbookScrollService'], 'appendToEOF');
-    spyOn(component['logbookScrollService'], 'prependToBOF');
+    vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockReturnValue(undefined);
+    vi.spyOn(component['logbookScrollService'], 'prependToBOF').mockReturnValue(undefined);
     let notificationMock: ChangeStreamNotification[] = [{ operationType: 'insert', content: {} }];
     component.parseNotification(notificationMock[0]);
     expect(component['logbookScrollService'].appendToEOF).toHaveBeenCalledTimes(0);
@@ -315,7 +330,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should parse new image insert notification', () => {
-    spyOn(component['logbookScrollService'], 'appendToEOF');
+    vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockReturnValue(undefined);
 
     let notificationMock: ChangeStreamNotification[] = [
       {
@@ -328,11 +343,11 @@ describe('LogbookItemComponent', () => {
     expect(component['logbookScrollService'].appendToEOF).toHaveBeenCalledTimes(0);
   });
 
-  it('waits for a reply to render before attaching its quote, without duplicates', fakeAsync(() => {
+  it('waits for a reply to render before attaching its quote, without duplicates', async () => {
     const stream = new Subject<ChangeStreamNotification>();
     component['notificationService'].getNotification = () => stream;
     const scroll = component['logbookScrollService'];
-    spyOn(scroll, 'relax').and.resolveTo();
+    vi.spyOn(scroll, 'relax').mockResolvedValue(undefined);
     component.childSnippets.reset([]);
     let finishAppend: () => void;
     const reply = {
@@ -342,7 +357,7 @@ describe('LogbookItemComponent', () => {
       linkType: 'paragraph',
       subsnippets: [],
     };
-    spyOn(scroll, 'appendToEOF').and.callFake(
+    vi.spyOn(scroll, 'appendToEOF').mockImplementation(
       () =>
         new Promise<void>((resolve) => {
           finishAppend = () => {
@@ -358,15 +373,17 @@ describe('LogbookItemComponent', () => {
     stream.next({ operationType: 'insert', id: quote.id, content: quote });
     expect(scroll.relax).not.toHaveBeenCalled();
     finishAppend();
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     expect(reply.subsnippets).toEqual([quote]);
-  }));
+  });
 
-  it('attaches an early quote once, with updates and buffered deletion applied', fakeAsync(() => {
+  it('attaches an early quote once, with updates and buffered deletion applied', async () => {
     const stream = new Subject<ChangeStreamNotification>();
     component['notificationService'].getNotification = () => stream;
-    spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
-    const append = spyOn(component['logbookScrollService'], 'appendToEOF').and.resolveTo();
+    vi.spyOn(component['logbookScrollService'], 'relax').mockResolvedValue(undefined);
+    const append = vi
+      .spyOn(component['logbookScrollService'], 'appendToEOF')
+      .mockResolvedValue(undefined);
     component.childSnippets.reset([]);
     component.startNotificationManager();
     const child = {
@@ -389,16 +406,17 @@ describe('LogbookItemComponent', () => {
       subsnippets: [],
     };
     stream.next({ operationType: 'insert', id: parent.id, content: parent });
-    flushMicrotasks();
-    expect(append).toHaveBeenCalledOnceWith(parent);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(append).toHaveBeenCalledWith(parent);
     expect(parent.subsnippets).toEqual([
-      jasmine.objectContaining({ id: 'quote', textcontent: 'v2' }),
+      expect.objectContaining({ id: 'quote', textcontent: 'v2' }),
     ]);
     expect(component['pendingSubsnippets'].size).toBe(0);
-  }));
+  });
 
-  it('caps early children at 50 and expires them after five seconds without more notifications', fakeAsync(() => {
-    spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
+  it('caps early children at 50 and expires them after five seconds without more notifications', async () => {
+    vi.spyOn(component['logbookScrollService'], 'relax').mockResolvedValue(undefined);
     component.childSnippets.reset([]);
     const insert = (id: string) =>
       component.parseNotification({
@@ -412,43 +430,43 @@ describe('LogbookItemComponent', () => {
         },
       });
     for (let index = 0; index < 50; index++) void insert(`child-${index}`);
-    flushMicrotasks();
-    tick(1000);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1000);
     void insert('newest');
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     expect(component['pendingSubsnippets'].size).toBe(50);
-    expect(component['pendingSubsnippets'].has('child-0')).toBeFalse();
-    tick(3999);
+    expect(component['pendingSubsnippets'].has('child-0')).toBe(false);
+    await vi.advanceTimersByTimeAsync(3999);
     expect(component['pendingSubsnippets'].size).toBe(50);
     void insert('child-1'); // Duplicate delivery must not extend retention.
-    flushMicrotasks();
-    tick(1);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1);
     expect([...component['pendingSubsnippets'].keys()]).toEqual(['newest']);
-    tick(1000);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(component['pendingSubsnippets'].size).toBe(0);
-  }));
+  });
 
-  it('clears pending children and their timers on view change and destruction', fakeAsync(() => {
+  it('clears pending children and their timers on view change and destruction', async () => {
     const configs = new Subject<WidgetConfig[]>();
     component['views'].currentWidgetConfigs = configs;
-    spyOn(component, 'startNotificationManager');
-    logbookItemDataServiceSpy.getCount.and.resolveTo({ count: 0 });
+    vi.spyOn(component, 'startNotificationManager').mockReturnValue(undefined);
+    logbookItemDataServiceSpy.getCount.mockResolvedValue({ count: 0 });
     component.updateViewSubscription();
-    const remove = spyOn<any>(component, 'removePendingSubsnippet').and.callThrough();
+    const remove = vi.spyOn<any, any>(component, 'removePendingSubsnippet');
     component['bufferSubsnippet']({ id: 'old', parentId: 'missing' });
     configs.next(defaultConfig);
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     expect(component['pendingSubsnippets'].size).toBe(0);
     component['bufferSubsnippet']({ id: 'new', parentId: 'missing' });
     component.ngOnDestroy();
     expect(component['pendingSubsnippets'].size).toBe(0);
-    remove.calls.reset();
-    tick(5000);
+    remove.mockClear();
+    await vi.advanceTimersByTimeAsync(5000);
     expect(remove).not.toHaveBeenCalled();
-  }));
+  });
 
   it('fetches and attaches a buffered child moved to a rendered parent', async () => {
-    spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
+    vi.spyOn(component['logbookScrollService'], 'relax').mockResolvedValue(undefined);
     component.childSnippets.reset([]);
     const child = {
       id: 'moving-comment',
@@ -461,9 +479,9 @@ describe('LogbookItemComponent', () => {
     const parent = { id: 'rendered-parent', subsnippets: [] };
     component.childSnippets.reset([{ snippet: parent } as any]);
     const savedChild = { ...child, parentId: parent.id, textcontent: 'current' };
-    const fetchChild = spyOn(component['logbookItemDataService'], 'getBasesnippet').and.resolveTo(
-      savedChild,
-    );
+    const fetchChild = vi
+      .spyOn(component['logbookItemDataService'], 'getBasesnippet')
+      .mockResolvedValue(savedChild);
 
     await component.parseNotification({
       operationType: 'update',
@@ -471,14 +489,18 @@ describe('LogbookItemComponent', () => {
       content: { parentId: parent.id },
     });
 
-    expect(fetchChild).toHaveBeenCalledOnceWith(child.id);
+    expect(fetchChild).toHaveBeenCalledTimes(1);
+
+    expect(fetchChild).toHaveBeenCalledWith(child.id);
     expect(parent.subsnippets).toEqual([savedChild]);
     expect(component['pendingSubsnippets'].size).toBe(0);
   });
 
   it('updates and deletes an offscreen comment after its parent is loaded from the database', async () => {
-    spyOn(component['logbookScrollService'], 'relax').and.resolveTo();
-    spyOn(component['logbookScrollService'], 'updateViewportEstimate').and.resolveTo();
+    vi.spyOn(component['logbookScrollService'], 'relax').mockResolvedValue(undefined);
+    vi.spyOn(component['logbookScrollService'], 'updateViewportEstimate').mockResolvedValue(
+      undefined,
+    );
     component.childSnippets.reset([]);
     const child = {
       id: 'early-comment',
@@ -508,21 +530,22 @@ describe('LogbookItemComponent', () => {
     expect(parent.subsnippets).toEqual([]);
   });
 
-  it('serializes two logbook streams and continues after a rejected handler', fakeAsync(() => {
+  it('serializes two logbook streams and continues after a rejected handler', async () => {
     const first = new Subject<ChangeStreamNotification>();
     const second = new Subject<ChangeStreamNotification>();
     component.config = {
       ...component.config,
       filter: { ...component.config.filter, targetId: 'first', additionalLogbooks: ['second'] },
     };
-    const notifications = jasmine
-      .createSpy('getNotification')
-      .and.callFake((id: string) => (id === 'first' ? first : second));
+    const notifications = vi
+      .fn()
+      .mockName('getNotification')
+      .mockImplementation((id: string) => (id === 'first' ? first : second));
     component['notificationService'].getNotification = notifications;
     const events: string[] = [];
     let rejectFirst: (error: Error) => void;
-    spyOn(console, 'error');
-    spyOn(component, 'parseNotification').and.callFake((notification) => {
+    vi.spyOn(console, 'error').mockReturnValue(undefined);
+    vi.spyOn(component, 'parseNotification').mockImplementation((notification) => {
       events.push(notification.id);
       return notification.id === 'one'
         ? new Promise<void>((_resolve, reject) => {
@@ -536,16 +559,16 @@ describe('LogbookItemComponent', () => {
     first.next({ id: 'three' });
     expect(events).toEqual(['one']);
     rejectFirst(new Error('handler failed'));
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     expect(events).toEqual(['one', 'two', 'three']);
     expect(console.error).toHaveBeenCalledTimes(1);
     component.ngOnDestroy();
     second.next({ id: 'after-destroy' });
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     expect(events).toEqual(['one', 'two', 'three']);
-  }));
+  });
 
-  it('keeps healthy logbook notifications queued when another source errors', fakeAsync(() => {
+  it('keeps healthy logbook notifications queued when another source errors', async () => {
     const first = new Subject<ChangeStreamNotification>();
     const second = new Subject<ChangeStreamNotification>();
     component.config = {
@@ -556,13 +579,13 @@ describe('LogbookItemComponent', () => {
       id === 'first' ? first : second;
     let finishFirst!: () => void;
     const events: string[] = [];
-    spyOn(component, 'parseNotification').and.callFake((notification) => {
+    vi.spyOn(component, 'parseNotification').mockImplementation((notification) => {
       events.push(notification.id);
       return notification.id === 'one'
         ? new Promise<void>((resolve) => (finishFirst = resolve))
         : Promise.resolve();
     });
-    spyOn(console, 'error');
+    vi.spyOn(console, 'error').mockReturnValue(undefined);
     component.startNotificationManager();
     first.next({ id: 'one' });
     second.next({ id: 'two' });
@@ -571,17 +594,18 @@ describe('LogbookItemComponent', () => {
     second.next({ id: 'three' });
     expect(events).toEqual(['one']);
     finishFirst();
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     expect(events).toEqual(['one', 'two', 'three']);
-    expect(console.error).toHaveBeenCalledOnceWith(
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
       'Logbook notification stream failed',
       'first',
       error,
     );
     second.next({ id: 'four' });
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     expect(events).toEqual(['one', 'two', 'three', 'four']);
-  }));
+  });
 
   // FILTER
   it('should not filter comments', () => {
@@ -771,8 +795,8 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should submit PATCH message', () => {
-    spyOn(component['logbookItemDataService'], 'uploadParagraph');
-    spyOn(component, '_preparePatchPayload').and.returnValue(jasmine.any(Object));
+    vi.spyOn(component['logbookItemDataService'], 'uploadParagraph').mockReturnValue(undefined);
+    vi.spyOn(component, '_preparePatchPayload').mockReturnValue(expect.any(Object));
 
     let notificationMock: ChangeStreamNotification = {
       id: '123',
@@ -789,18 +813,18 @@ describe('LogbookItemComponent', () => {
     };
     component.submitContent(notificationMock);
     expect(component._preparePatchPayload).toHaveBeenCalledWith(
-      jasmine.any(Object),
-      jasmine.any(Object),
+      expect.any(Object),
+      expect.any(Object),
     );
     expect(component['logbookItemDataService'].uploadParagraph).toHaveBeenCalledWith(
-      jasmine.any(Object),
-      jasmine.any(String),
+      expect.any(Object),
+      expect.any(String),
     );
   });
 
   it('should submit POST message', () => {
-    spyOn(component['logbookItemDataService'], 'uploadParagraph');
-    spyOn(component, '_preparePostPayload').and.returnValue(jasmine.any(Object));
+    vi.spyOn(component['logbookItemDataService'], 'uploadParagraph').mockReturnValue(undefined);
+    vi.spyOn(component, '_preparePostPayload').mockReturnValue(expect.any(Object));
 
     let notificationMock: ChangeStreamNotification = {
       parentId: '123546',
@@ -817,11 +841,11 @@ describe('LogbookItemComponent', () => {
     component.submitContent(notificationMock);
 
     expect(component._preparePostPayload).toHaveBeenCalledWith(
-      jasmine.any(Object),
-      jasmine.any(Object),
+      expect.any(Object),
+      expect.any(Object),
     );
     expect(component['logbookItemDataService'].uploadParagraph).toHaveBeenCalledWith(
-      jasmine.any(Object),
+      expect.any(Object),
     );
   });
 
@@ -895,7 +919,7 @@ describe('LogbookItemComponent', () => {
     { input: [{ tags: ['c', 'd'] }, { excludeTags: ['d'] }], expected: 1 },
   ].forEach((t, i) => {
     it(`should delete logbook and update logbook count: ${i}`, () => {
-      spyOn(component['logbookScrollService'], 'remove');
+      vi.spyOn(component['logbookScrollService'], 'remove').mockReturnValue(undefined);
       let originalFilter = JSON.parse(JSON.stringify(component.config.filter));
       let notificationMock: ChangeStreamNotification = {
         operationType: 'update',
@@ -924,7 +948,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should submit POST edit message', () => {
-    spyOn(component['logbookItemDataService'], 'uploadParagraph');
+    vi.spyOn(component['logbookItemDataService'], 'uploadParagraph').mockReturnValue(undefined);
     const notificationMock: ChangeStreamNotification = {
       id: '123',
       parentId: '456',
@@ -947,19 +971,19 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should find the postion', async () => {
-    const snippetMock = jasmine.createSpyObj('SnippetComponent', {}, { snippet: { id: '123' } });
-    spyOn(component['childSnippets'], 'toArray').and.returnValue([snippetMock]);
+    const snippetMock = {
+      snippet: { id: '123' },
+    } as SnippetComponent;
+    vi.spyOn(component['childSnippets'], 'toArray').mockReturnValue([snippetMock]);
     const notificationMock: ChangeStreamNotification = { parentId: '123' };
     expect(component.findPos(notificationMock, 'id', 'parentId')[0]).toEqual(0);
   });
 
   it('should append subsnippets', async () => {
-    const snippetMock = jasmine.createSpyObj(
-      'SnippetComponent',
-      {},
-      { snippet: { id: '123', updatedBy: 'aFiringUser' } },
-    );
-    spyOn(component['childSnippets'], 'toArray').and.returnValue([snippetMock]);
+    const snippetMock = {
+      snippet: { id: '123', updatedBy: 'aFiringUser' },
+    } as SnippetComponent;
+    vi.spyOn(component['childSnippets'], 'toArray').mockReturnValue([snippetMock]);
     const notificationMock: ChangeStreamNotification = {
       content: { parentId: '123', snippetType: 'edit' },
     };
@@ -968,13 +992,11 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should append grand subsnippets', async () => {
-    const snippetMock = jasmine.createSpyObj(
-      'SnippetComponent',
-      {},
-      { snippet: { subsnippets: [{}] } },
-    );
-    spyOn(component, 'findPos').and.returnValue([0, 0]);
-    spyOn(component['childSnippets'], 'toArray').and.returnValue([snippetMock]);
+    const snippetMock = {
+      snippet: { subsnippets: [{}] },
+    } as SnippetComponent;
+    vi.spyOn(component, 'findPos').mockReturnValue([0, 0]);
+    vi.spyOn(component['childSnippets'], 'toArray').mockReturnValue([snippetMock]);
     const notificationMock: ChangeStreamNotification = {
       content: { parentId: '123', snippetType: 'edit' },
     };
@@ -983,7 +1005,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should parse new edit notification', () => {
-    spyOn(component, 'fireEditCondition');
+    vi.spyOn(component, 'fireEditCondition').mockReturnValue(undefined);
     const notificationMock: ChangeStreamNotification = {
       operationType: 'insert',
       content: { snippetType: 'edit' },
@@ -1017,8 +1039,10 @@ describe('LogbookItemComponent', () => {
         },
       };
       component.editorRef = { nativeElement: { offsetHeight: t.input[1] } };
-      const updateViewHeightsSpy = spyOn(component, 'updateViewHeights').and.callFake(() => true);
-      const isMobileSpy = spyOn(component, 'isMobile').and.callThrough();
+      const updateViewHeightsSpy = vi
+        .spyOn(component, 'updateViewHeights')
+        .mockImplementation(() => true);
+      const isMobileSpy = vi.spyOn(component, 'isMobile');
       if (i === 3) window.innerWidth = 10;
       component.onResized();
       expect(updateViewHeightsSpy).toHaveBeenCalledTimes(t.output);
@@ -1050,17 +1074,21 @@ describe('LogbookItemComponent', () => {
 
   ['start', 'end'].forEach((t) => {
     it(`should test scrollTo ${t}`, async () => {
-      spyOn(component['logbookItemDataService'], 'getCount').and.resolveTo({ count: 10 });
-      const goToSnippetIndexSpy = spyOn(component['logbookScrollService'], 'goToSnippetIndex');
+      vi.spyOn(component['logbookItemDataService'], 'getCount').mockResolvedValue({ count: 10 });
+      const goToSnippetIndexSpy = vi
+        .spyOn(component['logbookScrollService'], 'goToSnippetIndex')
+        .mockReturnValue(undefined);
       await component['scrollTo'](t as 'start' | 'end');
       expect(goToSnippetIndexSpy).toHaveBeenCalled();
-      expect(goToSnippetIndexSpy.calls.mostRecent().args[0]).toEqual(t === 'end' ? 9 : 0);
+      expect(vi.mocked(goToSnippetIndexSpy).mock.lastCall[0]).toEqual(t === 'end' ? 9 : 0);
     });
   });
 
   ['start', 'end'].forEach((t) => {
     it(`should test isAt ${t}`, () => {
-      const stillToScrollToEndSpy = spyOn<any>(component, 'stillToScrollToEnd');
+      const stillToScrollToEndSpy = vi
+        .spyOn<any, any>(component, 'stillToScrollToEnd')
+        .mockReturnValue(undefined);
       component.isAt(t as 'start' | 'end');
       expect(stillToScrollToEndSpy).toHaveBeenCalledTimes(t === 'end' ? 1 : 0);
     });
@@ -1073,24 +1101,27 @@ describe('LogbookItemComponent', () => {
     { position: 'start', scrollPosition: undefined },
   ].forEach((t, i) => {
     it(`should test scrollOnClickTo ${t.position}:${i}`, () => {
-      spyOnProperty(component['logbookScrollService'], 'isEOF', 'get').and.returnValue(
-        t.scrollPosition,
-      );
-      spyOnProperty(component['logbookScrollService'], 'isBOF', 'get').and.returnValue(
-        t.scrollPosition,
-      );
-      const scrollWindowToSpy = spyOn<any>(component, 'scrollWindowTo').and.callFake(() => true);
-      const scrollToSpy = spyOn<any>(component, 'scrollTo').and.callFake(() => true);
+      vi.spyOn(component['logbookScrollService'], 'isEOF', 'get').mockReturnValue(t.scrollPosition);
+      vi.spyOn(component['logbookScrollService'], 'isBOF', 'get').mockReturnValue(t.scrollPosition);
+      const scrollWindowToSpy = vi
+        .spyOn<any, any>(component, 'scrollWindowTo')
+        .mockImplementation(() => true);
+      const scrollToSpy = vi.spyOn<any, any>(component, 'scrollTo').mockImplementation(() => true);
       const scroll = component['logbookScrollService'];
-      const align = spyOn<any>(scroll, 'alignSearchAnchor').and.resolveTo();
+      const align = vi.spyOn<any, any>(scroll, 'alignSearchAnchor').mockResolvedValue(undefined);
       void scroll.anchorSearchResult('selected');
-      align.calls.reset();
-      const clearAnchor = spyOn(scroll, 'clearSearchAnchor').and.callThrough();
+      align.mockClear();
+      const clearAnchor = vi.spyOn(scroll, 'clearSearchAnchor');
       component.scrollOnClickTo(t.position as 'end' | 'start');
       expect(clearAnchor).toHaveBeenCalledTimes(1);
       expect(scroll['searchAnchor']).toBeNull();
-      if (t.scrollPosition) expect(scrollWindowToSpy).toHaveBeenCalledOnceWith(t.position);
-      else expect(scrollToSpy).toHaveBeenCalledOnceWith(t.position);
+      if (t.scrollPosition) {
+        expect(scrollWindowToSpy).toHaveBeenCalledTimes(1);
+        expect(scrollWindowToSpy).toHaveBeenCalledWith(t.position);
+      } else {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+        expect(scrollToSpy).toHaveBeenCalledWith(t.position);
+      }
     });
   });
 
@@ -1101,9 +1132,9 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should open dialog with or without last', () => {
-    const dialogOpenMock = spyOn(component.dialog, 'open');
+    const dialogOpenMock = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
     component.openDialog();
-    expect(dialogOpenMock.calls.mostRecent().args[1].data['defaultTags']).toEqual(undefined);
+    expect(vi.mocked(dialogOpenMock).mock.lastCall[1].data['defaultTags']).toEqual(undefined);
   });
 
   it('should scrollToElement', async () => {
@@ -1114,45 +1145,50 @@ describe('LogbookItemComponent', () => {
       event: { id: _id },
       config: config,
     });
-    const getIndexSpy = spyOn(component['logbookItemDataService'], 'getIndex');
+    const getIndexSpy = vi
+      .spyOn(component['logbookItemDataService'], 'getIndex')
+      .mockReturnValue(undefined);
     component['scrollToElement']();
     fixture.detectChanges();
     expect(getIndexSpy).toHaveBeenCalledWith(_id, componentConfig);
   });
 
-  it('ignores a superseded search index lookup', fakeAsync(() => {
+  it('ignores a superseded search index lookup', async () => {
     const selections = new Subject();
     component['scrollToElementService'].$selectedItem = selections;
     let resolveOlder!: (index: number) => void;
     const older = new Promise<number>((resolve) => (resolveOlder = resolve));
-    spyOn(component['logbookItemDataService'], 'getIndex').and.returnValues(
-      older,
-      Promise.resolve(119),
-    );
-    const jump = spyOn(component, 'goToSnippetIndex').and.resolveTo();
-    const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    vi.spyOn(component['logbookItemDataService'], 'getIndex')
+      .mockReturnValueOnce(older)
+      .mockReturnValueOnce(Promise.resolve(119));
+    const jump = vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
+    const anchor = vi
+      .spyOn(component['logbookScrollService'], 'anchorSearchResult')
+      .mockResolvedValue(undefined);
     component['scrollToElement']();
 
     selections.next({ event: { id: 'older' }, config: component.config });
     selections.next({ event: { id: 'newer' }, config: component.config });
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     resolveOlder(248);
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
 
-    expect(jump.calls.allArgs().map(([index]) => index)).toEqual([119]);
-    expect(anchor.calls.allArgs()).toEqual([['newer']]);
-  }));
+    expect(vi.mocked(jump).mock.calls.map(([index]) => index)).toEqual([119]);
+    expect(vi.mocked(anchor).mock.calls).toEqual([['newer']]);
+  });
 
   ['wheel', 'pointerdown', 'keydown', 'other timeline'].forEach((reason) => {
-    it(`cancels a pending lookup on ${reason}`, fakeAsync(() => {
+    it(`cancels a pending lookup on ${reason}`, async () => {
       const selections = new Subject();
       component['scrollToElementService'].$selectedItem = selections;
       let finish!: (index: number) => void;
-      spyOn(component['logbookItemDataService'], 'getIndex').and.returnValue(
+      vi.spyOn(component['logbookItemDataService'], 'getIndex').mockReturnValue(
         new Promise<number>((resolve) => (finish = resolve)),
       );
-      const jump = spyOn(component, 'goToSnippetIndex').and.resolveTo();
-      const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+      const jump = vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
+      const anchor = vi
+        .spyOn(component['logbookScrollService'], 'anchorSearchResult')
+        .mockResolvedValue(undefined);
       component['scrollToElement']();
       selections.next({ event: { id: 'selected' }, config: component.config });
       if (reason === 'other timeline') {
@@ -1161,70 +1197,80 @@ describe('LogbookItemComponent', () => {
         component.snippetContainerRef.nativeElement.dispatchEvent(new Event(reason));
       }
       finish(119);
-      flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(0);
       expect(jump).not.toHaveBeenCalled();
       expect(anchor).not.toHaveBeenCalled();
-    }));
+    });
   });
 
-  it('does not restore an anchor after interaction during a pending jump', fakeAsync(() => {
+  it('does not restore an anchor after interaction during a pending jump', async () => {
     const selections = new Subject();
     component['scrollToElementService'].$selectedItem = selections;
-    spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(119);
+    vi.spyOn(component['logbookItemDataService'], 'getIndex').mockResolvedValue(119);
     let finish!: () => void;
-    spyOn(component, 'goToSnippetIndex').and.returnValue(
+    vi.spyOn(component, 'goToSnippetIndex').mockReturnValue(
       new Promise<void>((resolve) => (finish = resolve)),
     );
-    const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    const anchor = vi
+      .spyOn(component['logbookScrollService'], 'anchorSearchResult')
+      .mockResolvedValue(undefined);
     component['scrollToElement']();
     selections.next({ event: { id: 'selected' }, config: component.config });
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     component.cancelSearchJump();
     finish();
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     expect(anchor).not.toHaveBeenCalled();
-  }));
+  });
 
-  it('does not start an old end jump after a newer search selection', fakeAsync(() => {
+  it('does not start an old end jump after a newer search selection', async () => {
     let finishCount!: (value: { count: number }) => void;
-    spyOn(component['logbookItemDataService'], 'getCount').and.returnValue(
-      new Promise<{ count: number }>((resolve) => (finishCount = resolve)),
+    vi.spyOn(component['logbookItemDataService'], 'getCount').mockReturnValue(
+      new Promise<{
+        count: number;
+      }>((resolve) => (finishCount = resolve)),
     );
-    const jump = spyOn(component['logbookScrollService'], 'goToSnippetIndex').and.resolveTo();
+    const jump = vi
+      .spyOn(component['logbookScrollService'], 'goToSnippetIndex')
+      .mockResolvedValue(undefined);
     void component['scrollTo']('end');
     const selections = new Subject();
     component['scrollToElementService'].$selectedItem = selections;
-    spyOn(component['logbookItemDataService'], 'getIndex').and.resolveTo(119);
-    spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    vi.spyOn(component['logbookItemDataService'], 'getIndex').mockResolvedValue(119);
+    vi.spyOn(component['logbookScrollService'], 'anchorSearchResult').mockResolvedValue(undefined);
     component['scrollToElement']();
     selections.next({ event: { id: 'newer' }, config: component.config });
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     finishCount({ count: 320 });
-    flushMicrotasks();
-    expect(jump.calls.allArgs().map(([index]) => index)).toEqual([119]);
-  }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.mocked(jump).mock.calls.map(([index]) => index)).toEqual([119]);
+  });
 
-  it('does not restore an older anchor when its jump completes last', fakeAsync(() => {
+  it('does not restore an older anchor when its jump completes last', async () => {
     const selections = new Subject();
     component['scrollToElementService'].$selectedItem = selections;
-    spyOn(component['logbookItemDataService'], 'getIndex').and.returnValues(
-      Promise.resolve(248),
-      Promise.resolve(119),
-    );
+    vi.spyOn(component['logbookItemDataService'], 'getIndex')
+      .mockReturnValueOnce(Promise.resolve(248))
+      .mockReturnValueOnce(Promise.resolve(119));
     let finishOlder!: () => void;
     const older = new Promise<void>((resolve) => (finishOlder = resolve));
-    const jump = spyOn(component, 'goToSnippetIndex').and.returnValues(older, Promise.resolve());
-    const anchor = spyOn(component['logbookScrollService'], 'anchorSearchResult').and.resolveTo();
+    const jump = vi
+      .spyOn(component, 'goToSnippetIndex')
+      .mockReturnValueOnce(older)
+      .mockReturnValueOnce(Promise.resolve());
+    const anchor = vi
+      .spyOn(component['logbookScrollService'], 'anchorSearchResult')
+      .mockResolvedValue(undefined);
     component['scrollToElement']();
 
     selections.next({ event: { id: 'older' }, config: component.config });
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     selections.next({ event: { id: 'newer' }, config: component.config });
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
     finishOlder();
-    flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
 
-    expect(jump.calls.allArgs().map(([index]) => index)).toEqual([248, 119]);
-    expect(anchor.calls.allArgs()).toEqual([['newer']]);
-  }));
+    expect(vi.mocked(jump).mock.calls.map(([index]) => index)).toEqual([248, 119]);
+    expect(vi.mocked(anchor).mock.calls).toEqual([['newer']]);
+  });
 });

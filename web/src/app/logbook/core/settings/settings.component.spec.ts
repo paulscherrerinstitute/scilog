@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
 import { SettingsComponent } from './settings.component';
@@ -11,11 +11,12 @@ describe('SettingsComponent', () => {
 
   @Component({
     changeDetection: ChangeDetectionStrategy.Eager,
+    template: '',
   })
   class DummyComponent {}
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [SettingsComponent],
       providers: [
         { provide: MatDialogRef, useValue: {} },
@@ -30,7 +31,7 @@ describe('SettingsComponent', () => {
         ]),
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(SettingsComponent);

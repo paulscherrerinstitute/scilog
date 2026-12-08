@@ -21,12 +21,12 @@ describe('CanDeactivateGuard', () => {
   });
 
   it('should return true on back', () => {
-    spyOn(window, 'confirm').and.returnValue(true);
-    expect(service.canDeactivate({ canDeactivate: () => false })).toBeTrue();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    expect(service.canDeactivate({ canDeactivate: () => false })).toBe(true);
   });
 
   it('should return false on back', () => {
-    spyOn(window, 'confirm').and.returnValue(false);
-    expect(service.canDeactivate({ canDeactivate: () => false })).toBeFalse();
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(service.canDeactivate({ canDeactivate: () => false })).toBe(false);
   });
 });

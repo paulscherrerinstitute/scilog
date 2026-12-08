@@ -15,9 +15,16 @@ describe('ChangeStreamService', () => {
   let serverSpy: any;
   let changeSpy: any;
 
-  snackSpy = jasmine.createSpyObj('SnackbarService', ['showServerMessage', 'hideServerMessage']);
-  serverSpy = jasmine.createSpyObj('ServerSettingsService', ['getSocketAdress']);
-  changeSpy = jasmine.createSpyObj('ChangeStreamService', ['startWebsocket']);
+  snackSpy = {
+    showServerMessage: vi.fn().mockName('SnackbarService.showServerMessage'),
+    hideServerMessage: vi.fn().mockName('SnackbarService.hideServerMessage'),
+  };
+  serverSpy = {
+    getSocketAdress: vi.fn().mockName('ServerSettingsService.getSocketAdress'),
+  };
+  changeSpy = {
+    startWebsocket: vi.fn().mockName('ChangeStreamService.startWebsocket'),
+  };
 
   beforeEach(async () => {
     TestBed.configureTestingModule({

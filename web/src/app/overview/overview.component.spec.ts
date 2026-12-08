@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
 import { MatCardType, OverviewComponent } from './overview.component';
@@ -37,7 +37,8 @@ class ToolbarStubComponent {}
   template: '',
 })
 class OverviewScrollStubComponent {
-  @Input() config: WidgetItemConfig;
+  @Input()
+  config: WidgetItemConfig;
 }
 
 describe('OverviewComponent', () => {
@@ -47,27 +48,34 @@ describe('OverviewComponent', () => {
   let logbookDataSpy: any;
   let cookiesSpy: any;
 
-  logbookInfoSpy = jasmine.createSpyObj('LogbookInfoService', ['logbookInfo', 'getAvailLogbooks']);
-  logbookInfoSpy.logbookInfo.and.returnValue([]);
+  logbookInfoSpy = {
+    logbookInfo: vi.fn().mockName('LogbookInfoService.logbookInfo'),
+    getAvailLogbooks: vi.fn().mockName('LogbookInfoService.getAvailLogbooks'),
+  };
+  logbookInfoSpy.logbookInfo.mockReturnValue([]);
 
-  logbookDataSpy = jasmine.createSpyObj('LogbookDataService', ['deleteLogbook']);
-  logbookDataSpy.deleteLogbook.and.returnValue(of({}));
+  logbookDataSpy = {
+    deleteLogbook: vi.fn().mockName('LogbookDataService.deleteLogbook'),
+  };
+  logbookDataSpy.deleteLogbook.mockReturnValue(of({}));
 
-  cookiesSpy = jasmine.createSpyObj('CookieService', ['lastLogbook']);
-  cookiesSpy.lastLogbook.and.returnValue([]);
-  const tableSpy = jasmine.createSpyObj('OverviewTableComponent', [
-    'reloadLogbooks',
-    'afterLogbookEdit',
-  ]);
-  const scrollSpy = jasmine.createSpyObj('OverviewScrollComponent', [
-    'reloadLogbooks',
-    'afterLogbookEdit',
-  ]);
+  cookiesSpy = {
+    lastLogbook: vi.fn().mockName('CookieService.lastLogbook'),
+  };
+  cookiesSpy.lastLogbook.mockReturnValue([]);
+  const tableSpy = {
+    reloadLogbooks: vi.fn().mockName('OverviewTableComponent.reloadLogbooks'),
+    afterLogbookEdit: vi.fn().mockName('OverviewTableComponent.afterLogbookEdit'),
+  };
+  const scrollSpy = {
+    reloadLogbooks: vi.fn().mockName('OverviewScrollComponent.reloadLogbooks'),
+    afterLogbookEdit: vi.fn().mockName('OverviewScrollComponent.afterLogbookEdit'),
+  };
 
   const returnEmpty = () => ({});
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [MatDialogModule, BrowserAnimationsModule, OverviewComponent],
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: {} },
@@ -89,43 +97,48 @@ describe('OverviewComponent', () => {
         add: { imports: [ToolbarStubComponent, OverviewScrollStubComponent] },
       })
       .compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(OverviewComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
-    component.overviewTable = tableSpy;
-    component.overviewSroll = scrollSpy;
+    component.overviewTable = tableSpy as unknown as OverviewComponent['overviewTable'];
+    component.overviewSroll = scrollSpy as unknown as OverviewComponent['overviewSroll'];
   });
 
   it('should create', () => {
     expect(component).toBeTruthy();
   });
 
-  [
-    ['logbook-module', scrollSpy.reloadLogbooks, 'add', true],
-    ['logbook-module', scrollSpy.afterLogbookEdit, 'edit', false],
-    ['logbook-headline', tableSpy.reloadLogbooks, 'add', true],
-    ['logbook-headline', tableSpy.afterLogbookEdit, 'edit', false],
-  ].forEach((t, i) => {
+  (
+    [
+      ['logbook-module', scrollSpy.reloadLogbooks, 'add', true],
+      ['logbook-module', scrollSpy.afterLogbookEdit, 'edit', false],
+      ['logbook-headline', tableSpy.reloadLogbooks, 'add', true],
+      ['logbook-headline', tableSpy.afterLogbookEdit, 'edit', false],
+    ] as const
+  ).forEach((t, i) => {
     it(`should test reloadData ${i}`, async () => {
-      t[1].calls.reset();
+      t[1].mockClear();
       component.matCardType = t[0];
       await component['reloadData']({ id: '1' }, t[2]);
       expect(t[1]).toHaveBeenCalledTimes(1);
     });
   });
 
-  [
-    ['logbook-module', scrollSpy],
-    ['logbook-headline', tableSpy],
-  ].forEach((t, i) => {
+  (
+    [
+      ['logbook-module', scrollSpy],
+      ['logbook-headline', tableSpy],
+    ] as const
+  ).forEach((t, i) => {
     it(`should test setSearch ${i}`, async () => {
-      t[1].reloadLogbooks.calls.reset();
+      t[1].reloadLogbooks.mockClear();
       component.matCardType = t[0] as MatCardType;
       await component.setSearch('abc');
-      expect(t[1].reloadLogbooks).toHaveBeenCalledOnceWith(true, 'abc');
+      expect(t[1].reloadLogbooks).toHaveBeenCalledTimes(1);
+      expect(t[1].reloadLogbooks).toHaveBeenCalledWith(true, 'abc');
     });
   });
 });

@@ -1,4 +1,6 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ResizedDirective } from '@shared/directives/resized.directive';
+import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { DashboardComponent } from './dashboard.component';
 import { DashboardItemComponent } from './dashboard-item/dashboard-item.component';
@@ -11,11 +13,16 @@ import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 const getConfig = () => ({});
 
 describe('DashboardComponent', () => {
+  const originalWidth = window.innerWidth;
+  afterEach(() => {
+    window.innerWidth = originalWidth;
+  });
+
   let component: DashboardComponent;
   let fixture: ComponentFixture<DashboardComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [RouterTestingModule, DashboardComponent],
       providers: [
         { provide: AppConfigService, useValue: { getConfig } },
@@ -23,8 +30,13 @@ describe('DashboardComponent', () => {
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
-    }).compileComponents();
-  }));
+    })
+      .overrideComponent(DashboardComponent, {
+        remove: { imports: [ResizedDirective] },
+        add: { imports: [ResizedStubDirective] },
+      })
+      .compileComponents();
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(DashboardComponent);

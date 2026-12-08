@@ -15,7 +15,10 @@ describe('TagService', () => {
   let dataserviceSpy: any;
 
   beforeEach(() => {
-    dataserviceSpy = jasmine.createSpyObj('TagDataService', ['getTags', 'getLastEntry']);
+    dataserviceSpy = {
+      getTags: vi.fn().mockName('TagDataService.getTags'),
+      getLastEntry: vi.fn().mockName('TagDataService.getLastEntry'),
+    };
 
     // dataserviceSpy._getAvailLogbooks.and.returnValue(logbookMock);
     TestBed.configureTestingModule({

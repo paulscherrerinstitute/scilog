@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   MatDialogModule,
   MAT_DIALOG_DATA,
@@ -21,18 +21,22 @@ describe('SnippetComponent', () => {
   let logbookItemDataServiceSpy: any;
   let userPreferencesServiceSpy: any;
 
-  logbookItemDataServiceSpy = jasmine.createSpyObj('LogbookItemDataService', [
-    'deleteLogbookItem',
-    'getBasesnippet',
-    'deleteAllInProgressEditing',
-  ]);
-  logbookItemDataServiceSpy.deleteLogbookItem.and.returnValue(of({}));
-  logbookItemDataServiceSpy.getBasesnippet.and.returnValue({
+  logbookItemDataServiceSpy = {
+    deleteLogbookItem: vi.fn().mockName('LogbookItemDataService.deleteLogbookItem'),
+    getBasesnippet: vi.fn().mockName('LogbookItemDataService.getBasesnippet'),
+    deleteAllInProgressEditing: vi
+      .fn()
+      .mockName('LogbookItemDataService.deleteAllInProgressEditing'),
+  };
+  logbookItemDataServiceSpy.deleteLogbookItem.mockReturnValue(of({}));
+  logbookItemDataServiceSpy.getBasesnippet.mockReturnValue({
     parentId: '602d438ddaa91a637da2181a',
   });
 
-  userPreferencesServiceSpy = jasmine.createSpyObj('UserPreferencesService', ['userInfo']);
-  userPreferencesServiceSpy.userInfo.and.returnValue({
+  userPreferencesServiceSpy = {
+    userInfo: vi.fn().mockName('UserPreferencesService.userInfo'),
+  };
+  userPreferencesServiceSpy.userInfo.mockReturnValue({
     username: 'test_username',
     roles: ['roles'],
   });
@@ -55,8 +59,8 @@ describe('SnippetComponent', () => {
     textcontent: '<p>test</p>',
   };
   const returnEmpty = () => ({});
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [MatDialogModule, MatMenuModule, BrowserAnimationsModule, SnippetComponent],
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: {} },
@@ -69,7 +73,7 @@ describe('SnippetComponent', () => {
         },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(SnippetComponent);
@@ -95,7 +99,7 @@ describe('SnippetComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should add citation from comment', waitForAsync(() => {
+  it('should add citation from comment', async () => {
     fixture.detectChanges();
     let snippet_input = {
       snippetType: 'paragraph',
@@ -120,8 +124,8 @@ describe('SnippetComponent', () => {
     };
     component['snippet'] = snippet_input;
 
-    fixture.whenStable().then(async () => {
-      spyOn(component, 'openAddContentComponent');
+    await fixture.whenStable().then(async () => {
+      vi.spyOn(component, 'openAddContentComponent').mockReturnValue(undefined);
       await component.addCitation();
       const dialogConfig = new MatDialogConfig();
       dialogConfig.autoFocus = true;
@@ -137,11 +141,13 @@ describe('SnippetComponent', () => {
       };
       dialogConfig.data = { snippet: snippet, defaultTags: snippet_input.tags, config: config };
 
-      expect(component.openAddContentComponent).toHaveBeenCalledOnceWith(dialogConfig);
-    });
-  }));
+      expect(component.openAddContentComponent).toHaveBeenCalledTimes(1);
 
-  it('should add citation from paragraph', waitForAsync(() => {
+      expect(component.openAddContentComponent).toHaveBeenCalledWith(dialogConfig);
+    });
+  });
+
+  it('should add citation from paragraph', async () => {
     fixture.detectChanges();
     let snippet_input = {
       snippetType: 'paragraph',
@@ -166,8 +172,8 @@ describe('SnippetComponent', () => {
     };
     component['snippet'] = snippet_input;
 
-    fixture.whenStable().then(async () => {
-      spyOn(component, 'openAddContentComponent');
+    await fixture.whenStable().then(async () => {
+      vi.spyOn(component, 'openAddContentComponent').mockReturnValue(undefined);
       await component.addCitation();
       const dialogConfig = new MatDialogConfig();
       dialogConfig.autoFocus = true;
@@ -183,48 +189,53 @@ describe('SnippetComponent', () => {
       };
       dialogConfig.data = { snippet: snippet, defaultTags: snippet_input.tags, config: config };
 
-      expect(component.openAddContentComponent).toHaveBeenCalledOnceWith(dialogConfig);
+      expect(component.openAddContentComponent).toHaveBeenCalledTimes(1);
+
+      expect(component.openAddContentComponent).toHaveBeenCalledWith(dialogConfig);
     });
-  }));
+  });
 
   it('should release the lock', async () => {
     component._enableEdit = { update: false, delete: false };
     component.snippetIsAccessedByAnotherUser = true;
-    spyOn(component['isActionAllowed'], 'canUpdate').and.returnValue(true);
-    spyOn(component['isActionAllowed'], 'canDelete').and.returnValue(true);
-    spyOn(component['isActionAllowed'], 'isNotExpired').and.returnValue(true);
+    vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(true);
+    vi.spyOn(component['isActionAllowed'], 'canDelete').mockReturnValue(true);
+    vi.spyOn(component['isActionAllowed'], 'isNotExpired').mockReturnValue(true);
     await component.releaseLock();
     expect(component.enableEdit).toEqual({ update: true, delete: true });
     expect(component.snippetIsAccessedByAnotherUser).toEqual(false);
-    expect(component['logbookItemDataService'].deleteAllInProgressEditing).toHaveBeenCalledOnceWith(
+    expect(component['logbookItemDataService'].deleteAllInProgressEditing).toHaveBeenCalledTimes(1);
+    expect(component['logbookItemDataService'].deleteAllInProgressEditing).toHaveBeenCalledWith(
       snippetMock.id,
     );
   });
 
   it('should add the lock', () => {
-    spyOn(component, 'releaseLock');
-    spyOn(window, 'clearTimeout');
+    vi.spyOn(component, 'releaseLock').mockReturnValue(undefined);
+    vi.spyOn(window, 'clearTimeout').mockReturnValue(undefined);
     component.snippetIsAccessedByAnotherUser = false;
     component.timerId = 123;
     component._enableEdit = { update: true, delete: true };
     component.lockEdit();
     expect(component.enableEdit).toEqual({ update: false, delete: false });
     expect(component.snippetIsAccessedByAnotherUser).toEqual(true);
-    expect(window.clearTimeout).toHaveBeenCalledOnceWith(123);
+    expect(window.clearTimeout).toHaveBeenCalledTimes(1);
+    expect(window.clearTimeout).toHaveBeenCalledWith(123);
   });
 
   it('should set the editing timeout', () => {
-    spyOn(window, 'setTimeout');
+    vi.spyOn(window, 'setTimeout').mockReturnValue(undefined);
     component.timerId = null;
     component.setEditTimeout(123);
     expect(component.timerId).not.toEqual(null);
-    expect(window.setTimeout).toHaveBeenCalledOnceWith(jasmine.any(Function), 123);
+    expect(window.setTimeout).toHaveBeenCalledTimes(1);
+    expect(window.setTimeout).toHaveBeenCalledWith(expect.any(Function), 123);
   });
 
   it('should lock the edit timeout and set by', () => {
     const editingBy = 'aTestUserForlockEditUntilTimeout';
-    spyOn(component, 'lockEdit');
-    spyOn(component, 'setEditTimeout');
+    vi.spyOn(component, 'lockEdit').mockReturnValue(undefined);
+    vi.spyOn(component, 'setEditTimeout').mockReturnValue(undefined);
     component.lockEditUntilTimeout(editingBy);
     expect(component.editingBy).toEqual(editingBy);
     expect(component.lockEdit).toHaveBeenCalledTimes(1);
@@ -258,26 +269,27 @@ describe('SnippetComponent', () => {
   });
 
   it('should set locked', () => {
-    spyOn(component, 'getLastEditedSnippet').and.returnValue({
+    vi.spyOn(component, 'getLastEditedSnippet').mockReturnValue({
       createdAt: '2023-01-01',
       updatedBy: 'aUser',
     });
-    spyOn(Date.prototype, 'getTime').and.returnValue(1672531200001);
-    spyOn(component, 'lockEditUntilTimeout');
+    vi.spyOn(Date.prototype, 'getTime').mockReturnValue(1672531200001);
+    vi.spyOn(component, 'lockEditUntilTimeout').mockReturnValue(undefined);
     component.setLocked();
-    expect(component.lockEditUntilTimeout).toHaveBeenCalledOnceWith(
+    expect(component.lockEditUntilTimeout).toHaveBeenCalledTimes(1);
+    expect(component.lockEditUntilTimeout).toHaveBeenCalledWith(
       'aUser',
       component._timeoutMilliseconds - 1,
     );
   });
 
   it('should release old lock', () => {
-    spyOn(component, 'getLastEditedSnippet').and.returnValue({
+    vi.spyOn(component, 'getLastEditedSnippet').mockReturnValue({
       createdAt: '2023-01-01',
       updatedBy: 'aUser',
     });
-    spyOn(Date.prototype, 'getTime').and.returnValue(16725312000000);
-    spyOn(component, 'releaseLock');
+    vi.spyOn(Date.prototype, 'getTime').mockReturnValue(16725312000000);
+    vi.spyOn(component, 'releaseLock').mockReturnValue(undefined);
     component.setLocked();
     expect(component.releaseLock).toHaveBeenCalledTimes(1);
   });
@@ -304,7 +316,7 @@ describe('SnippetComponent', () => {
   });
 
   it('should call setLocked after subsnippets change', () => {
-    spyOn(component, 'setLocked');
+    vi.spyOn(component, 'setLocked').mockReturnValue(undefined);
     component.subsnippets = [{ parentId: '123' }];
     expect(component.setLocked).toHaveBeenCalledTimes(1);
   });
@@ -316,8 +328,8 @@ describe('SnippetComponent', () => {
     { input: { v: false, canUpdate: true }, output: false },
   ].forEach((t, i) => {
     it(`should test enableEdit ${i}`, () => {
-      spyOn(component['isActionAllowed'], 'canUpdate').and.returnValue(t.input.canUpdate);
-      spyOn(component['isActionAllowed'], 'canDelete').and.returnValue(true);
+      vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(t.input.canUpdate);
+      vi.spyOn(component['isActionAllowed'], 'canDelete').mockReturnValue(true);
       component.enableEdit = t.input.v;
       expect(component._enableEdit.update).toEqual(t.output);
     });

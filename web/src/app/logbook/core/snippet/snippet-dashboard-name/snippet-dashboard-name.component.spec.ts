@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { SnippetDashboardNameComponent } from './snippet-dashboard-name.component';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -10,16 +10,14 @@ class DialogRefMock {
   close() {}
 }
 
-// const mockDialogRef = {
-//   close: jasmine.createSpy('close')
-// };
-
 describe('SnippetDashboardNameComponent', () => {
   let component: SnippetDashboardNameComponent;
   let fixture: ComponentFixture<SnippetDashboardNameComponent>;
   let logbookItemDataSpy: any;
-  logbookItemDataSpy = jasmine.createSpyObj('LogbookItemDataService', ['uploadParagraph']);
-  logbookItemDataSpy.uploadParagraph.and.returnValue(of({}).toPromise());
+  logbookItemDataSpy = {
+    uploadParagraph: vi.fn().mockName('LogbookItemDataService.uploadParagraph'),
+  };
+  logbookItemDataSpy.uploadParagraph.mockReturnValue(of({}).toPromise());
 
   let snippetMock: Paragraphs = {
     id: '6058c1dbd9574d6f51e4b650',
@@ -39,8 +37,8 @@ describe('SnippetDashboardNameComponent', () => {
     textcontent: '<p>test</p>',
   };
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [SnippetDashboardNameComponent],
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: snippetMock },
@@ -48,13 +46,13 @@ describe('SnippetDashboardNameComponent', () => {
         { provide: LogbookItemDataService, useValue: logbookItemDataSpy },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(SnippetDashboardNameComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
-    logbookItemDataSpy.uploadParagraph.calls.reset();
+    logbookItemDataSpy.uploadParagraph.mockClear();
     // mockDialogRef.close.calls.reset();
   });
 
@@ -68,7 +66,7 @@ describe('SnippetDashboardNameComponent', () => {
   });
 
   it('should not call save', () => {
-    spyOn(component, 'saveClick');
+    vi.spyOn(component, 'saveClick').mockReturnValue(undefined);
     expect(component.saveClick).toHaveBeenCalledTimes(0);
   });
 
@@ -78,11 +76,11 @@ describe('SnippetDashboardNameComponent', () => {
   });
 
   it('should close the dialog', async () => {
-    let dialogRefSpy = spyOn(component['dialogRef'], 'close');
+    let dialogRefSpy = vi.spyOn(component['dialogRef'], 'close').mockReturnValue(undefined);
 
     await component.saveClick();
     expect(component['dialogRef'].close).toHaveBeenCalledTimes(1);
-    dialogRefSpy.calls.reset();
+    dialogRefSpy.mockClear();
     component.cancelClick();
     expect(component['dialogRef'].close).toHaveBeenCalledTimes(1);
   });

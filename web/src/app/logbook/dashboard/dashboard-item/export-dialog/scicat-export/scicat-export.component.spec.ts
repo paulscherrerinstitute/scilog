@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { ScicatExportComponent } from './scicat-export.component';
@@ -20,31 +20,37 @@ describe('ScicatExportComponent', () => {
   let rocrateServiceSpy: any;
   let snackBarSpy: any;
 
-  logbookItemDataSpy = jasmine.createSpyObj('LogbookItemDataService', ['exportScicatRoCrate']);
-  scicatServiceSpy = jasmine.createSpyObj('ScicatService', [
-    'getMyself',
-    'getDatasetDetailPageUrl',
-    'getUserLinkedDatasetsSummary',
-  ]);
-  rocrateServiceSpy = jasmine.createSpyObj('RocrateService', ['importRoCrate']);
-  snackBarSpy = jasmine.createSpyObj('SnackbarService', ['showSnackbarMessage']);
+  logbookItemDataSpy = {
+    exportScicatRoCrate: vi.fn().mockName('LogbookItemDataService.exportScicatRoCrate'),
+  };
+  scicatServiceSpy = {
+    getMyself: vi.fn().mockName('ScicatService.getMyself'),
+    getDatasetDetailPageUrl: vi.fn().mockName('ScicatService.getDatasetDetailPageUrl'),
+    getUserLinkedDatasetsSummary: vi.fn().mockName('ScicatService.getUserLinkedDatasetsSummary'),
+  };
+  rocrateServiceSpy = {
+    importRoCrate: vi.fn().mockName('RocrateService.importRoCrate'),
+  };
+  snackBarSpy = {
+    showSnackbarMessage: vi.fn().mockName('SnackbarService.showSnackbarMessage'),
+  };
 
   const logbookInfoService = { logbookInfo: { ownerGroup: 'psi-demo', id: 'test-logbook-id' } };
 
-  beforeEach(waitForAsync(() => {
-    logbookItemDataSpy.exportScicatRoCrate.and.returnValue(
-      Promise.resolve(new Blob(['zip'], { type: 'application/zip' })),
+  beforeEach(async () => {
+    logbookItemDataSpy.exportScicatRoCrate.mockResolvedValue(
+      new Blob(['zip'], { type: 'application/zip' }),
     );
-    scicatServiceSpy.getMyself.and.returnValue(
+    scicatServiceSpy.getMyself.mockReturnValue(
       of({ profile: { accessGroups: ['psi-demo', 'p22281'] } }),
     );
-    scicatServiceSpy.getDatasetDetailPageUrl.and.returnValue(
+    scicatServiceSpy.getDatasetDetailPageUrl.mockReturnValue(
       'https://discovery.example/datasets/pid',
     );
-    scicatServiceSpy.getUserLinkedDatasetsSummary.and.returnValue(of([]));
-    rocrateServiceSpy.importRoCrate.and.returnValue(of('20.500.11935/pid'));
+    scicatServiceSpy.getUserLinkedDatasetsSummary.mockReturnValue(of([]));
+    rocrateServiceSpy.importRoCrate.mockReturnValue(of('20.500.11935/pid'));
 
-    TestBed.configureTestingModule({
+    await TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, ScicatExportComponent],
       providers: [
         { provide: LogbookItemDataService, useValue: logbookItemDataSpy },
@@ -58,7 +64,7 @@ describe('ScicatExportComponent', () => {
         },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(async () => {
     fixture = TestBed.createComponent(ScicatExportComponent);
@@ -69,11 +75,11 @@ describe('ScicatExportComponent', () => {
   });
 
   afterEach(() => {
-    logbookItemDataSpy.exportScicatRoCrate.calls.reset();
-    rocrateServiceSpy.importRoCrate.calls.reset();
-    scicatServiceSpy.getMyself.calls.reset();
-    scicatServiceSpy.getUserLinkedDatasetsSummary.calls.reset();
-    snackBarSpy.showSnackbarMessage.calls.reset();
+    logbookItemDataSpy.exportScicatRoCrate.mockClear();
+    rocrateServiceSpy.importRoCrate.mockClear();
+    scicatServiceSpy.getMyself.mockClear();
+    scicatServiceSpy.getUserLinkedDatasetsSummary.mockClear();
+    snackBarSpy.showSnackbarMessage.mockClear();
   });
 
   it('should create', () => {
@@ -87,7 +93,7 @@ describe('ScicatExportComponent', () => {
   });
 
   it('should not preselect an owner group the user is not a member of', async () => {
-    scicatServiceSpy.getMyself.and.returnValue(of({ profile: { accessGroups: ['other-group'] } }));
+    scicatServiceSpy.getMyself.mockReturnValue(of({ profile: { accessGroups: ['other-group'] } }));
     await component.ngOnInit();
     expect(component.accessGroups).toEqual(['other-group']);
     expect(component.ownerGroup).toBeNull();
@@ -97,15 +103,15 @@ describe('ScicatExportComponent', () => {
     component.ownerGroup = 'psi-demo';
     await component.submit();
     expect(logbookItemDataSpy.exportScicatRoCrate).toHaveBeenCalledWith('test-logbook-id', []);
-    expect(rocrateServiceSpy.importRoCrate).toHaveBeenCalledWith(jasmine.any(Blob), 'psi-demo');
-    expect(component.showResult).toBeTrue();
+    expect(rocrateServiceSpy.importRoCrate).toHaveBeenCalledWith(expect.any(Blob), 'psi-demo');
+    expect(component.showResult).toBe(true);
     expect(component.createdPid).toBe('20.500.11935/pid');
     expect(component.datasetUrl).toBe('https://discovery.example/datasets/pid');
-    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(jasmine.any(String), 'resolved');
+    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(expect.any(String), 'resolved');
   });
 
   it('should load the linked datasets when the dialog opens and export them', async () => {
-    scicatServiceSpy.getUserLinkedDatasetsSummary.and.returnValue(
+    scicatServiceSpy.getUserLinkedDatasetsSummary.mockReturnValue(
       of([
         { pid: 'pid/ds1', datasetName: 'ds1', creationTime: '2026-01-01' },
         { pid: 'pid/ds2', datasetName: 'ds2', creationTime: '2026-01-02' },
@@ -117,7 +123,7 @@ describe('ScicatExportComponent', () => {
       component.maxLinkedDatasets,
     );
     expect(component.linkedDatasetPids).toEqual(['pid/ds1', 'pid/ds2']);
-    expect(component.linkedDatasetsLimitReached).toBeFalse();
+    expect(component.linkedDatasetsLimitReached).toBe(false);
 
     component.ownerGroup = 'psi-demo';
     await component.submit();
@@ -134,23 +140,23 @@ describe('ScicatExportComponent', () => {
       datasetName: `ds${i}`,
       creationTime: '2026-01-01',
     }));
-    scicatServiceSpy.getUserLinkedDatasetsSummary.and.returnValue(of(datasets));
+    scicatServiceSpy.getUserLinkedDatasetsSummary.mockReturnValue(of(datasets));
     await component.ngOnInit();
-    expect(component.linkedDatasetsLimitReached).toBeTrue();
+    expect(component.linkedDatasetsLimitReached).toBe(true);
   });
 
   it('should block the export when the linked datasets cannot be loaded', async () => {
-    scicatServiceSpy.getUserLinkedDatasetsSummary.and.returnValue(
+    scicatServiceSpy.getUserLinkedDatasetsSummary.mockReturnValue(
       throwError(() => new HttpErrorResponse({ status: 500, error: 'SciCat down' })),
     );
     await component.ngOnInit();
     component.ownerGroup = 'psi-demo';
-    expect(component.linkedDatasetsError).toBeTrue();
-    expect(component.canSubmit).toBeFalse();
+    expect(component.linkedDatasetsError).toBe(true);
+    expect(component.canSubmit).toBe(false);
 
     await component.submit();
     expect(logbookItemDataSpy.exportScicatRoCrate).not.toHaveBeenCalled();
-    expect(component.showResult).toBeFalse();
+    expect(component.showResult).toBe(false);
   });
 
   it('should surface the backend error body when the export fails', async () => {
@@ -161,18 +167,18 @@ describe('ScicatExportComponent', () => {
         errors: [{ errorType: 'PropertyError', message: 'Cardinality error' }],
       },
     });
-    logbookItemDataSpy.exportScicatRoCrate.and.returnValue(Promise.reject(error));
+    logbookItemDataSpy.exportScicatRoCrate.mockRejectedValue(error);
     component.ownerGroup = 'psi-demo';
     await component.submit();
-    expect(component.showResult).toBeTrue();
+    expect(component.showResult).toBe(true);
     expect(component.createdPid).toBeNull();
     expect(component.errorMessage).toContain('422');
     expect(component.errorMessage).toContain('Cardinality error');
-    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(jasmine.any(String), 'warning');
+    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(expect.any(String), 'warning');
   });
 
   it('should emit the closed event when dismissed', () => {
-    spyOn(component.closed, 'emit');
+    vi.spyOn(component.closed, 'emit').mockReturnValue(undefined);
     component.close();
     expect(component.closed.emit).toHaveBeenCalledTimes(1);
   });

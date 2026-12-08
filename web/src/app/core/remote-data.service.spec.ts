@@ -254,12 +254,11 @@ describe('LogbookItemDataService', () => {
   });
 
   it('should delete all edit snippets', () => {
-    const spyDeleteSnippet = spyOn<LogbookItemDataService, any>(
-      service,
-      'deleteSnippet',
-    ).and.returnValue(of([]));
+    const spyDeleteSnippet = vi
+      .spyOn<LogbookItemDataService, any>(service, 'deleteSnippet')
+      .mockReturnValue(of([]));
     service.deleteAllInProgressEditing('1');
-    expect(spyDeleteSnippet.calls.mostRecent().args).toEqual(['edits/paragraphs-to-delete', '1']);
+    expect(vi.mocked(spyDeleteSnippet).mock.lastCall).toEqual(['edits/paragraphs-to-delete', '1']);
   });
 
   [
@@ -330,19 +329,19 @@ describe('LogbookDataService', () => {
   });
 
   it('should call getSnippet with id', () => {
-    const spyGetSnippets = spyOn<LogbookDataService, any>(service, 'getSnippets').and.returnValue(
-      of([]),
-    );
+    const spyGetSnippets = vi
+      .spyOn<LogbookDataService, any>(service, 'getSnippets')
+      .mockReturnValue(of([]));
     service.getLogbookInfo('1');
-    expect(spyGetSnippets.calls.mostRecent().args[0]).toEqual('logbooks/1');
+    expect(vi.mocked(spyGetSnippets).mock.lastCall[0]).toEqual('logbooks/1');
   });
 
   it('should call getSnippets with list of ids', () => {
-    const spyGetSnippets = spyOn<LogbookDataService, any>(service, 'getSnippets').and.returnValue(
-      of([]),
-    );
+    const spyGetSnippets = vi
+      .spyOn<LogbookDataService, any>(service, 'getSnippets')
+      .mockReturnValue(of([]));
     service.getLogbooksInfo(['1', '2', '3']);
-    expect(spyGetSnippets.calls.mostRecent().args[1]['params'].toString()).toEqual(
+    expect(vi.mocked(spyGetSnippets).mock.lastCall[1]['params'].toString()).toEqual(
       'filter=%7B%22where%22:%7B%22id%22:%7B%22inq%22:%5B%221%22,%222%22,%223%22%5D%7D%7D%7D',
     );
   });
@@ -368,7 +367,7 @@ describe('LogbookDataService', () => {
     );
     expect(req.request.method).toEqual('POST');
     expect(req.request.params.get('location-id')).toEqual('loc1');
-    expect(req.request.body instanceof FormData).toBeTrue();
+    expect(req.request.body instanceof FormData).toBe(true);
     expect((req.request.body as FormData).get('file')).toBe(file);
     req.flush({ id: 'lb1' });
     httpTestingController.verify();
@@ -441,12 +440,12 @@ describe('SearchDataService', () => {
   ].forEach((t) => {
     it(`should test getDataBuffer ${t[0]}`, () => {
       service.searchString = t[0];
-      const getSnippetSpy = spyOn<any>(service, 'getSnippets').and.returnValue({
+      const getSnippetSpy = vi.spyOn<any, any>(service, 'getSnippets').mockReturnValue({
         toPromise: () => {},
       });
-      spyOn<any>(service, '_prepareParams');
+      vi.spyOn<any, any>(service, '_prepareParams').mockReturnValue(undefined);
       service.getDataBuffer(0, 0, {} as WidgetItemConfig);
-      expect(getSnippetSpy.calls.mostRecent().args[0]).toEqual(`basesnippets/search=${t[1]}`);
+      expect(vi.mocked(getSnippetSpy).mock.lastCall[0]).toEqual(`basesnippets/search=${t[1]}`);
     });
   });
 });

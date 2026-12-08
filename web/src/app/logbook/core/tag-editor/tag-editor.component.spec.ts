@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { TagEditorComponent } from './tag-editor.component';
 import { TagService } from '../tag.service';
@@ -13,20 +13,25 @@ describe('TagEditorComponent', () => {
   let tagServiceSpy: any;
   let viewSpy: any;
 
-  tagServiceSpy = jasmine.createSpyObj('TagService', ['getTags', 'getLastTags']);
-  tagServiceSpy.getTags.and.returnValue(of({}));
-  viewSpy = jasmine.createSpyObj('ViewsService', ['views']);
-  viewSpy.views.and.returnValue([]);
+  tagServiceSpy = {
+    getTags: vi.fn().mockName('TagService.getTags'),
+    getLastTags: vi.fn().mockName('TagService.getLastTags'),
+  };
+  tagServiceSpy.getTags.mockReturnValue(of({}));
+  viewSpy = {
+    views: vi.fn().mockName('ViewsService.views'),
+  };
+  viewSpy.views.mockReturnValue([]);
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [MatAutocompleteModule, TagEditorComponent],
       providers: [
         { provide: TagService, useValue: tagServiceSpy },
         { provide: ViewsService, useValue: viewSpy },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(TagEditorComponent);
@@ -53,9 +58,10 @@ describe('TagEditorComponent', () => {
   });
 
   it('should test ngOnChange', () => {
-    const stringsToTagsSpy = spyOn(component, 'stringsToTags');
+    const stringsToTagsSpy = vi.spyOn(component, 'stringsToTags').mockReturnValue(undefined);
     component.ngOnChanges({ tagIn: new SimpleChange(null, ['someNew'], false) });
     fixture.detectChanges();
-    expect(stringsToTagsSpy).toHaveBeenCalledOnceWith(['someNew']);
+    expect(stringsToTagsSpy).toHaveBeenCalledTimes(1);
+    expect(stringsToTagsSpy).toHaveBeenCalledWith(['someNew']);
   });
 });

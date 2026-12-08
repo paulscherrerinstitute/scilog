@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { DownloadComponent } from './download.component';
 import { ActivatedRoute } from '@angular/router';
@@ -24,24 +24,27 @@ describe('DownloadComponent', () => {
     snapshot: { params: { fileId: '1234' } },
   };
 
-  logbookItemDataServiceSpy = jasmine.createSpyObj('LogbookItemDataService', [
-    'getFilesnippet',
-    'getImage',
-  ]);
-  logbookItemDataServiceSpy.getFilesnippet.and.returnValue(of({}));
-  logbookItemDataServiceSpy.getImage.and.returnValue(
+  logbookItemDataServiceSpy = {
+    getFilesnippet: vi.fn().mockName('LogbookItemDataService.getFilesnippet'),
+    getImage: vi.fn().mockName('LogbookItemDataService.getImage'),
+  };
+  logbookItemDataServiceSpy.getFilesnippet.mockReturnValue(of({}));
+  logbookItemDataServiceSpy.getImage.mockReturnValue(
     of(new Blob(['data:image/png;base64,iVBORw0KGgoAAAANSUhE'], { type: 'image/png' })).toPromise(),
   );
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-download');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue(undefined);
+    await TestBed.configureTestingModule({
       imports: [DownloadComponent],
       providers: [
         { provide: ActivatedRoute, useValue: activatedRouteMock },
         { provide: LogbookItemDataService, useValue: logbookItemDataServiceSpy },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(DownloadComponent);
@@ -50,8 +53,8 @@ describe('DownloadComponent', () => {
   });
 
   afterEach(() => {
-    logbookItemDataServiceSpy.getFilesnippet.calls.reset();
-    logbookItemDataServiceSpy.getImage.calls.reset();
+    logbookItemDataServiceSpy.getFilesnippet.mockClear();
+    logbookItemDataServiceSpy.getImage.mockClear();
   });
 
   it('should create', () => {
@@ -65,8 +68,8 @@ describe('DownloadComponent', () => {
 
   it('should export data', async () => {
     component['downloadLink'].nativeElement = new NativeElementMock();
-    logbookItemDataServiceSpy.getFilesnippet.calls.reset();
-    logbookItemDataServiceSpy.getImage.calls.reset();
+    logbookItemDataServiceSpy.getFilesnippet.mockClear();
+    logbookItemDataServiceSpy.getImage.mockClear();
 
     await component.exportData();
     expect(component['logbookItemDataService'].getFilesnippet).toHaveBeenCalled();

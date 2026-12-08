@@ -1,4 +1,5 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import type { MockedObject } from 'vitest';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Router } from '@angular/router';
@@ -17,23 +18,30 @@ function selectFile(component: ImportElnComponent, file: File): void {
 }
 
 describe('ImportElnComponent', () => {
-  const mockDialogRef = { close: jasmine.createSpy('close') };
-  let logbookDataSpy: jasmine.SpyObj<LogbookDataService>;
-  let snackBarSpy: jasmine.SpyObj<SnackbarService>;
-  let routerSpy: jasmine.SpyObj<Router>;
+  const mockDialogRef = { close: vi.fn().mockName('close') };
+  let logbookDataSpy: MockedObject<Pick<LogbookDataService, 'getLocations' | 'importELN'>>;
+  let snackBarSpy: MockedObject<Pick<SnackbarService, 'showSnackbarMessage'>>;
+  let routerSpy: MockedObject<Pick<Router, 'navigateByUrl'>>;
 
   let component: ImportElnComponent;
   let fixture: ComponentFixture<ImportElnComponent>;
 
-  beforeEach(waitForAsync(() => {
-    logbookDataSpy = jasmine.createSpyObj('LogbookDataService', ['getLocations', 'importELN']);
-    logbookDataSpy.getLocations.and.returnValue(
+  beforeEach(async () => {
+    logbookDataSpy = {
+      getLocations: vi.fn().mockName('LogbookDataService.getLocations'),
+      importELN: vi.fn().mockName('LogbookDataService.importELN'),
+    };
+    logbookDataSpy.getLocations.mockReturnValue(
       Promise.resolve([{ subsnippets: [{ id: 'loc1', location: 'Beamline 1' }] }]) as any,
     );
-    snackBarSpy = jasmine.createSpyObj('SnackbarService', ['showSnackbarMessage']);
-    routerSpy = jasmine.createSpyObj('Router', ['navigateByUrl']);
+    snackBarSpy = {
+      showSnackbarMessage: vi.fn().mockName('SnackbarService.showSnackbarMessage'),
+    };
+    routerSpy = {
+      navigateByUrl: vi.fn().mockName('Router.navigateByUrl'),
+    };
 
-    TestBed.configureTestingModule({
+    await TestBed.configureTestingModule({
       imports: [MatDialogModule, NoopAnimationsModule, ImportElnComponent],
       providers: [
         { provide: MatDialogRef, useValue: mockDialogRef },
@@ -42,7 +50,7 @@ describe('ImportElnComponent', () => {
         { provide: Router, useValue: routerSpy },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(ImportElnComponent);
@@ -51,7 +59,7 @@ describe('ImportElnComponent', () => {
   });
 
   afterEach(() => {
-    mockDialogRef.close.calls.reset();
+    mockDialogRef.close.mockClear();
   });
 
   it('should create', () => {
@@ -78,25 +86,25 @@ describe('ImportElnComponent', () => {
   it('rejects a file that is neither .eln nor .zip with a warning', () => {
     selectFile(component, elnFile('notes.txt'));
     expect(component.file).toBeNull();
-    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(jasmine.any(String), 'warning');
+    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(expect.any(String), 'warning');
   });
 
   it('rejects a file larger than the limit', () => {
     selectFile(component, elnFile('huge.eln', 101 * 1024 * 1024));
     expect(component.file).toBeNull();
-    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(jasmine.any(String), 'warning');
+    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(expect.any(String), 'warning');
   });
 
   it('canImport requires a file and a location', () => {
-    expect(component.canImport).toBeFalse();
+    expect(component.canImport).toBe(false);
     selectFile(component, elnFile());
-    expect(component.canImport).toBeFalse();
+    expect(component.canImport).toBe(false);
     component.locationId = 'loc1';
-    expect(component.canImport).toBeTrue();
+    expect(component.canImport).toBe(true);
   });
 
   it('imports, closes, and navigates to the new logbook on success', async () => {
-    logbookDataSpy.importELN.and.returnValue(Promise.resolve({ id: 'lb1' } as any));
+    logbookDataSpy.importELN.mockResolvedValue({ id: 'lb1' } as any);
     const file = elnFile();
     selectFile(component, file);
     component.locationId = 'loc1';
@@ -110,13 +118,11 @@ describe('ImportElnComponent', () => {
   });
 
   it('renders 422 validation details and keeps the dialog open', async () => {
-    logbookDataSpy.importELN.and.returnValue(
-      Promise.reject({
-        error: {
-          error: { details: [{ code: 'INVALID_PUBLISHER', message: 'Not a SciLog export' }] },
-        },
-      }),
-    );
+    logbookDataSpy.importELN.mockRejectedValue({
+      error: {
+        error: { details: [{ code: 'INVALID_PUBLISHER', message: 'Not a SciLog export' }] },
+      },
+    });
     selectFile(component, elnFile());
     component.locationId = 'loc1';
 
@@ -127,11 +133,11 @@ describe('ImportElnComponent', () => {
     ]);
     expect(mockDialogRef.close).not.toHaveBeenCalled();
     expect(routerSpy.navigateByUrl).not.toHaveBeenCalled();
-    expect(component.inProgress).toBeFalse();
+    expect(component.inProgress).toBe(false);
   });
 
   it('shows a generic warning for a non-structured error', async () => {
-    logbookDataSpy.importELN.and.returnValue(Promise.reject(new Error('network')));
+    logbookDataSpy.importELN.mockRejectedValue(new Error('network'));
     selectFile(component, elnFile());
     component.locationId = 'loc1';
 
@@ -139,7 +145,7 @@ describe('ImportElnComponent', () => {
 
     expect(component.errors).toEqual([]);
     expect(mockDialogRef.close).not.toHaveBeenCalled();
-    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(jasmine.any(String), 'warning');
-    expect(component.inProgress).toBeFalse();
+    expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(expect.any(String), 'warning');
+    expect(component.inProgress).toBe(false);
   });
 });

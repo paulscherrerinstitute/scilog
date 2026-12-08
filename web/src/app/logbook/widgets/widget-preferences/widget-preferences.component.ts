@@ -38,7 +38,7 @@ import { Observable, Subscription } from 'rxjs';
 import { Basesnippets } from '@model/basesnippets';
 import { map, startWith, take } from 'rxjs/operators';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { ownerGroupMemberValidator } from '@shared/settings/view-settings/view-settings.component';
+import { ownerGroupMemberValidator } from '@shared/settings/view-settings/view-validators';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { Logbooks } from '@model/logbooks';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';

@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { NavigationButtonComponent } from './navigation-button.component';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
@@ -10,7 +10,9 @@ describe('NavigationButtonComponent', () => {
   let fixture: ComponentFixture<NavigationButtonComponent>;
   let routerSpy: any;
 
-  routerSpy = jasmine.createSpyObj('Router', ['navigate']);
+  routerSpy = {
+    navigate: vi.fn().mockName('Router.navigate'),
+  };
 
   const queryParams = new QueryParams();
   queryParams.set('type', '?');
@@ -19,15 +21,15 @@ describe('NavigationButtonComponent', () => {
     parent: { url: of(queryParams) },
     snapshot: { queryParams: { id: '1234' } },
   };
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [NavigationButtonComponent],
       providers: [
         { provide: ActivatedRoute, useValue: activatedRouteMock },
         { provide: Router, useValue: routerSpy },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(NavigationButtonComponent);

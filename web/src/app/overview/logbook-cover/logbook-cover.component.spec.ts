@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LogbookWidgetComponent } from './logbook-cover.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { UserPreferencesService } from '@shared/user-preferences.service';
@@ -16,6 +16,7 @@ class UserPreferencesMock {
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
+  template: '',
 })
 class DummyComponent {}
 
@@ -44,14 +45,19 @@ describe('LogbookWidgetComponent', () => {
     deleteACL: ['deleteRole'],
   };
 
-  logbookSpy = jasmine.createSpyObj('LogbookInfoService', ['logbookInfo']);
-  logbookSpy.logbookInfo.and.returnValue([]);
+  logbookSpy = {
+    logbookInfo: vi.fn().mockName('LogbookInfoService.logbookInfo'),
+  };
+  logbookSpy.logbookInfo.mockReturnValue([]);
 
-  logbookItemDataSpy = jasmine.createSpyObj('LogbookItemDataService', ['getFile', 'getImage']);
-  logbookItemDataSpy.getFile.and.returnValue(of({}));
+  logbookItemDataSpy = {
+    getFile: vi.fn().mockName('LogbookItemDataService.getFile'),
+    getImage: vi.fn().mockName('LogbookItemDataService.getImage'),
+  };
+  logbookItemDataSpy.getFile.mockReturnValue(of({}));
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [LogbookWidgetComponent],
       providers: [
         { provide: LogbookInfoService, useValue: logbookSpy },
@@ -60,7 +66,7 @@ describe('LogbookWidgetComponent', () => {
         provideRouter([{ path: '', component: DummyComponent }]),
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(LogbookWidgetComponent);

@@ -1,5 +1,5 @@
 import { SecurityContext } from '@angular/core';
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
 
 import { SnippetContentComponent } from './snippet-content.component';
@@ -12,12 +12,12 @@ describe('SnippetContentComponent', () => {
   let component: SnippetContentComponent;
   let fixture: ComponentFixture<SnippetContentComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [SnippetContentComponent],
       providers: [{ provide: AppConfigService, useValue: { getConfig } }],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(SnippetContentComponent);
@@ -46,7 +46,7 @@ describe('SnippetContentComponent', () => {
   });
 
   it('should load image with fileId', () => {
-    spyOn<any>(component, '_srcUrlFromImageId').and.callThrough();
+    vi.spyOn<any, any>(component, '_srcUrlFromImageId');
     let snippetMock = {
       id: '6061c0283587f37b851694c8',
       ownerGroup: 'p16298',
@@ -93,7 +93,7 @@ describe('SnippetContentComponent', () => {
   });
 
   it('should load image with accessHash', () => {
-    spyOn<any>(component, '_srcUrlFromImageId').and.callThrough();
+    vi.spyOn<any, any>(component, '_srcUrlFromImageId');
     let snippetMock = {
       id: '6061c0283587f37b851694c8',
       ownerGroup: 'p16298',
@@ -159,8 +159,8 @@ describe('SnippetContentComponent', () => {
     const figure = component.span.querySelector('figure');
     const img = component.span.querySelector('img');
     expect(figure.style.width).toBe('42%');
-    expect(img.hasAttribute('width')).toBeFalse();
-    expect(img.hasAttribute('height')).toBeFalse();
+    expect(img.hasAttribute('width')).toBe(false);
+    expect(img.hasAttribute('height')).toBe(false);
   });
 
   it('should load file with accessHash', () => {
@@ -210,7 +210,7 @@ describe('SnippetContentComponent', () => {
       updatedAt: '2021-03-29T12:43:20.630Z',
       id_session: '438',
     };
-    spyOn(component.htmlContent, 'emit');
+    vi.spyOn(component.htmlContent, 'emit').mockReturnValue(undefined);
     component.content = '<p>some text</p>';
     expect(TestBed.inject(DomSanitizer).sanitize(SecurityContext.HTML, component.html)).toEqual(
       '<p>some text</p>',

@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ViewSettingsComponent } from './view-settings.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -23,17 +23,23 @@ describe('ViewSettingsComponent', () => {
   let viewDataSpy: any;
   let viewSpy: any;
 
-  viewSpy = jasmine.createSpyObj('ViewsService', ['views']);
-  viewSpy.views.and.returnValue([]);
+  viewSpy = {
+    views: vi.fn().mockName('ViewsService.views'),
+  };
+  viewSpy.views.mockReturnValue([]);
 
-  logbookSpy = jasmine.createSpyObj('LogbookInfoService', ['logbookInfo']);
-  logbookSpy.logbookInfo.and.returnValue([]);
+  logbookSpy = {
+    logbookInfo: vi.fn().mockName('LogbookInfoService.logbookInfo'),
+  };
+  logbookSpy.logbookInfo.mockReturnValue([]);
 
-  logbookDataSpy = jasmine.createSpyObj('LogbookDataService', ['getLocations']);
-  logbookDataSpy.getLocations.and.returnValue([{}]);
+  logbookDataSpy = {
+    getLocations: vi.fn().mockName('LogbookDataService.getLocations'),
+  };
+  logbookDataSpy.getLocations.mockReturnValue([{}]);
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [ViewSettingsComponent],
       providers: [
         UntypedFormBuilder,
@@ -44,7 +50,7 @@ describe('ViewSettingsComponent', () => {
         { provide: ViewsService, useValue: viewSpy },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(ViewSettingsComponent);
@@ -53,13 +59,13 @@ describe('ViewSettingsComponent', () => {
   });
 
   it('should create', () => {
-    logbookDataSpy.getLocations.and.returnValue(of([{}]).toPromise());
+    logbookDataSpy.getLocations.mockReturnValue(of([{}]).toPromise());
     expect(component).toBeTruthy();
   });
 
   it('should retrieve logbook data', async () => {
-    logbookDataSpy.getLocations.and.returnValue(of([{ subsnippets: [] }]).toPromise());
-    spyOn(component, 'setDefaults');
+    logbookDataSpy.getLocations.mockReturnValue(of([{ subsnippets: [] }]).toPromise());
+    vi.spyOn(component, 'setDefaults').mockReturnValue(undefined);
     await component.getData();
     expect(component['logbookDataService'].getLocations).toHaveBeenCalled();
     expect(component.setDefaults).toHaveBeenCalledTimes(1);

@@ -17,11 +17,11 @@ describe('TasksService', () => {
   let service: TasksService;
   let taskDataServiceSpy: any;
 
-  taskDataServiceSpy = jasmine.createSpyObj('TaskDataService', [
-    'getTasksData',
-    'addTask',
-    'patchTask',
-  ]);
+  taskDataServiceSpy = {
+    getTasksData: vi.fn().mockName('TaskDataService.getTasksData'),
+    addTask: vi.fn().mockName('TaskDataService.addTask'),
+    patchTask: vi.fn().mockName('TaskDataService.patchTask'),
+  };
 
   beforeEach(() => {
     TestBed.configureTestingModule({

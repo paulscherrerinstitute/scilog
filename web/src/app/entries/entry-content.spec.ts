@@ -54,7 +54,7 @@ describe('entryContentFromEditorHtml', () => {
       const content = entryContentFromEditorHtml(NEW_IMAGE_FIGURE + NEW_IMAGE_FIGURE);
 
       const hashes = content.files.map((file) => file.fileHash);
-      expect(hashes).toHaveSize(2);
+      expect(hashes).toHaveLength(2);
       expect(hashes[0]).not.toBe(hashes[1]);
       const titles = Array.from(parseBody(content.textcontent).querySelectorAll('img')).map(
         (img) => img.title,
@@ -117,7 +117,7 @@ describe('entryContentFromEditorHtml', () => {
 
       expect(() =>
         entryContentFromEditorHtml(`<figure class="image"><img src="${src}"></figure>`),
-      ).toThrowError(`No known file for image ${src}`);
+      ).toThrowError(new Error(`No known file for image ${src}`));
     });
   });
 
@@ -133,8 +133,8 @@ describe('entryContentFromEditorHtml', () => {
         );
 
         const link = parseBody(content.textcontent).querySelector('a');
-        expect(link.classList.contains('fileLink')).toBeTrue();
-        if (classes) expect(link.classList.contains(classes)).toBeTrue();
+        expect(link.classList.contains('fileLink')).toBe(true);
+        if (classes) expect(link.classList.contains(classes)).toBe(true);
         expect(link.getAttribute('href')).toBe('file:attachment-hash');
         expect(content.files).toEqual([savedFile]);
       });

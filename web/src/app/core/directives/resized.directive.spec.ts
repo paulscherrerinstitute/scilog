@@ -17,6 +17,21 @@ class TestComponent {
 }
 
 describe('resizedDirective', () => {
+  let resize: ResizeObserverCallback;
+  const observer = { observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() };
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resize = callback;
+          return observer;
+        }
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
   let fixture: ComponentFixture<TestComponent>;
   let component: TestComponent;
   let divElement: DebugElement;
@@ -32,7 +47,10 @@ describe('resizedDirective', () => {
 
   it('should respond to resize event', () => {
     expect(component.isResized).toEqual(false);
-    divElement.triggerEventHandler('appResized');
+    expect(observer.observe).toHaveBeenCalledWith(divElement.nativeElement);
+    resize([{ contentRect: new DOMRect(0, 0, 20, 10) } as ResizeObserverEntry], observer);
     expect(component.isResized).toEqual(true);
+    fixture.destroy();
+    expect(observer.disconnect).toHaveBeenCalledOnce();
   });
 });

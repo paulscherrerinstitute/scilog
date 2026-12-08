@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ProfileSettingsComponent } from './profile-settings.component';
 import { UserPreferencesService } from '@shared/user-preferences.service';
@@ -29,8 +29,8 @@ describe('ProfileSettingsComponent', () => {
   let component: ProfileSettingsComponent;
   let fixture: ComponentFixture<ProfileSettingsComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [ProfileSettingsComponent],
       providers: [
         UntypedFormBuilder,
@@ -40,7 +40,7 @@ describe('ProfileSettingsComponent', () => {
         { provide: AuthService, useClass: AuthServiceMock },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(ProfileSettingsComponent);
@@ -53,8 +53,18 @@ describe('ProfileSettingsComponent', () => {
   });
 
   it('copies token to clipboard', () => {
-    const clipboardSpy = spyOn(navigator.clipboard, 'writeText').and.resolveTo(void 0);
-    component.copyToClipboard();
-    expect(clipboardSpy).toHaveBeenCalledWith('mock-token-123');
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    try {
+      const clipboardSpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+      component.copyToClipboard();
+      expect(clipboardSpy).toHaveBeenCalledWith('mock-token-123');
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 });

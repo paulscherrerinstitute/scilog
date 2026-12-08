@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { TodosComponent } from './todos.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -47,13 +47,13 @@ describe('TodosComponent', () => {
   let fixture: ComponentFixture<TodosComponent>;
   let isActionAllowedServiceSpy;
 
-  beforeEach(waitForAsync(() => {
-    isActionAllowedServiceSpy = jasmine.createSpyObj('IsAllowedService', [
-      'canUpdate',
-      'canDelete',
-    ]);
+  beforeEach(async () => {
+    isActionAllowedServiceSpy = {
+      canUpdate: vi.fn().mockName('IsAllowedService.canUpdate'),
+      canDelete: vi.fn().mockName('IsAllowedService.canDelete'),
+    };
     isActionAllowedServiceSpy.tooltips = { update: '', delete: '' };
-    TestBed.configureTestingModule({
+    await TestBed.configureTestingModule({
       imports: [TodosComponent],
       providers: [
         { provide: LogbookInfoService, useClass: LogbookInfoMock },
@@ -65,7 +65,7 @@ describe('TodosComponent', () => {
         provideHttpClientTesting(),
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(TodosComponent);
@@ -80,9 +80,10 @@ describe('TodosComponent', () => {
 
   it('should addTask', () => {
     component.newTask = '2';
-    const addTaskSpy = spyOn(component['tasksService'], 'addTask');
+    const addTaskSpy = vi.spyOn(component['tasksService'], 'addTask').mockReturnValue(undefined);
     component.addTasks();
-    expect(addTaskSpy).toHaveBeenCalledOnceWith({
+    expect(addTaskSpy).toHaveBeenCalledTimes(1);
+    expect(addTaskSpy).toHaveBeenCalledWith({
       ownerGroup: 'some',
       accessGroups: ['someAccess'],
       isPrivate: false,

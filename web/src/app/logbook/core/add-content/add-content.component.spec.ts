@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By, EventManager } from '@angular/platform-browser';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -25,7 +25,11 @@ const getConfig = () => ({});
   selector: 'app-tag-editor',
   template: '',
 })
-class TagEditorStubComponent {}
+class TagEditorStubComponent {
+  tagIn = input<unknown>();
+  config = input<unknown>();
+  syncAtStart = input<boolean>();
+}
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -34,6 +38,8 @@ class TagEditorStubComponent {}
   template: '',
 })
 class CKEditorStubComponent {
+  config = input<unknown>();
+  editor = input<unknown>();
   data = input<string>();
 }
 
@@ -104,7 +110,7 @@ describe('AddContentComponent', () => {
     ],
   };
 
-  beforeEach(waitForAsync(() => configureTestingModule({})));
+  beforeEach(async () => configureTestingModule({}));
 
   beforeEach(() => {
     fixture = TestBed.createComponent(AddContentComponent);
@@ -136,8 +142,10 @@ describe('AddContentComponent', () => {
       files: [],
       id: '6061d9a13587f37b851694d6',
     };
-    spyOn(component, 'sendMessage');
-    const setFromLocalStorageSpy = spyOn<any>(component, 'setFromLocalStorage');
+    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
+    const setFromLocalStorageSpy = vi
+      .spyOn<any, any>(component, 'setFromLocalStorage')
+      .mockReturnValue(undefined);
     component.setupComponent();
     expect(component.notification.linkType).toEqual(LinkType.PARAGRAPH);
     expect(component.notification.snippetType).toEqual('edit');
@@ -150,20 +158,29 @@ describe('AddContentComponent', () => {
 
   it('should get data from editor before sending', () => {
     component.setupComponent();
-    component.editor = jasmine.createSpyObj('component.editor', ['getData']);
-    const localStorageSpy = spyOn(localStorage, 'removeItem');
+    component.editor = {
+      getData: vi.fn().mockName('component.editor.getData'),
+    };
+    const localStorageSpy = vi.spyOn(Storage.prototype, 'removeItem').mockReturnValue(undefined);
     component.addContent('');
     expect(component.editor.getData).toHaveBeenCalled();
     expect(localStorageSpy).toHaveBeenCalledTimes(2);
+    for (const storage of localStorageSpy.mock.contexts) expect(storage).toBe(localStorage);
   });
 
   it('should get edit data from editor before sending', () => {
     component.setupComponent();
-    component.editor = jasmine.createSpyObj('component.editor', ['getData']);
+    component.editor = {
+      getData: vi.fn().mockName('component.editor.getData'),
+    };
     component.notification.snippetType = 'edit';
     component.contentChanged = true;
-    const sendEditMessageSpy = spyOn<any>(component, 'sendEditMessage');
-    const setFromLocalStorageSpy = spyOn<any>(component, 'setFromLocalStorage');
+    const sendEditMessageSpy = vi
+      .spyOn<any, any>(component, 'sendEditMessage')
+      .mockReturnValue(undefined);
+    const setFromLocalStorageSpy = vi
+      .spyOn<any, any>(component, 'setFromLocalStorage')
+      .mockReturnValue(undefined);
     component.addContent('');
     expect(component.editor.getData).toHaveBeenCalled();
     expect(component.notification.snippetType).toEqual('paragraph');
@@ -222,18 +239,20 @@ describe('AddContentComponent', () => {
 
   it('should update tags', () => {
     component.message = { id: 123 };
-    spyOn(component, 'changeChain');
+    vi.spyOn(component, 'changeChain').mockReturnValue(undefined);
     let defaultTags = ['tag1', 'tag2'];
-    const setStorageSpy = spyOn(localStorage, 'setItem');
+    const setStorageSpy = vi.spyOn(Storage.prototype, 'setItem').mockReturnValue(undefined);
     component.updateTags(defaultTags);
     expect(component.contentChanged).toBe(true);
     expect(component.tag).toEqual(defaultTags);
     expect(component.changeChain).toHaveBeenCalledTimes(1);
-    expect(setStorageSpy).toHaveBeenCalledOnceWith('123_tags', JSON.stringify(defaultTags));
+    expect(setStorageSpy).toHaveBeenCalledTimes(1);
+    for (const storage of setStorageSpy.mock.contexts) expect(storage).toBe(localStorage);
+    expect(setStorageSpy).toHaveBeenCalledWith('123_tags', JSON.stringify(defaultTags));
   });
 
   it('should send message', () => {
-    spyOn(component['dataService'], 'changeMessage');
+    vi.spyOn(component['dataService'], 'changeMessage').mockReturnValue(undefined);
     component.sendMessage();
     expect(component['dataService'].changeMessage).toHaveBeenCalledWith(component.notification);
   });
@@ -259,10 +278,12 @@ describe('AddContentComponent', () => {
     // and only then attaches the file.
     component.onChange({ editor, event: {} as ChangeEvent['event'] });
     editor.fileAttachments = [{ fileHash: 'hashA', file: new File([], 'fileA.pdf') }];
-    const changeMessageSpy = spyOn(TestBed.inject(AddContentService), 'changeMessage');
+    const changeMessageSpy = vi
+      .spyOn(TestBed.inject(AddContentService), 'changeMessage')
+      .mockReturnValue(undefined);
     component.addContent('');
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    const sent = changeMessageSpy.calls.mostRecent().args[0];
+    const sent = vi.mocked(changeMessageSpy).mock.lastCall[0];
     expect(sent.files.map((file) => file.fileHash)).toEqual(['hashA']);
   });
 
@@ -271,9 +292,9 @@ describe('AddContentComponent', () => {
     component.message = { id: '123', files: [{ fileHash: 'hashA' }] };
     component.editor = { fileAttachments: [{ fileHash: 'hashB' }] };
     component.data = '<p><a href="file:hashA">fileA.pdf</a> <a href="file:hashB">fileB.pdf</a></p>';
-    const sendMessageSpy = spyOn(component, 'sendMessage');
+    const sendMessageSpy = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
     component['sendEditMessage']();
-    const files = sendMessageSpy.calls.mostRecent().args[0].files;
+    const files = vi.mocked(sendMessageSpy).mock.lastCall[0].files;
     expect(files.map((file) => file.fileHash)).toEqual(['hashA', 'hashB']);
   });
 
@@ -283,11 +304,11 @@ describe('AddContentComponent', () => {
     component.message = { id: '123', files: [savedFile] };
     component.editor = { fileAttachments: [{ fileHash: 'newHash' }] };
     component.data = `<p><a class="fileLink" href="${new URL('download/savedId', document.baseURI).href}">saved.txt</a> <a href="file:newHash">new.txt</a></p>`;
-    const sendMessage = spyOn(component, 'sendMessage');
+    const sendMessage = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
 
     component['sendEditMessage']();
 
-    const sent = sendMessage.calls.mostRecent().args[0];
+    const sent = vi.mocked(sendMessage).mock.lastCall[0];
     expect(sent.files.map((file) => file.fileHash)).toEqual(['savedHash', 'newHash']);
     expect(sent.textcontent).toContain('href="file:savedHash"');
     expect(sent.textcontent).toContain('href="file:newHash"');
@@ -308,14 +329,14 @@ describe('AddContentComponent', () => {
   });
 
   it('should send a message if notification is edit', () => {
-    spyOn(component, 'sendMessage');
+    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
     component.notification.snippetType = 'edit';
     component.changeChain(notificationMock);
     expect(component.sendMessage).toHaveBeenCalledTimes(1);
   });
 
   it('should not send messages if notification is not edit', () => {
-    spyOn(component, 'sendMessage');
+    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
     component.changeChain(notificationMock);
     expect(component.sendMessage).toHaveBeenCalledTimes(0);
   });
@@ -332,7 +353,7 @@ describe('AddContentComponent', () => {
   });
 
   it('should mark for deletion and send message', () => {
-    spyOn(component, 'sendMessage');
+    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
     component.dialogTitle = 'Modify data snippet';
     component['sendEditDelitionMessage']();
     expect(component.sendMessage).toHaveBeenCalledTimes(1);
@@ -340,13 +361,13 @@ describe('AddContentComponent', () => {
   });
 
   it('should not mark for deletion and send message', () => {
-    spyOn(component, 'sendMessage');
+    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
     component.sendEditDelitionMessage();
     expect(component.sendMessage).toHaveBeenCalledTimes(0);
   });
 
   it('should unset the logbook on destroy', () => {
-    spyOn(component, 'sendEditDelitionMessage');
+    vi.spyOn(component, 'sendEditDelitionMessage').mockReturnValue(undefined);
     component.ngOnDestroy();
     expect(component.sendEditDelitionMessage).toHaveBeenCalledTimes(1);
   });
@@ -369,9 +390,10 @@ describe('AddContentComponent', () => {
 
   it('should test setFromLocalStorage', () => {
     component.message = { id: 123 };
-    const localStorageSpy = spyOn(localStorage, 'getItem');
+    const localStorageSpy = vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(undefined);
     component['setFromLocalStorage']();
     expect(localStorageSpy).toHaveBeenCalledTimes(2);
+    for (const storage of localStorageSpy.mock.contexts) expect(storage).toBe(localStorage);
   });
 
   [
@@ -383,7 +405,9 @@ describe('AddContentComponent', () => {
     it(`should test loadLastUnsavedEdit ${i}`, () => {
       component.lastEdit = t.input;
       component.data = 'old';
-      component.editor = jasmine.createSpyObj('component.editor', ['setData']);
+      component.editor = {
+        setData: vi.fn().mockName('component.editor.setData'),
+      };
       component.loadLastUnsavedEdit();
       expect(component.data).toEqual(t.output.message);
       expect(component.tag).toEqual(t.output.tags);
@@ -394,17 +418,20 @@ describe('AddContentComponent', () => {
     component.message = { id: 123 };
     const editor = { getData: () => 'edit' } as ChangeEvent['editor'];
     const event = {} as ChangeEvent['event'];
-    const localStorageSpy = spyOn(localStorage, 'setItem');
+    const localStorageSpy = vi.spyOn(Storage.prototype, 'setItem').mockReturnValue(undefined);
     component.onChange({ editor, event });
-    expect(localStorageSpy).toHaveBeenCalledOnceWith('123_message', 'edit');
+    expect(localStorageSpy).toHaveBeenCalledTimes(1);
+    for (const storage of localStorageSpy.mock.contexts) expect(storage).toBe(localStorage);
+    expect(localStorageSpy).toHaveBeenCalledWith('123_message', 'edit');
   });
 
   it('should test sendEditMessage', () => {
     component.notification = notificationMock;
     component.data = 'abc';
-    const sendMessageSpy = spyOn(component, 'sendMessage');
+    const sendMessageSpy = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
     component['sendEditMessage']();
-    expect(sendMessageSpy).toHaveBeenCalledOnceWith({
+    expect(sendMessageSpy).toHaveBeenCalledTimes(1);
+    expect(sendMessageSpy).toHaveBeenCalledWith({
       textcontent: 'abc',
       id: '6061d9a13587f37b851694d5',
       linkType: 'paragraph',
@@ -414,8 +441,9 @@ describe('AddContentComponent', () => {
 });
 
 describe('AddContentComponent opened for editing', () => {
-  beforeEach(waitForAsync(() =>
-    configureTestingModule({ snippet: { id: '123' }, content: '<p>message</p>' })));
+  beforeEach(async () =>
+    configureTestingModule({ snippet: { id: '123' }, content: '<p>message</p>' }),
+  );
 
   it('should give the editor the message content', () => {
     const fixture = TestBed.createComponent(AddContentComponent);
@@ -426,34 +454,36 @@ describe('AddContentComponent opened for editing', () => {
 });
 
 describe('AddContentComponent window lifecycle events', () => {
-  beforeEach(waitForAsync(() => configureTestingModule({})));
+  beforeEach(async () => configureTestingModule({}));
 
   for (const eventName of ['beforeunload', 'unload']) {
     it(`should release the edit lock through the registered window ${eventName} listener`, () => {
       const eventManager = TestBed.inject(EventManager);
       const addEventListener = eventManager.addEventListener.bind(eventManager);
       const handlers = new Map<string, (event: Event) => unknown>();
-      spyOn(eventManager, 'addEventListener').and.callFake((target, name, handler, options) => {
-        if (Object.is(target, window) && ['beforeunload', 'unload'].includes(name)) {
-          // Capture Angular's bindings without invoking Karma's window lifecycle listeners.
-          handlers.set(name, handler as (event: Event) => unknown);
-          return () => {};
-        }
-        return addEventListener(target, name, handler, options);
-      });
+      vi.spyOn(eventManager, 'addEventListener').mockImplementation(
+        (target, name, handler, options) => {
+          if (Object.is(target, window) && ['beforeunload', 'unload'].includes(name)) {
+            // Capture Angular's bindings so each handler can be exercised directly.
+            handlers.set(name, handler as (event: Event) => unknown);
+            return () => {};
+          }
+          return addEventListener(target, name, handler, options);
+        },
+      );
 
       const fixture = TestBed.createComponent(AddContentComponent);
       try {
         fixture.detectChanges();
         const component = fixture.componentInstance;
         component.dialogTitle = 'Modify data snippet';
-        const sendMessage = spyOn(component, 'sendMessage');
+        const sendMessage = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
 
-        expect(handlers.has(eventName)).toBeTrue();
+        expect(handlers.has(eventName)).toBe(true);
         handlers.get(eventName)?.(new Event(eventName));
 
         expect(component.notification.snippetType).toBe('edit');
-        expect(component.notification.toDelete).toBeTrue();
+        expect(component.notification.toDelete).toBe(true);
         expect(sendMessage).toHaveBeenCalledTimes(1);
       } finally {
         fixture.destroy();

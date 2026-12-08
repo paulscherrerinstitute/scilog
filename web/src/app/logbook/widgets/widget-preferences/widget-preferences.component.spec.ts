@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
@@ -24,23 +24,26 @@ describe('WidgetPreferencesComponent', () => {
   let widgetPreferencesSpy: any;
   const returnEmpty = () => ({});
 
-  logbookSpy = jasmine.createSpyObj('LogbookInfoService', ['logbookInfo', 'getAvailLogbooks']);
+  logbookSpy = {
+    logbookInfo: vi.fn().mockName('LogbookInfoService.logbookInfo'),
+    getAvailLogbooks: vi.fn().mockName('LogbookInfoService.getAvailLogbooks'),
+  };
   logbookSpy.logbookInfo = { id: 'book-1', ownerGroup: 'scientists' };
   logbookSpy.availLogbooks = [{ id: '12345parentID', name: 'Test logbook' }];
 
-  logbookDataSpy = jasmine.createSpyObj('LogbookDataService', [
-    'getLogbookInfo',
-    'getLogbooksInfo',
-  ]);
-  logbookDataSpy.getLogbooksInfo.and.returnValue([]);
+  logbookDataSpy = {
+    getLogbookInfo: vi.fn().mockName('LogbookDataService.getLogbookInfo'),
+    getLogbooksInfo: vi.fn().mockName('LogbookDataService.getLogbooksInfo'),
+  };
+  logbookDataSpy.getLogbooksInfo.mockReturnValue([]);
 
-  widgetPreferencesSpy = jasmine.createSpyObj('WidgetPreferencesDataService', [
-    'getSnippetsForLogbook',
-  ]);
-  widgetPreferencesSpy.getSnippetsForLogbook.and.resolveTo([]);
+  widgetPreferencesSpy = {
+    getSnippetsForLogbook: vi.fn().mockName('WidgetPreferencesDataService.getSnippetsForLogbook'),
+  };
+  widgetPreferencesSpy.getSnippetsForLogbook.mockResolvedValue([]);
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [
         MatDialogModule,
         MatAutocompleteModule,
@@ -84,7 +87,7 @@ describe('WidgetPreferencesComponent', () => {
         },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(WidgetPreferencesComponent);

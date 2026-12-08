@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
 import { AddLogbookComponent } from './add-logbook.component';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -21,30 +21,34 @@ class UserPreferencesMock {
 
 describe('AddLogbookComponent', () => {
   const mockDialogRef = {
-    close: jasmine.createSpy('close'),
+    close: vi.fn().mockName('close'),
   };
 
   let component: AddLogbookComponent;
   let fixture: ComponentFixture<AddLogbookComponent>;
   let logbookItemDataServiceSpy: any;
   let logbookDataSpy: any;
-  let snackBarSpy: SnackbarService;
+  let snackBarSpy: Pick<SnackbarService, 'showSnackbarMessage'>;
   let isActionAllowedService: IsAllowedService;
 
-  logbookItemDataServiceSpy = jasmine.createSpyObj('LogbookItemDataService', ['getFile']);
-  logbookItemDataServiceSpy.getFile.and.returnValue([]);
+  logbookItemDataServiceSpy = {
+    getFile: vi.fn().mockName('LogbookItemDataService.getFile'),
+  };
+  logbookItemDataServiceSpy.getFile.mockReturnValue([]);
 
-  logbookDataSpy = jasmine.createSpyObj('LogbookDataService', [
-    'getLocations',
-    'patchLogbook',
-    'postLogbook',
-    'uploadLogbookThumbnail',
-  ]);
-  logbookDataSpy.getLocations.and.returnValue(of([{}]));
-  snackBarSpy = jasmine.createSpyObj('SnackbarService', ['showSnackbarMessage']);
+  logbookDataSpy = {
+    getLocations: vi.fn().mockName('LogbookDataService.getLocations'),
+    patchLogbook: vi.fn().mockName('LogbookDataService.patchLogbook'),
+    postLogbook: vi.fn().mockName('LogbookDataService.postLogbook'),
+    uploadLogbookThumbnail: vi.fn().mockName('LogbookDataService.uploadLogbookThumbnail'),
+  };
+  logbookDataSpy.getLocations.mockReturnValue(of([{}]));
+  snackBarSpy = {
+    showSnackbarMessage: vi.fn().mockName('SnackbarService.showSnackbarMessage'),
+  };
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [MatDialogModule, MatAutocompleteModule, AddLogbookComponent],
       providers: [
         UntypedFormBuilder,
@@ -57,7 +61,7 @@ describe('AddLogbookComponent', () => {
         { provide: IsAllowedService, useClass: isActionAllowedService },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(AddLogbookComponent);
@@ -71,38 +75,38 @@ describe('AddLogbookComponent', () => {
   });
 
   it('#addAccessGroup', () => {
-    const spyUpdate = spyOn(component.optionsFormGroup, 'updateValueAndValidity').and.callThrough();
+    const spyUpdate = vi.spyOn(component.optionsFormGroup, 'updateValueAndValidity');
     component.addAccessGroup({ value: 'addAccessGroup ' } as MatChipInputEvent);
     expect(component.accessGroups.value).toEqual(['startGroup', 'addAccessGroup']);
-    expect(component.accessGroups.valid).toBeTrue();
+    expect(component.accessGroups.valid).toBe(true);
     component.addAccessGroup({ value: 'any-authenticated-user' } as MatChipInputEvent);
     expect(component.accessGroups.value).toEqual([
       'startGroup',
       'addAccessGroup',
       'any-authenticated-user',
     ]);
-    expect(component.accessGroups.valid).toBeFalse();
+    expect(component.accessGroups.valid).toBe(false);
     expect(component.accessGroups.errors.anyAuthGroup).not.toEqual(null);
     expect(spyUpdate).toHaveBeenCalledTimes(2);
   });
 
   it('#removeAccessGroup', () => {
     component.addAccessGroup({ value: 'any-authenticated-user' } as MatChipInputEvent);
-    expect(component.accessGroups.valid).toBeFalse();
-    const spyUpdate = spyOn(component.optionsFormGroup, 'updateValueAndValidity').and.callThrough();
+    expect(component.accessGroups.valid).toBe(false);
+    const spyUpdate = vi.spyOn(component.optionsFormGroup, 'updateValueAndValidity');
     component.removeAccessGroup('any-authenticated-user');
-    expect(component.accessGroups.valid).toBeTrue();
+    expect(component.accessGroups.valid).toBe(true);
     expect(component.accessGroups.value).toEqual(['startGroup']);
     expect(spyUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('#selectedAccessGroup', () => {
-    const spyUpdate = spyOn(component.optionsFormGroup, 'updateValueAndValidity').and.callThrough();
+    const spyUpdate = vi.spyOn(component.optionsFormGroup, 'updateValueAndValidity');
     component.selectedAccessGroup({
       option: { viewValue: 'selectedAccessGroup' },
     } as MatAutocompleteSelectedEvent);
     expect(component.accessGroups.value).toEqual(['startGroup', 'selectedAccessGroup']);
-    expect(component.accessGroups.valid).toBeTrue();
+    expect(component.accessGroups.valid).toBe(true);
     component.selectedAccessGroup({
       option: { viewValue: 'any-authenticated-user' },
     } as MatAutocompleteSelectedEvent);
@@ -111,7 +115,7 @@ describe('AddLogbookComponent', () => {
       'selectedAccessGroup',
       'any-authenticated-user',
     ]);
-    expect(component.accessGroups.valid).toBeFalse();
+    expect(component.accessGroups.valid).toBe(false);
     expect(component.accessGroups.errors.anyAuthGroup).not.toEqual(null);
     expect(spyUpdate).toHaveBeenCalledTimes(2);
   });
@@ -133,7 +137,7 @@ describe('AddLogbookComponent', () => {
   [true, false].forEach((t, i) => {
     it(`should test setOwnerGroupWithEditability ${i}`, () => {
       component['logbook'] = { ownerGroup: 'ownerGroup' };
-      spyOn(component['isActionAllowed'], 'canChangeOwnerGroup').and.returnValue(t);
+      vi.spyOn(component['isActionAllowed'], 'canChangeOwnerGroup').mockReturnValue(t);
       component['setOwnerGroupWithEditability']();
       expect(component['getForm']('ownerGroup').disabled).toEqual(!t);
     });
@@ -152,8 +156,12 @@ describe('AddLogbookComponent', () => {
 
   it('should test setDefaults on creation', () => {
     component['userPreferences'].userInfo.roles.push('any-authenticated-user');
-    const accessGroupsValidatorsSpy = spyOn(component.accessGroups, 'addValidators');
-    const ownerGroupValidatorsSpy = spyOn(component['getForm']('ownerGroup'), 'addValidators');
+    const accessGroupsValidatorsSpy = vi
+      .spyOn(component.accessGroups, 'addValidators')
+      .mockReturnValue(undefined);
+    const ownerGroupValidatorsSpy = vi
+      .spyOn(component['getForm']('ownerGroup'), 'addValidators')
+      .mockReturnValue(undefined);
     component['setDefaults']();
     expect(component.accessGroupsAvail).toEqual(['roles']);
     expect(accessGroupsValidatorsSpy).toHaveBeenCalledTimes(1);
@@ -175,10 +183,12 @@ describe('AddLogbookComponent', () => {
         description: 'description',
         isPrivate: true,
       };
-      const ownerGroupValidatorsSpy = spyOn(component['getForm']('ownerGroup'), 'addValidators');
-      spyOn(component['isActionAllowed'], 'isAdmin').and.returnValue(t.input.isAdmin);
-      spyOn(component['isActionAllowed'], 'isNotExpired');
-      spyOn(component['isActionAllowed'], 'canChangeOwnerGroup');
+      const ownerGroupValidatorsSpy = vi
+        .spyOn(component['getForm']('ownerGroup'), 'addValidators')
+        .mockReturnValue(undefined);
+      vi.spyOn(component['isActionAllowed'], 'isAdmin').mockReturnValue(t.input.isAdmin);
+      vi.spyOn(component['isActionAllowed'], 'isNotExpired').mockReturnValue(undefined);
+      vi.spyOn(component['isActionAllowed'], 'canChangeOwnerGroup').mockReturnValue(undefined);
       component['isActionAllowed'].tooltips.expired = t.input.expired;
       component['setDefaults']();
       expect(component['getForm']('ownerGroup').value).toEqual('ownerGroup');

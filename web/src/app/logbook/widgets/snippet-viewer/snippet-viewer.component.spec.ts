@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { SnippetViewerComponent } from './snippet-viewer.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -18,15 +18,22 @@ describe('SnippetViewerComponent', () => {
   let snippetViewerDataSpy: any;
   let changestreamSpy: any;
 
-  logbookInfoSpy = jasmine.createSpyObj('LogbookInfoService', ['logbookInfo', 'getAvailLogbooks']);
-  logbookInfoSpy.logbookInfo.and.returnValue([]);
-  snippetViewerDataSpy = jasmine.createSpyObj('SnippetViewerDataService', ['getSnippetViewerData']);
+  logbookInfoSpy = {
+    logbookInfo: vi.fn().mockName('LogbookInfoService.logbookInfo'),
+    getAvailLogbooks: vi.fn().mockName('LogbookInfoService.getAvailLogbooks'),
+  };
+  logbookInfoSpy.logbookInfo.mockReturnValue([]);
+  snippetViewerDataSpy = {
+    getSnippetViewerData: vi.fn().mockName('SnippetViewerDataService.getSnippetViewerData'),
+  };
 
-  changestreamSpy = jasmine.createSpyObj('ChangeStreamService', ['getNotification']);
-  changestreamSpy.getNotification.and.returnValue(of({}));
+  changestreamSpy = {
+    getNotification: vi.fn().mockName('ChangeStreamService.getNotification'),
+  };
+  changestreamSpy.getNotification.mockReturnValue(of({}));
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
       imports: [SnippetViewerComponent],
       providers: [
         { provide: LogbookInfoService, useValue: logbookInfoSpy },
@@ -35,7 +42,7 @@ describe('SnippetViewerComponent', () => {
         { provide: ChangeStreamService, useValue: changestreamSpy },
       ],
     }).compileComponents();
-  }));
+  });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(SnippetViewerComponent);

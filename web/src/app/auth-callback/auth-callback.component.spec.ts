@@ -6,6 +6,7 @@ import { Component, ChangeDetectionStrategy } from '@angular/core';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
+  template: '',
 })
 class DummyComponent {}
 
@@ -42,7 +43,7 @@ describe('AuthCallbackComponent', () => {
   });
 
   it('should set scicat token and redirect to returnUrl', async () => {
-    const routerSpy = spyOn(router, 'navigateByUrl').and.callThrough();
+    const routerSpy = vi.spyOn(router, 'navigateByUrl');
     await router.navigateByUrl('/auth-callback?access-token=123&returnUrl=/dashboard');
     fixture.detectChanges();
     expect(localStorage.getItem('scicat_token')).toEqual('123');
@@ -51,7 +52,7 @@ describe('AuthCallbackComponent', () => {
   });
 
   it('should should redirect to overview if no returnUrl', async () => {
-    const routerSpy = spyOn(router, 'navigate').and.callThrough();
+    const routerSpy = vi.spyOn(router, 'navigate');
     await router.navigateByUrl('/auth-callback?access-token=123');
     fixture.detectChanges();
     expect(routerSpy).toHaveBeenCalledWith(['/overview']);
