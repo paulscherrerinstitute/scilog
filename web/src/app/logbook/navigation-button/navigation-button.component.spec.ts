@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 
 import { NavigationButtonComponent } from './navigation-button.component';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
-import { QueryParams } from '../../logbook/widgets/logbook-item/logbook-item.component.spec';
+import { QueryParams } from 'src/testing/logbook-mocks';
 import { of } from 'rxjs';
 
 describe('NavigationButtonComponent', () => {

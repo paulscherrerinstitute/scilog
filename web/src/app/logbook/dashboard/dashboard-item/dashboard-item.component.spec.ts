@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterModule } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { DashboardItemComponent } from './dashboard-item.component';
 import { ViewsService } from '@shared/views.service';
-import { ViewsServiceMock } from '../../../logbook/widgets/logbook-item/logbook-item.component.spec';
+import { ViewsServiceMock } from 'src/testing/logbook-mocks';
 
 describe('DashboardItemComponent', () => {
   let component: DashboardItemComponent;

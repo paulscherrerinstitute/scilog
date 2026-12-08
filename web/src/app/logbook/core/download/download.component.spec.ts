@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { DownloadComponent } from './download.component';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
-import { QueryParams } from '../../widgets/logbook-item/logbook-item.component.spec';
+import { QueryParams } from 'src/testing/logbook-mocks';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 
 class NativeElementMock {
