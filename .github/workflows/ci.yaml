@@ -419,6 +419,9 @@ jobs:
       - name: Check that the config is served
         run: curl --fail --silent --show-error --output /dev/null http://localhost:8080/assets/config.json
 
+      - name: Check static serving contracts
+        run: npm run test:serving
+
       - name: Show logs
         if: failure()
         run: docker compose logs web-production
