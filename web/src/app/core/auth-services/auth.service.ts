@@ -3,6 +3,7 @@ import { shareReplay, timeout } from 'rxjs/operators';
 import { tap } from 'rxjs/operators';
 import { AuthDataService } from '@shared/remote-data.service';
 import { ScicatAuthService } from './scicat-auth.service';
+import { AuthSessionService } from './auth-session.service';
 
 @Injectable({
   providedIn: 'root',
@@ -12,6 +13,7 @@ export class AuthService {
   constructor(
     private dataService: AuthDataService,
     private scicatAuth: ScicatAuthService,
+    private session: AuthSessionService,
   ) {}
 
   login(principal: string, password: string) {
@@ -26,20 +28,20 @@ export class AuthService {
 
   setSession(authResult: { token: string }) {
     // it would be good to get an expiration date for the token...
-    localStorage.setItem('id_token', authResult.token);
-    localStorage.setItem('id_session', this.getRandomId());
+    this.session.start(authResult.token, this.getRandomId());
   }
 
   logout() {
-    localStorage.removeItem('id_token');
-    localStorage.removeItem('id_session');
+    this.session.end();
     this.scicatAuth.markLoggedOut();
     sessionStorage.removeItem('scilog-auto-selection-logbook');
     this.forceReload = true;
   }
 
-  getRandomId() {
-    return Math.floor(Math.random() * 1000 + 1).toString();
+  /** Create a compact identifier stored with entry edits. */
+  getRandomId(): string {
+    const bytes: Uint8Array = crypto.getRandomValues(new Uint8Array(8));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
   getScilogToken(): string | null {

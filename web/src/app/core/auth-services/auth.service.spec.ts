@@ -13,6 +13,7 @@ describe('AuthService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
+      teardown: { destroyAfterEach: true },
       imports: [],
       providers: [
         AuthService,
@@ -57,6 +58,15 @@ describe('AuthService', () => {
       expect(localStorage.getItem('id_token')).toEqual('a-token');
     },
   ));
+
+  it('generates a 16-character edit-session ID from eight secure random bytes', () => {
+    const random = vi
+      .spyOn(crypto, 'getRandomValues')
+      .mockReturnValue(new Uint8Array([0, 1, 15, 16, 127, 128, 254, 255]));
+    expect(service.getRandomId()).toBe('00010f107f80feff');
+    expect(random).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array));
+    expect((random.mock.calls.at(-1)[0] as Uint8Array).length).toBe(8);
+  });
 
   it('does not print the token to the console', () => {
     const log = vi.spyOn(console, 'log').mockReturnValue(undefined);

@@ -13,26 +13,45 @@ export class ScrollBaseService {
     this.getDataBuffer = this.isLoadedDecorator(this.getDataBuffer.bind(this));
   }
 
-  public async initialize(config: WidgetItemConfig) {
-    // console.log("Config: ", this.config);
+  /**
+   * Configure the datasource and initial scroll position for a view.
+   *
+   * Checks freshness before setup and after asynchronous reload and position
+   * calculation. A stale run returns without starting further work or publishing
+   * its calculated position. Requests already in flight are allowed to finish.
+   *
+   * @param config - Configuration used for datasource requests and positioning.
+   * @param isCurrent - Whether the owning view is still active and unchanged;
+   * callers must return false when it is superseded or destroyed. Defaults to true.
+   * @returns Resolves after initialization finishes or a freshness check stops it.
+   */
+  public async initialize(
+    config: WidgetItemConfig,
+    isCurrent: () => boolean = () => true,
+  ): Promise<void> {
+    if (!isCurrent()) return;
+
     this.config = config;
     this.setupDatasource();
     await this.datasource.adapter.reload();
-    await this.setupStart();
+
+    if (!isCurrent()) return;
+
+    const startIndex = await this.calculateStartIndex(config);
+
+    if (!isCurrent()) return;
+
+    this.startIndex = startIndex;
     this.setupDatasource();
     await this.datasource.adapter.reload();
-
-    // this.datasource.adapter.loopPending$.subscribe((val)=>{
-    //   console.log("viewport is loading:")
-    //   console.log(val);
-    // })
   }
 
   protected readonly preserveItemSizesOnJump: boolean = false;
 
   protected setupDatasource() {
+    const config: WidgetItemConfig = this.config;
     const datasource = new Datasource({
-      get: async (index: number, count: number) => this.getDataBuffer(index, count, this.config),
+      get: async (index: number, count: number) => this.getDataBuffer(index, count, config),
       settings: {
         minIndex: 0,
         startIndex: this.startIndex,
@@ -49,8 +68,8 @@ export class ScrollBaseService {
     }
   }
 
-  async setupStart() {
-    this.startIndex = 0;
+  protected async calculateStartIndex(_config: WidgetItemConfig): Promise<number> {
+    return 0;
   }
 
   getDataBuffer(index: number, count: number, config: any) {

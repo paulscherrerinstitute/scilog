@@ -30,7 +30,12 @@ export class CookiesService {
     return this._lastView;
   }
 
+  /** Remove the root-scoped authentication handoff cookie. */
+  clearIdToken(): void {
+    this.cookieService.delete('id_token', '/');
+  }
+
   set idToken(token: string) {
-    this.cookieService.set('id_token', token);
+    this.cookieService.set('id_token', token, { path: '/' });
   }
 }

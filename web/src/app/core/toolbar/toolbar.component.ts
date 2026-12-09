@@ -1,5 +1,6 @@
 import {
   Component,
+  inject,
   EventEmitter,
   Input,
   OnInit,
@@ -22,7 +23,7 @@ import { SettingsComponent } from '@shared/settings/settings.component';
 import { WidgetConfig } from '@model/config';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
-import { NgClass, NgStyle } from '@angular/common';
+import { DOCUMENT, NgClass, NgStyle } from '@angular/common';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -51,6 +52,7 @@ import { MatDivider } from '@angular/material/divider';
   ],
 })
 export class ToolbarComponent implements OnInit, OnDestroy {
+  private readonly location = inject(DOCUMENT).location;
   @Input()
   showMenuIcon: boolean;
 
@@ -142,9 +144,11 @@ export class ToolbarComponent implements OnInit, OnDestroy {
 
   logout() {
     console.log('logout');
-    this.cookie.idToken = localStorage.getItem('id_token');
+    const endpoint = this.appConfig.oAuth2Endpoint?.authURL;
+    this.cookie.clearIdToken();
+    if (endpoint) this.cookie.idToken = localStorage.getItem('id_token');
     this.authService.logout();
-    location.href = `${this.appConfig.lbBaseURL}/${this.appConfig.oAuth2Endpoint.authURL}/logout`;
+    this.location.href = endpoint ? `${this.appConfig.lbBaseURL}/${endpoint}/logout` : '/login';
   }
 
   openSideMenu() {
