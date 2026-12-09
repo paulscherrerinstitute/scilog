@@ -14,6 +14,7 @@ import { UserPreferencesService } from '@shared/user-preferences.service';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { WidgetItemConfig } from '@model/config';
 import { AppConfigService } from 'src/app/app-config.service';
+import { By } from '@angular/platform-browser';
 
 describe('SnippetComponent', () => {
   let component: SnippetComponent;
@@ -79,6 +80,7 @@ describe('SnippetComponent', () => {
     fixture = TestBed.createComponent(SnippetComponent);
     component = fixture.componentInstance;
     component['snippet'] = snippetMock;
+    component.originId = 'widget-1';
     component['snippetContainerRef'] = {
       nativeElement: {
         parentElement: {
@@ -139,7 +141,17 @@ describe('SnippetComponent', () => {
         filter: {},
         view: {},
       };
-      dialogConfig.data = { snippet: snippet, defaultTags: snippet_input.tags, config: config };
+      dialogConfig.data = {
+        snippet: snippet,
+        defaultTags: snippet_input.tags,
+        config: config,
+        originId: 'widget-1',
+        referenceEntry: {
+          ownerGroup: snippet_input.ownerGroup,
+          accessGroups: snippet_input.accessGroups,
+          isPrivate: snippet_input.isPrivate,
+        },
+      };
 
       expect(component.openAddContentComponent).toHaveBeenCalledTimes(1);
 
@@ -187,7 +199,17 @@ describe('SnippetComponent', () => {
         filter: {},
         view: {},
       };
-      dialogConfig.data = { snippet: snippet, defaultTags: snippet_input.tags, config: config };
+      dialogConfig.data = {
+        snippet: snippet,
+        defaultTags: snippet_input.tags,
+        config: config,
+        originId: 'widget-1',
+        referenceEntry: {
+          ownerGroup: snippet_input.ownerGroup,
+          accessGroups: snippet_input.accessGroups,
+          isPrivate: snippet_input.isPrivate,
+        },
+      };
 
       expect(component.openAddContentComponent).toHaveBeenCalledTimes(1);
 
@@ -195,6 +217,87 @@ describe('SnippetComponent', () => {
     });
   });
 
+  it('should include the originating widget when editing a snippet', () => {
+    const dialogOpenSpy = vi
+      .spyOn(component.dialog, 'open')
+      .mockReturnValue({ afterClosed: () => of(undefined) } as any);
+
+    component.editSnippet();
+
+    const dialogConfig = dialogOpenSpy.mock.lastCall![1] as MatDialogConfig<any>;
+    expect(dialogConfig.data.originId).toBe('widget-1');
+  });
+
+  it('should include the originating widget when adding a comment', () => {
+    component.snippet = { id: 'parent-id', tags: [] };
+    const openEditorSpy = vi.spyOn(component, 'openAddContentComponent');
+
+    component.addComment();
+
+    expect(openEditorSpy.mock.lastCall![0].data.originId).toBe('widget-1');
+  });
+
+  it('should propagate the originating widget to nested snippet editors', () => {
+    component.snippet = {
+      ...snippetMock,
+      subsnippets: [
+        {
+          id: 'nested-id',
+          snippetType: 'paragraph',
+          linkType: LinkType.COMMENT,
+        },
+      ],
+    };
+    fixture.detectChanges();
+
+    const nestedSnippet = fixture.debugElement.query(By.directive(SnippetComponent))
+      .componentInstance as SnippetComponent;
+
+    const dialogOpenSpy = vi
+      .spyOn(component.dialog, 'open')
+      .mockReturnValue({ afterClosed: () => of(undefined) } as any);
+
+    nestedSnippet.editSnippet();
+
+    expect(nestedSnippet.originId).toBe('widget-1');
+
+    const dialogConfig = dialogOpenSpy.mock.lastCall![1] as MatDialogConfig<any>;
+    expect(dialogConfig.data.originId).toBe('widget-1');
+  });
+
+  it('should open editors with source permissions without a widget origin', async () => {
+    component.originId = undefined;
+    component.snippet = {
+      id: 'source-entry',
+      parentId: 'source-logbook',
+      linkType: LinkType.PARAGRAPH,
+      tags: [],
+      ownerGroup: 'source-group',
+      accessGroups: ['source-access'],
+      isPrivate: false,
+    };
+
+    const dialogOpenSpy = vi.spyOn(component.dialog, 'open').mockReturnValue({
+      afterClosed: () => of(undefined),
+    } as any);
+
+    component.editSnippet();
+    component.addComment();
+    await component.addCitation();
+
+    expect(dialogOpenSpy).toHaveBeenCalledTimes(3);
+
+    for (const call of dialogOpenSpy.mock.calls) {
+      const config = call[1] as MatDialogConfig<any>;
+
+      expect(config.data.originId).toBeUndefined();
+      expect(config.data.referenceEntry).toEqual({
+        ownerGroup: 'source-group',
+        accessGroups: ['source-access'],
+        isPrivate: false,
+      });
+    }
+  });
   it('should release the lock', async () => {
     component._enableEdit = { update: false, delete: false };
     component.snippetIsAccessedByAnotherUser = true;

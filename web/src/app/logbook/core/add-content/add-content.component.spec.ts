@@ -4,7 +4,6 @@ import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/materia
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AddContentComponent } from './add-content.component';
 import { AddContentService } from '@shared/add-content.service';
-import { of } from 'rxjs';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { LinkType, Paragraphs } from '@model/paragraphs';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -12,11 +11,6 @@ import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
-
-class AddContentServiceMock {
-  currentMessage = of({});
-  changeMessage(notification: ChangeStreamNotification) {}
-}
 
 const getConfig = () => ({});
 
@@ -42,7 +36,10 @@ class CKEditorStubComponent {
   editor = input<unknown>();
   data = input<string>();
 }
-
+class AddContentServiceMock {
+  changeMessage = vi.fn();
+  submitContent = vi.fn().mockResolvedValue(undefined);
+}
 function configureTestingModule(dialogData: object) {
   return TestBed.configureTestingModule({
     imports: [MatDialogModule, TagEditorStubComponent, AddContentComponent],
@@ -110,8 +107,7 @@ describe('AddContentComponent', () => {
     ],
   };
 
-  beforeEach(async () => configureTestingModule({}));
-
+  beforeEach(async () => configureTestingModule({ originId: 'widget-1' }));
   beforeEach(() => {
     fixture = TestBed.createComponent(AddContentComponent);
     component = fixture.componentInstance;
@@ -154,6 +150,25 @@ describe('AddContentComponent', () => {
     expect(component.addButtonLabel).toBe('Done');
     expect(component.sendMessage).toHaveBeenCalledTimes(1);
     expect(setFromLocalStorageSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should route the initial edit lock and autosave using the originating widget ID', () => {
+    component.originId = 'editor-origin-73';
+    component.message = { id: 'snippet-1' };
+
+    const changeMessageSpy = vi.spyOn(component['dataService'], 'changeMessage');
+    changeMessageSpy.mockClear();
+
+    component.setupComponent();
+
+    expect(changeMessageSpy).toHaveBeenCalledTimes(1);
+    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-73');
+
+    changeMessageSpy.mockClear();
+    component.changeChain('<p>autosaved</p>');
+
+    expect(changeMessageSpy).toHaveBeenCalledTimes(1);
+    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-73');
   });
 
   it('should get data from editor before sending', () => {
@@ -252,9 +267,17 @@ describe('AddContentComponent', () => {
   });
 
   it('should send message', () => {
-    vi.spyOn(component['dataService'], 'changeMessage').mockReturnValue(undefined);
+    const changeMessageSpy = vi
+      .spyOn(component['dataService'], 'changeMessage')
+      .mockReturnValue(undefined);
+
+    changeMessageSpy.mockClear();
+    component.originId = 'editor-origin-42';
+
     component.sendMessage();
-    expect(component['dataService'].changeMessage).toHaveBeenCalledWith(component.notification);
+
+    expect(changeMessageSpy).toHaveBeenCalledTimes(1);
+    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-42');
   });
 
   it('should include every attached file, not just the most recent, when preparing a message', () => {
@@ -281,6 +304,7 @@ describe('AddContentComponent', () => {
     const changeMessageSpy = vi
       .spyOn(TestBed.inject(AddContentService), 'changeMessage')
       .mockReturnValue(undefined);
+    changeMessageSpy.mockClear();
     component.addContent('');
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
     const sent = vi.mocked(changeMessageSpy).mock.lastCall[0];
@@ -358,6 +382,21 @@ describe('AddContentComponent', () => {
     component['sendEditDelitionMessage']();
     expect(component.sendMessage).toHaveBeenCalledTimes(1);
     expect(component.notification.toDelete).toEqual(true);
+  });
+
+  it('should publish edit cleanup only once', () => {
+    component.dialogTitle = 'Modify data snippet';
+    component.originId = 'editor-origin-91';
+
+    const changeMessageSpy = vi.spyOn(component['dataService'], 'changeMessage');
+    changeMessageSpy.mockClear();
+
+    component.sendEditDelitionMessage();
+    component.sendEditDelitionMessage();
+
+    expect(changeMessageSpy).toHaveBeenCalledTimes(1);
+    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-91');
+    expect(component.notification.toDelete).toBe(true);
   });
 
   it('should not mark for deletion and send message', () => {
@@ -442,7 +481,11 @@ describe('AddContentComponent', () => {
 
 describe('AddContentComponent opened for editing', () => {
   beforeEach(async () =>
-    configureTestingModule({ snippet: { id: '123' }, content: '<p>message</p>' }),
+    configureTestingModule({
+      snippet: { id: '123' },
+      content: '<p>message</p>',
+      originId: 'widget-1',
+    }),
   );
 
   it('should give the editor the message content', () => {
@@ -490,4 +533,81 @@ describe('AddContentComponent window lifecycle events', () => {
       }
     });
   }
+});
+
+describe('AddContentComponent without a widget origin', () => {
+  const referenceEntry = {
+    ownerGroup: 'source-group',
+    accessGroups: ['source-access'],
+    isPrivate: false,
+  };
+
+  beforeEach(async () =>
+    configureTestingModule({
+      snippet: { id: 'standalone-entry' },
+      content: '<p>Original content</p>',
+      defaultTags: [],
+      config: {},
+      referenceEntry,
+    }),
+  );
+
+  it('should save directly without broadcasting to widgets', () => {
+    const fixture = TestBed.createComponent(AddContentComponent);
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    const service = TestBed.inject(AddContentService);
+    const submitSpy = vi.mocked(service.submitContent);
+    const changeMessageSpy = vi.mocked(service.changeMessage);
+    submitSpy.mockClear();
+    changeMessageSpy.mockClear();
+
+    const message = {
+      id: 'standalone-entry',
+      textcontent: 'Updated content',
+      linkType: LinkType.PARAGRAPH,
+    };
+
+    component.sendMessage(message);
+
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(submitSpy).toHaveBeenCalledWith(message, referenceEntry);
+    expect(changeMessageSpy).not.toHaveBeenCalled();
+  });
+
+  it('should send the edit lock and release it only once', () => {
+    const fixture = TestBed.createComponent(AddContentComponent);
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    const service = TestBed.inject(AddContentService);
+    const submitSpy = vi.mocked(service.submitContent);
+
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(submitSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'standalone-entry',
+        snippetType: 'edit',
+        toDelete: false,
+      }),
+      referenceEntry,
+    );
+
+    submitSpy.mockClear();
+
+    component.sendEditDelitionMessage();
+    component.sendEditDelitionMessage();
+
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(submitSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'standalone-entry',
+        snippetType: 'edit',
+        toDelete: true,
+      }),
+      referenceEntry,
+    );
+    expect(service.changeMessage).not.toHaveBeenCalled();
+  });
 });

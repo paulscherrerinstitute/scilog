@@ -12,16 +12,16 @@
     }
     <mat-card-subtitle>
       @if (config?.view?.showSnippetHeader && indexOrdered) {
-        #{{ indexOrdered }} ·
+        #{{ indexOrdered }} &middot;
       }
       <span class="no-wrap">{{ snippet.createdBy }}</span>
-      &ngsp;<span class="no-wrap">· {{ snippet.createdAt | date: 'medium' }}</span>
+      &ngsp;<span class="no-wrap">&middot; {{ snippet.createdAt | date: 'medium' }}</span>
       @if (snippetIsAccessedByAnotherUser && !snippet.isMessage) {
         &ngsp;<span class="no-wrap editing"
-          >· <mat-icon inline>edit</mat-icon> {{ editingBy }} is editing</span
+          >&middot; <mat-icon inline>edit</mat-icon> {{ editingBy }} is editing</span
         >
       } @else if (isEdited) {
-        &ngsp;<span class="no-wrap">· edited</span>
+        &ngsp;<span class="no-wrap">&middot; edited</span>
       }
     </mat-card-subtitle>
     @if (showEditButtonsMenu) {
@@ -100,6 +100,7 @@
     >
     </app-snippet-content>
   </mat-card-content>
+
   @if (!_hideMetadata && snippet?.tags?.length) {
     <mat-card-content class="snippet-tags-container">
       @for (tag of snippet.tags; track $index) {
@@ -107,6 +108,7 @@
       }
     </mat-card-content>
   }
+
   @if (comments.length) {
     <!-- A click on a comment bubbles up to this card, so it selects the entry. -->
     <div class="snippet-comments">
@@ -117,6 +119,7 @@
             [updatedAt]="comment.updatedAt"
             [index]="i"
             [config]="config"
+            [originId]="originId"
             [hideMetadata]="hideMetadata"
             [showEditButtonsMenu]="showEditButtonsMenu"
             [subsnippets]="comment.subsnippets"
