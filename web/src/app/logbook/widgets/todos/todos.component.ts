@@ -5,8 +5,8 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { catchError, EMPTY, Subscription } from 'rxjs';
 import { ViewsService } from '@shared/views.service';
-import { MatFormField } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
+import { MatButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
 import { FormsModule } from '@angular/forms';
 import { TaskComponent } from '../../core/task/task.component';
 
@@ -15,7 +15,7 @@ import { TaskComponent } from '../../core/task/task.component';
   selector: 'app-todos',
   templateUrl: './todos.component.html',
   styleUrls: ['./todos.component.scss'],
-  imports: [MatFormField, MatInput, FormsModule, TaskComponent],
+  imports: [MatButton, MatIcon, FormsModule, TaskComponent],
 })
 export class TodosComponent implements OnInit, OnDestroy {
   @Input()
@@ -33,26 +33,20 @@ export class TodosComponent implements OnInit, OnDestroy {
     private logbookInfo: LogbookInfoService,
     private notificationService: ChangeStreamService,
     private views: ViewsService,
-  ) {
-    console.log('constructor called');
-  }
+  ) {}
 
   ngOnInit(): void {
     // get TODOs from server
-    console.log('todo: adding subscriptions');
     this.subscriptions.push(
       this.tasksService.currentTasks.subscribe((tasks) => {
         this.tasks = tasks;
         this.numTasks = this.tasksService.numTasks;
-        console.log('tasks:', this.tasks);
-        console.log(this.logbookInfo.logbookInfo);
       }),
     );
 
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((config) => {
         if (this.notificationSubscription == null) {
-          console.log(this.logbookInfo.logbookInfo);
           let configTasks = config[this.configIndex].config;
           configTasks.filter.snippetType = ['task'];
 
@@ -65,7 +59,6 @@ export class TodosComponent implements OnInit, OnDestroy {
               }),
             )
             .subscribe((data) => {
-              console.log(data);
               this.tasksService.taskChange(data);
             });
         }
@@ -74,16 +67,16 @@ export class TodosComponent implements OnInit, OnDestroy {
   }
 
   addTasks() {
+    if (!this.newTask.trim()) return;
     let newTask: Tasks = {
       ownerGroup: this.logbookInfo.logbookInfo.ownerGroup,
       accessGroups: this.logbookInfo.logbookInfo.accessGroups,
       isPrivate: this.logbookInfo.logbookInfo.isPrivate,
       parentId: this.logbookInfo.logbookInfo.id,
       snippetType: 'task',
-      content: this.newTask,
+      content: this.newTask.trim(),
       isDone: false,
     };
-    console.log('adding new task');
     this.tasksService.addTask(newTask);
     this.newTask = '';
   }

@@ -35,10 +35,13 @@ class ToolbarStubComponent {}
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview-scroll',
   template: '',
+  providers: [{ provide: OverviewScrollComponent, useExisting: OverviewScrollStubComponent }],
 })
 class OverviewScrollStubComponent {
   @Input()
   config: WidgetItemConfig;
+  isLoaded = false;
+  isAddingMore = false;
 }
 
 describe('OverviewComponent', () => {

@@ -3,6 +3,7 @@ import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
+import { Router } from '@angular/router';
 import { AppConfigService } from '../app-config.service';
 
 import { LogbookComponent } from './logbook.component';
@@ -59,6 +60,52 @@ describe('LogbookComponent', () => {
     expect(component.mobile).toEqual(false);
     expect(component.sidenavOpened).toEqual(true);
     expect(component.sidenavOver).toEqual('side');
+  });
+
+  describe('on a phone', () => {
+    let rail: HTMLElement;
+
+    beforeEach(() => {
+      window.innerWidth = 10;
+      component.onResized();
+      fixture.detectChanges();
+      rail = fixture.nativeElement.querySelector('#logbook-menu');
+    });
+
+    it('keeps the menu closed until the menu button opens it', () => {
+      expect(rail.classList).not.toContain('rail--open');
+      component.openMenu();
+      fixture.detectChanges();
+      expect(rail.classList).toContain('rail--open');
+      expect(fixture.nativeElement.querySelector('.shell__scrim')).toBeTruthy();
+    });
+
+    it('closes the menu with Escape, a tap beside it or the menu button', () => {
+      for (const close of [
+        () => rail.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+        () => fixture.nativeElement.querySelector('.shell__scrim').click(),
+        () => component.openMenu(),
+      ]) {
+        component.openMenu();
+        fixture.detectChanges();
+        close();
+        fixture.detectChanges();
+        expect(rail.classList).not.toContain('rail--open');
+      }
+    });
+
+    it('closes the menu after going to another page', async () => {
+      component.openMenu();
+      await TestBed.inject(Router).navigateByUrl('/');
+      fixture.detectChanges();
+      expect(rail.classList).not.toContain('rail--open');
+    });
+
+    it('keeps the menu open when the browser only changes its height', () => {
+      component.openMenu();
+      component.onResized();
+      expect(component.sidenavOpened).toBe(true);
+    });
   });
 
   it('should call touchLogbook on init', () => {

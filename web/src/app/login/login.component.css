@@ -1,49 +1,151 @@
-.login-form-flex {
-  color: rgb(231, 231, 231);
-  font-weight: bold;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 2;
-  padding: 20px;
-  text-align: center;
-  opacity: 0.95;
-}
-.card-title {
-  padding: 8px;
+:host {
+  display: block;
+  height: 100dvh;
 }
 
-.background-image {
-  background-image: url('../../psi_background.jpg');
-  filter: blur(4px);
-  -webkit-filter: blur(4px);
-  height: 100vh;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: cover;
+.login {
+  display: grid;
+  grid-template-columns: minmax(380px, 30rem) minmax(0, 1fr);
+  height: 100%;
+  background: var(--sl-surface);
 }
 
-.card {
-  box-shadow:
-    0 1px 4px 0 rgba(0, 0, 0, 0.2),
-    0 2px 8px 0 rgba(0, 0, 0, 0.14),
-    0 4px 8px -1px rgba(0, 0, 0, 0.12);
+.login__panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 28px clamp(24px, 6vw, 56px);
+  overflow-y: auto;
 }
 
-.form-field {
-  width: 100%;
-}
-
-.card-actions {
-  width: 100%;
+.login__brand {
+  display: flex;
   align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.login__brand app-brand-mark {
+  width: 36px;
+  height: 36px;
+}
+
+.login__wordmark {
+  font-family: var(--sl-font-display);
+  font-size: 20px;
+  font-weight: var(--sl-fw-bold);
+  letter-spacing: -0.015em;
+}
+
+.login__body {
+  width: 100%;
+  max-width: 22rem;
+  margin: auto 0;
+  padding: 32px 0;
+}
+
+h1 {
+  font-size: 32px;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.login__lede {
+  margin: 10px 0 28px;
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-lg);
+  line-height: 1.45;
+}
+
+.login__wide {
+  --mat-button-filled-container-height: 44px;
+  --mat-button-outlined-container-height: 44px;
+
+  width: 100%;
+}
+
+.oauth-login-image {
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+
+.login__or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-sm);
+}
+
+.login__or::before,
+.login__or::after {
+  flex: 1 1 0;
+  height: 1px;
+  background: var(--sl-border);
+  content: '';
+}
+
+.login__form {
+  display: grid;
+  gap: 6px;
+}
+
+.login__note {
+  margin-bottom: 10px;
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-sm);
 }
 
 .errorText {
-  color: rgb(194, 0, 0);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -4px 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--sl-r-control);
+  background: var(--sl-danger-tint);
+  color: var(--sl-danger);
+  font-size: var(--sl-fs-sm);
+  font-weight: var(--sl-fw-medium);
+  line-height: 1.4;
 }
 
-.content-container {
-  padding-top: 20px;
+.errorText .mat-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
+
+.login__view {
+  background: var(--sl-brand-ink) url('../../psi_background.jpg') center / cover no-repeat;
+}
+
+@media (max-width: 860px) {
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 148px minmax(0, 1fr);
+  }
+
+  .login__view {
+    order: -1;
+  }
+
+  .login__panel {
+    padding-top: 20px;
+  }
+
+  .login__body {
+    max-width: none;
+    margin: 0;
+    padding: 28px 0;
+  }
+
+  h1 {
+    font-size: 28px;
+  }
 }

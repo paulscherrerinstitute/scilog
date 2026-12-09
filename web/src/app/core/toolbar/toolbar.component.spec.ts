@@ -8,8 +8,23 @@ import { ToolbarComponent } from './toolbar.component';
 import { AppConfigService } from 'src/app/app-config.service';
 import { By } from '@angular/platform-browser';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
+import { DashboardEditService } from '../dashboard-edit.service';
 
 const getConfig = () => ({});
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  selector: 'app-search-window',
+  template: '',
+})
+class SearchWindowStubComponent {
+  @Input() configsArray: unknown;
+  @Input() searched: string;
+  @Output() closed = new EventEmitter<void>();
+  @Output() overviewSearch = new EventEmitter<string>();
+}
 
 describe('ToolbarComponent', () => {
   let component: ToolbarComponent;
@@ -23,7 +38,12 @@ describe('ToolbarComponent', () => {
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
-    }).compileComponents();
+    })
+      .overrideComponent(ToolbarComponent, {
+        add: { imports: [SearchWindowStubComponent] },
+        remove: { imports: [SearchWindowComponent] },
+      })
+      .compileComponents();
   });
 
   beforeEach(() => {
@@ -81,5 +101,35 @@ describe('ToolbarComponent', () => {
       .query(By.css('app-search-window'))
       .triggerEventHandler('overviewSearch', 'searched');
     expect(component.searched).toEqual('searched');
+  });
+
+  describe('the button that edits the dashboard', () => {
+    const button = (): HTMLButtonElement | null =>
+      fixture.nativeElement.querySelector('[aria-label="Edit dashboard"]');
+    let edit: DashboardEditService;
+
+    beforeEach(() => (edit = TestBed.inject(DashboardEditService)));
+
+    it('is there only with a dashboard that can be rearranged', () => {
+      expect(button()).toBeNull();
+      edit.available.set(true);
+      fixture.detectChanges();
+      expect(button()).not.toBeNull();
+    });
+
+    it('asks the dashboard and shows whether it is being edited', () => {
+      const asked = vi.fn();
+      edit.toggles.subscribe(asked);
+      edit.available.set(true);
+      fixture.detectChanges();
+      expect(button().getAttribute('aria-pressed')).toBe('false');
+
+      button().click();
+      edit.editing.set(true);
+      fixture.detectChanges();
+
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(button().getAttribute('aria-pressed')).toBe('true');
+    });
   });
 });

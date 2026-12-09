@@ -56,7 +56,6 @@ export class SnippetContentComponent implements OnInit, AfterViewInit, AfterView
   ngAfterViewInit(): void {
     //Called after ngAfterContentInit when the component's view has been initialized. Applies to components only.
     //Add 'implements AfterViewInit' to the class.
-    console.log(this.contentRef.nativeElement.offsetWidth);
     this.contentWidth = this.contentRef.nativeElement.parentElement.offsetWidth;
   }
 

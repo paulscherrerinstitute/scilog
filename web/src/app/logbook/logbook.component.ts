@@ -1,7 +1,14 @@
 import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
-import { Subscription } from 'rxjs';
-import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Subscription, filter } from 'rxjs';
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { Logbooks } from '@model/logbooks';
 import { WidgetConfig } from '@model/config';
@@ -10,18 +17,11 @@ import { ViewsService } from '@shared/views.service';
 import { TagService } from '@shared/tag.service';
 import { ToolbarComponent } from '../core/toolbar/toolbar.component';
 import { ResizedDirective } from '../core/directives/resized.directive';
-import {
-  MatSidenavContainer,
-  MatSidenav,
-  MatSidenavContent,
-  MatDrawerMode,
-} from '@angular/material/sidenav';
-import { MatFabButton } from '@angular/material/button';
+import { MatDrawerMode } from '@angular/material/sidenav';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
-import { MatDivider } from '@angular/material/divider';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { NavigationButtonComponent } from './navigation-button/navigation-button.component';
-import { NgStyle } from '@angular/common';
 import { LogbookDataService } from '@shared/remote-data.service';
 
 @Component({
@@ -32,17 +32,13 @@ import { LogbookDataService } from '@shared/remote-data.service';
   imports: [
     ToolbarComponent,
     ResizedDirective,
-    MatSidenavContainer,
-    MatSidenav,
-    MatFabButton,
     MatTooltip,
     RouterLink,
+    RouterLinkActive,
     MatIcon,
-    MatDivider,
     NavigationButtonComponent,
-    MatSidenavContent,
-    NgStyle,
     RouterOutlet,
+    CdkTrapFocus,
   ],
 })
 export class LogbookComponent implements OnInit, OnDestroy {
@@ -91,7 +87,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((view) => {
         if (view != null && view.length > 0) {
-          console.log(view);
           this.widgetConfigs = view;
           this.logbookContainer = [];
           this.chatContainer = [];
@@ -120,9 +115,14 @@ export class LogbookComponent implements OnInit, OnDestroy {
     );
 
     this.subscriptions.push(
+      this.router.events
+        .pipe(filter((event) => event instanceof NavigationEnd))
+        .subscribe(() => this.closeMenu()),
+    );
+
+    this.subscriptions.push(
       this.route.paramMap.subscribe((params) => {
         this.logbookId = params.get('logbookId');
-        console.log('logbook: ', this.logbookId);
         this.updateLogbookInfo();
         this.logbookDataService.touchLogbook(this.logbookId).catch(() => {
           console.error('Error touching logbook');
@@ -136,11 +136,18 @@ export class LogbookComponent implements OnInit, OnDestroy {
       await this.logbookInfo.getLogbookInfo(this.logbookId);
     }
     await this.tags.updateTags();
-    console.log(this.tags.getTags());
   }
 
   openMenu() {
-    this.sidenavOpened = !this.sidenavOpened;
+    if (this.sidenavOpened) this.closeMenu();
+    else this.sidenavOpened = true;
+  }
+
+  closeMenu() {
+    if (!this.mobile || !this.sidenavOpened) return;
+    this.sidenavOpened = false;
+    if (document.activeElement?.closest('#logbook-menu'))
+      document.querySelector<HTMLElement>('.bar__menu')?.focus();
   }
 
   deactivateLogbook() {
@@ -151,7 +158,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
 
   initialNavigation() {
     if (this.mobile && this.logbookId) {
-      console.log(['logbooks/' + this.logbookId + '/dashboard-item']);
       this.router.navigate(['logbooks/' + this.logbookId + '/dashboard-item'], {
         queryParams: { id: 0 },
       });
@@ -164,15 +170,15 @@ export class LogbookComponent implements OnInit, OnDestroy {
   }
 
   private setMobileDependentOptions() {
-    this.mobile = window.innerWidth < 959;
+    const mobile = window.innerWidth < 959;
+    if (mobile !== this.mobile) this.sidenavOpened = !mobile;
+    this.mobile = mobile;
     if (this.mobile) {
-      this.sidenavOpened = false;
       this.sidenavOver = 'over';
       if (this.route.snapshot.queryParams.id) {
         this.dashboardView = false;
       }
     } else {
-      this.sidenavOpened = true;
       this.sidenavOver = 'side';
     }
   }

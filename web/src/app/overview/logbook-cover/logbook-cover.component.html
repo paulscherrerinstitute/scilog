@@ -1,39 +1,45 @@
-<mat-card appearance="outlined" class="logbook-module">
-  <mat-card-header>
-    <mat-card-title
-      #cardHeader
-      style="font-size: 18px"
-      [matTooltip]="isOverflowing ? logbook?.name : ''"
-      [matTooltipDisabled]="!isOverflowing"
-      >{{ logbook?.name }}</mat-card-title
-    >
-    <mat-card-subtitle>{{ logbook?.ownerGroup }}</mat-card-subtitle>
+<article class="cover">
+  <div class="cover__head">
+    <span class="cover__tile" [attr.data-tone]="tone" aria-hidden="true">
+      @if (imageToShow) {
+        <img [src]="imageToShow" alt="" />
+      } @else if (!isImageLoading) {
+        {{ letter }}
+      }
+    </span>
+    <div class="cover__names">
+      <h2 class="cover__title">
+        <a
+          #cardHeader
+          class="cover__open"
+          [routerLink]="['/logbooks', logbook?.id, 'dashboard']"
+          [matTooltip]="isOverflowing ? logbook?.name : ''"
+          [matTooltipDisabled]="!isOverflowing"
+          (click)="selection()"
+          >{{ logbook?.name }}</a
+        >
+      </h2>
+      <p class="cover__meta">
+        <span class="sl-id">{{ logbook?.ownerGroup }}</span>
+        @if (logbook?.isPrivate) {
+          <span class="cover__private"><mat-icon>lock</mat-icon>Private</span>
+        }
+      </p>
+    </div>
     <app-actions-menu
-      class="mat-fab-top-right"
+      class="cover__actions"
+      data-shot="logbook-menu"
       [logbook]="logbook"
       (logbookEdit)="editLogbook()"
       (logbookDelete)="deleteLogbook()"
     ></app-actions-menu>
-  </mat-card-header>
-  <div class="image-container">
-    @if (!isImageLoading) {
-      <img
-        (click)="selection()"
-        [src]="imageToShow"
-        alt=""
-        [routerLink]="['/logbooks', logbook?.id, 'dashboard']"
-      />
-    }
   </div>
-  <mat-card-content>
-    <p>
-      {{ logbook?.description }}
+  <p class="cover__desc">{{ logbook?.description }}</p>
+  @if (logbook?.touchedAt) {
+    <p class="cover__foot">
+      <span class="cover__when" [matTooltip]="logbook.touchedAt | fullDateTime"
+        >Opened {{ logbook.touchedAt | timeAgo }}</span
+      >
     </p>
-  </mat-card-content>
-  <mat-divider></mat-divider>
-  <mat-card-actions class="mat-card-actions">
-    <button mat-button (click)="selection()" [routerLink]="['/logbooks', logbook?.id, 'dashboard']">
-      Open
-    </button>
-  </mat-card-actions>
-</mat-card>
+  }
+</article>

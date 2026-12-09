@@ -1,42 +1,117 @@
-.logbook-module {
-  display: inline-flex;
-  padding: 10px;
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
 }
 
-.logbook-headline {
-  display: block;
-  max-width: 100%;
-  padding-top: 5px;
-  padding-right: 20px;
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.overview-container {
-  position: relative;
-  top: 40px;
-  padding: 20px;
+.page__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 22px var(--sl-page-pad) 16px;
 }
 
-.logbook-container {
-  overflow: scroll;
-  height: calc(100vh - 250px);
-  width: calc(100vw - 20px);
-}
-
-.flexExpand {
+.page__titles {
   flex: 1 1 auto;
+  min-width: 0;
 }
 
-/* TODO(mdc-migration): The following rule targets internal classes of button that may no longer apply for the MDC version. */
-mat-button-toggle-group {
-  float: right;
-  transform: scale(75%) translate(18px, -50%);
-  margin-right: 0;
+h1 {
+  font-size: var(--sl-fs-3xl);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.page__sub {
+  margin-top: 2px;
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-sm);
+}
+
+.page__clear {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sl-link);
+  font-weight: var(--sl-fw-semibold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+@media not (pointer: coarse) {
+  .page__clear {
+    position: relative;
+  }
+
+  .page__clear::after {
+    position: absolute;
+    inset: -3px 0;
+    content: '';
+  }
+}
+
+.page__body {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .spinner {
-  position: fixed;
-  z-index: 999;
-  top: 50%;
+  position: absolute;
+  top: 96px;
   left: 50%;
-  transform: translate(-50%, -50%);
+  z-index: 5;
+  margin-left: -16px;
+}
+
+.spinner--more {
+  top: auto;
+  bottom: 20px;
+  border: 8px solid var(--sl-surface);
+  border-radius: 50%;
+  margin-left: -24px;
+  box-sizing: content-box;
+  background: var(--sl-surface);
+  box-shadow: var(--sl-shadow-2);
+}
+
+.page__empty {
+  position: absolute;
+  inset: 12% 0 auto;
+}
+
+.page__empty button {
+  margin-top: 12px;
+}
+
+@media (max-width: 600px) {
+  .page__head {
+    flex-wrap: wrap;
+    padding-top: 14px;
+    padding-bottom: 12px;
+  }
+
+  .page__titles {
+    flex-basis: 100%;
+  }
+
+  h1 {
+    font-size: var(--sl-fs-2xl);
+  }
+
+  .page__head > button {
+    margin-left: auto;
+  }
 }

@@ -277,6 +277,30 @@ describe('AddContentComponent', () => {
     expect(component.notification.subsnippets).toEqual(snippet.subsnippets);
   });
 
+  it('names what a reply answers, with the blocks of the quoted entry kept apart', () => {
+    const quoted_snippet = {
+      snippetType: 'paragraph',
+      linkType: 'quote',
+      createdBy: 'lena.fischer@psi.ch',
+      textcontent:
+        '<p>Before you leave, please:</p><ul><li>bring the dosimeters back to the reception</li>' +
+        '<li>empty the electrolyte waste</li></ul><p>Thanks,<br>Lena</p>',
+    };
+    const snippet: Paragraphs = {
+      parentId: '6061d9a13587f37b851694d5',
+      linkType: LinkType.QUOTE,
+      subsnippets: [quoted_snippet],
+    };
+    component.message = snippet;
+    component.setupComponent();
+    expect(component.quoted).toEqual({
+      author: 'lena.fischer',
+      text:
+        'Before you leave, please: bring the dosimeters back to the reception · ' +
+        'empty the electrolyte waste · Thanks, Lena',
+    });
+  });
+
   it('should prepare comment', () => {
     let snippet: Paragraphs = {
       parentId: '6061d9a13587f37b851694d5',

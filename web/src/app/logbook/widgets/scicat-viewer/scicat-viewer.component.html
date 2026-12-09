@@ -1,93 +1,119 @@
-@if (scicatAuth.loggedIn() && scicatUser) {
-  <div>
-    <p>Hello, {{ scicatUser.profile.displayName || scicatUser.profile.username }}!</p>
-  </div>
-} @else {
-  <p>Not connected to SciCat, showing only public datasets.</p>
-  <button mat-stroked-button class="connect-scicat" (click)="scicatAuth.connect()">
-    <mat-icon>link</mat-icon> Connect SciCat
-  </button>
-}
-
-<div>
-  <mat-form-field
-    ><mat-label for="dataset-select">Select Dataset:</mat-label>
-    <mat-select
-      id="dataset-select"
-      (selectionChange)="onDatasetSelect($event)"
-      [value]="selectedDataset?.pid"
-    >
-      @for (dataset of filteredDatasetSummary(); track dataset.pid) {
-        <mat-option [value]="dataset.pid">{{ dataset.datasetName }}</mat-option>
-      }
-    </mat-select></mat-form-field
-  >
-  <mat-checkbox [(ngModel)]="showProposalLinked">Proposal-linked</mat-checkbox>
-  <mat-checkbox [(ngModel)]="showUserLinked">User-linked</mat-checkbox>
-</div>
-
-@if (selectedDataset) {
-  <div>
-    @if (isProposalLinkedDataset(selectedDataset.pid)) {
-      <p>
-        This dataset is linked to proposal
-        <a [href]="scicatProposalUrl" target="_blank">{{ selectedDataset.proposalId }}</a>
-      </p>
+<div class="scicat">
+  <div class="scicat__status">
+    @if (scicatAuth.loggedIn() && scicatUser) {
+      <mat-icon>link</mat-icon>
+      <span>
+        Connected to SciCat as
+        <strong>{{ scicatUser.profile.displayName || scicatUser.profile.username }}</strong>
+      </span>
+    } @else {
+      <mat-icon>link_off</mat-icon>
+      <span>Not connected to SciCat. Only public datasets are shown.</span>
+      <button mat-stroked-button class="connect-scicat" (click)="scicatAuth.connect()">
+        Connect SciCat
+      </button>
     }
+  </div>
 
-    <mat-card appearance="outlined">
-      <mat-card-header>
-        <mat-card-title>{{ selectedDataset.datasetName }}</mat-card-title>
-        <mat-card-subtitle>{{ selectedDataset.pid }}</mat-card-subtitle>
-      </mat-card-header>
-      <mat-card-content id="dataset-details">
-        <p>{{ selectedDataset.description }}</p>
-        <table>
-          <tr>
-            <th>Creation time</th>
-            <td>
-              {{ selectedDataset.creationTime | date: 'dd.MM.yyyy HH:mm' }}
-            </td>
-          </tr>
-          <tr>
-            <th>Creation location</th>
-            <td>{{ selectedDataset.creationLocation }}</td>
-          </tr>
-          <tr>
-            <th>Owner</th>
-            <td>{{ selectedDataset.owner }}</td>
-          </tr>
-          <tr>
-            <th>Principal investigators</th>
-            <td>{{ selectedDataset.principalInvestigator }}</td>
-          </tr>
-          <tr>
-            <th>Size</th>
-            <td>{{ selectedDataset.size }}</td>
-          </tr>
-        </table>
-      </mat-card-content>
-      <mat-card-actions>
-        <a mat-button [href]="scicatDatasetUrl" target="_blank"
-          >Open in SciCat <mat-icon>open_in_new</mat-icon></a
-        >
+  <div class="scicat__pick">
+    <mat-form-field class="scicat__select">
+      <mat-label>Dataset</mat-label>
+      <mat-select
+        id="dataset-select"
+        (selectionChange)="onDatasetSelect($event)"
+        [value]="selectedDataset?.pid"
+      >
+        @for (dataset of filteredDatasetSummary(); track dataset.pid) {
+          <mat-option [value]="dataset.pid">{{ dataset.datasetName }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <div class="scicat__filters" role="group" aria-labelledby="scicat-only">
+      <span class="scicat__only" id="scicat-only">Show only</span>
+      <mat-checkbox [(ngModel)]="showProposalLinked">Linked to the proposal</mat-checkbox>
+      <mat-checkbox [(ngModel)]="showUserLinked">Linked by a user</mat-checkbox>
+    </div>
+  </div>
+
+  @if (datasetFetching) {
+    <div class="sl-busy">
+      <mat-spinner diameter="28" aria-label="Loading the dataset"></mat-spinner>
+    </div>
+  } @else if (selectedDataset) {
+    <article class="scicat__card">
+      <header class="scicat__head">
+        <h3 class="scicat__name">{{ selectedDataset.datasetName }}</h3>
+        <p class="sl-id scicat__pid">{{ selectedDataset.pid }}</p>
+      </header>
+      @if (isProposalLinkedDataset(selectedDataset.pid)) {
+        <p class="scicat__linked">
+          <mat-icon>assignment</mat-icon>
+          <span>
+            Linked to proposal
+            <a [href]="scicatProposalUrl" target="_blank" rel="noopener">{{
+              selectedDataset.proposalId
+            }}</a>
+          </span>
+        </p>
+      }
+      @if (selectedDataset.description) {
+        <p class="scicat__text">{{ selectedDataset.description }}</p>
+      }
+      <dl id="dataset-details" class="scicat__facts">
+        <div>
+          <dt>Created</dt>
+          <dd>{{ selectedDataset.creationTime | date: 'd MMM y, HH:mm' }}</dd>
+        </div>
+        <div>
+          <dt>Location</dt>
+          <dd>{{ selectedDataset.creationLocation }}</dd>
+        </div>
+        <div>
+          <dt>Owner</dt>
+          <dd>{{ selectedDataset.owner }}</dd>
+        </div>
+        <div>
+          <dt>Principal investigator</dt>
+          <dd>{{ selectedDataset.principalInvestigator }}</dd>
+        </div>
+        <div>
+          <dt>Size</dt>
+          <dd>{{ sizeOf(selectedDataset) }}</dd>
+        </div>
+      </dl>
+      <footer class="scicat__actions">
+        <a mat-stroked-button [href]="scicatDatasetUrl" target="_blank" rel="noopener">
+          Open in SciCat
+          <mat-icon iconPositionEnd>open_in_new</mat-icon>
+        </a>
         @if (hasWriteAccess(selectedDataset)) {
           @if (isUserLinkedDataset(selectedDataset.pid)) {
-            <button mat-button matTooltip="Unlink logbook from dataset" (click)="unlinkLogbook()">
-              <mat-icon>link_off</mat-icon> Unlink
+            <button
+              mat-button
+              matTooltip="Remove the link between this logbook and the dataset"
+              (click)="unlinkLogbook()"
+            >
+              <mat-icon>link_off</mat-icon>
+              Unlink
             </button>
           } @else {
-            <button mat-button matTooltip="Link logbook to dataset" (click)="linkLogbook()">
-              <mat-icon>add_link</mat-icon> Link
+            <button
+              mat-button
+              matTooltip="Link this logbook to the dataset"
+              (click)="linkLogbook()"
+            >
+              <mat-icon>add_link</mat-icon>
+              Link
             </button>
           }
         }
-      </mat-card-actions>
-    </mat-card>
-  </div>
-}
-@if (datasetFetching) {
-  <div>
-    <mat-spinner></mat-spinner>
-  </div>
-}
+      </footer>
+    </article>
+  } @else {
+    <div class="sl-empty">
+      <mat-icon>dataset</mat-icon>
+      <p class="sl-empty__title">No dataset chosen</p>
+      <p>Pick one above to see where it was taken and who owns it.</p>
+    </div>
+  }
+</div>

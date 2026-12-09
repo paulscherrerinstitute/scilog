@@ -1,21 +1,172 @@
-@if (isLogbookOpen) {
-  <div #logbookTitle class="logbook-name-tag" style="font-size: 18px">
-    {{ logbookName }}
-  </div>
-}
-<mat-toolbar color="primary">
-  <div [ngClass]="showMenuIcon ? 'logo-center' : 'logo'">
-    <img src="../../assets/logo.png" alt="SciLog" width="50" height="50" />
-  </div>
-  <div>
-    @if (showMenuIcon) {
-      <button mat-icon-button (click)="openSideMenu()">
-        <mat-icon>menu</mat-icon>
+<header class="bar" [class.bar--compact]="showMenuIcon">
+  @if (showMenuIcon) {
+    <button
+      type="button"
+      class="bar__menu sl-reach"
+      aria-label="Menu"
+      aria-controls="logbook-menu"
+      [attr.aria-expanded]="menuOpen"
+      (click)="openSideMenu()"
+    >
+      <mat-icon>{{ menuOpen ? 'close' : 'menu' }}</mat-icon>
+    </button>
+  } @else {
+    <a
+      class="bar__brand sl-reach"
+      routerLink="/overview"
+      aria-label="SciLog, all logbooks"
+      matTooltip="All logbooks"
+    >
+      <app-brand-mark [tile]="false" />
+      <span class="bar__wordmark">SciLog</span>
+    </a>
+  }
+
+  @if (isLogbookOpen) {
+    <span class="bar__sep" aria-hidden="true"></span>
+    <h1 class="bar__title" [matTooltip]="logbookName" matTooltipShowDelay="800">
+      {{ logbookName }}
+    </h1>
+  }
+
+  <span class="bar__grow"></span>
+
+  @if (isLogbookOpen) {
+    <button
+      type="button"
+      class="bar__search searchButton sl-reach"
+      aria-label="Search this logbook"
+      data-shot="search"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="showSearch"
+      (click)="openSearch()"
+    >
+      <mat-icon>search</mat-icon>
+      <span class="bar__search-label">Search this logbook</span>
+      <span class="bar__keys" aria-hidden="true">
+        <kbd class="sl-kbd">Ctrl</kbd><kbd class="sl-kbd">Shift</kbd><kbd class="sl-kbd">F</kbd>
+      </span>
+    </button>
+  } @else {
+    <label class="bar__search bar__search--field sl-reach" data-shot="search">
+      <mat-icon>search</mat-icon>
+      <input
+        #overviewInput
+        type="search"
+        placeholder="Search logbooks"
+        aria-label="Search logbooks"
+        autocomplete="off"
+        spellcheck="false"
+        (input)="onOverviewSearch(overviewInput.value)"
+        (keydown.escape)="resetSearch()"
+      />
+      @if (searched) {
+        <button
+          type="button"
+          class="bar__clear sl-reach"
+          aria-label="Clear search"
+          (click)="resetSearch()"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </label>
+  }
+
+  <div class="bar__actions">
+    @if (dashboardEdit.available()) {
+      <button
+        mat-icon-button
+        class="bar__edit"
+        (click)="dashboardEdit.toggle()"
+        matTooltip="Edit dashboard"
+        [matTooltipDisabled]="dashboardEdit.editing()"
+        aria-label="Edit dashboard"
+        [attr.aria-pressed]="dashboardEdit.editing()"
+      >
+        <mat-icon>dashboard_customize</mat-icon>
       </button>
     }
+    @if (isLogbookOpen) {
+      <button
+        mat-icon-button
+        [matMenuTriggerFor]="menuViews"
+        matTooltip="Views"
+        aria-label="Views"
+        data-shot="views"
+      >
+        <mat-icon>preview</mat-icon>
+      </button>
+    }
+    <mat-menu #menuViews="matMenu" xPosition="before">
+      <div class="menu-heading" aria-hidden="true">Views</div>
+      @for (view of views; track view.id; let i = $index) {
+        <button
+          mat-menu-item
+          role="menuitemradio"
+          [attr.aria-checked]="view.id === currentView"
+          [class.is-current]="view.id === currentView"
+          (click)="loadView(i)"
+        >
+          <mat-icon>{{ view.id === currentView ? 'check' : '' }}</mat-icon>
+          <span>{{ view.name }}</span>
+        </button>
+      }
+      <mat-divider />
+      <button mat-menu-item (click)="openSettings('viewSettings')">
+        <mat-icon>tune</mat-icon>
+        <span>Save or edit views</span>
+      </button>
+    </mat-menu>
+
+    <button
+      mat-icon-button
+      class="bar__help"
+      (click)="openHelp()"
+      matTooltip="Keyboard shortcuts"
+      aria-label="Keyboard shortcuts"
+    >
+      <mat-icon>keyboard</mat-icon>
+    </button>
+
+    <button
+      type="button"
+      class="bar__account sl-reach"
+      [matMenuTriggerFor]="menu"
+      matTooltip="Account"
+      aria-label="Account"
+      data-shot="account"
+    >
+      <span class="sl-avatar" [attr.data-tone]="userTone">{{ userInitials }}</span>
+    </button>
+    <!-- a menu may only hold items, so the name is hidden from screen readers and labels the menu instead -->
+    <mat-menu #menu="matMenu" [aria-label]="username" xPosition="before">
+      @if (username) {
+        <div class="menu-user" aria-hidden="true">
+          <span class="sl-avatar" [attr.data-tone]="userTone">{{ userInitials }}</span>
+          <span class="menu-user__text">
+            <span class="menu-user__label">Signed in as</span>
+            <span class="menu-user__name">{{ username }}</span>
+          </span>
+        </div>
+        <mat-divider />
+      }
+      <button mat-menu-item (click)="openSettings('profileSettings')" data-shot="settings">
+        <mat-icon>settings</mat-icon>
+        <span>Settings</span>
+      </button>
+      <button mat-menu-item (click)="logout()">
+        <mat-icon>logout</mat-icon>
+        <span>Sign out</span>
+      </button>
+    </mat-menu>
   </div>
-  @if (showSearch) {
-    <div class="searchWindow">
+</header>
+
+@if (showSearch) {
+  <div class="search-layer">
+    <div class="search-layer__scrim" (click)="closeSearch()"></div>
+    <div class="search-layer__panel">
       <app-search-window
         #searchWindow
         [configsArray]="config"
@@ -24,72 +175,5 @@
         (overviewSearch)="setSearch($event)"
       ></app-search-window>
     </div>
-  }
-  <div class="flexExpand">
-    @if (!showMenuIcon) {
-      <button mat-icon-button class="searchButton" (click)="openSearch()">
-        <mat-icon class="searchIcon"> search </mat-icon>
-        <span> Search </span>
-        @if (searched) {
-          <mat-icon class="searchIcon" style="color: red"> filter_list_alt </mat-icon>
-        }
-      </button>
-    }
   </div>
-
-  <div style="display: flex; align-items: center">
-    @if (showVersionInfo) {
-      <div class="version-info" matTooltip="v0.9">
-        {{ versionInfo }}
-      </div>
-    }
-    @if (showMenuIcon && isLogbookOpen) {
-      <button mat-icon-button (click)="openSearch()" matTooltip="Search" aria-label="Search">
-        <mat-icon>search</mat-icon>
-      </button>
-    }
-    @if (isLogbookOpen) {
-      <button mat-icon-button [matMenuTriggerFor]="menuViews">
-        <mat-icon>preview</mat-icon>
-      </button>
-    }
-    <mat-menu #menuViews="matMenu">
-      @for (view of views; track view; let i = $index) {
-        <button mat-menu-item (click)="loadView(i)">
-          <mat-icon>visibility</mat-icon>
-          <span [ngStyle]="{ 'font-weight': view.id === currentView ? 'bold' : 'normal' }">{{
-            view.name
-          }}</span>
-        </button>
-      }
-      <button mat-menu-item (click)="openSettings('viewSettings')">
-        <mat-icon>save</mat-icon>
-        <span>Save/Edit</span>
-      </button>
-    </mat-menu>
-    @if (!showMenuIcon) {
-      <button mat-icon-button (click)="openHelp()" matTooltip="Help" aria-label="Help">
-        <mat-icon>help</mat-icon>
-      </button>
-    }
-    <button mat-icon-button [matMenuTriggerFor]="menu" matTooltip="Account" aria-label="Account">
-      <mat-icon>account_circle</mat-icon>
-    </button>
-    <!-- a menu may only hold items, so the name is hidden from screen readers and labels the menu instead -->
-    <mat-menu #menu="matMenu" [aria-label]="username">
-      @if (username) {
-        <div class="menu-username" aria-hidden="true">{{ username }}</div>
-        <mat-divider />
-      }
-      <button mat-menu-item (click)="openSettings('profileSettings')">
-        <mat-icon>settings</mat-icon>
-        <span>Settings</span>
-      </button>
-      <!-- <button mat-menu-item disabled> -->
-      <button mat-menu-item (click)="logout()">
-        <mat-icon>logout</mat-icon>
-        <span>Logout</span>
-      </button>
-    </mat-menu>
-  </div>
-</mat-toolbar>
+}

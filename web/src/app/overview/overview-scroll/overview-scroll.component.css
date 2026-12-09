@@ -1,20 +1,20 @@
-cdk-virtual-scroll-viewport {
-  height: 400px;
-  width: 100%;
-  border: 1px solid #ccc;
+:host {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .logbook-container {
-  overflow: scroll;
-  height: calc(100vh - 250px);
-  width: calc(100vw - 20px);
-  border-color: transparent;
+  flex: 1 1 0;
+  min-height: 0;
 }
 
-.logbook-content > .logbook-inline {
-  padding: 7px;
-}
-
-.logbook-inline {
-  display: inline-flex;
+/* Same height as `contentSize` in the component. */
+.logbook-content {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+  gap: 12px;
+  height: 176px;
+  padding: 0 var(--sl-page-pad) 12px;
 }

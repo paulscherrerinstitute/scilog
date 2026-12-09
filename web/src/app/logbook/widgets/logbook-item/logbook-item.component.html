@@ -1,88 +1,79 @@
-<div class="logbook-container" (resized)="onResized()">
-  <!-- <div #searchBar>
-    <button (click)="toggleSearch()" >
-      Search <mat-icon>search</mat-icon>
-    </button>
-  </div> -->
-  <!-- <div *ngIf='showSearch' class='searchComponent' [@searchExpand]="showSearchExpanded ? 'end' : 'start'">
-    <app-search></app-search>
-  </div>
-  <mat-form-field class="search-form-field">
-    <mat-label>
-      Search <mat-icon>search</mat-icon>
-    </mat-label>
-    <input #searchSnippets matInput type="text" [(ngModel)]="searchString">
-    <button mat-button *ngIf="searchString" matSuffix mat-icon-button aria-label="Clear" (click)="searchString=''">
-      <mat-icon>close</mat-icon>
-    </button>
-  </mat-form-field> -->
-  <div
-    #snippetContainer
-    class="logbook-content"
-    (wheel)="cancelSearchJump()"
-    (pointerdown)="cancelSearchJump()"
-    (keydown)="cancelSearchJump()"
-  >
+<div class="feed" [class.feed--tile]="dashboardView" (appResized)="onResized()">
+  <div class="feed__viewport">
     <div
-      *uiScroll="let snippet of logbookScrollService.datasource; let i = index"
-      (appResized)="onEntryResized()"
-    >
-      <app-snippet
-        [snippet]="snippet"
-        [updatedAt]="snippet.updatedAt"
-        [index]="i + 1"
-        [config]="config"
-        [originId]="originId"
-        [indexOrdered]="_indexOrder(i)"
-        (isLoading)="logbookScrollService.setItemStatus(snippet.id, $event)"
-      >
-      </app-snippet>
-    </div>
-  </div>
-
-  @if (!isAt('end') && !isDescending) {
-    <button mat-mini-fab class="float" (click)="scrollOnClickTo('end')" [@scrollButton]>
-      <mat-icon>keyboard_double_arrow_down</mat-icon>
-    </button>
-  }
-  @if (!isAt('start') && isDescending) {
-    <button mat-mini-fab class="float" (click)="scrollOnClickTo('start')" [@scrollButton]>
-      <mat-icon>keyboard_double_arrow_up</mat-icon>
-    </button>
-  }
-  @if (!isReadOnly) {
-    <div
-      [style.display]="mobile ? 'none' : null"
-      [ngClass]="isLightMode ? 'editor-container' : 'editor-container-no-border'"
+      #snippetContainer
+      class="logbook-content"
+      data-shot="feed"
+      tabindex="-1"
+      (wheel)="onReaderInput()"
+      (pointerdown)="onReaderInput()"
+      (keydown)="onReaderInput()"
+      (scroll)="onFeedScroll()"
     >
       <div
+        class="feed__item"
+        *uiScroll="let snippet of logbookScrollService.datasource; let i = index"
+        (appResized)="onEntryResized()"
+      >
+        <app-snippet
+          [snippet]="snippet"
+          [updatedAt]="snippet.updatedAt"
+          [index]="i + 1"
+          [config]="config"
+          [originId]="originId"
+          [indexOrdered]="_indexOrder(i)"
+          (isLoading)="logbookScrollService.setItemStatus(snippet.id, $event)"
+        >
+        </app-snippet>
+      </div>
+    </div>
+
+    @if (isEmpty) {
+      <div class="sl-empty feed__empty">
+        <mat-icon>edit_note</mat-icon>
+        <p class="sl-empty__title">No entries yet</p>
+        @if (!isReadOnly) {
+          <p>Write the first one below.</p>
+        }
+      </div>
+    }
+
+    @if (!isAt('end') && !isDescending) {
+      <button
+        type="button"
+        class="float"
+        (click)="scrollOnClickTo('end')"
+        aria-label="Jump to the newest entry"
+      >
+        <mat-icon>keyboard_double_arrow_down</mat-icon>
+        <span>Newest</span>
+      </button>
+    }
+    @if (!isAt('start') && isDescending) {
+      <button
+        type="button"
+        class="float float--top"
+        (click)="scrollOnClickTo('start')"
+        aria-label="Jump to the newest entry"
+      >
+        <mat-icon>keyboard_double_arrow_up</mat-icon>
+        <span>Newest</span>
+      </button>
+    }
+  </div>
+
+  @if (!isReadOnly) {
+    <div class="dock" [hidden]="mobile">
+      <div
         #editor
-        class="content-editor"
-        [ngStyle]="{
-          'padding-left': dashboardView === true ? '0px' : '78px',
-          width: dashboardView === true ? '97%' : '92%',
-        }"
+        class="composer sl-editor"
+        [class.composer--rest]="composerRests()"
+        (pointerdown)="wakeComposer()"
+        (keydown)="onComposerKey($event)"
+        (focusout)="restComposer()"
         (appResized)="onResized()"
         (appSendShortcut)="addContent()"
       >
-        <div class="accessSettings">
-          <span [ngStyle]="{ flex: '1 1 auto' }"></span>
-          <span matTooltip="ownerGroup">
-            <span [ngStyle]="{ 'vertical-align': 'middle' }">
-              <mat-icon [inline]="true">person</mat-icon>
-            </span>
-            <span>{{ logbookInfo.logbookInfo.ownerGroup }}</span>
-          </span>
-          @if (logbookInfo.logbookInfo.accessGroups.length > 0) {
-            <span matTooltip="accessGroups">
-              <span> / </span>
-              <span [ngStyle]="{ 'vertical-align': 'middle' }">
-                <mat-icon [inline]="true">group</mat-icon>
-              </span>
-              <span> {{ logbookInfo.logbookInfo.accessGroups }}</span>
-            </span>
-          }
-        </div>
         <ckeditor
           #contentEditor
           [config]="editorConfig"
@@ -90,74 +81,66 @@
           [data]="dataEditor"
           (ready)="onEditorReady($event)"
         ></ckeditor>
-        <div class="tagsContainer">
-          <span class="tagEditor">
-            <app-tag-editor
-              [ngStyle]="{ width: '100%' }"
-              #tagEditor
-              [tagIn]="tag"
-              [configIndex]="configIndex"
-            ></app-tag-editor>
-          </span>
-          <span class="addButton">
-            <button mat-mini-fab (click)="addContent()" [matTooltip]="sendHint">
-              <mat-icon>send</mat-icon>
+        <div class="composer__foot">
+          <app-tag-editor
+            class="composer__tags"
+            #tagEditor
+            [tagIn]="tag"
+            [configIndex]="configIndex"
+          ></app-tag-editor>
+          @if (audience.length) {
+            <span class="composer__groups" [matTooltip]="audienceHint">
+              <mat-icon>group</mat-icon>
+              @for (group of audience; track group) {
+                <span class="sl-id composer__access">{{ group }}</span>
+              }
+            </span>
+          }
+          @if (messagesEnabled) {
+            <button mat-button (click)="addMessage()" matTooltip="Send as a message">
+              <mat-icon>message</mat-icon>
+              Message
             </button>
-            @if (messagesEnabled) {
-              <button mat-mini-fab (click)="addMessage()" matTooltip="Send as message">
-                <mat-icon>message</mat-icon>
-              </button>
-            }
-          </span>
+          }
+          <button
+            mat-flat-button
+            class="composer__send"
+            (click)="addContent()"
+            [matTooltip]="sendHint"
+            matTooltipPosition="left"
+          >
+            <mat-icon>send</mat-icon>
+            Send
+          </button>
         </div>
       </div>
     </div>
+
+    @if (mobile) {
+      <div class="quick">
+        <button type="button" class="quick__write" (click)="addSnippet($event)">
+          <mat-icon>edit</mat-icon>
+          <span>Write an entry</span>
+        </button>
+        <input
+          #fileInput
+          class="sl-sr-only"
+          type="file"
+          accept="image/*"
+          tabindex="-1"
+          aria-hidden="true"
+          (change)="onFileChanged($event)"
+        />
+        <button
+          mat-icon-button
+          type="button"
+          class="quick__photo"
+          aria-label="Add a photo"
+          (click)="fileInput.click()"
+        >
+          <mat-icon>add_a_photo</mat-icon>
+        </button>
+      </div>
+    }
   }
 </div>
-@if (mobile && !isReadOnly) {
-  <button
-    mat-fab
-    color="accent"
-    aria-label="Add snippet"
-    class="mat-fab-bottom-right"
-    (click)="toggle()"
-    [@rotatedState]="isOpen ? 'rotated' : 'default'"
-    (focusout)="closeToolSelection()"
-    style="z-index: 1001"
-  >
-    <mat-icon>add</mat-icon>
-  </button>
-  <button
-    #editButton
-    mat-fab
-    color="accent"
-    aria-label="Edit"
-    class="mat-fab-bottom-right"
-    [@buttonEdit]="isOpen ? 'end' : 'start'"
-    (click)="addSnippet($event)"
-    style="z-index: 1000"
-  >
-    <mat-icon>edit</mat-icon>
-  </button>
-  <!-- <button #taskButton mat-fab color="accent" aria-label="Edit" class="mat-fab-bottom-right"
-    [@buttonTask]="isOpen ? 'end' : 'start'" (click)="addSnippet($event)" style="z-index: 1000;">
-    <mat-icon>add_task</mat-icon>
-  </button> -->
-  <input style="display: none" type="file" (change)="onFileChanged($event)" #fileInput />
-  <button
-    #photoButton
-    mat-fab
-    color="accent"
-    aria-label="Photo"
-    class="mat-fab-bottom-right"
-    [@buttonPhoto]="isOpen ? 'end' : 'start'"
-    (click)="fileInput.click()"
-    style="z-index: 1000"
-  >
-    <mat-icon>add_a_photo</mat-icon>
-  </button>
-  <!-- <button #fileButton mat-fab color="accent" aria-label="File" class="mat-fab-bottom-right"
-    [@buttonFile]="isOpen ? 'end' : 'start'" (click)="addSnippet($event)">
-    <mat-icon>attach_file</mat-icon>
-  </button> -->
-}

@@ -1,24 +1,30 @@
 <button
-  class="mat-fab-top-right"
   mat-icon-button
-  aria-label="Actions"
+  aria-label="Logbook actions"
   [matMenuTriggerFor]="menu"
-  [disabled]="isAllowedService.tooltips.edit"
-  matTooltip="{{ isAllowedService.tooltips.edit }}"
+  [disabled]="!!isAllowedService.tooltips.edit"
+  disabledInteractive
+  [matTooltip]="isAllowedService.tooltips.edit || 'Logbook actions'"
 >
-  <mat-icon>more_vert</mat-icon>
+  <mat-icon>more_horiz</mat-icon>
 </button>
-<mat-menu #menu="matMenu">
+<mat-menu #menu="matMenu" xPosition="before">
   <span [matTooltip]="isAllowedService.tooltips.update">
-    <button mat-menu-item (click)="editLogbook()" [disabled]="isAllowedService.tooltips.update">
+    <button mat-menu-item (click)="editLogbook()" [disabled]="!!isAllowedService.tooltips.update">
       <mat-icon>edit</mat-icon>
-      Edit
+      <span>Edit</span>
     </button>
   </span>
+  <mat-divider />
   <span [matTooltip]="isAllowedService.tooltips.delete">
-    <button mat-menu-item (click)="deleteLogbook()" [disabled]="isAllowedService.tooltips.delete">
+    <button
+      mat-menu-item
+      class="sl-danger"
+      (click)="deleteLogbook()"
+      [disabled]="!!isAllowedService.tooltips.delete"
+    >
       <mat-icon>delete</mat-icon>
-      Delete
+      <span>Delete</span>
     </button>
   </span>
 </mat-menu>

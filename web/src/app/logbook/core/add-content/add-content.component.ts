@@ -28,9 +28,13 @@ import { entryContentFromEditorHtml } from '../../../entries/entry-content';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent } from '../tag-editor/tag-editor.component';
-import { SendShortcutDirective } from 'src/app/core/directives/send-shortcut.directive';
-import { MatTooltip } from '@angular/material/tooltip';
+import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
+import { SendShortcutDirective } from 'src/app/core/directives/send-shortcut.directive';
+import { localPart } from '@shared/format/people';
+
+const QUOTED_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, td, th, div, br';
+const BLOCK_END = '\u001f';
 
 interface editorDataInput {
   snippet: ChangeStreamNotification;
@@ -45,7 +49,8 @@ interface editorDataInput {
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-add-content',
   templateUrl: './add-content.component.html',
-  styleUrls: ['./add-content.component.css'],
+  styleUrls: ['./add-content.component.scss'],
+  host: { class: 'sl-sheet' },
   imports: [
     MatDialogTitle,
     CdkScrollable,
@@ -53,15 +58,15 @@ interface editorDataInput {
     CKEditorModule,
     TagEditorComponent,
     SendShortcutDirective,
-    MatTooltip,
     MatDialogActions,
     MatButton,
+    MatIcon,
     MatDialogClose,
   ],
 })
 export class AddContentComponent implements OnInit, OnDestroy {
   public Editor = ClassicEditor;
-  public editorConfig: any = CKeditorConfig;
+  public editorConfig: any = { ...CKeditorConfig };
 
   @ViewChild('sendButton', { read: ElementRef }) sendButton: ElementRef<HTMLButtonElement>;
   @ViewChild(TagEditorComponent) tagEditor: TagEditorComponent;
@@ -88,6 +93,8 @@ export class AddContentComponent implements OnInit, OnDestroy {
   editor: any;
   lastEdit: { message?: string; tags?: string } = {};
   private editCleanupPublished = false;
+  private hasStoredEdit = false;
+  quoted: { author: string; text: string } | null = null;
 
   constructor(
     private dataService: AddContentService,
@@ -112,7 +119,6 @@ export class AddContentComponent implements OnInit, OnDestroy {
       }
       this.defaultTags = data.defaultTags;
       this.initialized = true;
-      console.log(this.data);
     }
   }
 
@@ -121,6 +127,48 @@ export class AddContentComponent implements OnInit, OnDestroy {
     // The editor only takes its content once: feeding later changes back into
     // it would reload the whole document, resetting the cursor and any drag.
     this.initialData = this.data;
+    this.editorConfig.placeholder = this.placeholder;
+  }
+
+  get heading(): string {
+    switch (this.dialogTitle) {
+      case 'Add data snippet':
+        return 'New entry';
+      case 'Modify data snippet':
+        return 'Edit entry';
+      default:
+        return this.dialogTitle;
+    }
+  }
+
+  get actionLabel(): string {
+    switch (this.dialogTitle) {
+      case 'Add data snippet':
+        return 'Add entry';
+      case 'Modify data snippet':
+        return 'Save changes';
+      case 'Reply':
+        return 'Send reply';
+      case 'Add comment':
+        return 'Add comment';
+      default:
+        return this.addButtonLabel;
+    }
+  }
+
+  private get placeholder(): string {
+    switch (this.dialogTitle) {
+      case 'Reply':
+        return 'Write a reply…';
+      case 'Add comment':
+        return 'Write a comment…';
+      default:
+        return 'Write a new entry…';
+    }
+  }
+
+  get canRestore(): boolean {
+    return this.hasStoredEdit && !this.noUnsavedEditTooltip();
   }
 
   setupComponent() {
@@ -135,7 +183,6 @@ export class AddContentComponent implements OnInit, OnDestroy {
         this.notification.parentId = this.logbookInfo.logbookInfo.id;
       }
       this.notification.linkType = LinkType.PARAGRAPH;
-      console.log(this.notification);
       return;
     }
 
@@ -158,7 +205,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
       if (this.message.linkType == LinkType.QUOTE) {
         this.dialogTitle = 'Reply';
         this.notification.linkType = LinkType.QUOTE;
-        console.log(this.message);
+        this.quoted = this.describeQuoted(this.message.subsnippets?.[0]);
         this.notification.subsnippets = JSON.parse(JSON.stringify(this.message.subsnippets));
         this.prepareSubsnippetsQuoteContainer();
       } else {
@@ -169,16 +216,31 @@ export class AddContentComponent implements OnInit, OnDestroy {
     return;
   }
 
+  private describeQuoted(source?: Basesnippets & { textcontent?: string }) {
+    if (!source) return null;
+    const body = new DOMParser().parseFromString(source.textcontent ?? '', 'text/html').body;
+    for (const block of Array.from(body.querySelectorAll(QUOTED_BLOCKS))) block.after(BLOCK_END);
+    let text = '';
+    for (const raw of (body.textContent ?? '').split(BLOCK_END)) {
+      const part = raw.replace(/\s+/g, ' ').trim();
+      if (!part) continue;
+      text += text ? (/[.,:;!?…]$/.test(text) ? ' ' : ' · ') + part : part;
+    }
+    return { author: localPart(source.createdBy), text };
+  }
+
   private setFromLocalStorage() {
     const messageId = this.message.id;
+    const message = localStorage.getItem(`${messageId}_message`);
+    const tags = localStorage.getItem(`${messageId}_tags`);
+    this.hasStoredEdit = message != null || tags != null;
     this.lastEdit = {
-      message: localStorage.getItem(`${messageId}_message`) ?? this.data,
-      tags: localStorage.getItem(`${messageId}_tags`) ?? JSON.stringify(this.tag),
+      message: message ?? this.data,
+      tags: tags ?? JSON.stringify(this.tag),
     };
   }
 
   onEditorReady(editor: any) {
-    console.log(Array.from(editor.ui.componentFactory.names()));
     editor.ui
       .getEditableElement()
       .parentElement.insertBefore(editor.ui.view.toolbar.element, editor.ui.getEditableElement());
@@ -194,7 +256,6 @@ export class AddContentComponent implements OnInit, OnDestroy {
   }
 
   addContent($event: any) {
-    console.log('adding new content');
     this.tagEditor?.addTyped();
     if (this.liveFeedback || this.sent) {
       return;
@@ -229,7 +290,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
 
   onChange({ editor }: ChangeEvent) {
     if (!editor) return;
-    localStorage.setItem(`${this.message.id}_message`, editor.getData());
+    if (this.message?.id) localStorage.setItem(`${this.message.id}_message`, editor.getData());
     this.contentChanged = true;
   }
 
@@ -248,7 +309,6 @@ export class AddContentComponent implements OnInit, OnDestroy {
   }
 
   prepareSubsnippetsQuoteContainer() {
-    console.log(this.notification.subsnippets);
     delete this.notification.subsnippets[0]?.id;
     delete this.notification.subsnippets[0]?.parentId;
     delete this.notification.subsnippets[0]?.updatedAt;
@@ -259,7 +319,6 @@ export class AddContentComponent implements OnInit, OnDestroy {
     delete this.notification.subsnippets[0]?.subsnippets;
 
     this.notification.subsnippets[0].linkType = LinkType.QUOTE;
-    console.log(this.notification.subsnippets);
   }
 
   prepareMessage(data: string) {
@@ -273,7 +332,6 @@ export class AddContentComponent implements OnInit, OnDestroy {
     }
 
     if (this.notification.linkType == LinkType.QUOTE) {
-      console.log('preparing quote');
       // send paragraph and subsnippet (that is a copy of the reference);
       this.notification.linkType = LinkType.PARAGRAPH;
     }
@@ -308,12 +366,13 @@ export class AddContentComponent implements OnInit, OnDestroy {
       this.data = this.lastEdit.message;
     }
     if (this.lastEdit.tags) this.tag = JSON.parse(this.lastEdit.tags);
+    this.hasStoredEdit = false;
   }
 
   updateTags(tags: string[]) {
     this.tag = tags;
     this.contentChanged = true;
-    localStorage.setItem(`${this.message.id}_tags`, JSON.stringify(tags));
+    if (this.message?.id) localStorage.setItem(`${this.message.id}_tags`, JSON.stringify(tags));
     this.changeChain();
   }
 

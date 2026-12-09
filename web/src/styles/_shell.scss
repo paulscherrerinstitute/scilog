@@ -1,0 +1,108 @@
+.sl-rail-item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 2px 6px;
+  border: 0;
+  border-radius: var(--sl-r-md);
+  background: none;
+  color: var(--sl-rail-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: var(--sl-fw-semibold);
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sl-rail-item__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 30px;
+  border-radius: var(--sl-r-pill);
+  transition: background-color var(--sl-dur-1) var(--sl-ease);
+}
+
+.sl-rail-item__icon .mat-icon {
+  width: 22px;
+  height: 22px;
+  font-size: 22px;
+}
+
+.sl-rail-item__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sl-rail-item:hover .sl-rail-item__icon {
+  background: var(--sl-rail-hover);
+}
+
+.sl-rail-item.is-active {
+  color: var(--sl-rail-active-text);
+}
+
+.sl-rail-item.is-active .sl-rail-item__icon {
+  background: var(--sl-rail-active-bg);
+}
+
+.sl-rail-item.is-active .mat-icon {
+  font-variation-settings:
+    'FILL' 1,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+}
+
+.sl-rail-item:focus-visible {
+  outline: 2px solid var(--sl-focus);
+  outline-offset: -2px;
+}
+
+.sl-rail-item__badge {
+  position: absolute;
+  top: 1px;
+  left: calc(50% + 6px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 2px solid var(--sl-rail-bg);
+  border-radius: 9px;
+  background: var(--sl-primary);
+  color: var(--sl-on-primary);
+  font-size: 10px;
+  font-weight: var(--sl-fw-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 13px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 959px) {
+  .sl-rail-item {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: 12px;
+    padding: 6px 8px;
+    font-size: 14px;
+    text-align: left;
+  }
+
+  .sl-rail-item__icon {
+    width: 44px;
+    height: 32px;
+  }
+
+  .sl-rail-item__badge {
+    left: 34px;
+  }
+}

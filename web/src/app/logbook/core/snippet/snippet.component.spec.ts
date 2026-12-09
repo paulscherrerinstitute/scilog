@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   MatDialogModule,
@@ -15,6 +16,7 @@ import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { WidgetItemConfig } from '@model/config';
 import { AppConfigService } from 'src/app/app-config.service';
 import { By } from '@angular/platform-browser';
+import { SnippetContentComponent } from './snippet-content/snippet-content.component';
 
 describe('SnippetComponent', () => {
   let component: SnippetComponent;
@@ -352,7 +354,7 @@ describe('SnippetComponent', () => {
       id_session: 'aSession',
     };
     const subtitle = () =>
-      fixture.nativeElement.querySelector('mat-card-subtitle').textContent as string;
+      fixture.nativeElement.querySelector('.entry__meta').textContent as string;
 
     it('should show "edited" when nobody is editing', () => {
       component.snippet = editedSnippet;
