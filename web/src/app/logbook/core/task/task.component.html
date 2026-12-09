@@ -2,17 +2,18 @@
   <mat-card appearance="outlined" class="task-mat-card">
     <mat-card-content class="task-content">
       <!-- Expand / Collapse Arrow -->
-      <button
-        mat-icon-button
-        *ngIf="taskHasChildren"
-        (click)="toggleExpand()"
-        [attr.aria-label]="isExpanded ? 'Collapse subtasks' : 'Expand subtasks'"
-        [attr.aria-expanded]="isExpanded"
-      >
-        <mat-icon>
-          {{ isExpanded ? 'expand_more' : 'chevron_right' }}
-        </mat-icon>
-      </button>
+      @if (taskHasChildren) {
+        <button
+          mat-icon-button
+          (click)="toggleExpand()"
+          [attr.aria-label]="isExpanded ? 'Collapse subtasks' : 'Expand subtasks'"
+          [attr.aria-expanded]="isExpanded"
+        >
+          <mat-icon>
+            {{ isExpanded ? 'expand_more' : 'chevron_right' }}
+          </mat-icon>
+        </button>
+      }
 
       <!-- Checkbox -->
       <mat-checkbox
@@ -61,32 +62,37 @@
     </mat-card-content>
 
     <!-- Subtask Input -->
-    <div class="subtask-input" *ngIf="showSubtaskInput">
-      <mat-form-field appearance="outline" class="subtask-field">
-        <input
-          matInput
-          placeholder="Add subtask"
-          [(ngModel)]="newSubtask"
-          (keydown.enter)="addSubtask()"
-        />
-      </mat-form-field>
+    @if (showSubtaskInput) {
+      <div class="subtask-input">
+        <mat-form-field appearance="outline" class="subtask-field">
+          <input
+            matInput
+            placeholder="Add subtask"
+            [(ngModel)]="newSubtask"
+            (keydown.enter)="addSubtask()"
+          />
+        </mat-form-field>
 
-      <button
-        mat-icon-button
-        aria-label="Save subtask"
-        color="primary"
-        (click)="addSubtask()"
-        [disabled]="!!isActionAllowed.tooltips.update"
-        [matTooltip]="isActionAllowed.tooltips.update || ''"
-      >
-        <mat-icon>check</mat-icon>
-      </button>
-    </div>
+        <button
+          mat-icon-button
+          aria-label="Save subtask"
+          color="primary"
+          (click)="addSubtask()"
+          [disabled]="!!isActionAllowed.tooltips.update"
+          [matTooltip]="isActionAllowed.tooltips.update || ''"
+        >
+          <mat-icon>check</mat-icon>
+        </button>
+      </div>
+    }
 
     <!-- Subtasks -->
-    <div class="subtasks" *ngIf="isExpanded && subtasks.length > 0">
-      <app-task *ngFor="let sub of subtasks" [task]="sub" (taskDeleted)="loadSubtasks()">
-      </app-task>
-    </div>
+    @if (isExpanded && subtasks.length > 0) {
+      <div class="subtasks">
+        @for (sub of subtasks; track sub.id) {
+          <app-task [task]="sub" (taskDeleted)="loadSubtasks()"></app-task>
+        }
+      </div>
+    }
   </mat-card>
 </div>
