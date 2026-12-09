@@ -44,6 +44,36 @@
   pointer-events: none;
 }
 
+.feed__day {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  padding: 4px 12px;
+  border: 1px solid var(--sl-border);
+  border-radius: var(--sl-r-pill);
+  background: var(--sl-overlay);
+  box-shadow: var(--sl-shadow-2);
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-xs);
+  font-weight: var(--sl-fw-semibold);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -4px);
+  transition:
+    opacity var(--sl-dur-2) var(--sl-ease),
+    transform var(--sl-dur-2) var(--sl-ease);
+}
+
+.feed__day.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.feed__day:empty {
+  display: none;
+}
+
 .float {
   position: absolute;
   bottom: 12px;

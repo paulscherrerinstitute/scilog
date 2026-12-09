@@ -4,7 +4,18 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
 });
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const DAY_LONG = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const DATE_LONG = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
 const FULL = new Intl.DateTimeFormat('en-GB', {
   weekday: 'long',
   day: 'numeric',
@@ -48,6 +59,16 @@ export function dayLabel(value: DateLike, now: Date = new Date()): string {
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
   return date.getFullYear() === now.getFullYear() ? DAY.format(date) : DATE.format(date);
+}
+
+/** "Today", "Yesterday", "Thursday 3 December" */
+export function dayHeading(value: DateLike, now: Date = new Date()): string {
+  const date = toDate(value);
+  if (!date) return '';
+  const days = daysAgo(date, now);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return date.getFullYear() === now.getFullYear() ? DAY_LONG.format(date) : DATE_LONG.format(date);
 }
 
 /** "3 Dec 2026" */

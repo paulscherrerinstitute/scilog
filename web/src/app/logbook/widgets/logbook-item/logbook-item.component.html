@@ -39,6 +39,10 @@
       </div>
     }
 
+    <div class="feed__day" [class.is-visible]="dayChipVisible" aria-hidden="true">
+      {{ dayChip() }}
+    </div>
+
     <span class="sl-sr-only" role="status">{{ newEntries ? newEntriesLabel : '' }}</span>
     @if (!isAt('end') && !isDescending) {
       <button

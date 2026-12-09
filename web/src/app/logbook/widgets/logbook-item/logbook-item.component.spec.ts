@@ -26,7 +26,7 @@ import { ChangeStreamNotification } from '@shared/changestreamnotification.model
 import { LogbookDataService } from '@shared/remote-data.service';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
 import { AppConfigService } from 'src/app/app-config.service';
-import { Component, Renderer2, ChangeDetectionStrategy, input } from '@angular/core';
+import { Component, Renderer2, ChangeDetectionStrategy, input, NgZone } from '@angular/core';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { CKEditorModule } from '@ckeditor/ckeditor5-angular';
 
@@ -2119,6 +2119,56 @@ describe('LogbookItemComponent', () => {
       await loadView();
 
       expect(component.newEntries).toBe(0);
+    });
+  });
+
+  describe('the day over the feed', () => {
+    let firstVisible: Subject<unknown>;
+
+    beforeEach(() => {
+      firstVisible = new Subject();
+      component['logbookScrollService'].datasource = {
+        adapter: { firstVisible$: firstVisible },
+      } as any;
+      component['followFirstVisible']();
+    });
+
+    it('names the day of the first entry in sight anew after midnight', () => {
+      vi.setSystemTime(new Date(2026, 11, 10, 23, 59));
+      firstVisible.next({ data: { createdAt: new Date(2026, 11, 10, 9, 0).toISOString() } });
+      component.onFeedScroll();
+      const before = component.dayChip();
+
+      vi.setSystemTime(new Date(2026, 11, 11, 0, 1));
+      component.onFeedScroll();
+
+      expect(component.dayChip()).not.toBe(before);
+      expect(component.dayChipVisible).toBe(true);
+    });
+
+    it('shows the day the scroller names after the feed was drawn', async () => {
+      const chip = (): string =>
+        fixture.nativeElement.querySelector('.feed__day').textContent.trim();
+      fixture.autoDetectChanges();
+      firstVisible.next({ data: { createdAt: new Date(2026, 11, 3, 9, 0).toISOString() } });
+      await vi.advanceTimersByTimeAsync(20);
+      const thursday = chip();
+
+      TestBed.inject(NgZone).runOutsideAngular(() =>
+        firstVisible.next({ data: { createdAt: new Date(2026, 11, 4, 9, 0).toISOString() } }),
+      );
+      await vi.advanceTimersByTimeAsync(20);
+
+      expect(chip()).not.toBe(thursday);
+      expect(chip()).toBe(component.dayChip());
+    });
+
+    it('shows no day over a feed without entries', () => {
+      firstVisible.next({ data: { createdAt: new Date().toISOString() } });
+      firstVisible.next({});
+      component.onFeedScroll();
+
+      expect(component.dayChipVisible).toBe(false);
     });
   });
 
