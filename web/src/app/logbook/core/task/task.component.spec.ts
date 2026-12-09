@@ -120,9 +120,7 @@ describe('TaskComponent', () => {
       isPrivate: true,
     } as Tasks;
 
-    const addSpy = vi
-      .spyOn(component['tasksService'], 'addTask')
-      .mockResolvedValue(undefined);
+    const addSpy = vi.spyOn(component['tasksService'], 'addTask').mockResolvedValue(undefined);
     vi.spyOn(component['tasksService'], 'getTasksByParent').mockResolvedValue([]);
 
     component.newSubtask = ' New sub ';
@@ -156,12 +154,8 @@ describe('TaskComponent', () => {
   });
 
   it('should isAllowed', () => {
-    const canUpdateSpy = vi
-      .spyOn(component['isActionAllowed'], 'canUpdate')
-      .mockReturnValue(false);
-    const canDeleteSpy = vi
-      .spyOn(component['isActionAllowed'], 'canDelete')
-      .mockReturnValue(false);
+    const canUpdateSpy = vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(false);
+    const canDeleteSpy = vi.spyOn(component['isActionAllowed'], 'canDelete').mockReturnValue(false);
 
     component.isAllowed();
 

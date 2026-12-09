@@ -114,9 +114,7 @@ describe('TodosComponent', () => {
 
   it('should addTask', () => {
     component.newTask = '2';
-    const addTaskSpy = vi
-      .spyOn(component['tasksService'], 'addTask')
-      .mockResolvedValue(undefined);
+    const addTaskSpy = vi.spyOn(component['tasksService'], 'addTask').mockResolvedValue(undefined);
 
     component.addTasks();
 
@@ -146,8 +144,8 @@ describe('TodosComponent', () => {
       parentId: 'task-1',
     } as Tasks;
 
-    vi.spyOn(component['tasksService'], 'getTasksByParent').mockImplementation(
-      (id: string) => Promise.resolve(id === 'task-1' ? [childTask] : []),
+    vi.spyOn(component['tasksService'], 'getTasksByParent').mockImplementation((id: string) =>
+      Promise.resolve(id === 'task-1' ? [childTask] : []),
     );
 
     const html = await component.buildTaskTree(parentTask);

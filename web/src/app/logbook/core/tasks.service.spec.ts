@@ -68,9 +68,7 @@ describe('TasksService', () => {
       }
 
       if (parentIds.includes('parent-1')) {
-        return Promise.resolve([
-          { id: 'child', parentId: 'parent-1', isDone: false },
-        ]);
+        return Promise.resolve([{ id: 'child', parentId: 'parent-1', isDone: false }]);
       }
 
       return Promise.resolve([]);
