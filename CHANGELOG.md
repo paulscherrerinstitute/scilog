@@ -1,3 +1,10 @@
+## [6.0.14](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.13...v6.0.14) (2026-12-09)
+
+
+### Bug Fixes
+
+* prevent duplicate comments across logbook widgets ([#915](https://github.com/paulscherrerinstitute/scilog/issues/915)) ([d7ad71e](https://github.com/paulscherrerinstitute/scilog/commit/d7ad71ee4dd16d140e1657fbfed0f6b3ee10f734)), closes [#592](https://github.com/paulscherrerinstitute/scilog/issues/592)
+
 ## [6.0.13](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.12...v6.0.13) (2026-12-09)
 
 
