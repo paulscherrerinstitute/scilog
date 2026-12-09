@@ -9,6 +9,10 @@ const attachments = [
 ];
 const addedAttachment = { name: 'analysis.txt', content: 'Analysis added during editing.\n' };
 
+type EditorElement = HTMLElement & {
+  ckeditorInstance?: { editing: { view: { document: { isFocused: boolean } } } };
+};
+
 async function insertFiles(page: Page, scope: Locator, files: typeof attachments) {
   const chooser = page.waitForEvent('filechooser');
   await scope.getByRole('button', { name: 'Insert file', exact: true }).click();
@@ -74,9 +78,7 @@ for (const resize of [false, true]) {
     expect(beforeResponse.ok()).toBeTruthy();
     const before = await beforeResponse.json();
     expect(before.files).toHaveLength(3);
-    const card = page
-      .locator('app-snippet')
-      .filter({ has: page.getByText(marker, { exact: true }) });
+    const card = page.locator('app-snippet').filter({ hasText: marker });
 
     let imageWidth: string | undefined;
     for (let editNumber = 0; editNumber < 2; editNumber++) {
@@ -88,7 +90,30 @@ for (const resize of [false, true]) {
       await expect(edit.locator('img')).toBeVisible();
       if (editNumber === 0) {
         if (resize) imageWidth = await resizeImage(page, edit);
+        await edit.click();
+        await expect
+          .poll(() =>
+            edit.evaluate(
+              (element) =>
+                (element as EditorElement).ckeditorInstance?.editing.view.document.isFocused ??
+                false,
+            ),
+          )
+          .toBe(true);
         await edit.press('ControlOrMeta+End');
+        await expect
+          .poll(() =>
+            edit.evaluate((element) => {
+              const selection = element.ownerDocument.getSelection();
+              const anchor = selection?.anchorNode;
+              if (!selection?.isCollapsed || !anchor || !element.contains(anchor)) return false;
+              const remaining = element.ownerDocument.createRange();
+              remaining.selectNodeContents(element);
+              remaining.setStart(anchor, selection.anchorOffset);
+              return remaining.toString() === '';
+            }),
+          )
+          .toBe(true);
         await edit.press('Enter');
         await insertFiles(page, dialog, [addedAttachment]);
       } else if (resize) {
