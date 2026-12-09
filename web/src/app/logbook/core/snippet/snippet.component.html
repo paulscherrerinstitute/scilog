@@ -9,9 +9,13 @@
   (click)="selectSnippet($event)"
 >
   <header class="entry__head">
-    <span class="sl-avatar" [attr.data-tone]="authorTone" aria-hidden="true">{{
-      authorInitials
-    }}</span>
+    <app-avatar
+      class="sl-avatar"
+      [attr.data-tone]="authorTone"
+      aria-hidden="true"
+      [author]="snippet.createdBy"
+      [avatarInitials]="authorInitials"
+    ></app-avatar>
     <div class="entry__meta">
       <span class="entry__author" [matTooltip]="snippet.createdBy" matTooltipShowDelay="700"
         >{{ authorName }}<span class="entry__domain">{{ authorDomain }}</span></span

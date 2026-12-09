@@ -1,4 +1,5 @@
 import type { MockInstance } from 'vitest';
+import { AvatarService } from 'src/app/core/avatar/avatar.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   MatDialogModule,
@@ -66,6 +67,10 @@ describe('SnippetComponent', () => {
     await TestBed.configureTestingModule({
       imports: [MatDialogModule, MatMenuModule, BrowserAnimationsModule, SnippetComponent],
       providers: [
+        {
+          provide: AvatarService,
+          useValue: { acquire: () => ({ url: of(null), release: () => {} }) },
+        },
         { provide: MAT_DIALOG_DATA, useValue: {} },
         { provide: MatDialogRef, useValue: {} },
         { provide: LogbookItemDataService, useValue: logbookItemDataServiceSpy },

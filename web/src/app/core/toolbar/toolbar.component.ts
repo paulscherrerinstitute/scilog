@@ -1,3 +1,4 @@
+import { AvatarComponent } from '../avatar/avatar.component';
 import {
   Component,
   EventEmitter,
@@ -41,6 +42,7 @@ import { MatDivider } from '@angular/material/divider';
   templateUrl: './toolbar.component.html',
   styleUrls: ['./toolbar.component.scss'],
   imports: [
+    AvatarComponent,
     RouterLink,
     BrandMarkComponent,
     MatIconButton,
@@ -66,6 +68,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   logbookName: string;
   isLogbookOpen = false;
   username: string;
+  userEmail: string;
   currentView: string = '';
   showSearch = false;
   config: WidgetConfig[];
@@ -104,6 +107,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     this.subscriptions.push(
       this.userPreferences.currentUserInfo.subscribe((userInfo: UserInfo) => {
         this.username = userInfo.username;
+        this.userEmail = userInfo.email;
       }),
     );
     this.subscriptions.push(
