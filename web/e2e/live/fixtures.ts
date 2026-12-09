@@ -9,6 +9,7 @@ import {
   type Request,
   type WebSocket,
 } from '@playwright/test';
+import { richTextEditor } from './rich-text-editor';
 import { randomUUID } from 'node:crypto';
 import liveConfig from '../live-config.json';
 import functionalAccounts from '../../../api/functionalAccounts.example.json';
@@ -343,8 +344,7 @@ export async function openTimeline(
 }
 
 export async function submitEntry(page: Page, content: string) {
-  const editor = page.locator('app-logbook-item .ck-editor__editable[contenteditable=true]');
-  await editor.fill(content);
+  await richTextEditor(page.locator('app-logbook-item')).replaceText(content);
   const saved = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),

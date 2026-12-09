@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { test, expect, openTimeline } from './fixtures';
+import { richTextEditor, entryCard } from './rich-text-editor';
 
 test('file upload/download and PDF/ELN exports use Docker storage and rendering', async ({
   page,
@@ -8,12 +9,12 @@ test('file upload/download and PDF/ELN exports use Docker storage and rendering'
   book,
 }) => {
   await openTimeline(page, book);
-  const fileChooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Insert file', exact: true }).click();
   const content = 'Actual Docker GridFS attachment\n';
-  await (
-    await fileChooser
-  ).setFiles({ name: 'validation.txt', mimeType: 'text/plain', buffer: Buffer.from(content) });
+  await richTextEditor(page.locator('app-logbook-item')).appendFiles({
+    name: 'validation.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(content),
+  });
   const saved = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),
@@ -22,8 +23,10 @@ test('file upload/download and PDF/ELN exports use Docker storage and rendering'
     .locator('app-logbook-item button')
     .filter({ has: page.locator('mat-icon', { hasText: /^send$/ }) })
     .click();
-  expect((await saved).ok()).toBeTruthy();
-  const link = page.locator('app-snippet').getByRole('link', { name: 'validation.txt' });
+  const response = await saved;
+  expect(response.ok()).toBeTruthy();
+  const entry = await response.json();
+  const link = entryCard(page, entry.id).getByRole('link', { name: 'validation.txt' });
   await expect(link).toBeVisible();
   const fileDownloadPromise = context
     .waitForEvent('page')
