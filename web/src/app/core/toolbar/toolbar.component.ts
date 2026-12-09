@@ -17,7 +17,7 @@ import { Hotkeys } from '../hotkeys.service';
 import { LogbookInfoService } from '../logbook-info.service';
 import { UserPreferencesService } from '../user-preferences.service';
 import { ViewsService } from '../views.service';
-import { DashboardState } from '../dashboard-state';
+import { DashboardState, SearchRequest } from '../dashboard-state';
 import { SettingsComponent } from '@shared/settings/settings.component';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
@@ -73,6 +73,7 @@ export class ToolbarComponent {
     source: () => this.logbookService.logbookInfo?.id,
     computation: () => false,
   });
+  protected request: SearchRequest = { query: '' };
   @Output() openMenu = new EventEmitter<any>();
   @Output() overviewSearch = new EventEmitter<string>();
 
@@ -99,6 +100,9 @@ export class ToolbarComponent {
       })
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.openSearch());
+    this.dashboard?.searchRequests
+      .pipe(takeUntilDestroyed())
+      .subscribe((request) => this.openSearch(request));
     inject(DestroyRef).onDestroy(() => clearTimeout(this.overviewSearchTimer));
   }
 
@@ -144,11 +148,13 @@ export class ToolbarComponent {
       .subscribe(() => this.accountButton?.nativeElement.focus());
   }
 
-  openSearch(): void {
+  openSearch(request: SearchRequest = { query: '' }): void {
     if (!this.isLogbookOpen) {
       this.overviewInput?.nativeElement.focus();
       return;
     }
+    if (this.showSearch()) return;
+    this.request = request;
     this.showSearch.set(true);
   }
 

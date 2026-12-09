@@ -39,6 +39,14 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   /** The submitted term controls whether the results viewport is mounted. */
   readonly searched = model('');
 
+  /** A search asked for from elsewhere, such as a tag on an entry. */
+  @Input()
+  query = '';
+
+  /** The feed the request came from; its filter limits the results. */
+  @Input()
+  feed?: WidgetItemConfig;
+
   config: WidgetItemConfig;
 
   @Output() closed = new EventEmitter<void>();
@@ -89,6 +97,11 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
           this.submitSearch();
         }),
     );
+
+    if (this.query) {
+      this.searchString = this.query;
+      this.submitSearch();
+    }
   }
 
   /** Run the current query from the toolbar or keyboard shortcut. */
@@ -178,7 +191,9 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
         config?.general?.type === 'logbook' && config.filter?.targetId === this.logbookId,
     );
     return (
-      candidates?.find((item) => item.config.general.title === 'Logbook view') ?? candidates?.[0]
+      this.configsArray?.find(({ config }) => config === this.feed) ??
+      candidates?.find((item) => item.config.general.title === 'Logbook view') ??
+      candidates?.[0]
     );
   }
 
