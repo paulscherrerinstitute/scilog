@@ -476,13 +476,22 @@ class _Connection:
     _RETRY_DELAY = 1.0
     _HEARTBEAT_TIMEOUT = 30.0
 
-    def __init__(self, address: str, token: str, verify: bool = True) -> None:
+    def __init__(
+        self,
+        address: str,
+        token: str,
+        verify: bool = True,
+        *,
+        on_authentication_failed: Callable[[], None] | None = None,
+    ) -> None:
         """Prepare a connection without opening a socket or starting a thread.
 
         Args:
             address: HTTP or HTTPS API base URL, including its path.
             token: Authentication token without a Bearer prefix.
             verify: Whether to verify the server certificate for secure sockets.
+            on_authentication_failed: Invalidate cached credentials before reporting
+                a connection-wide AUTHENTICATION_FAILED error.
 
         Raises:
             ValueError: The address does not use HTTP or HTTPS.
@@ -495,6 +504,7 @@ class _Connection:
         )
         self.token = token
         self._verify = verify
+        self._on_authentication_failed = on_authentication_failed
         self._condition = threading.Condition(threading.RLock())
         self._stop = threading.Event()
         self._subscriptions: set[Subscription] = set()
@@ -895,4 +905,13 @@ class _Connection:
                 self._run_once(options)
                 self._stop.wait(self._RETRY_DELAY)
         except Exception as exc:
+            if (
+                isinstance(exc, SubscriptionError)
+                and exc.code == "AUTHENTICATION_FAILED"
+                and self._on_authentication_failed is not None
+            ):
+                try:
+                    self._on_authentication_failed()
+                except Exception:
+                    logger.warning("Failed to delete rejected token cache", exc_info=True)
             self._fail(exc)

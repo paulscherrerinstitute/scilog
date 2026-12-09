@@ -467,3 +467,92 @@ def test_replacing_filters_releases_queue_capacity(peer):
     assert seen.get(timeout=2) == "executing"
     assert seen.get(timeout=2) == "new-match"
     assert errors.empty() and seen.empty()
+
+
+@pytest.mark.parametrize("during_authentication", [True, False])
+def test_authentication_failure_removes_cache_and_new_client_reauthenticates(
+    peer, monkeypatch, during_authentication
+):
+    log, server = peer
+    options = {"username": "scientist", "password": "test-password"}
+    with SciLog(log.http_client.address, options=options) as client:
+        client.http_client.config["scientist"] = "Bearer expired-token"
+        cache = client.http_client.config.fname
+        assert cache.exists()
+        if during_authentication:
+            server.auth_response = {
+                "type": "error",
+                "code": "AUTHENTICATION_FAILED",
+                "message": "Token expired",
+            }
+            with pytest.raises(SubscriptionError) as error:
+                client.subscribe(lambda change: None, logbook="book")
+            assert error.value.code == "AUTHENTICATION_FAILED"
+        else:
+            errors = queue.Queue()
+            first = client.subscribe(lambda change: None, logbook="book", on_error=errors.put)
+            socket, _ = server.registered.get(timeout=2)
+            second = client.subscribe(lambda change: None, logbook="book", on_error=errors.put)
+            server.registered.get(timeout=2)
+            socket.send(
+                json.dumps(
+                    {"type": "error", "code": "AUTHENTICATION_FAILED", "message": "Token expired"}
+                )
+            )
+            assert errors.get(timeout=2).code == "AUTHENTICATION_FAILED"
+            assert errors.get(timeout=2).code == "AUTHENTICATION_FAILED"
+            assert first.closed and second.closed
+        assert not cache.exists()
+        eventually(lambda: not client._connection._thread.is_alive())
+
+    calls = []
+
+    def authenticate(self, username, password):
+        calls.append((username, password))
+        return "Bearer fresh-token"
+
+    monkeypatch.setattr(type(log.http_client), "authenticate", authenticate)
+    server.auth_response = {"type": "authenticated", "version": 1}
+    with SciLog(log.http_client.address, options=options) as replacement:
+        replacement.subscribe(lambda change: None, logbook="book")
+        assert calls == [("scientist", "test-password")]
+        assert replacement.http_client.token == "Bearer fresh-token"
+        assert replacement.http_client.config["scientist"] == "Bearer fresh-token"
+
+
+@pytest.mark.parametrize(
+    "code, scoped",
+    [("PROTOCOL_MISMATCH", False), ("INVALID_SUBSCRIPTION", True), ("AUTHENTICATION_FAILED", True)],
+)
+def test_other_subscription_failures_preserve_cached_token(peer, code, scoped):
+    log, server = peer
+    log.http_client.config["scientist"] = "Bearer test-token"
+    cache = log.http_client.config.fname
+    errors = queue.Queue()
+    sub = log.subscribe(lambda change: None, on_error=errors.put)
+    socket, registration = server.registered.get(timeout=2)
+    frame = {"type": "error", "code": code, "message": "Rejected"}
+    if scoped:
+        frame["subscriptionId"] = registration["subscriptionId"]
+    socket.send(json.dumps(frame))
+    assert errors.get(timeout=2).code == code
+    assert sub.closed
+    assert cache.exists()
+
+
+def test_cache_deletion_failure_preserves_original_authentication_error(peer, monkeypatch, caplog):
+    log, server = peer
+
+    def fail_delete():
+        raise OSError("Cache is read-only")
+
+    monkeypatch.setattr(log.http_client.config, "delete", fail_delete)
+    server.auth_response = {
+        "type": "error",
+        "code": "AUTHENTICATION_FAILED",
+        "message": "Token expired",
+    }
+    with pytest.raises(SubscriptionError) as error:
+        log.subscribe(lambda change: None)
+    assert error.value.code == "AUTHENTICATION_FAILED"
+    assert "Cache is read-only" in caplog.text

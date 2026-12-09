@@ -427,7 +427,10 @@ class SciLog:
         Share one lazy socket across this client's subscriptions. Callbacks execute
         serially per subscription on separate workers. Transient disconnects retry
         automatically, but missed events are not replayed. Authentication failures
-        are terminal; close the client and create a new one after reauthentication.
+        are terminal, including when the token expires. A connection-wide
+        AUTHENTICATION_FAILED deletes the saved token cache, as a REST 401 does.
+        Close the client and create a new one to authenticate again; explicitly
+        supplied tokens must be replaced with a valid token.
 
         Server filters also deliver edit records and changes to filtered fields so
         consumers can reconcile snippets that stop matching. More than 128 queued
@@ -483,7 +486,10 @@ class SciLog:
                 if token.lower().startswith("bearer "):
                     token = token[7:]
                 self._connection = _Connection(
-                    self.http_client.address, token, self.http_client._verify_certificate
+                    self.http_client.address,
+                    token,
+                    self.http_client._verify_certificate,
+                    on_authentication_failed=lambda: self.http_client.config.delete(),
                 )
             connection = self._connection
         subscription = Subscription(
