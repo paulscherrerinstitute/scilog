@@ -13,7 +13,7 @@ import { IsAllowedService } from 'src/app/overview/is-allowed.service';
 import { MatCard, MatCardContent } from '@angular/material/card';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatTooltip } from '@angular/material/tooltip';
-import { NgFor, NgIf, NgStyle } from '@angular/common';
+import { NgStyle } from '@angular/common';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { FormsModule } from '@angular/forms';
@@ -34,8 +34,6 @@ import { SnackbarService } from '@shared/snackbar.service';
     MatCheckbox,
     MatTooltip,
     NgStyle,
-    NgIf,
-    NgFor,
     MatIconButton,
     MatIcon,
     FormsModule,
