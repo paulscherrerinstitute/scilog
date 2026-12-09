@@ -1,3 +1,10 @@
+## [6.0.13](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.12...v6.0.13) (2026-12-09)
+
+
+### Bug Fixes
+
+* **web:** keep a picture's caption under the picture ([#1038](https://github.com/paulscherrerinstitute/scilog/issues/1038)) ([ee448d7](https://github.com/paulscherrerinstitute/scilog/commit/ee448d7df77597e489c85fc811c774317bd8a2e0)), closes [#279](https://github.com/paulscherrerinstitute/scilog/issues/279)
+
 ## [6.0.12](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.11...v6.0.12) (2026-12-09)
 
 
