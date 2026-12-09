@@ -1,5 +1,12 @@
 import { test, expect, openTimeline, submitEntry, signInAsAdmin, reloadTimeline } from './fixtures';
 
+type EditorElement = HTMLElement & {
+  ckeditorInstance?: {
+    editing: { view: { document: { isFocused: boolean } } };
+    getData(): string;
+  };
+};
+
 test('entry creation, live delivery to another browser, persistence, edit and deletion', async ({
   page,
   book,
@@ -25,8 +32,52 @@ test('entry creation, live delivery to another browser, persistence, edit and de
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const modified = `${message} corrected`;
-  await dialog.locator('.ck-editor__editable').fill(modified);
-  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  const editor = dialog.locator('.ck-editor__editable');
+  await expect(editor).toHaveText(message);
+  await editor.click();
+  await expect
+    .poll(
+      () =>
+        editor.evaluate(
+          (element) =>
+            (element as EditorElement).ckeditorInstance?.editing.view.document.isFocused ?? false,
+        ),
+      { message: 'Editor focus is synchronized' },
+    )
+    .toBe(true);
+  await editor.press('ControlOrMeta+A');
+  await expect
+    .poll(
+      () =>
+        editor.evaluate((element) => {
+          const selection = element.ownerDocument.getSelection();
+          return selection &&
+            element.contains(selection.anchorNode) &&
+            element.contains(selection.focusNode)
+            ? selection.toString()
+            : null;
+        }),
+      { message: 'The entire original entry is selected in the editor' },
+    )
+    .toBe(message);
+  await editor.pressSequentially(modified);
+  await expect(editor).toHaveText(modified);
+  await expect
+    .poll(
+      () => editor.evaluate((element) => (element as EditorElement).ckeditorInstance?.getData()),
+      { message: 'The editor model contains exactly the replacement text' },
+    )
+    .toBe(`<p>${modified}</p>`);
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        response.url().endsWith(`/basesnippets/${entry.id}`),
+    ),
+    dialog.getByRole('button', { name: 'Done', exact: true }).click(),
+  ]);
+  expect(saved.status()).toBe(204);
+  expect(saved.request().postDataJSON()).toMatchObject({ textcontent: `<p>${modified}</p>` });
   await expect(observer.getByText(modified, { exact: true })).toBeVisible();
   const persisted = await book.api.get(`basesnippets/${entry.id}`, {
     params: { filter: JSON.stringify({ include: ['subsnippets'] }) },
