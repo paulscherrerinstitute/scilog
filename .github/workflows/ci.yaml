@@ -166,6 +166,8 @@ jobs:
       - name: Check browser test types
         run: npm run typecheck:e2e
         working-directory: web
+      - name: Install export inspection tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils unzip
       - name: Install Playwright browser
         run: npx playwright install --with-deps "${{ matrix.browser }}"
         working-directory: web
