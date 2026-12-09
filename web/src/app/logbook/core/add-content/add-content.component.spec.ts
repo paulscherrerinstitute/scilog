@@ -469,9 +469,7 @@ describe('AddContentComponent', () => {
     component.data = 'abc';
     component.tag = ['renamed-tag', 'new-tag'];
 
-    const sendMessageSpy = vi
-      .spyOn(component, 'sendMessage')
-      .mockReturnValue(undefined);
+    const sendMessageSpy = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
 
     component['sendEditMessage']();
 

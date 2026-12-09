@@ -21,7 +21,7 @@ import {
 import { Tags } from '@model/metadata';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import { TagService } from '../tag.service';
-import { UntypedFormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { UntypedFormControl, ReactiveFormsModule } from '@angular/forms';
 import {
   MatAutocompleteSelectedEvent,
   MatAutocompleteTrigger,
@@ -51,7 +51,6 @@ import { MatOption } from '@angular/material/select';
     MatChipRow,
     MatChipRemove,
     MatInput,
-    FormsModule,
     MatAutocompleteTrigger,
     MatChipInput,
     ReactiveFormsModule,
@@ -75,8 +74,6 @@ export class TagEditorComponent implements OnInit, OnChanges {
 
   tag: Tags[] = [];
   lastTags: Tags[] = [];
-  removable = true;
-  addOnBlur = true;
   readonly separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
   tagsCtrl = new UntypedFormControl();
   filteredTags: Observable<string[] | Tags[]>;
@@ -137,31 +134,41 @@ export class TagEditorComponent implements OnInit, OnChanges {
     this.lastTags = this.stringsToTags(_lastTags);
   }
 
-  addTag(event: MatChipInputEvent): void {
-    const input = event.input;
-    const value = event.value;
-
-    if ((value || '').trim()) {
-      this.tag.push({ name: value.trim() });
-    }
-
-    if (input) {
-      input.value = '';
-    }
-    this.tagsUpdate.emit(this.tagsToStrings(this.tag));
+  private sanitizeTag(value: string): string {
+    return (value ?? '').replace(/[\s,]+/g, '');
   }
+
+  addTag(event: MatChipInputEvent): void {
+    const name = this.sanitizeTag(event.value);
+
+    if (name && !this.tag.some((tag) => tag.name === name)) {
+      this.tag.push({ name });
+      this.tagsUpdate.emit(this.tagsToStrings(this.tag));
+    }
+
+    if (event.input) {
+      event.input.value = '';
+    }
+    this.tagsCtrl.setValue(null);
+  }
+
   edit(tagItem: Tags, event: MatChipEditedEvent): void {
-    const name = event.value.trim();
+    const name = this.sanitizeTag(event.value);
 
     if (!name) {
       this.remove(tagItem);
       return;
     }
 
+    if (this.tag.some((tag) => tag !== tagItem && tag.name === name)) {
+      return;
+    }
+
+    if (tagItem.name === name) return;
+
     tagItem.name = name;
     this.tagsUpdate.emit(this.tagsToStrings(this.tag));
   }
-
   remove(tag: Tags): void {
     const index = this.tag.indexOf(tag);
 
