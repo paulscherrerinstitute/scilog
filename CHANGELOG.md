@@ -1,3 +1,10 @@
+## [6.0.12](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.11...v6.0.12) (2026-12-09)
+
+
+### Bug Fixes
+
+* **api:** clean up websocket resources ([#1021](https://github.com/paulscherrerinstitute/scilog/issues/1021)) ([c972a55](https://github.com/paulscherrerinstitute/scilog/commit/c972a55adc47b852fe6acb743782f5ff53bcbcd8)), closes [#1014](https://github.com/paulscherrerinstitute/scilog/issues/1014) [#1014](https://github.com/paulscherrerinstitute/scilog/issues/1014)
+
 ## [6.0.11](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.10...v6.0.11) (2026-12-09)
 
 
