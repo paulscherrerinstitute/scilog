@@ -1,3 +1,4 @@
+import { AvatarComponent } from '../avatar/avatar.component';
 import {
   Component,
   EventEmitter,
@@ -35,6 +36,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
   templateUrl: './toolbar.component.html',
   styleUrls: ['./toolbar.component.scss'],
   imports: [
+    AvatarComponent,
     RouterLink,
     BrandMarkComponent,
     MatIconButton,
@@ -63,6 +65,9 @@ export class ToolbarComponent {
   }
   get username(): string {
     return this.userPreferences.userInfo?.username;
+  }
+  get userEmail(): string {
+    return this.userPreferences.userInfo?.email;
   }
   readonly showSearch = linkedSignal({
     source: () => this.logbookService.logbookInfo?.id,
