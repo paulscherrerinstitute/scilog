@@ -1,42 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Locator, Page } from '@playwright/test';
 import { test, expect, openTimeline } from './fixtures';
+import { richTextEditor, entryCard } from './rich-text-editor';
 
 const attachments = [
   { name: 'notes.txt', content: 'Original beamline notes.\n' },
   { name: 'calibration.txt', content: 'Original detector calibration.\n' },
 ];
 const addedAttachment = { name: 'analysis.txt', content: 'Analysis added during editing.\n' };
-
-async function insertFiles(page: Page, scope: Locator, files: typeof attachments) {
-  const chooser = page.waitForEvent('filechooser');
-  await scope.getByRole('button', { name: 'Insert file', exact: true }).click();
-  await (
-    await chooser
-  ).setFiles(
-    files.map(({ name, content }) => ({
-      name,
-      mimeType: 'text/plain',
-      buffer: Buffer.from(content),
-    })),
-  );
-}
-
-async function resizeImage(page: Page, editor: Locator) {
-  await editor.locator('img').click();
-  const handle = editor.locator('.ck-widget__resizer__handle-bottom-right');
-  await handle.scrollIntoViewIfNeeded();
-  await handle.hover();
-  const start = (await handle.boundingBox())!;
-  const image = (await editor.locator('img').boundingBox())!;
-  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(image.x + image.width * 0.6, image.y + image.height * 0.6, { steps: 20 });
-  await page.mouse.up();
-  await expect(editor.locator('figure.image')).toHaveAttribute('style', /width:/);
-  return editor.locator('figure.image').evaluate((element: HTMLElement) => element.style.width);
-}
 
 for (const resize of [false, true]) {
   test(`editing an entry preserves existing and new attachments (resize image=${resize})`, async ({
@@ -47,18 +18,17 @@ for (const resize of [false, true]) {
     await page.setViewportSize({ width: 1400, height: 1000 });
     await openTimeline(page, book);
     const timeline = page.locator('app-logbook-item');
-    const editor = timeline.locator('.ck-editor__editable[contenteditable=true]');
+    const editor = richTextEditor(timeline);
     const marker = `Attachment editing ${Date.now()}`;
-    await editor.fill(marker);
-    await editor.press('End');
-    await editor.press('Enter');
-    const imageChooser = page.waitForEvent('filechooser');
-    await timeline.getByRole('button', { name: 'Upload image from computer', exact: true }).click();
-    await (await imageChooser).setFiles(join(__dirname, '../assets/attachment-edit.png'));
-    await expect(editor.locator('img')).toBeVisible();
-    await editor.press('ControlOrMeta+End');
-    await editor.press('Enter');
-    await insertFiles(page, timeline, attachments);
+    await editor.replaceText(marker);
+    await editor.appendImage(join(__dirname, '../assets/attachment-edit.png'));
+    await editor.appendFiles(
+      attachments.map(({ name, content }) => ({
+        name,
+        mimeType: 'text/plain',
+        buffer: Buffer.from(content),
+      })),
+    );
     const saved = page.waitForResponse(
       (response) =>
         response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),
@@ -74,9 +44,7 @@ for (const resize of [false, true]) {
     expect(beforeResponse.ok()).toBeTruthy();
     const before = await beforeResponse.json();
     expect(before.files).toHaveLength(3);
-    const card = page
-      .locator('app-snippet')
-      .filter({ has: page.getByText(marker, { exact: true }) });
+    const card = entryCard(page, entry.id);
 
     let imageWidth: string | undefined;
     for (let editNumber = 0; editNumber < 2; editNumber++) {
@@ -84,16 +52,18 @@ for (const resize of [false, true]) {
       await card.getByRole('button', { name: 'Entry actions' }).click();
       await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
       const dialog = page.getByRole('dialog');
-      const edit = dialog.locator('.ck-editor__editable');
-      await expect(edit.locator('img')).toBeVisible();
+      const edit = richTextEditor(dialog);
+      await expect(edit.editable.locator('img')).toBeVisible();
       if (editNumber === 0) {
-        if (resize) imageWidth = await resizeImage(page, edit);
-        await edit.press('ControlOrMeta+End');
-        await edit.press('Enter');
-        await insertFiles(page, dialog, [addedAttachment]);
+        if (resize) imageWidth = await edit.resizeImage(0.6);
+        await edit.appendFiles({
+          name: addedAttachment.name,
+          mimeType: 'text/plain',
+          buffer: Buffer.from(addedAttachment.content),
+        });
       } else if (resize) {
         expect(
-          await edit
+          await edit.editable
             .locator('figure.image')
             .evaluate((element: HTMLElement) => element.style.width),
         ).toBe(imageWidth);

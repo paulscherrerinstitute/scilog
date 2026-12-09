@@ -1,5 +1,6 @@
 <mat-card
   appearance="outlined"
+  [attr.data-entry-id]="snippet.id"
   #snippetContainer
   [ngClass]="styleClass"
   (click)="selectSnippet($event)"

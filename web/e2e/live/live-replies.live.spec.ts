@@ -1,4 +1,5 @@
 import { test, expect, openTimeline, submitEntry, signInAsAdmin } from './fixtures';
+import { richTextEditor, entryCard } from './rich-text-editor';
 
 test('comments and quoted replies arrive in another open logbook', async ({ page, book }) => {
   await openTimeline(page, book);
@@ -7,11 +8,9 @@ test('comments and quoted replies arrive in another open logbook', async ({ page
   const observer = await observerContext.newPage();
   await openTimeline(observer, book);
   const source = 'Detector alignment source';
-  await submitEntry(page, source);
+  const entry = await submitEntry(page, source);
   await expect(observer.getByText(source, { exact: true })).toBeVisible();
-  const card = page.locator('app-logbook-item app-snippet').filter({
-    has: page.getByText(source, { exact: true }),
-  });
+  const card = entryCard(page, entry.id);
 
   for (const action of [
     { menu: 'Add comment', text: 'Live alignment comment' },
@@ -20,7 +19,7 @@ test('comments and quoted replies arrive in another open logbook', async ({ page
     await card.getByRole('button', { name: 'Entry actions' }).first().click();
     await page.getByRole('menuitem', { name: action.menu, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: action.menu });
-    await dialog.locator('.ck-editor__editable').fill(action.text);
+    await richTextEditor(dialog).replaceText(action.text);
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(observer.getByText(action.text, { exact: true })).toBeVisible();
   }

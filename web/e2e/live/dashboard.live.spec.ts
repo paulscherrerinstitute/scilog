@@ -1,4 +1,5 @@
 import { test, expect, reloadTimeline, waitForEditorLayout } from './fixtures';
+import { richTextEditor } from './rich-text-editor';
 
 test('real tasks synchronize and dashboard settings survive reload', async ({
   page,
@@ -40,11 +41,12 @@ test('real tasks synchronize and dashboard settings survive reload', async ({
 
 test('editor remains usable after dashboard resizing', async ({ page, book }) => {
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  const editor = page.locator('app-logbook-item .ck-editor__editable[contenteditable=true]');
+  const input = richTextEditor(page.locator('app-logbook-item'));
+  const editor = input.editable;
   await expect(editor).toBeVisible();
   const draft = 'Draft survives toolbar regrouping';
-  await editor.fill(draft);
-  const toolbar = page.locator('app-logbook-item .ck-toolbar');
+  await input.replaceText(draft);
+  const toolbar = input.toolbar;
   await expect(toolbar).toBeVisible();
   const originalWidth = await editor.evaluate((element) => element.getBoundingClientRect().width);
   const viewport = page.viewportSize()!;
@@ -59,9 +61,7 @@ test('editor remains usable after dashboard resizing', async ({ page, book }) =>
     await waitForEditorLayout(page, editor, toolbar);
     await expect(editor).toContainText(draft);
   }
-  await toolbar.getByRole('button', { name: 'Bold', exact: true }).click();
-  await editor.press('End');
-  await page.keyboard.type(' formatted text');
+  await input.appendText(' formatted text', { bold: true });
   await expect(editor.locator('strong')).toContainText('formatted text');
   await waitForEditorLayout(page, editor, toolbar);
 });

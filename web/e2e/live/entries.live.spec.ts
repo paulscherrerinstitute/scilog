@@ -1,11 +1,5 @@
 import { test, expect, openTimeline, submitEntry, signInAsAdmin, reloadTimeline } from './fixtures';
-
-type EditorElement = HTMLElement & {
-  ckeditorInstance?: {
-    editing: { view: { document: { isFocused: boolean } } };
-    getData(): string;
-  };
-};
+import { richTextEditor, entryCard } from './rich-text-editor';
 
 test('entry creation, live delivery to another browser, persistence, edit and deletion', async ({
   page,
@@ -25,49 +19,14 @@ test('entry creation, live delivery to another browser, persistence, edit and de
   await expect(observer.getByText(message, { exact: true })).toBeVisible();
   await reloadTimeline(page);
   await expect(page.getByText(message, { exact: true })).toBeVisible();
-  const card = page
-    .locator('app-snippet')
-    .filter({ has: page.getByText(message, { exact: true }) });
+  const card = entryCard(page, entry.id);
   await card.getByRole('button', { name: 'Entry actions' }).click();
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const modified = `${message} corrected`;
-  const editor = dialog.locator('.ck-editor__editable');
-  await expect(editor).toHaveText(message);
-  await editor.click();
-  await expect
-    .poll(
-      () =>
-        editor.evaluate(
-          (element) =>
-            (element as EditorElement).ckeditorInstance?.editing.view.document.isFocused ?? false,
-        ),
-      { message: 'Editor focus is synchronized' },
-    )
-    .toBe(true);
-  await editor.press('ControlOrMeta+A');
-  await expect
-    .poll(
-      () =>
-        editor.evaluate((element) => {
-          const selection = element.ownerDocument.getSelection();
-          return selection &&
-            element.contains(selection.anchorNode) &&
-            element.contains(selection.focusNode)
-            ? selection.toString()
-            : null;
-        }),
-      { message: 'The entire original entry is selected in the editor' },
-    )
-    .toBe(message);
-  await editor.pressSequentially(modified);
-  await expect(editor).toHaveText(modified);
-  await expect
-    .poll(
-      () => editor.evaluate((element) => (element as EditorElement).ckeditorInstance?.getData()),
-      { message: 'The editor model contains exactly the replacement text' },
-    )
-    .toBe(`<p>${modified}</p>`);
+  const editor = richTextEditor(dialog);
+  await expect(editor.editable).toHaveText(message);
+  await editor.replaceText(modified);
   const [saved] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -87,11 +46,7 @@ test('entry creation, live delivery to another browser, persistence, edit and de
   const survivingEntry = `Surviving alignment ${Date.now()}`;
   await submitEntry(page, survivingEntry);
   await expect(observer.getByText(survivingEntry, { exact: true })).toBeVisible();
-  await page
-    .locator('app-snippet')
-    .filter({ has: page.getByText(modified, { exact: true }) })
-    .getByRole('button', { name: 'Entry actions' })
-    .click();
+  await card.getByRole('button', { name: 'Entry actions' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
   await expect(observer.getByText(modified, { exact: true })).toHaveCount(0);
@@ -148,13 +103,13 @@ test('a comment stays attached to its entry after reload', async ({ page, book }
   await openTimeline(page, book);
   const text = 'Alignment notes for the next shift';
   const entry = await submitEntry(page, text);
-  const card = page.locator('app-snippet').filter({ has: page.getByText(text, { exact: true }) });
+  const card = entryCard(page, entry.id);
   await card.getByRole('button', { name: 'Entry actions' }).click();
   await page.getByRole('menuitem', { name: 'Add comment' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Add comment' });
   const comment = 'Repeat the alignment after the energy change.';
-  await dialog.locator('.ck-editor__editable').fill(comment);
+  await richTextEditor(dialog).replaceText(comment);
   const [response] = await Promise.all([
     page.waitForResponse(
       (response) =>
