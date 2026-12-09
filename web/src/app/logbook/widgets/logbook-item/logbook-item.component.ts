@@ -26,7 +26,7 @@ import { AddContentComponent } from '@shared/add-content/add-content.component';
 import { AddContentService } from '@shared/add-content.service';
 import { MatDialogConfig, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { v4 as uuid } from 'uuid';
-import { Filecontainer } from '@model/basesnippets';
+import { Basesnippets, Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import {
@@ -63,6 +63,7 @@ import { UiScrollModule } from 'ngx-ui-scroll';
 import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snippet.component';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { dayHeading } from 'src/app/core/format/time';
 import { MatTooltip } from '@angular/material/tooltip';
 import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
@@ -99,6 +100,9 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     const count = this.newEntries();
     return count ? `${count} new ${count === 1 ? 'entry' : 'entries'}` : '';
   });
+  readonly dayChip = signal('');
+  readonly dayChipVisible = signal(false);
+  private dayChipTimer: ReturnType<typeof setTimeout> | null = null;
   private entryOpenedBy: number | null = null;
 
   readonly originId = uuid();
@@ -576,6 +580,35 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     } else if (this.hasNewest) {
       this.pinnedToEnd = true;
     }
+    this.showDay();
+  }
+
+  private showDay(): void {
+    clearTimeout(this.dayChipTimer);
+    this.dayChipTimer = setTimeout(() => {
+      this.dayChipTimer = null;
+      this.dayChipVisible.set(false);
+    }, 1400);
+    this.nameDay();
+  }
+
+  private nameDay(): void {
+    const day = this.dayInSight();
+    this.dayChipVisible.set(!!day);
+    if (day) this.dayChip.set(day);
+  }
+
+  private dayInSight(): string {
+    const feed = this.snippetContainerRef.nativeElement.getBoundingClientRect();
+    let first: { top: number; createdAt?: Basesnippets['createdAt'] } = { top: feed.bottom };
+    for (const entry of this.childSnippets ?? []) {
+      const box = entry.host.nativeElement.getBoundingClientRect();
+      // The list measures new entries far to the left of the feed.
+      if (box.bottom > feed.top && box.top < first.top && box.right > feed.left) {
+        first = { top: box.top, createdAt: entry.snippet?.createdAt };
+      }
+    }
+    return dayHeading(first.createdAt);
   }
 
   private async clearUnseenAtNewest(): Promise<void> {
@@ -603,6 +636,8 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     this.logbookScrollService.onEntryResized();
     this.keepPinned();
     this.measureScrollPosition();
+    // A late page puts other entries under the label while the feed stands still.
+    if (this.dayChipTimer) this.nameDay();
     // After a retry the newest entry can show up without a scroll.
     void this.clearUnseenAtNewest();
   }
@@ -712,6 +747,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     });
 
     clearTimeout(this.composerTimer);
+    clearTimeout(this.dayChipTimer);
     if (this.dataService != null) {
       this.dataService.unsubscribe();
     }

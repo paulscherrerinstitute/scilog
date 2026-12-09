@@ -169,6 +169,7 @@ describe('LogbookItemComponent', () => {
     fixture.autoDetectChanges();
     const viewport = fixture.nativeElement.querySelector('.logbook-content') as HTMLElement;
     component.config = { ...component.config, view: { order: ['defaultOrder DESC'] } };
+    fixture.changeDetectorRef.markForCheck();
     fixture.detectChanges();
     const newest = () => fixture.nativeElement.querySelector('button.float');
     expect(newest()).toBeNull();
@@ -614,6 +615,7 @@ describe('LogbookItemComponent', () => {
       ...component.config,
       view: { ...component.config.view, order: ['defaultOrder DESC'] },
     };
+    fixture.changeDetectorRef.markForCheck();
     vi.mocked(scroll.bufferedRows).mockResolvedValue([
       { id: 'first', defaultOrder: 2 },
       { id: 'last', defaultOrder: 1 },
@@ -1231,6 +1233,7 @@ describe('LogbookItemComponent', () => {
       view: { order: ['defaultOrder DESC'] },
       filter: { targetId: 'book' },
     };
+    fixture.changeDetectorRef.markForCheck();
     component.feed['changes'].getNotification = () => events;
     vi.mocked(scroll.bufferedRows).mockResolvedValue([{ id: 'older', defaultOrder: 1 }]);
     vi.spyOn(scroll, 'reload').mockResolvedValue(undefined);

@@ -1078,3 +1078,281 @@ test('with the newest on top, a reader who scrolls down as an entry arrives stay
   await expect(timeline.getByText('Injection at 14:02', { exact: true })).toBeInViewport();
   await countStartsAgain(feed, jump, 900);
 });
+
+async function addEntryAt(book: LiveBook, when: Date, textcontent: string) {
+  const response = await book.api.post('basesnippets', {
+    data: {
+      snippetType: 'paragraph',
+      linkType: 'paragraph',
+      parentId: book.id,
+      ownerGroup: 'admin',
+      textcontent,
+      createdAt: when.toISOString(),
+      defaultOrder: when.getTime() * 1000,
+    },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+}
+
+async function recordDayLabels(page: Page) {
+  await page.addInitScript(() => {
+    const shown: string[] = [];
+    (window as unknown as { dayLabels: string[] }).dayLabels = shown;
+    new MutationObserver(() => {
+      const label = document.querySelector('.feed__day');
+      const text = label?.textContent?.trim() ?? '';
+      if (label?.classList.contains('is-visible') && shown.at(-1) !== text) shown.push(text);
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { dayLabels: string[] }).dayLabels.splice(0));
+}
+
+const nameOfDay = (day: Date) => {
+  const parts: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' };
+  if (day.getFullYear() !== new Date().getFullYear()) parts.year = 'numeric';
+  return new Intl.DateTimeFormat('en-GB', parts).format(day);
+};
+
+test('while the feed scrolls, a label names the day of the entries in sight', async ({
+  page,
+  book,
+}) => {
+  const day = (daysAgo: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() - daysAgo);
+    date.setHours(10, 0, 0, 0);
+    return date;
+  };
+  const posted = (when: Date, textcontent: string) => addEntryAt(book, when, textcontent);
+  const oldest = day(3);
+  for (const [daysAgo, label] of [
+    [3, 'Calibration'],
+    [1, 'Alignment'],
+  ] as const) {
+    for (let index = 1; index <= 4; index++) {
+      const when = day(daysAgo);
+      when.setMinutes(index);
+      await posted(when, `<h2>${label} ${index}</h2><p>${'Beam stable. '.repeat(40)}</p>`);
+    }
+  }
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const label = timeline.locator('.feed__day');
+  await expect(label).toHaveCount(1);
+
+  await timeline.locator('.logbook-content').hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, -2000);
+    await expect(timeline.getByRole('heading', { name: 'Calibration 1' })).toBeInViewport({
+      timeout: 500,
+    });
+  }).toPass();
+  const name = await page.evaluate(nameOfDay, oldest);
+  await expect(label).toHaveClass(/is-visible/);
+  await expect(label).toHaveText(name);
+  await expect(label).not.toHaveClass(/is-visible/, { timeout: 4000 });
+
+  await expect(async () => {
+    await page.mouse.wheel(0, 2000);
+    await expect(timeline.getByRole('heading', { name: 'Alignment 4' })).toBeInViewport({
+      timeout: 500,
+    });
+  }).toPass();
+  await expect(label).toHaveClass(/is-visible/);
+  await expect(label).toHaveText(/^\s*(Yesterday|Today)\s*$/);
+});
+
+test('with the newest on top, the day label shows below the button to the newest entry', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 16);
+  await showNewestOnTop(book);
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const label = timeline.locator('.feed__day');
+  const jump = timeline.getByRole('button', { name: /^Jump to the newest entry/ });
+  await timeline.locator('.logbook-content').hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 300);
+    await expect(label).toHaveClass(/is-visible/, { timeout: 500 });
+    await expect(jump).toBeVisible({ timeout: 500 });
+  }).toPass();
+  const gap = async () => {
+    const [button, day] = [(await jump.boundingBox())!, (await label.boundingBox())!];
+    return day.y - button.y - button.height;
+  };
+  await expect.poll(gap, 'both fade in with a small movement').toBeGreaterThanOrEqual(0);
+});
+
+test('the day label is right also while older entries are still on their way', async ({
+  page,
+  book,
+}) => {
+  const names: string[] = [];
+  for (let daysAgo = 46; daysAgo > 1; daysAgo--) {
+    const when = new Date();
+    when.setDate(when.getDate() - daysAgo);
+    names.push(await page.evaluate(nameOfDay, when));
+    for (const hour of [10, 11]) {
+      when.setHours(hour);
+      await addEntryAt(book, when, `<h2>${names.at(-1)}</h2>`);
+    }
+  }
+  await openTimeline(page, book);
+  const feed = page.locator('app-logbook-item .logbook-content');
+  await expect(feed.locator('h2').last()).toBeInViewport();
+
+  let asked = 0;
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/basesnippets\?filter=/, async (route) => {
+    if (isBufferRequest(route.request())) {
+      asked++;
+      await answered;
+    }
+    await route.fallback();
+  });
+  const look = () =>
+    feed.evaluate(async (el) => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const { top, bottom } = el.getBoundingClientRect();
+      const first = [...el.querySelectorAll('app-snippet')].find((entry) => {
+        const at = entry.getBoundingClientRect();
+        return at.bottom > top && at.top < bottom;
+      });
+      const label = document.querySelector('app-logbook-item .feed__day')!;
+      return {
+        day: first?.querySelector('h2')!.textContent ?? 'no entry',
+        label: label.classList.contains('is-visible') ? label.textContent!.trim() : 'no label',
+      };
+    });
+  await feed.hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, -120);
+    expect(asked).toBe(1);
+  }).toPass({ intervals: [100] });
+
+  const named = new Set<string>();
+  for (let turn = 1; turn <= 3; turn++) {
+    await page.mouse.wheel(0, -120);
+    await expect(async () => {
+      const { day, label } = await look();
+      expect(label).toBe(day);
+      named.add(day);
+    }).toPass({ timeout: 1000 });
+  }
+  expect(named.size).toBeGreaterThan(1);
+
+  await expect(async () => {
+    await page.mouse.wheel(0, -300);
+    expect((await look()).day, 'the reader is past the loaded entries').toBe('no entry');
+  }).toPass({ intervals: [50] });
+  expect((await look()).label).toBe('no label');
+
+  await expect(async () => {
+    await page.mouse.wheel(0, 100);
+    expect((await look()).day, 'one of them is in sight again').not.toBe('no entry');
+  }).toPass({ intervals: [50] });
+  const before = await look();
+  expect(before.label).toBe(before.day);
+  expect(asked).toBe(1);
+
+  answer();
+  await expect.poll(async () => (await look()).day, { intervals: [50] }).not.toBe(before.day);
+  await expect(async () => {
+    const { day, label } = await look();
+    expect([day, 'no label']).toContain(label);
+  }).toPass({ timeout: 500 });
+
+  let turns = 0;
+  await expect(async () => {
+    // At the top of the feed, only a turn the other way moves it.
+    await page.mouse.wheel(0, ++turns % 4 ? -900 : 300);
+    expect((await look()).label).toBe(names[0]);
+  }).toPass({ intervals: [100] });
+});
+
+test('the day label still goes away on its timer while the reader writes', async ({
+  page,
+  book,
+}) => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  for (let index = 1; index <= 8; index++) {
+    const when = new Date(yesterday);
+    when.setMinutes(index);
+    await addEntryAt(book, when, `<h2>Shift ${index}</h2><p>${'Beam stable. '.repeat(40)}</p>`);
+  }
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const label = timeline.locator('.feed__day');
+  await expect(timeline.getByRole('heading', { name: 'Shift 8', exact: true })).toBeInViewport();
+
+  await timeline.locator('.logbook-content').hover();
+  await page.mouse.wheel(0, -600);
+  await expect(label).toHaveClass(/is-visible/);
+  await timeline.locator('.composer .ck-editor__editable').click();
+  await page.keyboard.type('Beam is back');
+  await expect(label).not.toHaveClass(/is-visible/, { timeout: 4000 });
+});
+
+test('the day label stays hidden while the feed moves by itself', async ({ page, book }) => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  for (let index = 1; index <= 8; index++) {
+    const when = new Date(yesterday);
+    when.setMinutes(index);
+    await addEntryAt(book, when, `<h2>Shift ${index}</h2><p>${'Beam stable. '.repeat(40)}</p>`);
+  }
+  const dayLabels = await recordDayLabels(page);
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  await expect(timeline.getByRole('heading', { name: 'Shift 8', exact: true })).toBeInViewport();
+  await page.waitForTimeout(500);
+  expect(await dayLabels(), 'on opening').toEqual([]);
+
+  await addEntry(book, '<h2>Arrived while following</h2><p>New entry</p>');
+  await expect(
+    timeline.getByRole('heading', { name: 'Arrived while following', exact: true }),
+  ).toBeInViewport();
+  await page.waitForTimeout(500);
+  expect(await dayLabels(), 'when an entry arrives').toEqual([]);
+});
+
+test('the day label stays hidden when an entry arrives while the reader presses on the feed', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 16);
+  await showNewestOnTop(book);
+  const dayLabels = await recordDayLabels(page);
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+  const label = timeline.locator('.feed__day');
+  const jump = timeline.getByRole('button', { name: /^Jump to the newest entry/ });
+  const top = () => feed.evaluate((el) => el.scrollTop);
+  await feed.hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 900);
+    await expect(jump).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(label).not.toHaveClass(/is-visible/, { timeout: 4000 });
+  expect(await dayLabels(), 'while the reader scrolls').toHaveLength(1);
+  const before = await top();
+
+  await page.mouse.down();
+  await addEntry(book, '<h2>Arrived meanwhile</h2><p>New entry</p>');
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 1 new entry');
+  await expect.poll(top).toBeGreaterThan(before);
+  await page.waitForTimeout(500);
+  await page.mouse.up();
+  expect(await dayLabels(), 'when an entry arrives').toEqual([]);
+});
