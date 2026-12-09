@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -118,7 +119,7 @@ describe('SearchWindowComponent', () => {
       tagsIn: ['a', 'b', 'c', 'd', 'e'],
       configOut: {
         general: { type: 'logbook', title: 'Logbook view' },
-        filter: { targetId: 'id' },
+        filter: { targetId: 'id', tags: ['a', 'b'], excludeTags: ['c', 'd'] },
       } as WidgetItemConfig,
       tagsOut: ['a', 'b'],
     },
@@ -171,23 +172,6 @@ describe('SearchWindowComponent', () => {
   });
 
   [
-    { searchString: '', searchStringFromConfig: '', output: '' },
-    { searchString: ' ', searchStringFromConfig: ' ', output: '' },
-    { searchString: ' ', searchStringFromConfig: 'def', output: 'def' },
-    { searchString: 'abc', searchStringFromConfig: '', output: 'abc' },
-    { searchString: 'abc', searchStringFromConfig: ' ', output: 'abc' },
-    { searchString: 'abc', searchStringFromConfig: 'def', output: 'abc def' },
-    { searchString: 'abc', searchStringFromConfig: 'def ', output: 'abc def' },
-    { searchString: ' abc', searchStringFromConfig: 'def ', output: 'abc def' },
-  ].forEach((t, i) => {
-    it(`should concatSearchStrings ${i}`, () => {
-      component.searchString = t.searchString;
-      component.searchStringFromConfig = t.searchStringFromConfig;
-      expect(component['concatSearchStrings']()).toEqual(t.output);
-    });
-  });
-
-  [
     {
       config: { filter: { tags: ['a', 'b', 'c'], excludeTags: ['c', 'd'] } },
       tags: ['a', 'b', 'c', 'd'],
@@ -211,6 +195,87 @@ describe('SearchWindowComponent', () => {
       component.tags = t.tags;
       component['_prepareTags'](t.config as Partial<WidgetItemConfig>);
       expect(component.tags).toEqual(t.expected);
+    });
+  });
+
+  describe('opened with something to look for', () => {
+    let look: MockInstance;
+
+    async function open(inputs: Partial<SearchWindowComponent>) {
+      fixture = TestBed.createComponent(SearchWindowComponent);
+      component = fixture.componentInstance;
+      Object.assign(component, inputs);
+      vi.spyOn(component['tagService'], 'getTags').mockResolvedValue(['handover', 'beam']);
+      look = vi.spyOn(component['searchScrollService'], 'reset').mockReturnValue(undefined);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    const results = () => fixture.nativeElement.querySelector('app-search');
+    const typed = () => fixture.nativeElement.querySelector('.search__input').value;
+
+    it('looks for it right away and shows it in the field', async () => {
+      await open({ query: '#handover' });
+      await fixture.whenStable();
+
+      expect(look).toHaveBeenCalledExactlyOnceWith('#handover');
+      expect(typed()).toBe('#handover');
+      expect(results()).not.toBeNull();
+    });
+
+    it('prefers it to what was looked for the last time', async () => {
+      await open({ query: '#handover', searched: 'alignment' });
+
+      expect(look).toHaveBeenCalledExactlyOnceWith('#handover');
+      expect(component.searched).toBe('#handover');
+    });
+
+    it('stays within the tags the view is limited to', async () => {
+      await open({
+        query: '#handover',
+        configsArray: [
+          {
+            cols: 0,
+            rows: 1,
+            y: 2,
+            x: 3,
+            config: {
+              general: { type: 'logbook', title: 'Logbook view' },
+              filter: { targetId: 'id', tags: ['beam'] },
+            } as WidgetItemConfig,
+          },
+        ],
+      });
+
+      expect(look).toHaveBeenCalledExactlyOnceWith('#handover');
+      expect(component.config.filter.tags, 'and keeps to the view').toEqual(['beam']);
+    });
+
+    it('looks for nothing once it is closed before it is ready', async () => {
+      fixture = TestBed.createComponent(SearchWindowComponent);
+      component = fixture.componentInstance;
+      component.query = '#handover';
+      let tags!: (tags: string[]) => void;
+      vi.spyOn(component['tagService'], 'getTags').mockReturnValue(
+        new Promise((resolve) => (tags = resolve)),
+      );
+      look = vi.spyOn(component['searchScrollService'], 'reset').mockReturnValue(undefined);
+      fixture.detectChanges();
+
+      fixture.destroy();
+      tags(['handover']);
+      await fixture.whenStable();
+
+      expect(look).not.toHaveBeenCalled();
+    });
+
+    it('waits for the reader when it is opened empty', async () => {
+      await open({});
+
+      expect(look).not.toHaveBeenCalled();
+      expect(typed()).toBe('');
+      expect(results()).toBeNull();
     });
   });
 });

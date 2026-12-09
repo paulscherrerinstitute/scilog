@@ -16,6 +16,7 @@ import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { WidgetItemConfig } from '@model/config';
 import { AppConfigService } from 'src/app/app-config.service';
 import { By } from '@angular/platform-browser';
+import { SearchRequestService } from 'src/app/core/search-request.service';
 import { SnippetContentComponent } from './snippet-content/snippet-content.component';
 
 describe('SnippetComponent', () => {
@@ -457,6 +458,53 @@ describe('SnippetComponent', () => {
     Object.assign(component, inputs);
     fixture.detectChanges();
   }
+
+  describe('tags', () => {
+    const tagged: Paragraphs = { ...snippetMock, tags: ['handover', 'beam down'] };
+    let asked: string[];
+
+    const tags = (): HTMLElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('.entry__tags .sl-tag'));
+
+    beforeEach(() => {
+      asked = [];
+      TestBed.inject(SearchRequestService).requests.subscribe((query) => asked.push(query));
+    });
+
+    it('opens the search for a tag, without selecting the entry around it', () => {
+      show(tagged);
+      const selected = vi.fn();
+      component.selected.subscribe(selected);
+      const [handover] = tags();
+
+      expect(handover.tagName).toBe('BUTTON');
+      expect(handover.getAttribute('aria-label')).toBe('Search for the tag handover');
+      handover.click();
+
+      expect(asked).toEqual(['#handover']);
+      expect(selected).not.toHaveBeenCalled();
+    });
+
+    it('leaves a tag the search cannot look for a plain label', () => {
+      show(tagged);
+      const [, twoWords] = tags();
+
+      expect(twoWords.tagName).toBe('SPAN');
+      expect(twoWords.textContent.trim()).toBe('beam down');
+    });
+
+    it('shows plain labels where the entry is there to be picked', () => {
+      show(tagged, { pickOnly: true });
+      const selected = vi.fn();
+      component.selected.subscribe(selected);
+
+      expect(tags().map((tag) => tag.tagName)).toEqual(['SPAN', 'SPAN']);
+      tags()[0].click();
+
+      expect(asked).toEqual([]);
+      expect(selected).toHaveBeenCalledExactlyOnceWith(tagged);
+    });
+  });
 
   it('shows pictures large in the logbook, but not where the entry is there to be picked', () => {
     const content = () =>

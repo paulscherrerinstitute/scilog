@@ -122,18 +122,44 @@ textarea {
   white-space: nowrap;
 }
 
+button.sl-tag {
+  position: relative;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--sl-dur-1) var(--sl-ease),
+    border-color var(--sl-dur-1) var(--sl-ease);
+}
+
+button.sl-tag:hover {
+  border-color: var(--sl-tag-border-hover);
+  background: var(--sl-tag-bg-hover);
+}
+
+button.sl-tag::after {
+  position: absolute;
+  inset: -2px -1px;
+  content: '';
+}
+
 @media (pointer: coarse) {
   .sl-reach {
     position: relative;
   }
 
-  .sl-reach::after {
+  .sl-reach::after,
+  button.sl-tag::after {
     position: absolute;
     inset: 50% auto auto 50%;
     width: max(100%, 44px);
     height: max(100%, 44px);
     content: '';
     transform: translate(-50%, -50%);
+  }
+
+  button.sl-tag {
+    justify-content: center;
+    min-width: 44px;
   }
 
   .sl-reach .sl-reach {
