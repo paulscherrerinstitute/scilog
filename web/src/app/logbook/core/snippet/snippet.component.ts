@@ -35,6 +35,7 @@ import { MatDivider } from '@angular/material/divider';
 import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/people';
 import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
 import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
+import { DashboardState } from 'src/app/core/dashboard-state';
 
 @Component({
   selector: 'app-snippet',
@@ -55,6 +56,7 @@ import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
 export class SnippetComponent implements OnChanges, OnDestroy {
   private readonly feed = inject(LogbookFeed, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dashboard = inject(DashboardState, { optional: true });
 
   /** Immutable entry snapshot, including comments, quotes and edit locks. */
   readonly entry = input.required<ChangeStreamNotification>();
@@ -273,6 +275,15 @@ export class SnippetComponent implements OnChanges, OnDestroy {
         referenceEntry: { ownerGroup, accessGroups, isPrivate },
       },
     });
+  }
+
+  canSearchTag(tag: string): boolean {
+    return !this.pickOnly && /^\S+$/.test(tag ?? '');
+  }
+
+  searchTag(tag: string, event: Event): void {
+    event.stopPropagation();
+    this.dashboard?.searchRequests.next({ query: `#${tag}`, feed: this.config });
   }
 
   showInfo(): void {

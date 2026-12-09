@@ -1,13 +1,16 @@
 import { signal } from '@angular/core';
 import { TagService } from '@shared/tag.service';
+import type { MockInstance } from 'vitest';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { By } from '@angular/platform-browser';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { AppConfigService } from 'src/app/app-config.service';
 
 import { SearchWindowComponent } from './search-window.component';
-import { WidgetItemConfig } from 'src/app/core/model/config';
+import { SearchComponent } from '../search/search.component';
+import { WidgetConfig, WidgetItemConfig } from 'src/app/core/model/config';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
 const getConfig = () => ({});
@@ -209,6 +212,106 @@ describe('SearchWindowComponent', () => {
       expect(component['_prepareTags'](t.config as Partial<WidgetItemConfig>, t.tags)).toEqual(
         t.expected,
       );
+    });
+  });
+
+  describe('opened with something to look for', () => {
+    let look: MockInstance;
+
+    async function open(inputs: Record<string, unknown>) {
+      fixture = TestBed.createComponent(SearchWindowComponent);
+      component = fixture.componentInstance;
+      const { searched, ...rest } = inputs as Partial<SearchWindowComponent> & {
+        searched?: string;
+      };
+      Object.assign(component, rest);
+      if (searched) fixture.componentRef.setInput('searched', searched);
+      names.set(['handover', 'beam']);
+      look = vi.spyOn(component['searchScrollService'], 'reset').mockReturnValue(undefined);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    const results = () => fixture.nativeElement.querySelector('app-search');
+    const typed = () => fixture.nativeElement.querySelector('.search__input').value;
+
+    it('looks for it right away and shows it in the field', async () => {
+      await open({ query: '#handover' });
+      await fixture.whenStable();
+
+      expect(look).toHaveBeenCalledExactlyOnceWith('#handover');
+      expect(typed()).toBe('#handover');
+      expect(results()).not.toBeNull();
+    });
+
+    it('prefers it to what was looked for the last time', async () => {
+      await open({ query: '#handover', searched: 'alignment' });
+
+      expect(look).toHaveBeenCalledExactlyOnceWith('#handover');
+      expect(component.searched()).toBe('#handover');
+    });
+
+    it('stays within the tags the view is limited to', async () => {
+      await open({
+        query: '#handover',
+        configsArray: [
+          {
+            config: {
+              general: { type: 'logbook', title: 'Logbook view' },
+              filter: { targetId: 'id', tags: ['beam'] },
+            } as WidgetItemConfig,
+          },
+        ],
+      });
+
+      expect(look).toHaveBeenCalledExactlyOnceWith('#handover');
+      expect(component.config.filter.tags, 'and keeps to the view').toEqual(['beam']);
+    });
+
+    describe('in a view with two feeds', () => {
+      const feedOf = (title: string, tags: string[], targetId = 'id'): WidgetConfig => ({
+        id: title,
+        config: { general: { type: 'logbook', title }, filter: { targetId, tags }, view: {} },
+      });
+      const shift = feedOf('Shift', ['beam'], 'another logbook');
+      const limits = () =>
+        fixture.nativeElement
+          .querySelector('.search__fixed')
+          ?.textContent.replace('lock', '')
+          .trim();
+      const results = (): SearchComponent =>
+        fixture.debugElement.query(By.directive(SearchComponent)).componentInstance;
+
+      it('looks in the feed it was asked for in, whatever that is called', async () => {
+        await open({
+          query: '#handover',
+          feed: shift.config,
+          configsArray: [feedOf('Logbook view', ['ops']), shift],
+        });
+        expect(limits()).toBe('#beam');
+        expect(results().config).toEqual(shift.config);
+        expect(results().widgetId).toBe(shift.id);
+      });
+
+      it('looks in the usual feed when it is asked for elsewhere', async () => {
+        const elsewhere = { general: {}, filter: {}, view: {} };
+        for (const feed of [undefined, elsewhere]) {
+          const usual = feedOf('Logbook view', ['ops']);
+          await open({ query: '#handover', feed, configsArray: [shift, usual] });
+          expect(limits()).toBe('#ops');
+          expect(results().config).toEqual(usual.config);
+          expect(results().widgetId).toBe(usual.id);
+        }
+      });
+    });
+
+    it('waits for the reader when it is opened empty', async () => {
+      await open({});
+
+      expect(look).not.toHaveBeenCalled();
+      expect(typed()).toBe('');
+      expect(results()).toBeNull();
     });
   });
 });
