@@ -64,6 +64,7 @@ describe('ScrollBaseService', () => {
     let held: Held[];
     let calls: string[];
     let adapter: {
+      init: boolean;
       relax: Mock;
       fix: Mock;
       replace: Mock;
@@ -77,6 +78,7 @@ describe('ScrollBaseService', () => {
       held = items;
       calls = [];
       adapter = {
+        init: true,
         relax: vi.fn().mockImplementation(async () => {
           calls.push('relax');
           held = [...held, ...arriving];
@@ -304,6 +306,7 @@ describe('ScrollBaseService', () => {
       init$: Subject<boolean>;
       reload: Mock;
       reset: Mock;
+      relax?: Mock;
     };
 
     const listOn = (list: ScrollBaseService, running = false) => {
@@ -535,6 +538,45 @@ describe('ScrollBaseService', () => {
       expect(ready).toBe(true);
       expect(lastStart()).toBe(451);
       expect(list.fetched.at(-1)).toBe(451);
+    });
+
+    describe('when the reader asks for another one', () => {
+      class KeepsSizes extends StartsAt {
+        protected override readonly preserveItemSizesOnJump = true;
+      }
+
+      it('is gone to once the list runs', async () => {
+        const list = new KeepsSizes(0);
+        listOn(list);
+        await list.initialize(null);
+        adapter.reload.mockClear();
+        adapter.relax = vi.fn().mockResolvedValue(undefined);
+        const arrived = vi.fn();
+        void list.goToSnippetIndex(40).then(arrived);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(adapter.reload).not.toHaveBeenCalled();
+        expect(arrived).not.toHaveBeenCalled();
+
+        init$.next(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(adapter.reload.mock.calls).toEqual([[40]]);
+        expect(arrived).toHaveBeenCalledTimes(1);
+        expect(init$.observed).toBe(false);
+      });
+
+      it('is forgotten when another view takes the list before it runs', async () => {
+        const list = new KeepsSizes(0);
+        listOn(list);
+        await list.initialize(null);
+        void list.goToSnippetIndex(40);
+        void list.initialize(null);
+        await vi.advanceTimersByTimeAsync(0);
+
+        init$.next(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(lastStart()).toBe(0);
+        expect(adapter.reload).not.toHaveBeenCalledWith(40);
+      });
     });
 
     it('is not kept back by a list that went away before it started', async () => {

@@ -35,11 +35,12 @@ import {
   Subject,
   Subscription,
   catchError,
-  EMPTY,
+  of,
   merge,
   filter,
   take,
 } from 'rxjs';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { ClassicEditor } from '@shared/ckeditor/editor';
 import { configureImageUploads } from '@shared/ckeditor/image-uploads';
 import { entryContentFromEditorHtml } from '../../../entries/entry-content';
@@ -90,6 +91,17 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   @Input() widgetId?: string;
   @Input()
   config: WidgetItemConfig;
+
+  private readonly snackBar = inject(MatSnackBar);
+
+  /** "Copy link" adds the entry id to this address. The dashboard opens it again. */
+  get linkBase(): string {
+    const logbook = this.logbookInfo.logbookInfo?.id;
+    if (!logbook || !this.widgetId) return '';
+    const page = `logbooks/${encodeURIComponent(logbook)}/dashboard`;
+    const feed = encodeURIComponent(this.widgetId);
+    return new URL(`${page}?widget=${feed}&entry=`, document.baseURI).href;
+  }
 
   readonly originId = uuid();
 
@@ -230,11 +242,21 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
         const index = await firstValueFrom(
           this.logbookItemDataService.getIndex$(id, config).pipe(
             takeUntil(this.cancelIndex),
-            catchError(() => EMPTY),
+            catchError(() => of(null)),
           ),
           { defaultValue: -1 },
         );
-        if (request !== this.searchJumpRequest || !(index >= 0)) return;
+        if (request !== this.searchJumpRequest) return;
+        if (index === null || !(index >= 0)) {
+          this.snackBar.open(
+            index === null
+              ? 'The entry could not be opened. Try again.'
+              : 'The entry is not in this view. It may have been deleted, or the view leaves it out.',
+            'Dismiss',
+            { duration: 8000, verticalPosition: 'top' },
+          );
+          return;
+        }
         this.pinnedToEnd = false;
         // A phone search can mount a feed. Its initial placement must finish before the jump.
         await this.initialFeed;

@@ -256,6 +256,11 @@ export class ScrollBaseService implements OnDestroy {
       this.startIndex = index;
       if (this.preserveItemSizesOnJump) {
         ++this.listVersion;
+        // A link can ask for an entry before the list has started.
+        if (!this.datasource.adapter.init) {
+          const run = this.runs;
+          if (!(await this.waitForStart()) || run !== this.runs) return;
+        }
         await this.datasource.adapter.reload(index);
       } else {
         this.setupDatasource();

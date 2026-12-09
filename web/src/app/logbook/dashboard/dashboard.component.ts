@@ -5,6 +5,7 @@ import {
   ChangeDetectorRef,
   effect,
   inject,
+  linkedSignal,
   untracked,
   Component,
   DestroyRef,
@@ -16,7 +17,9 @@ import {
   viewChildren,
   EmbeddedViewRef,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatButton } from '@angular/material/button';
 import { NgTemplateOutlet } from '@angular/common';
 import type { DockviewGroupPanel, SerializedDockview } from 'dockview';
@@ -51,6 +54,10 @@ export class DashboardComponent implements ComponentCanDeactivate {
   protected readonly widgets = this.views.widgetConfigs;
   private layout?: DockviewLayout;
   private suspendedLayout?: SerializedDockview;
+  private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
+  /** From a copied link: the entry to open, until a view shows it. */
+  private readonly linkedEntry = linkedSignal(() => this.query()?.get('entry'));
+  private readonly snackBar = inject(MatSnackBar);
   private readonly mounted = new Map<string, EmbeddedViewRef<{ $implicit: WidgetConfig }>>();
 
   constructor(
@@ -117,6 +124,26 @@ export class DashboardComponent implements ComponentCanDeactivate {
         }
       });
     });
+
+    effect(() => {
+      const entry = this.linkedEntry();
+      if (entry && this.views.selection()) untracked(() => this.openLinkedEntry(entry));
+    });
+  }
+
+  private openLinkedEntry(id: string) {
+    const feeds = this.widgets().filter((item) => item.config.general.type === 'logbook');
+    // Another reader's view can lack the feed the link was copied from.
+    const feed = feeds.find((item) => item.id === this.query().get('widget')) ?? feeds[0];
+    if (feed) {
+      this.dashboard.selection.set({ id: feed.id, snippetId: id });
+      this.linkedEntry.set(null);
+    } else {
+      this.snackBar.open('This view has no logbook widget to show the linked entry.', 'Dismiss', {
+        duration: 8000,
+        verticalPosition: 'top',
+      });
+    }
   }
 
   private mount(mobile: boolean) {
