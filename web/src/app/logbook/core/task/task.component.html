@@ -17,9 +17,9 @@
 
       <!-- Checkbox -->
       <mat-checkbox
-        (change)="toggleTaskIsDone()"
+        (change)="toggleTaskIsDone($event)"
         [checked]="task.isDone"
-        [disabled]="isActionAllowed.tooltips.update"
+        [disabled]="!!isActionAllowed.tooltips.update || isUpdatingTask"
         matTooltip="{{ isActionAllowed.tooltips.update }}"
         [aria-label]="'Mark task complete: ' + (task.content || 'Untitled task')"
       >
@@ -69,6 +69,7 @@
             matInput
             placeholder="Add subtask"
             [(ngModel)]="newSubtask"
+            [disabled]="isAddingSubtask"
             (keydown.enter)="addSubtask()"
           />
         </mat-form-field>
@@ -78,7 +79,7 @@
           aria-label="Save subtask"
           color="primary"
           (click)="addSubtask()"
-          [disabled]="!!isActionAllowed.tooltips.update"
+          [disabled]="!!isActionAllowed.tooltips.update || isAddingSubtask"
           [matTooltip]="isActionAllowed.tooltips.update || ''"
         >
           <mat-icon>check</mat-icon>

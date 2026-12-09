@@ -11,7 +11,7 @@ import { Tasks } from '@model/tasks';
 import { TasksService } from '@shared/tasks.service';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
 import { MatCard, MatCardContent } from '@angular/material/card';
-import { MatCheckbox } from '@angular/material/checkbox';
+import { MatCheckbox, MatCheckboxChange } from '@angular/material/checkbox';
 import { MatTooltip } from '@angular/material/tooltip';
 import { NgStyle } from '@angular/common';
 import { MatIconButton } from '@angular/material/button';
@@ -53,6 +53,8 @@ export class TaskComponent implements OnInit, OnDestroy {
   // Add subtask
   showSubtaskInput = false;
   newSubtask = '';
+  isAddingSubtask = false;
+  isUpdatingTask = false;
   private taskSubscription: Subscription;
   @Output() taskDeleted = new EventEmitter<void>();
 
@@ -70,11 +72,18 @@ export class TaskComponent implements OnInit, OnDestroy {
     });
   }
 
-  async toggleTaskIsDone(): Promise<void> {
-    const isDone = !this.task.isDone;
-
-    await this.tasksService.updateTask({ isDone }, this.task.id);
-    this.task.isDone = isDone;
+  async toggleTaskIsDone(event?: MatCheckboxChange): Promise<void> {
+    if (this.isUpdatingTask) return;
+    const isDone = event?.checked ?? !this.task.isDone;
+    this.isUpdatingTask = true;
+    try {
+      await this.tasksService.updateTask({ isDone }, this.task.id);
+    } catch {
+      this.snackbar.showSnackbarMessage('Could not update the task. Please try again.', 'warning');
+    } finally {
+      this.isUpdatingTask = false;
+      if (event) event.source.checked = this.task.isDone;
+    }
   }
 
   async deleteTask(): Promise<void> {
@@ -108,7 +117,8 @@ export class TaskComponent implements OnInit, OnDestroy {
   }
 
   async addSubtask() {
-    if (!this.isActionAllowed.canUpdate(false) || !this.newSubtask.trim()) return;
+    if (this.isAddingSubtask || !this.isActionAllowed.canUpdate(false) || !this.newSubtask.trim())
+      return;
 
     const payload: Tasks = {
       ownerGroup: this.task.ownerGroup,
@@ -120,13 +130,18 @@ export class TaskComponent implements OnInit, OnDestroy {
       isDone: false,
     };
 
-    await this.tasksService.addTask(payload);
-
-    this.newSubtask = '';
-    this.showSubtaskInput = false;
-
-    await this.loadSubtasks();
-    this.isExpanded = true;
+    this.isAddingSubtask = true;
+    try {
+      await this.tasksService.addTask(payload);
+      this.newSubtask = '';
+      this.showSubtaskInput = false;
+      await this.loadSubtasks();
+      this.isExpanded = true;
+    } catch {
+      this.snackbar.showSnackbarMessage('Could not add the subtask. Please try again.', 'warning');
+    } finally {
+      this.isAddingSubtask = false;
+    }
   }
 
   get taskHasChildren(): boolean {

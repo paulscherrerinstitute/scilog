@@ -51,7 +51,9 @@ describe('TaskComponent', () => {
   it('should complete and then reopen a task', async () => {
     const updateTaskSpy = vi
       .spyOn(component['tasksService'], 'updateTask')
-      .mockResolvedValue(undefined);
+      .mockImplementation(async (payload) => {
+        Object.assign(component.task, payload);
+      });
 
     await component.toggleTaskIsDone();
 
@@ -163,5 +165,56 @@ describe('TaskComponent', () => {
     expect(canUpdateSpy).toHaveBeenCalledWith(false);
     expect(canDeleteSpy).toHaveBeenCalledTimes(1);
     expect(canDeleteSpy).toHaveBeenCalledWith(false);
+  });
+  it('does not overwrite a newer live state after a pending update completes', async () => {
+    let finish!: () => void;
+    vi.spyOn(component['tasksService'], 'updateTask').mockReturnValue(
+      new Promise<void>((resolve) => (finish = resolve)),
+    );
+    const request = component.toggleTaskIsDone();
+    component.task.isDone = true;
+    component.task.isDone = false;
+    finish();
+    await request;
+    expect(component.task.isDone).toBe(false);
+    expect(component.isUpdatingTask).toBe(false);
+  });
+
+  it('submits a pending subtask only once', async () => {
+    vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(true);
+    let finish!: () => void;
+    const add = vi
+      .spyOn(component['tasksService'], 'addTask')
+      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    component.newSubtask = 'Child';
+    const first = component.addSubtask();
+    await component.addSubtask();
+    expect(component.isAddingSubtask).toBe(true);
+    expect(add).toHaveBeenCalledTimes(1);
+    finish();
+    await first;
+    expect(component.isAddingSubtask).toBe(false);
+    expect(component.newSubtask).toBe('');
+  });
+
+  it('keeps a failed subtask draft and allows retrying', async () => {
+    vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(true);
+    const warning = vi
+      .spyOn(component['snackbar'], 'showSnackbarMessage')
+      .mockReturnValue(undefined);
+    const add = vi
+      .spyOn(component['tasksService'], 'addTask')
+      .mockRejectedValueOnce(new Error('offline'));
+    component.newSubtask = 'Child';
+    component.showSubtaskInput = true;
+    await component.addSubtask();
+    expect(component.newSubtask).toBe('Child');
+    expect(component.showSubtaskInput).toBe(true);
+    expect(component.isAddingSubtask).toBe(false);
+    expect(warning).toHaveBeenCalledWith('Could not add the subtask. Please try again.', 'warning');
+    add.mockResolvedValue(undefined);
+    await component.addSubtask();
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(component.newSubtask).toBe('');
   });
 });

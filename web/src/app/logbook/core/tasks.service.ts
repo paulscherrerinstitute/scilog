@@ -13,6 +13,7 @@ import { TaskDataService } from '@shared/remote-data.service';
 export class TasksService implements OnDestroy {
   tasks: Tasks[] = [];
   private allTasks = new Map<string, Tasks>();
+  private taskRevisions = new Map<string, number>();
   private activeLogbookId: string = null;
   private taskLoadVersion = 0;
   private loadingTasks = false;
@@ -31,7 +32,16 @@ export class TasksService implements OnDestroy {
     this.subscriptions.push(
       this.logbookInfo.currentLogbookInfo.subscribe((data: Logbooks) => {
         if (data?.id) {
-          this.getTasks(data.id);
+          this.getTasks(data.id).catch((error) => console.error('Failed to load tasks', error));
+        } else {
+          ++this.taskLoadVersion;
+          this.activeLogbookId = null;
+          this.loadingTasks = false;
+          this.pendingTaskChanges = [];
+          this.allTasks.clear();
+          this.taskRevisions.clear();
+          this.tasks = [];
+          this.tasksSource.next(this.tasks);
         }
       }),
     );
@@ -39,8 +49,16 @@ export class TasksService implements OnDestroy {
 
   async getTasks(id: string): Promise<void> {
     const version = ++this.taskLoadVersion;
+    const previousLogbookId = this.activeLogbookId;
     this.activeLogbookId = id;
     this.loadingTasks = true;
+    if (previousLogbookId !== id) {
+      if (previousLogbookId !== null) this.pendingTaskChanges = [];
+      this.allTasks.clear();
+      this.taskRevisions.clear();
+      this.tasks = [];
+      this.tasksSource.next(this.tasks);
+    }
 
     const loaded = new Map<string, Tasks>();
     const visited = new Set<string>([id]);
@@ -65,27 +83,24 @@ export class TasksService implements OnDestroy {
       }
 
       this.allTasks = loaded;
-      this.loadingTasks = false;
-
-      const pending = this.pendingTaskChanges.splice(0);
-      for (const change of pending) {
-        this.taskChange(change);
-      }
-
-      this.tasks = [...this.allTasks.values()].filter(
-        (task) => task.parentId === id && !task.deleted,
-      );
-      this.tasksSource.next(this.tasks);
     } finally {
       if (version === this.taskLoadVersion) {
         this.loadingTasks = false;
+        const pending = this.pendingTaskChanges.splice(0);
+        for (const change of pending) this.taskChange(change);
+        this.tasks = [...this.allTasks.values()].filter(
+          (task) => task.parentId === id && !task.deleted,
+        );
+        this.tasksSource.next(this.tasks);
       }
     }
   }
   async addTask(task: Tasks): Promise<void> {
+    const version = this.taskLoadVersion;
     const created = await this.dataService.addTask(task);
 
-    if (created?.id) {
+    // A live insert/update may already describe a newer state than this response.
+    if (created?.id && version === this.taskLoadVersion && !this.taskRevisions.has(created.id)) {
       this.taskChange({
         id: created.id,
         operationType: 'insert',
@@ -106,13 +121,23 @@ export class TasksService implements OnDestroy {
   }
 
   async updateTask(payload: Object, id: string): Promise<void> {
+    const task = this.allTasks.get(id);
+    const revision = this.taskRevisions.get(id);
+    const version = this.taskLoadVersion;
     await this.dataService.patchTask(payload, id);
 
-    this.taskChange({
-      id,
-      operationType: 'update',
-      content: payload as ChangeStreamNotification,
-    });
+    // HTTP acknowledgement must not overwrite a later WebSocket change or reload.
+    if (
+      version === this.taskLoadVersion &&
+      this.allTasks.get(id) === task &&
+      this.taskRevisions.get(id) === revision
+    ) {
+      this.taskChange({
+        id,
+        operationType: 'update',
+        content: payload as ChangeStreamNotification,
+      });
+    }
   }
 
   get numTasks() {
@@ -123,6 +148,7 @@ export class TasksService implements OnDestroy {
 
   taskChange(data: ChangeStreamNotification): void {
     if (!data?.id) return;
+    this.taskRevisions.set(data.id, (this.taskRevisions.get(data.id) ?? 0) + 1);
     if (!this.activeLogbookId || this.loadingTasks) {
       this.pendingTaskChanges.push(data);
       return;
