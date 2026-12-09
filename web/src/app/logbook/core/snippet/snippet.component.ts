@@ -33,6 +33,8 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { SearchRequestService } from 'src/app/core/search-request.service';
 import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/people';
 import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
@@ -90,6 +92,9 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   @Input()
   pickOnly = false;
 
+  @Input()
+  linkBase = '';
+
   @Output()
   selected = new EventEmitter<ChangeStreamNotification>();
 
@@ -136,6 +141,8 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     private logbookItemDataService: LogbookItemDataService,
     private userPreferences: UserPreferencesService,
     protected isActionAllowed: IsAllowedService,
+    private clipboard: Clipboard,
+    private snackBar: MatSnackBar,
     private searchRequests: SearchRequestService,
   ) {}
 
@@ -402,6 +409,29 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   setElementLoading($event) {
     this.isLoading.emit($event);
+  }
+
+  get canCopyLink(): boolean {
+    return (
+      !!this.linkBase &&
+      !!this.snippet?.id &&
+      !this.snippet.isMessage &&
+      this.snippet.linkType !== LinkType.COMMENT
+    );
+  }
+
+  get link(): string {
+    return `${this.linkBase}${encodeURIComponent(this.snippet.id)}`;
+  }
+
+  copyLink() {
+    // `navigator.clipboard` is missing on plain http.
+    const copied = this.clipboard.copy(this.link);
+    this.snackBar.open(
+      copied ? 'Link to this entry copied' : 'The link could not be copied',
+      'Dismiss',
+      { duration: 3000, verticalPosition: 'top' },
+    );
   }
 
   canSearchTag(tag: string): boolean {
