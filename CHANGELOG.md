@@ -1,3 +1,10 @@
+## [6.0.11](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.10...v6.0.11) (2026-12-09)
+
+
+### Bug Fixes
+
+* **web:** guard timeline initialization and session logout ([#1014](https://github.com/paulscherrerinstitute/scilog/issues/1014)) ([22615e3](https://github.com/paulscherrerinstitute/scilog/commit/22615e37c95400236851760eb7316bcf1346aa9f))
+
 ## [6.0.10](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.9...v6.0.10) (2026-12-08)
 
 
