@@ -105,7 +105,9 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     this.dialog.open(ExportDialogComponent, dialogConfig);
   }
 
-  exportTasksFromHeader() {
+  exportTasksFromHeader(event?: MouseEvent): void {
+    if (event && event.detail > 1) return;
+
     this.todosChild?.exportTasksToLogbook();
   }
 

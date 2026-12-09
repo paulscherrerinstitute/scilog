@@ -12,6 +12,11 @@ import { TaskDataService } from '@shared/remote-data.service';
 })
 export class TasksService implements OnDestroy {
   tasks: Tasks[] = [];
+  private allTasks = new Map<string, Tasks>();
+  private activeLogbookId: string = null;
+  private taskLoadVersion = 0;
+  private loadingTasks = false;
+  private pendingTaskChanges: ChangeStreamNotification[] = [];
   private tasksSource = new BehaviorSubject(this.tasks);
   public currentTasks = this.tasksSource.asObservable();
   subscriptions: Subscription[] = [];
@@ -25,35 +30,89 @@ export class TasksService implements OnDestroy {
 
     this.subscriptions.push(
       this.logbookInfo.currentLogbookInfo.subscribe((data: Logbooks) => {
-        if (data != null) {
+        if (data?.id) {
           this.getTasks(data.id);
         }
       }),
     );
   }
 
-  async getTasks(id: string) {
-    this.tasks = await this.dataService.getTasksData(id);
-    this.tasksSource.next(this.tasks);
-  }
+  async getTasks(id: string): Promise<void> {
+    const version = ++this.taskLoadVersion;
+    this.activeLogbookId = id;
+    this.loadingTasks = true;
 
-  async addTask(task: Tasks) {
-    console.log(task);
-    await this.dataService.addTask(task);
+    const loaded = new Map<string, Tasks>();
+    const visited = new Set<string>([id]);
+    let parentIds = [id];
+
+    try {
+      while (parentIds.length > 0) {
+        const children = await this.dataService.getTasksData(parentIds);
+        if (version !== this.taskLoadVersion) return;
+
+        const nextParents: string[] = [];
+
+        for (const task of children) {
+          if (!task.id || visited.has(task.id)) continue;
+
+          visited.add(task.id);
+          loaded.set(task.id, task);
+          nextParents.push(task.id);
+        }
+
+        parentIds = nextParents;
+      }
+
+      this.allTasks = loaded;
+      this.loadingTasks = false;
+
+      const pending = this.pendingTaskChanges.splice(0);
+      for (const change of pending) {
+        this.taskChange(change);
+      }
+
+      this.tasks = [...this.allTasks.values()].filter(
+        (task) => task.parentId === id && !task.deleted,
+      );
+      this.tasksSource.next(this.tasks);
+    } finally {
+      if (version === this.taskLoadVersion) {
+        this.loadingTasks = false;
+      }
+    }
+  }
+  async addTask(task: Tasks): Promise<void> {
+    const created = await this.dataService.addTask(task);
+
+    if (created?.id) {
+      this.taskChange({
+        id: created.id,
+        operationType: 'insert',
+        content: created,
+      });
+    }
   }
 
   async deleteTask(id: string): Promise<void> {
-    const children = await this.getTasksByParent(id);
+    const children = await this.dataService.getTasksData(id);
 
-    for (const child of children) {
-      await this.deleteTask(child.id);
+    if (children.length > 0) {
+      throw new Error('Delete the subtasks before deleting this task.');
     }
 
     await this.dataService.deleteTask(id);
+    this.taskChange({ id, operationType: 'delete' });
   }
 
-  async updateTask(payload: Object, id: string) {
+  async updateTask(payload: Object, id: string): Promise<void> {
     await this.dataService.patchTask(payload, id);
+
+    this.taskChange({
+      id,
+      operationType: 'update',
+      content: payload as ChangeStreamNotification,
+    });
   }
 
   get numTasks() {
@@ -62,51 +121,35 @@ export class TasksService implements OnDestroy {
     }).length;
   }
 
-  taskChange(data: ChangeStreamNotification) {
-    // console.log(data)
-    if (!data.id) {
+  taskChange(data: ChangeStreamNotification): void {
+    if (!data?.id) return;
+    if (!this.activeLogbookId || this.loadingTasks) {
+      this.pendingTaskChanges.push(data);
       return;
     }
-    switch (data.operationType) {
-      case 'insert':
-        if (data.content.snippetType === 'task') {
-          // Only push root-level tasks
-          if (data.content.parentId === this.logbookInfo?.logbookInfo?.id) {
-            this.tasks.push(data.content);
-            this.tasksSource.next(this.tasks);
-          }
-        }
-        break;
-      case 'update':
-        let updateIndex: number = -1;
-        for (let taskIndex = 0; taskIndex < this.tasks.length; taskIndex++) {
-          if (data.id == this.tasks[taskIndex].id) {
-            updateIndex = taskIndex;
-            break;
-          }
-        }
-        if (updateIndex >= 0) {
-          if (data.content.deleted) {
-            this.tasks.splice(updateIndex, 1);
-          } else {
-            let updateEntry = this.tasks[updateIndex];
-            for (const key in data.content) {
-              updateEntry[key] = data.content[key];
-            }
-            this.tasks[updateIndex] = updateEntry;
-          }
-          console.log(data);
-          console.log(updateIndex);
-          this.tasksSource.next(this.tasks);
-        }
-        break;
-      default:
-        break;
+
+    if (data.operationType === 'delete' || data.content?.deleted) {
+      this.allTasks.delete(data.id);
+    } else if (data.operationType === 'insert' && data.content?.snippetType === 'task') {
+      this.allTasks.set(data.id, { ...data.content, id: data.id } as Tasks);
+    } else if (data.operationType === 'update') {
+      const task = this.allTasks.get(data.id);
+      if (task) {
+        Object.assign(task, data.content);
+      }
     }
+
+    const logbookId = this.activeLogbookId;
+    this.tasks = [...this.allTasks.values()].filter(
+      (task) => task.parentId === logbookId && !task.deleted,
+    );
+    this.tasksSource.next(this.tasks);
   }
 
   getTasksByParent(parentId: string): Promise<Tasks[]> {
-    return this.dataService.getTasksData(parentId);
+    return Promise.resolve(
+      [...this.allTasks.values()].filter((task) => task.parentId === parentId && !task.deleted),
+    );
   }
 
   ngOnDestroy(): void {

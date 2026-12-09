@@ -2,7 +2,13 @@
   <mat-card appearance="outlined" class="task-mat-card">
     <mat-card-content class="task-content">
       <!-- Expand / Collapse Arrow -->
-      <button mat-icon-button *ngIf="taskHasChildren" (click)="toggleExpand()">
+      <button
+        mat-icon-button
+        *ngIf="taskHasChildren"
+        (click)="toggleExpand()"
+        [attr.aria-label]="isExpanded ? 'Collapse subtasks' : 'Expand subtasks'"
+        [attr.aria-expanded]="isExpanded"
+      >
         <mat-icon>
           {{ isExpanded ? 'expand_more' : 'chevron_right' }}
         </mat-icon>
@@ -14,6 +20,7 @@
         [checked]="task.isDone"
         [disabled]="isActionAllowed.tooltips.update"
         matTooltip="{{ isActionAllowed.tooltips.update }}"
+        [aria-label]="'Mark task complete: ' + (task.content || 'Untitled task')"
       >
       </mat-checkbox>
 
@@ -33,6 +40,7 @@
       <!-- Add Subtask -->
       <button
         mat-icon-button
+        aria-label="Add subtask"
         (click)="toggleSubtaskInput()"
         [disabled]="!!isActionAllowed.tooltips.update"
         [matTooltip]="isActionAllowed.tooltips.update || ''"
@@ -43,6 +51,7 @@
       <!-- Delete -->
       <button
         mat-icon-button
+        aria-label="Delete task"
         (click)="deleteTask()"
         [disabled]="isActionAllowed.tooltips.delete"
         matTooltip="{{ isActionAllowed.tooltips.delete }}"
@@ -64,6 +73,7 @@
 
       <button
         mat-icon-button
+        aria-label="Save subtask"
         color="primary"
         (click)="addSubtask()"
         [disabled]="!!isActionAllowed.tooltips.update"
