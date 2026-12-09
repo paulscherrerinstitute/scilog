@@ -21,7 +21,11 @@ test('real tasks synchronize and dashboard settings survive reload', async ({
   await expect(
     observer.locator('app-task').filter({ hasText: title }).getByRole('checkbox'),
   ).toBeChecked();
-  await page.locator('app-task').filter({ hasText: title }).getByRole('button').click();
+  await page
+    .locator('app-task')
+    .filter({ hasText: title })
+    .getByRole('button', { name: 'Delete task', exact: true })
+    .click();
   await expect(remoteTask).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit dashboard' }).click();
   await page
