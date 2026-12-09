@@ -646,8 +646,13 @@ test('a reader who comes back almost to the newest entry stays there until they 
   const shift = await watchShift(page, 'Reading block 16');
   await othersWrite(book, delivered);
   expect(await shift()).toBeLessThan(8);
+  const jump = page.getByRole('button', { name: /^Jump to the newest entry/ });
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 3 new entries');
+  await scrollAlmostToTheEnd(feed);
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 3 new entries');
 
   await expect.poll(() => turnTheWheel(300)).toBeLessThan(2);
+  await expect(jump).toBeHidden();
   await addEntry(book, '<p>Beam is back</p>');
   await expect(feed.getByText('Beam is back')).toBeInViewport();
   await expect.poll(() => fromTheEnd(feed)).toBeLessThan(2);
@@ -936,4 +941,140 @@ test('a tag looks in the feed it was clicked in, and the result is shown there',
   await page.getByRole('button', { name: 'Search this logbook' }).click();
   await expect(search.locator('.search__fixed')).toContainText('#ops');
   await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('');
+});
+
+async function countStartsAgain(feed: Locator, jump: Locator, deltaY: number) {
+  await expect(jump).toBeHidden();
+  await feed.hover();
+  await expect(async () => {
+    await feed.page().mouse.wheel(0, deltaY);
+    await expect(jump).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry');
+}
+
+test('entries that arrive while reading further up are counted until the reader goes to them', async ({
+  page,
+  book,
+}) => {
+  for (let index = 1; index <= 40; index++) {
+    await addEntry(book, `<h2>Shift note ${index}</h2><p>${'Beam stable. '.repeat(12)}</p>`);
+  }
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  await expect(
+    timeline.getByRole('heading', { name: 'Shift note 40', exact: true }),
+  ).toBeInViewport();
+  const jump = timeline.getByRole('button', { name: /^Jump to the newest entry/ });
+  await expect(jump).toBeHidden();
+  await timeline.locator('.logbook-content').hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, -900);
+    await expect(jump).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry');
+
+  await addEntry(book, '<p>Arrived while reading: injection at 14:02</p>');
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 1 new entry');
+  await addEntry(book, '<p>Arrived while reading: top-up resumed</p>');
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 2 new entries');
+  await expect(jump).toContainText('2 new entries');
+
+  await jump.click();
+  await expect(
+    timeline.getByText('Arrived while reading: top-up resumed', { exact: true }),
+  ).toBeInViewport();
+  await countStartsAgain(timeline.locator('.logbook-content'), jump, -900);
+});
+
+test('the count of new entries stays when the feed guesses the height of older ones anew', async ({
+  page,
+  book,
+}) => {
+  // A few more tall entries than short ones: after some short arrivals, short is the usual height.
+  for (let index = 1; index <= 130; index++) {
+    const isTall = index % 2 === 1 || index > 122;
+    await addEntry(book, `<p>Shift note ${index}${isTall ? '<br>Beam stable.'.repeat(4) : ''}</p>`);
+  }
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+  await expect(feed.getByText('Shift note 130')).toBeInViewport();
+  const jump = timeline.getByRole('button', { name: /^Jump to the newest entry/ });
+  await feed.hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, -300);
+    expect(await fromTheEnd(feed)).toBeGreaterThan(600);
+  }).toPass();
+
+  for (let count = 1; count <= 8; count++) {
+    await addEntry(book, `<p>Arrived while reading ${count}</p>`);
+    await expect(jump).toHaveAccessibleName(
+      `Jump to the newest entry, ${count} new ${count === 1 ? 'entry' : 'entries'}`,
+    );
+  }
+});
+
+test('a feed for several tags shows and counts what others write with any one of them', async ({
+  page,
+  book,
+}) => {
+  await showFeeds(book, [{ title: 'Logbook view', tags: ['beam', 'ops'] }]);
+  for (let index = 1; index <= 30; index++) {
+    await addEntry(book, `<h2>Shift note ${index}</h2><p>Beam stable.</p>`, ['beam', 'ops']);
+  }
+  await openTimeline(page, book, undefined, ['beam', 'ops']);
+  const timeline = page.locator('app-logbook-item');
+  const jump = timeline.getByRole('button', { name: /^Jump to the newest entry/ });
+  await addEntry(book, '<p>Injection at 14:02</p>', ['beam']);
+  await expect(timeline.getByText('Injection at 14:02', { exact: true })).toBeInViewport();
+
+  await timeline.locator('.logbook-content').hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 900);
+    await expect(jump).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await addEntry(book, '<p>Vacuum checked</p>', ['vacuum']);
+  await addEntry(book, '<p>Top-up resumed</p>', ['ops', 'vacuum']);
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 1 new entry');
+  await jump.click();
+  await expect(timeline.getByText('Top-up resumed', { exact: true })).toBeInViewport();
+  await expect(timeline.getByText('Vacuum checked', { exact: true })).toHaveCount(0);
+});
+
+test('with the newest on top, a reader who scrolls down as an entry arrives stays there and is told', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 30);
+  await showNewestOnTop(book);
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+  await feed.evaluate((feed) => {
+    new MutationObserver((_, observer) => {
+      if (!feed.textContent?.includes('Injection at 14:02')) return;
+      observer.disconnect();
+      feed.dispatchEvent(new WheelEvent('wheel', { deltaY: 900 }));
+      feed.scrollTop = 900;
+      const { top } = feed.getBoundingClientRect();
+      const read = [...feed.querySelectorAll('h2')].find(
+        (h2) => h2.getBoundingClientRect().top > top + 100,
+      );
+      (window as unknown as { read?: string | null }).read = read?.textContent;
+    }).observe(feed, { childList: true, subtree: true });
+  });
+
+  await addEntry(book, '<p>Injection at 14:02</p>');
+  const jump = timeline.getByRole('button', { name: /^Jump to the newest entry/ });
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 1 new entry');
+  expect(await feed.evaluate((feed) => feed.scrollTop)).toBeGreaterThan(600);
+  const read = await page.evaluate(() => (window as unknown as { read: string }).read);
+  await expect(
+    feed.getByRole('heading', { name: read, exact: true }),
+    'what the reader was on',
+  ).toBeInViewport();
+  await jump.click();
+  await expect(timeline.getByText('Injection at 14:02', { exact: true })).toBeInViewport();
+  await countStartsAgain(feed, jump, 900);
 });

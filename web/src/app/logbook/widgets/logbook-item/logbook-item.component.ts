@@ -3,6 +3,7 @@ import { DashboardState } from '@shared/dashboard-state';
 import { LogbookFeed, matchesFeed } from '../../core/logbook-feed';
 import {
   Component,
+  computed,
   inject,
   signal,
   ChangeDetectorRef,
@@ -90,6 +91,15 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   @Input() widgetId?: string;
   @Input()
   config: WidgetItemConfig;
+
+  /** Live entries added where the reader does not see them, until they reach the newest one. */
+  private readonly unseen = signal<ReadonlySet<string>>(new Set());
+  protected readonly newEntries = computed(() => this.unseen().size);
+  protected readonly newEntriesLabel = computed(() => {
+    const count = this.newEntries();
+    return count ? `${count} new ${count === 1 ? 'entry' : 'entries'}` : '';
+  });
+  private entryOpenedBy: number | null = null;
 
   readonly originId = uuid();
 
@@ -200,7 +210,12 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
         // From here on the list moves the feed, until the reader does something again.
         if (this.pinnedToEnd) this.readerScrollsUntil = 0;
       }),
-      this.feed.inserted.subscribe(() => this.follow()),
+      this.feed.inserted.subscribe((id) => {
+        if (!this.follow() && id) this.unseen.update((ids) => new Set(ids).add(id));
+      }),
+      this.feed.removed.subscribe((id) =>
+        this.unseen.update((ids) => new Set([...ids].filter((other) => other !== id))),
+      ),
     );
 
     this.scrollToElement();
@@ -235,6 +250,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
           { defaultValue: -1 },
         );
         if (request !== this.searchJumpRequest || !(index >= 0)) return;
+        this.entryOpenedBy = request;
         this.pinnedToEnd = false;
         // A phone search can mount a feed. Its initial placement must finish before the jump.
         await this.initialFeed;
@@ -257,6 +273,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     this.sendError.set(null);
     ++this.readerIntent;
     this.pinnedToEnd = !!config && !this.isDescending;
+    this.unseen.set(new Set());
     this.initialFeed = this.feed.initialize(config).then(() => this.keepPinned());
   }
 
@@ -280,20 +297,24 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     const feed: HTMLElement = this.snippetContainerRef.nativeElement;
     feed.scrollTop = this.isDescending ? 0 : feed.scrollHeight;
     this.lastScrollTop = feed.scrollTop;
+    void this.clearUnseenAtNewest();
   }
 
   /**
    * After a live entry changed the list: with the oldest on top, stay at the newest entry while
    * pinned there; with the newest on top, show it only to a reader who was at the top already.
    */
-  private follow(): void {
+  private follow(): boolean {
+    // A reader who opened an entry at the top reads that one, not what arrives above it.
+    const readsOpened = this.entryOpenedBy === this.searchJumpRequest;
     const follows = this.isDescending
-      ? this.followTopAtIntent === this.readerIntent
+      ? this.followTopAtIntent === this.readerIntent && !readsOpened
       : this.pinnedToEnd && this.hasNewest;
     this.followTopAtIntent = null;
     if (follows) this.scrollToNewest();
     // Otherwise the list moved the feed to make room, not the reader.
     else this.lastScrollTop = this.snippetContainerRef.nativeElement.scrollTop;
+    return follows;
   }
 
   /** Resolve only after the widget command has reached the server. */
@@ -543,6 +564,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     const leaves = this.isDescending ? moved > 0 : moved < 0;
     // Away from the newest entry and yet at it: the list got shorter, or it bounces back (Safari).
     const byItself = leaves && this.isAtNewest();
+    void this.clearUnseenAtNewest();
     const reader =
       moved !== 0 && !byItself && (this.readerPresses || now < this.readerScrollsUntil);
     if (!reader) return;
@@ -554,6 +576,15 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     } else if (this.hasNewest) {
       this.pinnedToEnd = true;
     }
+  }
+
+  private async clearUnseenAtNewest(): Promise<void> {
+    if (!this.unseen().size) return;
+    const scroll = this.logbookScrollService;
+    // While the list places itself anew, the feed can be at its end for a moment.
+    await scroll.datasource?.adapter.relax();
+    // A page that did not load leaves the list short, or empty: the newest entry is not there yet.
+    if (this.isAtNewest() && this.hasNewest && !scroll.pageError()) this.unseen.set(new Set());
   }
 
   private stopFollowing() {
@@ -572,6 +603,8 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     this.logbookScrollService.onEntryResized();
     this.keepPinned();
     this.measureScrollPosition();
+    // After a retry the newest entry can show up without a scroll.
+    void this.clearUnseenAtNewest();
   }
 
   onNewestClick() {
