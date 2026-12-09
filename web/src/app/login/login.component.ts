@@ -9,7 +9,7 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '@shared/auth-services/auth.service';
 import { afterLoginUrl, safeReturnUrl } from '@shared/auth-services/return-url';
-import { AppConfig, AppConfigService, Oauth2Endpoint } from '../app-config.service';
+import { AppConfig, AppConfigService, LoginPhoto, Oauth2Endpoint } from '../app-config.service';
 import { DOCUMENT } from '@angular/common';
 import { MatTooltip } from '@angular/material/tooltip';
 import { BrandMarkComponent } from '@shared/brand/brand-mark.component';
@@ -17,6 +17,7 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatIcon } from '@angular/material/icon';
+import { LoginPhotosComponent } from './login-photos/login-photos.component';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -25,6 +26,7 @@ import { MatIcon } from '@angular/material/icon';
   styleUrls: ['./login.component.css'],
   imports: [
     BrandMarkComponent,
+    LoginPhotosComponent,
     MatTooltip,
     MatButton,
     FormsModule,
@@ -45,6 +47,8 @@ export class LoginComponent implements OnInit {
   busy = false;
   appConfig: AppConfig = this.appConfigService.getConfig();
   oAuth2Endpoint: Oauth2Endpoint;
+  institute: string = this.appConfig.login?.institute ?? '';
+  photos: LoginPhoto[] = this.appConfig.login?.photos ?? [];
 
   constructor(
     private appConfigService: AppConfigService,
