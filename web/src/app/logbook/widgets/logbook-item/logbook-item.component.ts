@@ -146,6 +146,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   private pinQueued = false;
   private readerScrollsUntil = 0;
   private lastScrollTop = 0;
+  private readonly unseen = new Set<string>();
   entryLinkBase = '';
   private linkedEntry: string | null = null;
   private linkedEntrySeen: string | null = null;
@@ -346,6 +347,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         ++this.searchJumpRequest;
         this.logbookScrollService.clearSearchAnchor();
         this.feedRuns = false;
+        this.unseen.clear();
         this.updateEntryLinkBase();
         this.config = config[this.configIndex].config;
         this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
@@ -459,6 +461,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
             } else {
               // first-level snippets can be removed directly by using the datasource adapter
               console.log('deleting snippet:', updatePos);
+              this.unseen.delete(notification.id);
               this.logbookScrollService.remove(notification.id);
               this.logbookCount -= 1;
             }
@@ -537,6 +540,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                   // pos = this.insertIntoSortedArray(notification.content);
                   // console.log(pos);
                   console.log(notification.content);
+                  const shownConfig = this.config;
+                  const stillShown = () => !this.destroyed && this.config === shownConfig;
                   let _descending = this.isDescending;
                   const firstOrder = this.snippetAtFeedEnd('first').snippet.defaultOrder;
                   const lastOrder = this.snippetAtFeedEnd('last').snippet.defaultOrder;
@@ -547,24 +552,30 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                     ? notification.content.defaultOrder < lastOrder
                     : notification.content.defaultOrder > lastOrder;
                   if (this.logbookScrollService.isBOF && _bof) {
-                    console.log('prepending to BOF');
+                    const follow =
+                      !_descending || this.forceScrollToEnd || this.isAt('start', 0, 48);
                     await this.logbookScrollService.prependToBOF(notification.content);
-                    // let autoScrollEnabled = ((this.snippetContainerRef.nativeElement.scrollHeight - this.snippetContainerRef.nativeElement.scrollTop - this.snippetContainerRef.nativeElement.clientHeight < this.autoScrollFraction*this.snippetContainerRef.nativeElement.clientHeight))? true: false;
-                    if (true) {
+                    if (!stillShown()) return;
+                    if (follow) {
                       setTimeout(() => {
                         this.snippetContainerRef.nativeElement.scrollTop = 0;
                       }, 50);
+                    } else {
+                      this.unseen.add(notification.content.id);
                     }
                   } else if (this.logbookScrollService.isEOF && _eof) {
                     console.log('appending to EOF');
                     console.log(notification.content);
                     await this.logbookScrollService.appendToEOF(notification.content);
+                    if (!stillShown()) return;
                     if (this.pinnedToEnd || this.forceScrollToEnd) {
                       this.pinnedToEnd = true;
                       this.logbookScrollService.scrollToEnd = true;
                       setTimeout(() => {
                         if (!this.destroyed && this.pinnedToEnd) this.scrollWindowTo('end');
                       }, 50);
+                    } else {
+                      this.unseen.add(notification.content.id);
                     }
                   } else {
                     if (
@@ -578,6 +589,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                       await this.scrollTo('end');
                     } else {
                       await this.logbookScrollService.appendToEOF(notification.content);
+                      if (!stillShown()) return;
+                      this.unseen.add(notification.content.id);
                     }
                   }
                   break;
@@ -639,7 +652,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       if (request !== this.searchJumpRequest) return;
       this.logbookScrollService.datasource.adapter.relax(() => {
         setTimeout(() => {
-          if (request === this.searchJumpRequest) this.scrollWindowTo(position);
+          if (request !== this.searchJumpRequest) return;
+          this.unseen.clear();
+          this.scrollWindowTo(position);
         }, 50);
       });
     });
@@ -967,9 +982,19 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     if (reader && up) {
       this.pinnedToEnd = false;
     } else if (feed.scrollHeight - feed.clientHeight - feed.scrollTop < 48) {
-      if (this.logbookScrollService.datasource?.adapter?.eof && reader) this.pinnedToEnd = true;
+      if (this.logbookScrollService.datasource?.adapter?.eof) {
+        if (reader) this.pinnedToEnd = true;
+        if (!this.isDescending) this.unseen.clear();
+      }
     } else if (reader) {
       this.pinnedToEnd = false;
+    }
+    if (
+      this.isDescending &&
+      feed.scrollTop < 48 &&
+      this.logbookScrollService.datasource?.adapter?.bof
+    ) {
+      this.unseen.clear();
     }
   }
 
@@ -1003,6 +1028,14 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     const readers = (info?.accessGroups ?? []).join(', ');
     const owner = `New entries belong to ${info?.ownerGroup}`;
     return readers ? `${owner} and can be read by ${readers}.` : `${owner}.`;
+  }
+
+  get newEntries(): number {
+    return this.unseen.size;
+  }
+
+  get newEntriesLabel(): string {
+    return this.newEntries === 1 ? '1 new entry' : `${this.newEntries} new entries`;
   }
 
   hasDraft(): boolean {
@@ -1135,8 +1168,10 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cancelSearchJump();
     this.pinnedToEnd = position === 'end' && !this.isDescending;
     const scrollServicePosition = position === 'end' ? 'isEOF' : 'isBOF';
-    if (this.logbookScrollService[scrollServicePosition]) this.scrollWindowTo(position);
-    else this.scrollTo(position);
+    if (this.logbookScrollService[scrollServicePosition]) {
+      this.unseen.clear();
+      this.scrollWindowTo(position);
+    } else this.scrollTo(position);
   }
 
   addContent(isMessage = false) {
