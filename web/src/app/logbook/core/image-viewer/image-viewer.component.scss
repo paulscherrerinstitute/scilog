@@ -1,0 +1,220 @@
+:host {
+  display: block;
+  height: 100%;
+  color: var(--sl-viewer-text);
+  font-family: var(--sl-font-ui);
+}
+
+.viewer {
+  display: grid;
+  grid-template:
+    'bar bar bar' auto
+    'back stage on' minmax(0, 1fr)
+    / auto minmax(0, 1fr) auto;
+  height: 100%;
+}
+
+.viewer__bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(20px, env(safe-area-inset-left));
+}
+
+.viewer__about {
+  min-width: 0;
+  font-size: var(--sl-fs-md);
+  line-height: 20px;
+}
+
+.viewer__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin: 0;
+}
+
+.viewer__byline {
+  overflow: hidden;
+  font-weight: var(--sl-fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer__caption {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--sl-viewer-text-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.viewer__count {
+  color: var(--sl-viewer-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.viewer__tools {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.viewer__tool,
+.viewer__step {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sl-r-icon);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--sl-dur-1) var(--sl-ease);
+}
+
+.viewer__tool:hover,
+.viewer__step:hover:not(:disabled) {
+  background: var(--sl-viewer-hover);
+}
+
+.viewer__tool:focus-visible,
+.viewer__step:focus-visible {
+  outline: 2px solid var(--sl-viewer-focus);
+  outline-offset: 2px;
+}
+
+.viewer__tool[aria-pressed='true'] {
+  background: var(--sl-viewer-hover);
+}
+
+.viewer__stage {
+  grid-area: stage;
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: auto;
+  padding: 4px max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  overscroll-behavior: contain;
+}
+
+.viewer__picture {
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--sl-r-xs);
+  background: var(--sl-viewer-sheet);
+  box-shadow: var(--sl-viewer-shadow);
+  transition: opacity var(--sl-dur-2) var(--sl-ease);
+}
+
+.viewer__picture.is-loading {
+  opacity: 0;
+}
+
+.viewer__picture.is-zoomable {
+  cursor: zoom-in;
+}
+
+.viewer__stage.is-zoomed .viewer__picture {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.viewer__busy {
+  --mat-progress-spinner-active-indicator-color: var(--sl-viewer-text);
+
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.viewer__failed {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: auto;
+  color: var(--sl-viewer-text-2);
+  font-size: var(--sl-fs-md);
+  text-align: center;
+}
+
+.viewer__failed p {
+  margin: 0;
+}
+
+.viewer__failed .mat-icon {
+  width: 40px;
+  height: 40px;
+  font-size: 40px;
+}
+
+.viewer__step {
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--sl-r-pill);
+  background: var(--sl-viewer-control);
+}
+
+.viewer__step--back {
+  grid-area: back;
+  margin-left: max(12px, env(safe-area-inset-left));
+}
+
+.viewer__step--on {
+  grid-area: on;
+  margin-right: max(12px, env(safe-area-inset-right));
+}
+
+.viewer__step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.viewer__stage:has(~ .viewer__step) {
+  padding-inline: 12px;
+}
+
+@media (max-width: 599px) {
+  .viewer {
+    grid-template:
+      'bar bar' auto
+      'stage stage' minmax(0, 1fr)
+      'back on' auto
+      / 1fr 1fr;
+  }
+
+  .viewer__bar {
+    padding-left: max(14px, env(safe-area-inset-left));
+  }
+
+  .viewer__stage,
+  .viewer__stage:has(~ .viewer__step) {
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+    padding-bottom: 8px;
+  }
+
+  .viewer__step {
+    margin-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .viewer__step--back {
+    justify-self: start;
+  }
+
+  .viewer__step--on {
+    justify-self: end;
+  }
+}

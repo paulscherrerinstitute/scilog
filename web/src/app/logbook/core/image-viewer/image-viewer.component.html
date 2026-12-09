@@ -1,0 +1,104 @@
+<div class="viewer" (click)="onStageClick($event)">
+  <header class="viewer__bar">
+    <div class="viewer__about" aria-live="polite">
+      <p class="viewer__line">
+        @if (data.byline) {
+          <span class="viewer__byline">{{ data.byline }}</span>
+        }
+        @if (count > 1) {
+          <span class="viewer__count">Picture {{ index() + 1 }} of {{ count }}</span>
+        }
+      </p>
+      @if (picture().caption; as caption) {
+        <p class="viewer__caption">{{ caption }}</p>
+      }
+    </div>
+    <div class="viewer__tools">
+      @if (zoomable()) {
+        <button
+          type="button"
+          class="viewer__tool"
+          [attr.aria-pressed]="zoomed()"
+          aria-label="Real size"
+          [matTooltip]="zoomed() ? 'Fit to the window' : 'Real size'"
+          (click)="toggleZoom()"
+        >
+          <mat-icon>{{ zoomed() ? 'zoom_in_map' : 'zoom_out_map' }}</mat-icon>
+        </button>
+      }
+      <a
+        class="viewer__tool"
+        [href]="picture().src"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Open the file in a new tab"
+        matTooltip="Open the file in a new tab"
+      >
+        <mat-icon>open_in_new</mat-icon>
+      </a>
+      <button
+        type="button"
+        class="viewer__tool"
+        cdkFocusInitial
+        aria-label="Close"
+        matTooltip="Close · Esc"
+        (click)="close()"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+  </header>
+
+  <div #stage class="viewer__stage" [class.is-zoomed]="zoomed()" (click)="onStageClick($event)">
+    @if (state() === 'failed') {
+      <div class="viewer__failed" role="alert">
+        <mat-icon>broken_image</mat-icon>
+        <p>This picture could not be loaded.</p>
+      </div>
+    } @else {
+      @for (item of [picture()]; track item) {
+        <img
+          #image
+          class="viewer__picture"
+          [class.is-loading]="state() === 'loading'"
+          [class.is-zoomable]="zoomable()"
+          [src]="item.src"
+          [alt]="item.alt"
+          (load)="onLoad()"
+          (error)="state.set('failed')"
+          (click)="toggleZoom($event)"
+        />
+      }
+    }
+    @if (state() === 'loading') {
+      <mat-spinner
+        class="viewer__busy"
+        diameter="32"
+        aria-label="Loading the picture"
+      ></mat-spinner>
+    }
+  </div>
+
+  @if (count > 1) {
+    <button
+      type="button"
+      class="viewer__step viewer__step--back"
+      [disabled]="index() === 0"
+      aria-label="Previous picture"
+      matTooltip="Previous · ←"
+      (click)="goTo(index() - 1)"
+    >
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <button
+      type="button"
+      class="viewer__step viewer__step--on"
+      [disabled]="index() === count - 1"
+      aria-label="Next picture"
+      matTooltip="Next · →"
+      (click)="goTo(index() + 1)"
+    >
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  }
+</div>

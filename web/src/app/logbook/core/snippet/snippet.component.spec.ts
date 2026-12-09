@@ -8,6 +8,7 @@ import {
 } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { SnippetComponent } from './snippet.component';
+import { SnippetContentComponent } from './snippet-content/snippet-content.component';
 import { Paragraphs, LinkType } from '@model/paragraphs';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { of } from 'rxjs';
@@ -595,5 +596,25 @@ describe('SnippetComponent', () => {
       });
       expect(component.isEdited).toEqual(edited);
     });
+  });
+
+  function show(snippet: Paragraphs, inputs: Partial<SnippetComponent> = {}) {
+    fixture = TestBed.createComponent(SnippetComponent);
+    component = fixture.componentInstance;
+    fixture.componentRef.setInput('entry', snippet);
+    Object.assign(component, inputs);
+    fixture.detectChanges();
+  }
+
+  it('shows pictures large in the logbook, but not where the entry is there to be picked', () => {
+    const content = () =>
+      fixture.debugElement.query(By.directive(SnippetContentComponent))
+        .componentInstance as SnippetContentComponent;
+
+    expect(content().viewPictures).toBe(true);
+
+    show(snippetMock, { pickOnly: true });
+
+    expect(content().viewPictures).toBe(false);
   });
 });
