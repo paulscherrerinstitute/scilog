@@ -162,19 +162,13 @@ describe('AddContentComponent', () => {
     component.setupComponent();
 
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    expect(changeMessageSpy).toHaveBeenCalledWith(
-      component.notification,
-      'editor-origin-73',
-    );
+    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-73');
 
     changeMessageSpy.mockClear();
     component.changeChain('<p>autosaved</p>');
 
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    expect(changeMessageSpy).toHaveBeenCalledWith(
-      component.notification,
-      'editor-origin-73',
-    );
+    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-73');
   });
 
   it('should get data from editor before sending', () => {
@@ -283,10 +277,7 @@ describe('AddContentComponent', () => {
     component.sendMessage();
 
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    expect(changeMessageSpy).toHaveBeenCalledWith(
-      component.notification,
-      'editor-origin-42',
-    );
+    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-42');
   });
 
   it('should include every attached file, not just the most recent, when preparing a message', () => {
@@ -404,10 +395,7 @@ describe('AddContentComponent', () => {
     component.sendEditDelitionMessage();
 
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    expect(changeMessageSpy).toHaveBeenCalledWith(
-      component.notification,
-      'editor-origin-91',
-    );
+    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-91');
     expect(component.notification.toDelete).toBe(true);
   });
 

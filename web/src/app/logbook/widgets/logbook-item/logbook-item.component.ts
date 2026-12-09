@@ -1071,7 +1071,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         dialogRef.close();
       });
 
-    this.editorDialogs.clear();
     if (this.currentViewSubscription != null) {
       this.currentViewSubscription.unsubscribe();
     }

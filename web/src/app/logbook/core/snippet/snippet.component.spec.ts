@@ -277,11 +277,9 @@ describe('SnippetComponent', () => {
       isPrivate: false,
     };
 
-    const dialogOpenSpy = vi
-      .spyOn(component.dialog, 'open')
-      .mockReturnValue({
-        afterClosed: () => of(undefined),
-      } as any);
+    const dialogOpenSpy = vi.spyOn(component.dialog, 'open').mockReturnValue({
+      afterClosed: () => of(undefined),
+    } as any);
 
     component.editSnippet();
     component.addComment();

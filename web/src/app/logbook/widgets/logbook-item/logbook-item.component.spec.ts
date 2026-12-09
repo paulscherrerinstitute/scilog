@@ -206,9 +206,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should route a message only to the originating widget when targets overlap', () => {
-    const firstSubmitSpy = vi
-      .spyOn(component, 'submitContent')
-      .mockImplementation(() => {});
+    const firstSubmitSpy = vi.spyOn(component, 'submitContent').mockImplementation(() => {});
 
     component.config = structuredClone(component.config);
     component.config.filter.additionalLogbooks = ['shared-logbook'];
@@ -261,14 +259,9 @@ describe('LogbookItemComponent', () => {
     expect(cleanupSpy).toHaveBeenCalledTimes(1);
     expect(closeSpy).toHaveBeenCalledTimes(1);
 
-    const submitContentSpy = vi
-      .spyOn(component, 'submitContent')
-      .mockImplementation(() => {});
+    const submitContentSpy = vi.spyOn(component, 'submitContent').mockImplementation(() => {});
 
-    TestBed.inject(AddContentService).changeMessage(
-      { textcontent: 'late' },
-      component.originId,
-    );
+    TestBed.inject(AddContentService).changeMessage({ textcontent: 'late' }, component.originId);
 
     expect(submitContentSpy).not.toHaveBeenCalled();
   });
