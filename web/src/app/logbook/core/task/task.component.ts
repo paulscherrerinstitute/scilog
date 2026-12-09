@@ -3,6 +3,7 @@ import {
   EventEmitter,
   Input,
   OnInit,
+  OnDestroy,
   Output,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -18,6 +19,8 @@ import { MatIcon } from '@angular/material/icon';
 import { FormsModule } from '@angular/forms';
 import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
+import { Subscription } from 'rxjs';
+import { SnackbarService } from '@shared/snackbar.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -40,7 +43,7 @@ import { MatInput } from '@angular/material/input';
     MatInput,
   ],
 })
-export class TaskComponent implements OnInit {
+export class TaskComponent implements OnInit, OnDestroy {
   @Input()
   task: Tasks;
 
@@ -52,30 +55,40 @@ export class TaskComponent implements OnInit {
   // Add subtask
   showSubtaskInput = false;
   newSubtask = '';
-
+  private taskSubscription: Subscription;
   @Output() taskDeleted = new EventEmitter<void>();
 
   constructor(
     private tasksService: TasksService,
     protected isActionAllowed: IsAllowedService,
+    private snackbar: SnackbarService,
   ) {}
 
   ngOnInit(): void {
     this.isActionAllowed.snippet = this.task;
     this.isAllowed();
-    this.loadSubtasks();
+    this.taskSubscription = this.tasksService.currentTasks.subscribe(() => {
+      this.loadSubtasks();
+    });
   }
 
-  toggleTaskIsDone() {
-    let payload = {
-      isDone: !this.task.isDone,
-    };
-    this.tasksService.updateTask(payload, this.task.id);
+  async toggleTaskIsDone(): Promise<void> {
+    const isDone = !this.task.isDone;
+
+    await this.tasksService.updateTask({ isDone }, this.task.id);
+    this.task.isDone = isDone;
   }
 
-  async deleteTask() {
-    await this.tasksService.deleteTask(this.task.id);
-    this.taskDeleted.emit();
+  async deleteTask(): Promise<void> {
+    try {
+      await this.tasksService.deleteTask(this.task.id);
+      this.taskDeleted.emit();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Could not delete the task. Please try again.';
+
+      this.snackbar.showSnackbarMessage(message, 'warning');
+    }
   }
 
   toggleExpand() {
@@ -125,5 +138,8 @@ export class TaskComponent implements OnInit {
   isAllowed() {
     this.isActionAllowed.canDelete(false);
     this.isActionAllowed.canUpdate(false);
+  }
+  ngOnDestroy(): void {
+    this.taskSubscription?.unsubscribe();
   }
 }

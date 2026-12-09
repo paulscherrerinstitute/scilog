@@ -5,9 +5,14 @@ import { AppConfigService } from 'src/app/app-config.service';
 import { Tasks } from 'src/app/core/model/tasks';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { TasksService } from '@shared/tasks.service';
+import { BehaviorSubject } from 'rxjs';
+
 const getConfig = () => ({});
+
 class TasksServiceMock {
-  getTasksByParent() {
+  currentTasks = new BehaviorSubject<Tasks[]>([]);
+
+  getTasksByParent(): Promise<Tasks[]> {
     return Promise.resolve([]);
   }
 
@@ -15,6 +20,7 @@ class TasksServiceMock {
   async updateTask() {}
   async deleteTask() {}
 }
+
 describe('TaskComponent', () => {
   let component: TaskComponent;
   let fixture: ComponentFixture<TaskComponent>;
@@ -42,15 +48,21 @@ describe('TaskComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should toggleTaskIsDone', () => {
+  it('should complete and then reopen a task', async () => {
     const updateTaskSpy = vi
       .spyOn(component['tasksService'], 'updateTask')
       .mockResolvedValue(undefined);
 
-    component.toggleTaskIsDone();
+    await component.toggleTaskIsDone();
 
-    expect(updateTaskSpy).toHaveBeenCalledTimes(1);
+    expect(component.task.isDone).toBe(true);
     expect(updateTaskSpy).toHaveBeenCalledWith({ isDone: true }, '123');
+
+    await component.toggleTaskIsDone();
+
+    expect(component.task.isDone).toBe(false);
+    expect(updateTaskSpy).toHaveBeenCalledWith({ isDone: false }, '123');
+    expect(updateTaskSpy).toHaveBeenCalledTimes(2);
   });
 
   it('should deleteTask and emit taskDeleted', async () => {
@@ -66,30 +78,41 @@ describe('TaskComponent', () => {
     expect(emitSpy).toHaveBeenCalled();
   });
 
-  it('should toggleExpand and load subtasks on first expand', async () => {
+  it('should refresh children when shared tasks change', async () => {
+    await fixture.whenStable();
+
     const subtask = {
       id: 'sub-1',
       content: 'Subtask 1',
       parentId: '123',
     } as Tasks;
+
     const loadSpy = vi
       .spyOn(component['tasksService'], 'getTasksByParent')
       .mockResolvedValue([subtask]);
 
-    expect(component.isExpanded).toBe(false);
+    const service = TestBed.inject(TasksService) as unknown as TasksServiceMock;
+    service.currentTasks.next([]);
+
+    await fixture.whenStable();
+
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+    expect(loadSpy).toHaveBeenCalledWith('123');
+    expect(component.subtasks).toEqual([subtask]);
+    expect(component.hasLoadedSubtasks).toBe(true);
+    expect(component.taskHasChildren).toBe(true);
 
     component.toggleExpand();
     expect(component.isExpanded).toBe(true);
 
-    await fixture.whenStable();
-
-    expect(loadSpy).toHaveBeenCalledWith('123');
-    expect(component.subtasks).toEqual([subtask]);
-    expect(component.hasLoadedSubtasks).toBe(true);
+    component.toggleExpand();
+    expect(component.isExpanded).toBe(false);
+    expect(loadSpy).toHaveBeenCalledTimes(1);
   });
 
   it('should create a subtask with its parent ownership and access fields', async () => {
     vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(true);
+
     component.task = {
       id: '123',
       ownerGroup: 'owners',
@@ -103,6 +126,7 @@ describe('TaskComponent', () => {
     vi.spyOn(component['tasksService'], 'getTasksByParent').mockResolvedValue([]);
 
     component.newSubtask = ' New sub ';
+
     await component.addSubtask();
 
     expect(addSpy).toHaveBeenCalledTimes(1);

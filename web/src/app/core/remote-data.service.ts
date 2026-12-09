@@ -579,15 +579,17 @@ export class AuthDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class TaskDataService extends RemoteDataService {
-  getTasksData(id: string): Promise<Tasks[]> {
+  getTasksData(parentId: string | string[]): Promise<Tasks[]> {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    let httpFilter: Object = {};
-    httpFilter['where'] = { parentId: id };
-    let params = new HttpParams();
-    params = params.set('filter', JSON.stringify(httpFilter));
-    return this.getSnippets<Tasks[]>('tasks', { headers: headers, params: params }).toPromise();
-  }
+    const filter = {
+      where: {
+        parentId: Array.isArray(parentId) ? { inq: parentId } : parentId,
+      },
+    };
+    const params = new HttpParams().set('filter', JSON.stringify(filter));
 
+    return this.getSnippets<Tasks[]>('tasks', { headers, params }).toPromise();
+  }
   addTask(task: Tasks): Promise<any> {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
     return this.postSnippet<any>('tasks', JSON.stringify(task), headers).toPromise();
