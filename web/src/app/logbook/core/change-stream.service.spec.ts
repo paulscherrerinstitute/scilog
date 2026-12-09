@@ -554,6 +554,29 @@ describe('ChangeStreamService shared connection', () => {
   );
 
   it(
+    'keeps an idle connection alive through heartbeats and reuses it for a returning widget',
+    run(async () => {
+      const subscription = subscribe();
+      const socket = authenticate();
+      acknowledge(socket, joins(socket)[0]);
+      subscription.unsubscribe();
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        socket.receive({ type: 'ping' });
+      }
+      expect(socket.close).not.toHaveBeenCalled();
+      expect(snackbar.showServerMessage).not.toHaveBeenCalled();
+      const next = vi.fn();
+      subscribe('book-b', secondConfig, {}, next);
+      const join = joins(socket)[1];
+      acknowledge(socket, join);
+      socket.receive(event(join.subscriptionId));
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(TestSocket.instances).toHaveLength(1);
+    }),
+  );
+
+  it(
     'reconnects an idle session without restoring canceled subscriptions',
     run(async () => {
       const subscription = subscribe();
@@ -565,6 +588,89 @@ describe('ChangeStreamService shared connection', () => {
       expect(joins(replacement)).toEqual([]);
     }),
   );
+
+  it(
+    'clears the outage warning only when the last live channel leaves',
+    run(() => {
+      const first = subscribe();
+      const second = subscribe('book-b', secondConfig);
+      const socket = authenticate();
+      socket.fail();
+      expect(snackbar.showServerMessage).toHaveBeenCalledTimes(1);
+      first.unsubscribe();
+      expect(snackbar.hideServerMessage).not.toHaveBeenCalled();
+      second.unsubscribe();
+      expect(snackbar.hideServerMessage).toHaveBeenCalledExactlyOnceWith(expect.any(Symbol), false);
+    }),
+  );
+
+  it(
+    'keeps idle outages and recoveries silent while continuing to reconnect',
+    run(async () => {
+      const subscription = subscribe();
+      const socket = authenticate();
+      subscription.unsubscribe();
+      socket.fail();
+      expect(snackbar.showServerMessage).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const replacement = authenticate();
+      expect(joins(replacement)).toEqual([]);
+      expect(snackbar.hideServerMessage).not.toHaveBeenCalled();
+      expect(snackbar.showSnackbarMessage).not.toHaveBeenCalled();
+    }),
+  );
+
+  it(
+    'does not announce recovery after the last channel left during an outage',
+    run(async () => {
+      const subscription = subscribe();
+      const socket = authenticate();
+      socket.fail();
+      subscription.unsubscribe();
+      snackbar.hideServerMessage.mockClear();
+      await vi.advanceTimersByTimeAsync(10_000);
+      authenticate();
+      expect(snackbar.hideServerMessage).not.toHaveBeenCalled();
+    }),
+  );
+
+  it(
+    'warns a new live channel that joins during an idle reconnect delay',
+    run(() => {
+      const subscription = subscribe();
+      const socket = authenticate();
+      subscription.unsubscribe();
+      socket.fail();
+      expect(snackbar.showServerMessage).not.toHaveBeenCalled();
+      subscribe();
+      expect(snackbar.showServerMessage).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  for (const code of ['AUTHENTICATION_FAILED', 'PROTOCOL_MISMATCH'] as const)
+    it(
+      `keeps idle ${code} silent and reports it when a live widget returns`,
+      run(async () => {
+        const subscription = subscribe();
+        const socket = authenticate();
+        subscription.unsubscribe();
+        socket.receive({ type: 'error', code, message: 'Session rejected' });
+        expect(snackbar.showSnackbarMessage).not.toHaveBeenCalled();
+        expect(snackbar.showProtocolMismatchMessage).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(TestSocket.instances).toHaveLength(1);
+        const error = vi.fn();
+        subscribe('book-a', firstConfig, {}, undefined, error);
+        expect(error).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code }));
+        if (code === 'PROTOCOL_MISMATCH')
+          expect(snackbar.showProtocolMismatchMessage).toHaveBeenCalledTimes(1);
+        else
+          expect(snackbar.showSnackbarMessage).toHaveBeenCalledExactlyOnceWith(
+            'Live updates unavailable: Session rejected',
+            'warning',
+          );
+      }),
+    );
 
   it(
     'completes old observers and cancels pending retries on session replacement',

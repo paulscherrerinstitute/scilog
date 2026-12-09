@@ -111,6 +111,7 @@ export class ChangeStreamService {
       }
       if (this.sessionToken !== this.session.token) this.resetSession();
       if (this.failure || !this.sessionToken) {
+        if (this.failure) this.showError(this.failure);
         observer.error(
           this.failure ??
             new WebSocketSubscriptionError('AUTHENTICATION_FAILED', 'Session unavailable'),
@@ -128,6 +129,7 @@ export class ChangeStreamService {
         disconnected: false,
       };
       this.channels.add(channel);
+      if (this.retry !== undefined) this.reportDisconnection();
       if (this.connection?.authenticated) this.register(this.connection, channel);
       else if (!this.connection && this.retry === undefined) this.connect();
       return () => this.remove(channel);
@@ -227,10 +229,7 @@ export class ChangeStreamService {
       return;
     }
     this.closeConnection();
-    if (!this.disconnected) {
-      this.disconnected = true;
-      this.snackBar.showServerMessage(this.warning);
-    }
+    this.reportDisconnection();
     this.retry = setTimeout(() => {
       this.retry = undefined;
       this.connect();
@@ -295,7 +294,15 @@ export class ChangeStreamService {
     channel.retry = undefined;
     if (channel.disconnected) this.snackBar.hideServerMessage(channel.warning, false);
     channel.disconnected = false;
-    this.reportRecovery();
+    if (this.channels.size === 0) this.clearConnectionWarning(false);
+    else this.reportRecovery();
+  }
+
+  private reportDisconnection(): void {
+    if (this.channels.size > 0 && !this.disconnected) {
+      this.disconnected = true;
+      this.snackBar.showServerMessage(this.warning);
+    }
   }
 
   private clearConnectionWarning(reconnected: boolean): void {
@@ -304,7 +311,11 @@ export class ChangeStreamService {
   }
 
   private reportRecovery(): void {
-    if (this.connection?.authenticated && [...this.channels].every((channel) => channel.ready))
+    if (
+      this.channels.size > 0 &&
+      this.connection?.authenticated &&
+      [...this.channels].every((channel) => channel.ready)
+    )
       this.clearConnectionWarning(true);
   }
 
@@ -373,7 +384,7 @@ export class ChangeStreamService {
     const channels = [...this.channels];
     channels.forEach((channel) => this.remove(channel));
     this.clearConnectionWarning(false);
-    this.showError(error);
+    if (channels.length > 0) this.showError(error);
     channels.forEach((channel) => channel.observer.error(error));
   }
 
