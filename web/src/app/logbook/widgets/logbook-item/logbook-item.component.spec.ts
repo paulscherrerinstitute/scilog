@@ -1348,6 +1348,34 @@ describe('LogbookItemComponent', () => {
     expect(vi.mocked(dialogOpenMock).mock.lastCall[1].data['originId']).toEqual(component.originId);
   });
 
+  it('sends only when the shortcut is pressed in the editor or its tags', () => {
+    const add = vi.spyOn(component, 'addContent').mockReturnValue(undefined);
+    const press = (target: EventTarget) => {
+      for (const type of ['keydown', 'keyup']) {
+        target.dispatchEvent(
+          new KeyboardEvent(type, { key: 'Enter', ctrlKey: true, bubbles: true }),
+        );
+      }
+    };
+    press(document.body);
+    expect(add).not.toHaveBeenCalled();
+    press(fixture.nativeElement.querySelector('ckeditor'));
+    expect(add).toHaveBeenCalledTimes(1);
+    press(fixture.nativeElement.querySelector('app-tag-editor'));
+    expect(add).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends the tag still being typed', () => {
+    const submit = vi.spyOn(component, 'submitContent').mockReturnValue(undefined);
+    const tags = [{ name: 'shift' }];
+    component.editorContentRef = {
+      editorInstance: { getData: () => '<p>note</p>', fileAttachments: [], setData: vi.fn() },
+    } as any;
+    component.tagEditorRef = { tag: tags, addTyped: () => tags.push({ name: 'beamtime' }) } as any;
+    component.addContent();
+    expect(submit.mock.lastCall[0].tags).toEqual(['shift', 'beamtime']);
+  });
+
   it('should scrollToElement', async () => {
     const _id = '123';
     const config = { general: { title: 'Logbook view' } };

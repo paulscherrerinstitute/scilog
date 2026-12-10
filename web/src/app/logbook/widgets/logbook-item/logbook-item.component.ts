@@ -43,6 +43,11 @@ import { ScrollToElementService } from '@shared/scroll-to-element.service';
 import { LinkType } from 'src/app/core/model/paragraphs';
 import { NgClass, NgStyle } from '@angular/common';
 import { ResizedDirective } from '../../../core/directives/resized.directive';
+import {
+  SendShortcutDirective,
+  sendKeys,
+  sendKeysLabel,
+} from '../../../core/directives/send-shortcut.directive';
 import { UiScrollModule } from 'ngx-ui-scroll';
 import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snippet.component';
 import { MatMiniFabButton, MatFabButton } from '@angular/material/button';
@@ -115,6 +120,7 @@ import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-edito
   ],
   imports: [
     ResizedDirective,
+    SendShortcutDirective,
     UiScrollModule,
     SnippetComponent_1,
     MatMiniFabButton,
@@ -128,6 +134,7 @@ import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-edito
   ],
 })
 export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
+  readonly sendHint = `Send · ${sendKeysLabel()}`;
   @Input()
   config: WidgetItemConfig;
 
@@ -229,14 +236,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         }),
     );
     this.subscriptions.push(
-      this.hotkeys
-        .addShortcut({
-          keys: 'control.enter',
-          description: { label: 'Submit content', group: 'Logbook' },
-        })
-        .subscribe(() => {
-          this.addContent();
-        }),
+      this.hotkeys.listShortcut(sendKeys(), { label: 'Submit content', group: 'Logbook' }),
     );
     this.subscriptions.push(
       this.hotkeys
@@ -997,6 +997,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   addContent(isMessage = false) {
     this.forceScrollToEnd = true;
+    this.tagEditorRef?.addTyped();
     const content = entryContentFromEditorHtml(
       this.editorContentRef.editorInstance.getData(),
       this.editorContentRef.editorInstance.fileAttachments,

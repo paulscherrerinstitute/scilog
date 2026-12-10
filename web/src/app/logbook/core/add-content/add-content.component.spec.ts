@@ -8,7 +8,7 @@ import { ChangeStreamNotification } from '@shared/changestreamnotification.model
 import { LinkType, Paragraphs } from '@model/paragraphs';
 import { AppConfigService } from 'src/app/app-config.service';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
-import { Component, input, ChangeDetectionStrategy } from '@angular/core';
+import { Component, input, output, ChangeDetectionStrategy, forwardRef } from '@angular/core';
 import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 
@@ -18,11 +18,20 @@ const getConfig = () => ({});
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-tag-editor',
   template: '',
+  providers: [
+    { provide: TagEditorComponent, useExisting: forwardRef(() => TagEditorStubComponent) },
+  ],
 })
 class TagEditorStubComponent {
   tagIn = input<unknown>();
   config = input<unknown>();
   syncAtStart = input<boolean>();
+  tagsUpdate = output<string[]>();
+  typed = '';
+  addTyped() {
+    if (this.typed) this.tagsUpdate.emit(['shift', this.typed]);
+    this.typed = '';
+  }
 }
 
 @Component({
@@ -116,6 +125,43 @@ describe('AddContentComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('saves and closes once when the shortcut is pressed twice in the editor', () => {
+    const send = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
+    component.message = { id: '123' };
+    component.data = '<p>note</p>';
+    const dialog = TestBed.inject(MatDialogRef) as any;
+    dialog._closeInteractionType = undefined;
+    dialog._containerInstance = {};
+    dialog.close = vi.fn();
+    const editor = fixture.nativeElement.querySelector('ckeditor');
+    const press = () =>
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+      );
+    press();
+    press();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(component.notification.textcontent).toContain('note');
+    expect(dialog.close).toHaveBeenCalledWith(true);
+  });
+
+  it('sends the tag still being typed with the shortcut from the tag field', () => {
+    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
+    component.message = { id: '123' };
+    component.data = '<p>note</p>';
+    const dialog = TestBed.inject(MatDialogRef) as any;
+    dialog._closeInteractionType = undefined;
+    dialog._containerInstance = {};
+    dialog.close = vi.fn();
+    const tagEditor = fixture.debugElement.query(By.directive(TagEditorStubComponent))
+      .componentInstance as TagEditorStubComponent;
+    tagEditor.typed = 'beamtime';
+    fixture.nativeElement
+      .querySelector('app-tag-editor')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    expect(component.notification.tags).toEqual(['shift', 'beamtime']);
   });
 
   it('should prepare subsnippet paragraph', () => {
