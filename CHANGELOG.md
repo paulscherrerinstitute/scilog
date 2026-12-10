@@ -1,3 +1,10 @@
+# [6.1.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.14...v6.1.0) (2026-12-10)
+
+
+### Features
+
+* **web:** enable inline editing of tags ([#596](https://github.com/paulscherrerinstitute/scilog/issues/596)) ([ba534da](https://github.com/paulscherrerinstitute/scilog/commit/ba534daf594971a7301eaa758f3f455eb5f7a899)), closes [#454](https://github.com/paulscherrerinstitute/scilog/issues/454)
+
 ## [6.0.14](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.13...v6.0.14) (2026-12-09)
 
 
