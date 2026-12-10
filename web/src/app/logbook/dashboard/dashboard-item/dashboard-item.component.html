@@ -4,6 +4,17 @@
   </span>
   <span class="flexExpand"></span>
   <span>
+    @if (config?.general.type === 'tasks' && todosChild?.canPostTasks) {
+      <button
+        mat-icon-button
+        aria-label="Post tasks to logbook"
+        matTooltip="Post tasks to logbook"
+        [disabled]="todosChild?.isPostingTasks || !todosChild?.tasks?.length"
+        (click)="exportTasksFromHeader($event)"
+      >
+        <mat-icon>post_add</mat-icon>
+      </button>
+    }
     @if (config?.general.type === 'logbook') {
       <button
         mat-icon-button
