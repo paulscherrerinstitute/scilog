@@ -30,6 +30,26 @@ export class Task extends Basesnippet {
   })
   isDone: boolean;
 
+  @property({
+    type: 'string',
+    jsonSchema: {enum: ['task', 'section']},
+    description: 'Sections group tasks and cannot be completed.',
+  })
+  kind?: 'task' | 'section';
+
+  @property({
+    type: 'date',
+    jsonSchema: {nullable: true},
+    description: 'Optional due date/time, stored as an instant.',
+  })
+  dueAt?: Date | null;
+
+  @property({type: 'boolean'})
+  dueHasTime?: boolean;
+
+  @property({type: 'number', jsonSchema: {enum: [1, 2, 3, 4]}})
+  priority?: number | null;
+
   constructor(data?: Partial<Task>) {
     super(data);
   }

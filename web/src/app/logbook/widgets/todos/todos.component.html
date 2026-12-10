@@ -1,27 +1,415 @@
-<!-- [(ngModel)]="newTodo.title" (keyup.enter)="addTodo()" -->
-@if (tasks.length > 0) {
-  <div class="counter">
-    <span
-      ><strong>{{ numTasks }}</strong> {{ tasks.length === 1 ? 'item' : 'items' }} left</span
+<div class="task-toolbar">
+  <span class="counter" aria-live="polite"
+    >{{ numTasks }} remaining
+    @if (hasCriteria) {
+      · {{ matchedCount }} matching
+    }
+  </span>
+  @for (tag of display.tags; track tag) {
+    <button class="tag-filter" (click)="selectTag(tag)">
+      <mat-icon>label_outline</mat-icon>{{ tag }}<mat-icon>close</mat-icon>
+    </button>
+  }
+  <button
+    mat-button
+    [matMenuTriggerFor]="viewMenu"
+    [matMenuTriggerRestoreFocus]="false"
+    #displayButton
+    [disabled]="entryState?.saving"
+    aria-label="Task display options"
+    [class.display-active]="customDisplay"
+  >
+    <mat-icon>tune</mat-icon>Display
+    @if (customDisplay) {
+      <span class="display-dot" aria-hidden="true"></span>
+    }
+  </button>
+  <mat-menu #viewMenu="matMenu" (closed)="restoreDisplayFocus()">
+    <div
+      class="task-display-panel"
+      (click)="$event.stopPropagation()"
+      (keydown)="$event.key === 'Escape' ? null : $event.stopPropagation()"
     >
+      <div class="display-title">
+        <strong>Display</strong><button type="button" (click)="resetDisplay()">Reset all</button>
+      </div>
+      <fieldset [disabled]="busy || !!draggedId || !!entryState?.saving">
+        <legend>Sort</legend>
+        <label
+          >Group by<select
+            aria-label="Group tasks by"
+            [(ngModel)]="display.groupBy"
+            (ngModelChange)="changeDisplay()"
+          >
+            <option value="section">Sections</option>
+            <option value="none">None</option>
+            <option value="date">Date</option>
+            <option value="created">Date added</option>
+            <option value="priority">Priority</option>
+            <option value="tag">Label</option>
+          </select></label
+        >
+        <label
+          >Sort by<select
+            aria-label="Sort tasks by"
+            [(ngModel)]="display.sortBy"
+            (ngModelChange)="changeDisplay()"
+          >
+            <option value="manual">Manual</option>
+            <option value="name">Name</option>
+            <option value="date">Date</option>
+            <option value="created">Date added</option>
+            <option value="priority">Priority</option>
+          </select></label
+        >
+        <label
+          >Direction<select
+            aria-label="Task sort direction"
+            [(ngModel)]="display.direction"
+            (ngModelChange)="changeDisplay()"
+            [disabled]="display.sortBy === 'manual'"
+          >
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+          </select></label
+        >
+      </fieldset>
+      <fieldset [disabled]="busy || !!draggedId || !!entryState?.saving">
+        <legend>Filter</legend>
+        <label class="search-label"
+          ><input
+            aria-label="Search tasks"
+            placeholder="Search task names or tags"
+            [(ngModel)]="display.text"
+            (ngModelChange)="changeDisplay()"
+        /></label>
+        <label
+          >Date<select
+            aria-label="Filter task dates"
+            [(ngModel)]="display.due"
+            (ngModelChange)="changeDisplay()"
+          >
+            <option value="all">All</option>
+            <option value="today">Today</option>
+            <option value="overdue">Overdue</option>
+            <option value="week">This week</option>
+            <option value="next7">Next 7 days</option>
+            <option value="month">This month</option>
+            <option value="next30">Next 30 days</option>
+            <option value="none">No date</option>
+          </select></label
+        >
+        <label
+          >Created<select
+            aria-label="Filter task creation date"
+            [(ngModel)]="display.created"
+            (ngModelChange)="changeDisplay()"
+          >
+            <option value="all">All</option>
+            <option value="today">Today</option>
+            <option value="last7">Last 7 days</option>
+            <option value="last30">Last 30 days</option>
+          </select></label
+        >
+        <details>
+          <summary>
+            Priority
+            <span>{{
+              display.priorities.length ? display.priorities.length + ' selected' : 'All'
+            }}</span>
+          </summary>
+          <div class="display-checks">
+            @for (priority of [1, 2, 3, 4]; track priority) {
+              <label
+                ><input
+                  type="checkbox"
+                  [checked]="display.priorities.includes(priority)"
+                  (change)="togglePriority(priority)"
+                />Priority {{ priority }}</label
+              >
+            }
+          </div>
+        </details>
+        <details>
+          <summary>
+            Label <span>{{ display.tags.length ? display.tags.length + ' selected' : 'All' }}</span>
+          </summary>
+          <div class="display-checks">
+            @for (tag of tags; track tag) {
+              <label
+                ><input
+                  type="checkbox"
+                  [checked]="display.tags.includes(tag)"
+                  (change)="selectTag(tag)"
+                />{{ tag }}</label
+              >
+            } @empty {
+              <span class="display-empty">No labels yet</span>
+            }
+          </div>
+        </details>
+        <p class="filter-help">Selected values match any; different filters apply together.</p>
+      </fieldset>
+    </div>
+    <button
+      mat-menu-item
+      role="menuitemcheckbox"
+      [attr.aria-checked]="filter === 'all'"
+      (click)="setFilter(filter === 'all' ? 'open' : 'all')"
+    >
+      <mat-icon>{{ filter === 'all' ? 'check_box' : 'check_box_outline_blank' }}</mat-icon><span
+        >Show completed</span
+      >
+    </button>
+    <button mat-menu-item (click)="showSectionInput = true">
+      <mat-icon>add</mat-icon><span>Add section</span>
+    </button>
+  </mat-menu>
+</div>
+@if (!manualOrder) {
+  <div class="view-notice">
+    {{ computedGroups ? 'Grouped view' : 'Sorted view'
+    }}<button type="button" (click)="manualView()">Use manual section view to reorder</button>
   </div>
 }
-<mat-form-field class="add-task">
-  <input
-    matInput
-    class="new-task"
-    placeholder="Add task"
-    autofocus=""
-    (keydown.shift.enter)="addTasks()"
-    (keydown.enter)="addTasks()"
-    [(ngModel)]="newTask"
-  />
-</mat-form-field>
-
-<mat-card appearance="outlined" class="task-list-card">
-  <mat-card-content class="task-list-content">
-    @for (task of tasks; track task.id) {
-      <app-task [task]="task"></app-task>
-    }
-  </mat-card-content>
-</mat-card>
+@if (!matchedCount && hasCriteria) {
+  <p class="display-empty">No tasks match these filters.</p>
+}
+@if (error) {
+  <p class="error" role="alert">{{ error }} <button mat-button (click)="retry()">Retry</button></p>
+}
+<div
+  #taskContainer
+  cdkDropList
+  [cdkDropListSortingDisabled]="true"
+  (cdkDropListDropped)="drop($event)"
+  class="task-container"
+  aria-label="Tasks"
+  [attr.aria-busy]="busy"
+>
+  @for (group of groups; track group.id) {
+    <section
+      class="task-group"
+      [attr.aria-label]="group.section?.content ?? group.title ?? 'No section'"
+    >
+      @if (group.section) {
+        <div
+          cdkDrag
+          [cdkDragData]="group.section"
+          [cdkDragDisabled]="busy || !canMove(group.section)"
+          (cdkDragStarted)="startDrag($event)"
+          (cdkDragMoved)="dragMoved($event)"
+          (cdkDragEnded)="endDrag()"
+          class="section-heading drop-row"
+          [attr.data-row-id]="group.id"
+          [class.drop-before]="dropHint?.targetId === group.id && dropHint?.mode === 'before'"
+          [class.drop-after]="dropHint?.targetId === group.id && dropHint?.mode === 'after'"
+          [class.drop-inside]="dropHint?.targetId === group.id && dropHint?.mode === 'inside'"
+        >
+          <button
+            cdkDragHandle
+            class="drag-grip"
+            [attr.aria-label]="'Drag section ' + group.section.content"
+            (keydown)="keyboardMove($event, group.section)"
+          >
+            <mat-icon>drag_indicator</mat-icon>
+          </button>
+          <button
+            class="disclose-section"
+            (click)="toggleSection(group.id)"
+            [attr.aria-expanded]="!collapsedSections.has(group.id)"
+            [attr.aria-label]="
+              (collapsedSections.has(group.id) ? 'Expand section ' : 'Collapse section ') +
+              group.section.content
+            "
+          >
+            <mat-icon>{{
+              collapsedSections.has(group.id) ? 'chevron_right' : 'expand_more'
+            }}</mat-icon>
+          </button>
+          @if (editingSection === group.id) {
+            <form
+              (ngSubmit)="renameSection(group.section)"
+              (keydown.escape)="editingSection = null; $event.preventDefault()"
+            >
+              <input
+                #sectionInput
+                name="sectionTitle"
+                aria-label="Section title"
+                [(ngModel)]="sectionText"
+                [readOnly]="busy"
+              />
+            </form>
+          } @else {
+            <button class="section-title" (click)="editSection(group.section)">
+              {{ group.section.content }}
+            </button>
+          }
+          <span class="section-count">{{ sectionCount(group.id) }}</span>
+          <button
+            class="section-menu"
+            mat-icon-button
+            [matMenuTriggerFor]="sectionMenu"
+            [attr.aria-label]="'Section options for ' + group.section.content"
+          >
+            <mat-icon>more_horiz</mat-icon>
+          </button>
+          <mat-menu #sectionMenu="matMenu">
+            <button
+              mat-menu-item
+              (click)="editSection(group.section)"
+              [disabled]="!canEdit(group.section)"
+            >
+              <mat-icon>edit</mat-icon>Rename section
+            </button>
+            <button
+              mat-menu-item
+              (click)="deleteSection(group.section)"
+              [disabled]="!canDeleteSection(group.section)"
+            >
+              <mat-icon>delete_outline</mat-icon>Delete section
+            </button>
+          </mat-menu>
+        </div>
+      }
+      @if (group.title) {
+        <div class="computed-heading">
+          <button
+            type="button"
+            (click)="toggleSection(group.id)"
+            [attr.aria-expanded]="!collapsedSections.has(group.id)"
+          >
+            <mat-icon>{{
+              collapsedSections.has(group.id) ? 'chevron_right' : 'expand_more'
+            }}</mat-icon>{{ group.title }}</button
+          ><span>{{ group.rows.length }}</span>
+        </div>
+      }
+      @if (!collapsedSections.has(group.id)) {
+        @for (row of group.rows; track row.task.id) {
+          <div
+            cdkDrag
+            [cdkDragData]="row.task"
+            [cdkDragDisabled]="busy || !canMove(row.task)"
+            (cdkDragStarted)="startDrag($event)"
+            (cdkDragMoved)="dragMoved($event)"
+            (cdkDragEnded)="endDrag()"
+            class="task-branch drop-row"
+            [attr.data-row-id]="row.task.id"
+            [class.computed-task]="!manualOrder"
+            [class.drag-descendant]="
+              draggedId && draggingIds.has(row.task.id) && draggedId !== row.task.id
+            "
+            [class.drop-before]="dropHint?.targetId === row.task.id && dropHint?.mode === 'before'"
+            [class.drop-after]="dropHint?.targetId === row.task.id && dropHint?.mode === 'after'"
+            [class.drop-inside]="dropHint?.targetId === row.task.id && dropHint?.mode === 'inside'"
+            [style.margin-left.px]="row.depth * 24"
+          >
+            @if (manualOrder) {
+              <button
+                cdkDragHandle
+                class="drag-grip"
+                [attr.aria-label]="'Drag ' + row.task.content"
+                (keydown)="keyboardMove($event, row.task)"
+                title="Drag to move. Alt + arrow keys to reorder or nest."
+              >
+                <mat-icon>drag_indicator</mat-icon>
+              </button>
+            }
+            <div class="task-projection">
+              @if (row.viewContext) {
+                <div class="task-context">
+                  <mat-icon>subdirectory_arrow_right</mat-icon>{{ row.viewContext }}
+                </div>
+              }
+              <app-task
+                [task]="row.task"
+                [children]="row.children"
+                [descendantCount]="row.descendantCount"
+                [expanded]="expanded.has(row.task.id)"
+                [showDisclosure]="!computedGroups"
+                [contextOnly]="row.contextOnly"
+                (detailsRequested)="openDetails($event)"
+                (tagSelected)="selectTag($event)"
+                (expansionChanged)="toggleExpanded(row.task.id)"
+                (subtaskAdded)="expand(row.task.id)"
+                (deletionRequested)="deleteTask(row)"
+              />
+            </div>
+          </div>
+        }
+        @if (!computedGroups) {
+          <div
+            class="group-footer"
+            [attr.data-drop-parent]="group.id"
+            [class.drop-inside]="dropHint?.parentId === group.id && dropHint?.mode === 'inside'"
+          >
+            @if (composerParent === group.id) {
+              <app-task-composer
+                [parentId]="group.id"
+                [context]="group.section?.content ?? 'No section'"
+                [sections]="sections"
+                [tags]="tags"
+                [saveTask]="createDraft"
+                [entryState]="entryState"
+                [autofocus]="!entryState"
+                (entryStateChange)="entryState = $event"
+                (cancelled)="cancelAddTask()"
+              />
+            } @else {
+              <button class="add-task-trigger" (click)="beginAddTask(group.id)" [disabled]="busy">
+                <mat-icon>add</mat-icon>Add task
+              </button>
+            }
+          </div>
+        }
+      }
+    </section>
+  }
+  @if (globalComposer) {
+    <div class="group-footer global-composer">
+      @if (composerParent) {
+        <app-task-composer
+          [parentId]="composerParent || bookId"
+          [context]="composerContext"
+          [sections]="sections"
+          [tags]="tags"
+          [saveTask]="createDraft"
+          [entryState]="entryState"
+          [autofocus]="!entryState"
+          (entryStateChange)="entryState = $event"
+          (cancelled)="cancelAddTask()"
+        />
+      } @else {
+        <button class="add-task-trigger" (click)="beginAddTask()">
+          <mat-icon>add</mat-icon>Add task
+        </button>
+      }
+    </div>
+  }
+  @if (showSectionInput) {
+    <form
+      class="section-composer"
+      (ngSubmit)="saveSection()"
+      (keydown.escape)="showSectionInput = false; $event.preventDefault()"
+    >
+      <input
+        #sectionInput
+        name="section"
+        aria-label="Name this section"
+        placeholder="Name this section"
+        [(ngModel)]="sectionDraft"
+        [readOnly]="busy"
+      />
+      <button type="submit" [disabled]="busy || !sectionDraft.trim()">Add section</button
+      ><button type="button" (click)="showSectionInput = false" [disabled]="busy">Cancel</button>
+    </form>
+  } @else {
+    <button class="add-section-trigger" (click)="showSectionInput = true">
+      <mat-icon>add</mat-icon>Add section
+    </button>
+  }
+</div>
+@if (dropHint) {
+  <div class="drop-status" role="status">{{ dropHint.text }}</div>
+}

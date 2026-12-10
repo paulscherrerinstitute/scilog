@@ -16,7 +16,7 @@ import functionalAccounts from '../../../api/functionalAccounts.example.json';
 
 export { expect };
 
-export const frontendURL = liveConfig.frontendBaseURL;
+export const frontendURL = process.env.SCILOG_FRONTEND_URL ?? liveConfig.frontendBaseURL;
 export const apiURL = liveConfig.lbBaseURL;
 const reloadingPages = new WeakSet<Page>();
 const resizeObserverMessage = 'ResizeObserver loop completed with undelivered notifications.';

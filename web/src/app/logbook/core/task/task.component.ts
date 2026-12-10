@@ -1,26 +1,29 @@
 import {
-  Component,
-  EventEmitter,
-  Input,
-  OnInit,
-  OnDestroy,
-  Output,
   ChangeDetectionStrategy,
+  Component,
+  Input,
+  Output,
+  EventEmitter,
+  OnChanges,
+  SimpleChanges,
+  ViewChild,
+  ElementRef,
 } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { TaskComposerComponent } from './task-composer.component';
+import { parseTaskEntry, taskEntryText, TaskDraft } from './task-entry';
+import { FormsModule } from '@angular/forms';
 import { Tasks } from '@model/tasks';
 import { TasksService } from '@shared/tasks.service';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
-import { MatCard, MatCardContent } from '@angular/material/card';
 import { MatCheckbox, MatCheckboxChange } from '@angular/material/checkbox';
 import { MatTooltip } from '@angular/material/tooltip';
-import { NgStyle } from '@angular/common';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { FormsModule } from '@angular/forms';
-import { MatFormField } from '@angular/material/form-field';
+import { MatMenuModule } from '@angular/material/menu';
+import { TaskActionsService } from './task-actions.service';
+import { TextFieldModule } from '@angular/cdk/text-field';
 import { MatInput } from '@angular/material/input';
-import { Subscription } from 'rxjs';
-import { SnackbarService } from '@shared/snackbar.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -29,130 +32,191 @@ import { SnackbarService } from '@shared/snackbar.service';
   styleUrls: ['./task.component.scss'],
   providers: [IsAllowedService],
   imports: [
-    MatCard,
-    MatCardContent,
+    FormsModule,
     MatCheckbox,
     MatTooltip,
-    NgStyle,
     MatIconButton,
     MatIcon,
-    FormsModule,
-    MatFormField,
+    MatMenuModule,
     MatInput,
+    TextFieldModule,
+    DatePipe,
+    TaskComposerComponent,
   ],
 })
-export class TaskComponent implements OnInit, OnDestroy {
-  @Input()
-  task: Tasks;
-
-  // Expand / collapse
-  isExpanded = false;
-  hasLoadedSubtasks = false;
-  subtasks: Tasks[] = [];
-
-  // Add subtask
+export class TaskComponent implements OnChanges {
+  @Input() task: Tasks;
+  @Input() children: Tasks[] = [];
+  @Input() descendantCount = 0;
+  @Input() expanded = false;
+  @Input() showDisclosure = true;
+  @Input() externalComposer = false;
+  @Output() additionRequested = new EventEmitter<void>();
+  @Input() contextOnly = false;
+  @Output() tagSelected = new EventEmitter<string>();
+  @Output() detailsRequested = new EventEmitter<string>();
+  @Output() expansionChanged = new EventEmitter<void>();
+  @Output() subtaskAdded = new EventEmitter<void>();
+  @Output() deletionRequested = new EventEmitter<void>();
+  editing = false;
+  editedContent = '';
+  private originalContent = '';
+  private originalEntry = '';
+  private editElement?: HTMLTextAreaElement;
+  @ViewChild('editInput') set editInput(input: ElementRef<HTMLTextAreaElement>) {
+    if (input?.nativeElement !== this.editElement) input?.nativeElement.focus();
+    this.editElement = input?.nativeElement;
+  }
   showSubtaskInput = false;
-  newSubtask = '';
-  isAddingSubtask = false;
-  isUpdatingTask = false;
-  private taskSubscription: Subscription;
-  @Output() taskDeleted = new EventEmitter<void>();
+  busy = false;
+  error = '';
 
   constructor(
     private tasksService: TasksService,
+    private actions: TaskActionsService,
     protected isActionAllowed: IsAllowedService,
-    private snackbar: SnackbarService,
   ) {}
 
-  ngOnInit(): void {
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['task'] && changes['task'].previousValue?.id !== this.task.id) {
+      this.editing = false;
+      this.showSubtaskInput = false;
+      this.error = '';
+    }
     this.isActionAllowed.snippet = this.task;
     this.isAllowed();
-    this.taskSubscription = this.tasksService.currentTasks.subscribe(() => {
-      this.loadSubtasks();
+  }
+
+  editKey(event: KeyboardEvent) {
+    if (event.isComposing || event.key !== 'Enter' || event.shiftKey) return;
+    event.preventDefault();
+    void this.saveEdit();
+  }
+
+  get taskTitle() {
+    return this.task.content.split('\n', 1)[0];
+  }
+  get taskDescription() {
+    const newline = this.task.content.indexOf('\n');
+    return newline < 0 ? '' : this.task.content.slice(newline);
+  }
+
+  get completedChildren() {
+    return this.children.filter((child) => child.isDone).length;
+  }
+
+  async toggleTaskIsDone(event?: MatCheckboxChange) {
+    if (!this.isActionAllowed.canUpdate(false) || this.busy || this.editing) return;
+    const previous = this.task.isDone;
+    await this.perform(() => this.actions.toggle(this.task));
+    if (event)
+      event.source.checked =
+        this.tasksService.tasks?.find((task) => task.id === this.task.id)?.isDone ?? previous;
+  }
+
+  startEdit() {
+    if (this.busy || !this.isActionAllowed.canUpdate(false)) return;
+    this.originalContent = this.task.content;
+    this.originalEntry = taskEntryText(this.task);
+    this.editedContent = this.originalEntry;
+    this.editing = true;
+    this.showSubtaskInput = false;
+    this.error = '';
+  }
+
+  cancelEdit() {
+    if (this.busy) return;
+    this.editing = false;
+    this.editedContent = '';
+    this.error = '';
+  }
+
+  async saveEdit() {
+    const content = this.editedContent.trim();
+    if (!content || this.busy || !this.editing || !this.isActionAllowed.canUpdate(false)) return;
+    if (
+      this.task.content !== this.originalContent ||
+      taskEntryText(this.task) !== this.originalEntry
+    ) {
+      this.error = 'This task changed elsewhere. Cancel and edit the latest version.';
+      return;
+    }
+    if (content === this.originalEntry) {
+      this.cancelEdit();
+      return;
+    }
+    await this.perform(async () => {
+      const draft = parseTaskEntry(content, this.sections);
+      if (!draft.content) {
+        this.error = 'Add a task name before saving.';
+        return;
+      }
+      await this.tasksService.updateTask(
+        {
+          ...draft,
+          dueAt: draft.dueAt ?? null,
+          dueHasTime: draft.dueHasTime ?? false,
+          priority: draft.priority ?? 4,
+        },
+        this.task.id,
+      );
+      this.editing = false;
+      this.editedContent = '';
     });
   }
 
-  async toggleTaskIsDone(event?: MatCheckboxChange): Promise<void> {
-    if (this.isUpdatingTask) return;
-    const isDone = event?.checked ?? !this.task.isDone;
-    this.isUpdatingTask = true;
-    try {
-      await this.tasksService.updateTask({ isDone }, this.task.id);
-    } catch {
-      this.snackbar.showSnackbarMessage('Could not update the task. Please try again.', 'warning');
-    } finally {
-      this.isUpdatingTask = false;
-      if (event) event.source.checked = this.task.isDone;
-    }
-  }
-
-  async deleteTask(): Promise<void> {
-    try {
-      await this.tasksService.deleteTask(this.task.id);
-      this.taskDeleted.emit();
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Could not delete the task. Please try again.';
-
-      this.snackbar.showSnackbarMessage(message, 'warning');
-    }
-  }
-
-  toggleExpand() {
-    this.isExpanded = !this.isExpanded;
-
-    if (this.isExpanded && !this.hasLoadedSubtasks) {
-      this.loadSubtasks();
-    }
-  }
-
-  async loadSubtasks() {
-    this.subtasks = await this.tasksService.getTasksByParent(this.task.id);
-    this.hasLoadedSubtasks = true;
+  deleteTask() {
+    if (this.isActionAllowed.canDelete(false) && !this.busy && !this.editing)
+      this.deletionRequested.emit();
   }
 
   toggleSubtaskInput() {
-    if (!this.isActionAllowed.canUpdate(false)) return;
+    if (this.busy || this.editing || !this.isActionAllowed.canUpdate(false)) return;
+    if (this.task.isDone) return;
+    if (this.externalComposer) {
+      this.additionRequested.emit();
+      return;
+    }
     this.showSubtaskInput = !this.showSubtaskInput;
   }
 
-  async addSubtask() {
-    if (this.isAddingSubtask || !this.isActionAllowed.canUpdate(false) || !this.newSubtask.trim())
-      return;
+  cancelSubtask() {
+    if (!this.busy) this.showSubtaskInput = false;
+  }
 
-    const payload: Tasks = {
-      ownerGroup: this.task.ownerGroup,
-      accessGroups: this.task.accessGroups,
-      isPrivate: this.task.isPrivate,
+  get sections() {
+    return this.tasksService.tasks?.filter((task) => task.kind === 'section') ?? [];
+  }
+  get tags() {
+    return [...new Set((this.tasksService.tasks ?? []).flatMap((task) => task.tags ?? []))];
+  }
+  createSubtask = async (draft: TaskDraft) => {
+    if (!this.isActionAllowed.canUpdate(false) || this.task.isDone)
+      throw new Error('Cannot add subtask');
+    await this.tasksService.addTask({
+      ...draft,
+      parentId: draft.parentId ?? this.task.id,
       snippetType: 'task',
-      content: this.newSubtask.trim(),
-      parentId: this.task.id,
       isDone: false,
-    };
-
-    this.isAddingSubtask = true;
+      isPrivate: this.task.isPrivate,
+    });
+    this.subtaskAdded.emit();
+  };
+  private async perform(action: () => Promise<void>) {
+    this.busy = true;
+    this.error = '';
     try {
-      await this.tasksService.addTask(payload);
-      this.newSubtask = '';
-      this.showSubtaskInput = false;
-      await this.loadSubtasks();
-      this.isExpanded = true;
+      await action();
     } catch {
-      this.snackbar.showSnackbarMessage('Could not add the subtask. Please try again.', 'warning');
+      this.error = 'Could not save task. Please retry.';
     } finally {
-      this.isAddingSubtask = false;
+      this.busy = false;
     }
   }
 
-  get taskHasChildren(): boolean {
-    return this.subtasks.length > 0;
-  }
-
   isAllowed() {
+    this.isActionAllowed.tooltips = {};
     this.isActionAllowed.canDelete(false);
     this.isActionAllowed.canUpdate(false);
-  }
-  ngOnDestroy(): void {
-    this.taskSubscription?.unsubscribe();
   }
 }

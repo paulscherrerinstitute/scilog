@@ -40,3 +40,7 @@
   display: flex;
   align-items: center;
 }
+
+.dashboard-item:has(> app-dashboard-item > app-todos) {
+  height: 100%;
+}

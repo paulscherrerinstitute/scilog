@@ -6,7 +6,7 @@ import { Logbooks } from '@model/logbooks';
 import { LinkType } from '@model/paragraphs';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { ServerSettingsService } from './config/server-settings.service';
-import { Tasks } from '@model/tasks';
+import { Tasks, TaskCompletionChange } from '@model/tasks';
 import { UserPreferences, WidgetItemConfig } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { Views } from '@model/views';
@@ -579,17 +579,33 @@ export class AuthDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class TaskDataService extends RemoteDataService {
-  getTasksData(parentId: string | string[]): Promise<Tasks[]> {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    const filter = {
-      where: {
-        parentId: Array.isArray(parentId) ? { inq: parentId } : parentId,
-      },
-    };
-    const params = new HttpParams().set('filter', JSON.stringify(filter));
-
-    return this.getSnippets<Tasks[]>('tasks', { headers, params }).toPromise();
+  async getTasksData(id: string): Promise<Tasks[]> {
+    // One query per level (in bounded batches), rather than one per task.
+    // Every query goes through the normal API ACL filtering.
+    const tasks = new Map<string, Tasks>();
+    let parents = [id];
+    const visited = new Set<string>(parents);
+    while (parents.length) {
+      const next: string[] = [];
+      for (let offset = 0; offset < parents.length; offset += 100) {
+        const filter = {
+          where: { parentId: { inq: parents.slice(offset, offset + 100) }, deleted: { neq: true } },
+          order: ['defaultOrder ASC', 'id ASC'],
+        };
+        const params = new HttpParams().set('filter', JSON.stringify(filter));
+        const children = await this.getSnippets<Tasks[]>('tasks', { params }).toPromise();
+        for (const child of children) {
+          if (!child.id || visited.has(child.id)) continue;
+          visited.add(child.id);
+          tasks.set(child.id, child);
+          next.push(child.id);
+        }
+      }
+      parents = next;
+    }
+    return [...tasks.values()];
   }
+
   addTask(task: Tasks): Promise<any> {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
     return this.postSnippet<any>('tasks', JSON.stringify(task), headers).toPromise();
@@ -598,6 +614,24 @@ export class TaskDataService extends RemoteDataService {
   patchTask(task: Object, id: string): Promise<any> {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
     return this.patchSnippet<any>('tasks', id, JSON.stringify(task), headers).toPromise();
+  }
+
+  setCompletion(id: string, isDone: boolean, confirmed: boolean): Promise<TaskCompletionChange[]> {
+    return firstValueFrom(
+      this.httpClient.patch<TaskCompletionChange[]>(
+        this.serverSettings.getServerAddress() + 'tasks/' + id + '/completion',
+        { isDone, confirmed },
+      ),
+    );
+  }
+
+  undoCompletion(changes: TaskCompletionChange[]): Promise<void> {
+    return firstValueFrom(
+      this.httpClient.post<void>(
+        this.serverSettings.getServerAddress() + 'tasks/completion/undo',
+        changes,
+      ),
+    );
   }
 
   deleteTask(id: string): Promise<any> {

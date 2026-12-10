@@ -1,99 +1,166 @@
-<div>
-  <mat-card appearance="outlined" class="task-mat-card">
-    <mat-card-content class="task-content">
-      <!-- Expand / Collapse Arrow -->
-      @if (taskHasChildren) {
-        <button
-          mat-icon-button
-          (click)="toggleExpand()"
-          [attr.aria-label]="isExpanded ? 'Collapse subtasks' : 'Expand subtasks'"
-          [attr.aria-expanded]="isExpanded"
-        >
-          <mat-icon>
-            {{ isExpanded ? 'expand_more' : 'chevron_right' }}
-          </mat-icon>
-        </button>
-      }
-
-      <!-- Checkbox -->
-      <mat-checkbox
-        (change)="toggleTaskIsDone($event)"
-        [checked]="task.isDone"
-        [disabled]="!!isActionAllowed.tooltips.update || isUpdatingTask"
-        matTooltip="{{ isActionAllowed.tooltips.update }}"
-        [aria-label]="'Mark task complete: ' + (task.content || 'Untitled task')"
+<div class="task-row" [class.context-only]="contextOnly" [attr.data-task-id]="task.id">
+  <span class="disclosure">
+    @if (children.length && showDisclosure) {
+      <button
+        mat-icon-button
+        (click)="expansionChanged.emit()"
+        [attr.aria-expanded]="expanded"
+        [attr.aria-label]="(expanded ? 'Collapse ' : 'Expand ') + task.content"
       >
-      </mat-checkbox>
-
-      <!-- Task Text -->
-      <span
-        [ngStyle]="{
-          'text-decoration': task.isDone ? 'line-through' : 'none',
-          opacity: task.isDone ? '0.6' : '1',
-        }"
+        <mat-icon>{{ expanded ? 'expand_more' : 'chevron_right' }}</mat-icon>
+      </button>
+    }
+  </span>
+  <mat-checkbox
+    (change)="toggleTaskIsDone($event)"
+    [checked]="task.isDone"
+    [disabled]="busy || editing || !!isActionAllowed.tooltips.update"
+    [matTooltip]="
+      isActionAllowed.tooltips.update ||
+      (task.isDone ? 'Reopen task and its parents' : 'Complete task')
+    "
+    [aria-label]="(task.isDone ? 'Reopen ' : 'Complete ') + task.content"
+  ></mat-checkbox>
+  @if (editing) {
+    <form
+      class="task-edit"
+      (ngSubmit)="saveEdit()"
+      (keydown.escape)="cancelEdit(); $event.preventDefault()"
+    >
+      <textarea
+        #editInput
+        cdkTextareaAutosize
+        cdkAutosizeMinRows="1"
+        cdkAutosizeMaxRows="12"
+        (keydown)="editKey($event)"
+        matInput
+        name="content"
+        aria-label="Task text"
+        [(ngModel)]="editedContent"
+        [disabled]="busy || !!isActionAllowed.tooltips.update"
+      ></textarea>
+      <button
+        mat-icon-button
+        type="submit"
+        aria-label="Save task text"
+        [disabled]="busy || !editedContent.trim() || !!isActionAllowed.tooltips.update"
+        matTooltip="Save (Enter)"
+      >
+        <mat-icon>check</mat-icon>
+      </button>
+      <button
+        mat-icon-button
+        type="button"
+        aria-label="Cancel task editing"
+        (click)="cancelEdit()"
+        [disabled]="busy"
+        matTooltip="Cancel (Escape)"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    </form>
+  } @else {
+    <div class="task-body">
+      <button
+        type="button"
+        (click)="$event.detail === 0 && startEdit()"
+        (dblclick)="startEdit()"
+        title="Double-click to edit"
         class="task-text"
+        [class.done]="task.isDone"
       >
-        {{ task.content }}
-      </span>
-
-      <span class="flexExpand"></span>
-
-      <!-- Add Subtask -->
+        <span class="task-title" [textContent]="taskTitle"></span>
+        @if (taskDescription) {
+          <span class="task-description" [textContent]="taskDescription"></span>
+        }
+      </button>
+      @if (task.tags?.length || task.dueAt || (task.priority && task.priority < 4)) {
+        <div class="task-metadata">
+          @if (task.dueAt) {
+            <span class="due-date"
+              ><mat-icon>event</mat-icon
+              >{{ task.dueAt | date: (task.dueHasTime ? 'EEE, d MMM, HH:mm' : 'EEE, d MMM') }}</span
+            >
+          }
+          @if (task.priority && task.priority < 4) {
+            <span class="priority" [class.urgent]="task.priority === 1"
+              ><mat-icon>flag</mat-icon>P{{ task.priority }}</span
+            >
+          }
+          @for (tag of task.tags; track tag) {
+            <button
+              type="button"
+              (click)="tagSelected.emit(tag)"
+              [attr.aria-label]="'Filter by tag ' + tag"
+            >
+              <mat-icon>label_outline</mat-icon>{{ tag }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+  @if (children.length) {
+    <span
+      class="progress"
+      [attr.aria-label]="completedChildren + ' of ' + children.length + ' subtasks done'"
+      >{{ completedChildren }}/{{ children.length }}</span
+    >
+  }
+  @if (!editing) {
+    <span class="task-actions">
       <button
         mat-icon-button
-        aria-label="Add subtask"
-        (click)="toggleSubtaskInput()"
-        [disabled]="!!isActionAllowed.tooltips.update"
-        [matTooltip]="isActionAllowed.tooltips.update || ''"
+        [matMenuTriggerFor]="taskMenu"
+        [disabled]="busy"
+        [attr.aria-label]="'More actions for ' + task.content"
+        matTooltip="More actions"
       >
-        <mat-icon>add</mat-icon>
+        <mat-icon>more_horiz</mat-icon>
       </button>
-
-      <!-- Delete -->
-      <button
-        mat-icon-button
-        aria-label="Delete task"
-        (click)="deleteTask()"
-        [disabled]="isActionAllowed.tooltips.delete"
-        matTooltip="{{ isActionAllowed.tooltips.delete }}"
-      >
-        <mat-icon>delete</mat-icon>
-      </button>
-    </mat-card-content>
-
-    <!-- Subtask Input -->
-    @if (showSubtaskInput) {
-      <div class="subtask-input">
-        <mat-form-field appearance="outline" class="subtask-field">
-          <input
-            matInput
-            placeholder="Add subtask"
-            [(ngModel)]="newSubtask"
-            [disabled]="isAddingSubtask"
-            (keydown.enter)="addSubtask()"
-          />
-        </mat-form-field>
+      <mat-menu #taskMenu="matMenu">
+        <button mat-menu-item (click)="detailsRequested.emit(task.id)">
+          <mat-icon>open_in_new</mat-icon><span>Task details</span>
+        </button>
+        <button
+          mat-menu-item
+          (click)="startEdit()"
+          [disabled]="busy || !!isActionAllowed.tooltips.update"
+        >
+          <mat-icon>edit</mat-icon><span>Edit task</span>
+        </button>
+        <button
+          mat-menu-item
+          (click)="toggleSubtaskInput()"
+          [disabled]="busy || task.isDone || !!isActionAllowed.tooltips.update"
+        >
+          <mat-icon>add</mat-icon><span>Add subtask</span>
+        </button>
+        <hr />
 
         <button
-          mat-icon-button
-          aria-label="Save subtask"
-          color="primary"
-          (click)="addSubtask()"
-          [disabled]="!!isActionAllowed.tooltips.update || isAddingSubtask"
-          [matTooltip]="isActionAllowed.tooltips.update || ''"
+          mat-menu-item
+          (click)="deleteTask()"
+          [disabled]="busy || !!isActionAllowed.tooltips.delete"
         >
-          <mat-icon>check</mat-icon>
+          <mat-icon>delete_outline</mat-icon><span>Delete task</span>
         </button>
-      </div>
-    }
-
-    <!-- Subtasks -->
-    @if (isExpanded && subtasks.length > 0) {
-      <div class="subtasks">
-        @for (sub of subtasks; track sub.id) {
-          <app-task [task]="sub" (taskDeleted)="loadSubtasks()"></app-task>
-        }
-      </div>
-    }
-  </mat-card>
+      </mat-menu>
+    </span>
+  }
 </div>
+@if (showSubtaskInput) {
+  <app-task-composer
+    [parentId]="task.id"
+    [context]="task.content"
+    [isSubtask]="true"
+    [label]="'New subtask for ' + task.content"
+    [sections]="sections"
+    [tags]="tags"
+    [saveTask]="createSubtask"
+    (cancelled)="cancelSubtask()"
+  />
+}
+@if (error) {
+  <p role="alert" class="error">{{ error }}</p>
+}

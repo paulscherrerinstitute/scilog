@@ -1,188 +1,172 @@
 import { Injectable, OnDestroy } from '@angular/core';
 import { BehaviorSubject, Subscription } from 'rxjs';
-import { shareReplay } from 'rxjs/operators';
-import { Logbooks } from '@model/logbooks';
-import { Tasks } from '@model/tasks';
+import { Tasks, TaskCompletionChange, TaskMove } from '@model/tasks';
 import { ChangeStreamNotification } from './changestreamnotification.model';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TaskDataService } from '@shared/remote-data.service';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class TasksService implements OnDestroy {
   tasks: Tasks[] = [];
-  private allTasks = new Map<string, Tasks>();
-  private taskRevisions = new Map<string, number>();
-  private activeLogbookId: string = null;
-  private taskLoadVersion = 0;
-  private loadingTasks = false;
-  private pendingTaskChanges: ChangeStreamNotification[] = [];
-  private tasksSource = new BehaviorSubject(this.tasks);
-  public currentTasks = this.tasksSource.asObservable();
-  subscriptions: Subscription[] = [];
+  private readonly tasksSource = new BehaviorSubject<Tasks[]>([]);
+  readonly currentTasks = this.tasksSource.asObservable();
+  private readonly errorSource = new BehaviorSubject<string>('');
+  readonly errors = this.errorSource.asObservable();
+  private subscription: Subscription;
+  private logbookId: string;
+  private loadSequence = 0;
 
   constructor(
     private dataService: TaskDataService,
     private logbookInfo: LogbookInfoService,
   ) {
-    this.currentTasks.pipe(shareReplay());
-    // get tasks from server
-
-    this.subscriptions.push(
-      this.logbookInfo.currentLogbookInfo.subscribe((data: Logbooks) => {
-        if (data?.id) {
-          this.getTasks(data.id).catch((error) => console.error('Failed to load tasks', error));
-        } else {
-          ++this.taskLoadVersion;
-          this.activeLogbookId = null;
-          this.loadingTasks = false;
-          this.pendingTaskChanges = [];
-          this.allTasks.clear();
-          this.taskRevisions.clear();
-          this.tasks = [];
-          this.tasksSource.next(this.tasks);
-        }
-      }),
-    );
+    this.subscription = this.logbookInfo.currentLogbookInfo.subscribe((book) => {
+      if (book?.id === this.logbookId) return;
+      this.logbookId = book?.id;
+      this.publish([]);
+      if (this.logbookId) void this.getTasks(this.logbookId);
+      else ++this.loadSequence;
+    });
   }
 
-  async getTasks(id: string): Promise<void> {
-    const version = ++this.taskLoadVersion;
-    const previousLogbookId = this.activeLogbookId;
-    this.activeLogbookId = id;
-    this.loadingTasks = true;
-    if (previousLogbookId !== id) {
-      if (previousLogbookId !== null) this.pendingTaskChanges = [];
-      this.allTasks.clear();
-      this.taskRevisions.clear();
-      this.tasks = [];
-      this.tasksSource.next(this.tasks);
-    }
-
-    const loaded = new Map<string, Tasks>();
-    const visited = new Set<string>([id]);
-    let parentIds = [id];
-
-    try {
-      while (parentIds.length > 0) {
-        const children = await this.dataService.getTasksData(parentIds);
-        if (version !== this.taskLoadVersion) return;
-
-        const nextParents: string[] = [];
-
-        for (const task of children) {
-          if (!task.id || visited.has(task.id)) continue;
-
-          visited.add(task.id);
-          loaded.set(task.id, task);
-          nextParents.push(task.id);
-        }
-
-        parentIds = nextParents;
-      }
-
-      this.allTasks = loaded;
-    } finally {
-      if (version === this.taskLoadVersion) {
-        this.loadingTasks = false;
-        const pending = this.pendingTaskChanges.splice(0);
-        for (const change of pending) this.taskChange(change);
-        this.tasks = [...this.allTasks.values()].filter(
-          (task) => task.parentId === id && !task.deleted,
-        );
-        this.tasksSource.next(this.tasks);
-      }
-    }
-  }
-  async addTask(task: Tasks): Promise<void> {
-    const version = this.taskLoadVersion;
-    const created = await this.dataService.addTask(task);
-
-    // A live insert/update may already describe a newer state than this response.
-    if (created?.id && version === this.taskLoadVersion && !this.taskRevisions.has(created.id)) {
-      this.taskChange({
-        id: created.id,
-        operationType: 'insert',
-        content: created,
-      });
-    }
-  }
-
-  async deleteTask(id: string): Promise<void> {
-    const children = await this.dataService.getTasksData(id);
-
-    if (children.length > 0) {
-      throw new Error('Delete the subtasks before deleting this task.');
-    }
-
-    await this.dataService.deleteTask(id);
-    this.taskChange({ id, operationType: 'delete' });
-  }
-
-  async updateTask(payload: Object, id: string): Promise<void> {
-    const task = this.allTasks.get(id);
-    const revision = this.taskRevisions.get(id);
-    const version = this.taskLoadVersion;
-    await this.dataService.patchTask(payload, id);
-
-    // HTTP acknowledgement must not overwrite a later WebSocket change or reload.
-    if (
-      version === this.taskLoadVersion &&
-      this.allTasks.get(id) === task &&
-      this.taskRevisions.get(id) === revision
-    ) {
-      this.taskChange({
-        id,
-        operationType: 'update',
-        content: payload as ChangeStreamNotification,
-      });
-    }
-  }
-
-  get numTasks() {
-    return this.tasks.filter((task) => {
-      return !task.isDone;
-    }).length;
-  }
-
-  taskChange(data: ChangeStreamNotification): void {
-    if (!data?.id) return;
-    this.taskRevisions.set(data.id, (this.taskRevisions.get(data.id) ?? 0) + 1);
-    if (!this.activeLogbookId || this.loadingTasks) {
-      this.pendingTaskChanges.push(data);
-      return;
-    }
-
-    if (data.operationType === 'delete' || data.content?.deleted) {
-      this.allTasks.delete(data.id);
-    } else if (data.operationType === 'insert' && data.content?.snippetType === 'task') {
-      this.allTasks.set(data.id, { ...data.content, id: data.id } as Tasks);
-    } else if (data.operationType === 'update') {
-      const task = this.allTasks.get(data.id);
-      if (task) {
-        Object.assign(task, data.content);
-      }
-    }
-
-    const logbookId = this.activeLogbookId;
-    this.tasks = [...this.allTasks.values()].filter(
-      (task) => task.parentId === logbookId && !task.deleted,
+  private publish(tasks: Tasks[]) {
+    this.tasks = [...tasks].sort(
+      (a, b) => (a.defaultOrder ?? 0) - (b.defaultOrder ?? 0) || a.id.localeCompare(b.id),
     );
     this.tasksSource.next(this.tasks);
   }
 
-  getTasksByParent(parentId: string): Promise<Tasks[]> {
-    return Promise.resolve(
-      [...this.allTasks.values()].filter((task) => task.parentId === parentId && !task.deleted),
-    );
+  async getTasks(id: string) {
+    const sequence = ++this.loadSequence;
+    try {
+      const tasks = await this.dataService.getTasksData(id);
+      if (sequence !== this.loadSequence || id !== this.logbookId) return;
+      this.errorSource.next('');
+      this.publish(tasks);
+    } catch {
+      if (sequence === this.loadSequence)
+        this.errorSource.next('Could not load tasks. Please retry.');
+    }
   }
 
-  ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
-    });
+  async addTask(task: Tasks) {
+    await this.dataService.addTask(task);
+    if (this.logbookId) await this.getTasks(this.logbookId);
+  }
+
+  async deleteTask(id: string) {
+    await this.dataService.deleteTask(id);
+    if (this.logbookId) await this.getTasks(this.logbookId);
+  }
+
+  async updateTask(payload: Object, id: string) {
+    await this.dataService.patchTask(payload, id);
+    if (this.logbookId) await this.getTasks(this.logbookId);
+  }
+
+  async setCompletion(id: string, isDone: boolean, confirmed = false) {
+    const changes = await this.dataService.setCompletion(id, isDone, confirmed);
+    if (this.logbookId) await this.getTasks(this.logbookId);
+    return changes;
+  }
+
+  async undoCompletion(changes: TaskCompletionChange[]) {
+    await this.dataService.undoCompletion(changes);
+    if (this.logbookId) await this.getTasks(this.logbookId);
+  }
+
+  descendants(id: string): Tasks[] {
+    const found: Tasks[] = [];
+    const seen = new Set([id]);
+    let parents = new Set([id]);
+    while (parents.size) {
+      const next = this.tasks.filter((task) => parents.has(task.parentId) && !seen.has(task.id));
+      next.forEach((task) => seen.add(task.id));
+      found.push(...next);
+      parents = new Set(next.map((task) => task.id));
+    }
+    return found;
+  }
+
+  siblings(task: Tasks): Tasks[] {
+    return this.tasks
+      .filter(
+        (item) =>
+          item.parentId === task.parentId &&
+          (item.kind === 'section') === (task.kind === 'section'),
+      )
+      .sort((a, b) => (a.defaultOrder ?? 0) - (b.defaultOrder ?? 0) || a.id.localeCompare(b.id));
+  }
+
+  canMove(task: Tasks, direction: TaskMove): boolean {
+    const siblings = this.siblings(task);
+    const index = siblings.findIndex((item) => item.id === task.id);
+    if (direction === 'outdent') return this.tasks.some((item) => item.id === task.parentId);
+    if (task.kind === 'section' && direction === 'indent') return false;
+    if (direction === 'down') return index >= 0 && index < siblings.length - 1;
+    return index > 0 && (direction !== 'indent' || !siblings[index - 1].isDone);
+  }
+
+  async moveTask(task: Tasks, direction: TaskMove) {
+    if (!this.canMove(task, direction)) return;
+    const siblings = this.siblings(task);
+    const index = siblings.findIndex((item) => item.id === task.id);
+    if (direction === 'indent') {
+      const parent = siblings[index - 1];
+      await this.moveBefore(task, parent.id);
+    } else if (direction === 'outdent') {
+      const parent = this.tasks.find((item) => item.id === task.parentId);
+      const parents = this.siblings(parent);
+      await this.moveBefore(task, parent.parentId, parents[parents.indexOf(parent) + 1]?.id);
+    } else {
+      const before = direction === 'up' ? siblings[index - 1] : siblings[index + 2];
+      await this.moveBefore(task, task.parentId, before?.id);
+    }
+  }
+
+  async moveBefore(task: Tasks, parentId: string, beforeId?: string) {
+    if (task.id === beforeId) return;
+    const siblings = this.tasks
+      .filter((item) => item.parentId === parentId && item.id !== task.id)
+      .sort((a, b) => (a.defaultOrder ?? 0) - (b.defaultOrder ?? 0) || a.id.localeCompare(b.id));
+    const index = beforeId ? siblings.findIndex((item) => item.id === beforeId) : siblings.length;
+    if (index < 0) return;
+    const previous = siblings[index - 1]?.defaultOrder;
+    const next = siblings[index]?.defaultOrder;
+    const order =
+      previous == null
+        ? (next ?? Date.now() * 1000) - 1000
+        : next == null
+          ? previous + 1000
+          : previous + (next - previous) / 2;
+    // Renormalise equal or exhausted ranks before choosing a new position.
+    if (next != null && previous != null && (order <= previous || order >= next)) {
+      for (const [i, sibling] of siblings.entries())
+        await this.dataService.patchTask({ defaultOrder: (i + 1) * 1000 }, sibling.id);
+      await this.dataService.patchTask({ parentId, defaultOrder: index * 1000 + 500 }, task.id);
+      if (this.logbookId) await this.getTasks(this.logbookId);
+    } else {
+      await this.updateTask({ parentId, defaultOrder: order }, task.id);
+    }
+  }
+
+  get numTasks() {
+    return this.tasks.filter((task) => task.kind !== 'section' && !task.isDone).length;
+  }
+
+  taskChange(data: ChangeStreamNotification) {
+    if (!data.id || !this.logbookId) return;
+    // Logbook-scoped notifications include descendants. Reload the tree so
+    // out-of-order inserts, reparenting and permission changes stay consistent.
+    if (data.content?.snippetType === 'task' || this.tasks.some((task) => task.id === data.id)) {
+      void this.getTasks(this.logbookId);
+    }
+  }
+
+  ngOnDestroy() {
+    ++this.loadSequence;
+    this.subscription.unsubscribe();
+    this.tasksSource.complete();
+    this.errorSource.complete();
   }
 }

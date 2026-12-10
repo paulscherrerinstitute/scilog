@@ -78,7 +78,22 @@ function UpdateAndDeleteRepositoryMixin<
         ) {
           throw new HttpErrors.Forbidden('Cannot modify expired data snippet.');
         }
-        await baseSnippetRepository.updateById(id, patches, options);
+        if (options?.expectedUpdatedAt) {
+          const result = await baseSnippetRepository.updateAll(
+            patches,
+            {
+              id,
+              updatedAt: options.expectedUpdatedAt,
+            },
+            options,
+          );
+          if (result.count !== 1)
+            throw new HttpErrors.Conflict(
+              'The task changed during this operation. Please refresh.',
+            );
+        } else {
+          await baseSnippetRepository.updateById(id, patches, options);
+        }
         if (snippet?.versionable) {
           await this.addToHistory(snippet, options?.currentUser);
         }

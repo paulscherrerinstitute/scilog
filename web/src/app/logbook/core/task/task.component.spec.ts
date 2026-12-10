@@ -1,220 +1,223 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { TaskActionsService } from './task-actions.service';
 import { TaskComponent } from './task.component';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { AppConfigService } from 'src/app/app-config.service';
-import { Tasks } from 'src/app/core/model/tasks';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { TasksService } from '@shared/tasks.service';
-import { BehaviorSubject } from 'rxjs';
-
-const getConfig = () => ({});
-
-class TasksServiceMock {
-  currentTasks = new BehaviorSubject<Tasks[]>([]);
-
-  getTasksByParent(): Promise<Tasks[]> {
-    return Promise.resolve([]);
-  }
-
-  async addTask() {}
-  async updateTask() {}
-  async deleteTask() {}
-}
+import { IsAllowedService } from 'src/app/overview/is-allowed.service';
+import { Tasks } from '@model/tasks';
 
 describe('TaskComponent', () => {
   let component: TaskComponent;
   let fixture: ComponentFixture<TaskComponent>;
-
+  let service: any;
+  let allowed: any;
   beforeEach(async () => {
+    service = { addTask: vi.fn(), updateTask: vi.fn(), canMove: () => false };
+    service.addTask.mockResolvedValue(undefined);
+    service.updateTask.mockResolvedValue(undefined);
+    allowed = {
+      snippet: null,
+      tooltips: {},
+      canUpdate: vi.fn().mockReturnValue(true),
+      canDelete: vi.fn().mockReturnValue(true),
+    };
     await TestBed.configureTestingModule({
       imports: [TaskComponent],
       providers: [
-        { provide: AppConfigService, useValue: { getConfig } },
-        provideHttpClient(withInterceptorsFromDi()),
-        provideHttpClientTesting(),
-        { provide: TasksService, useClass: TasksServiceMock },
+        provideNoopAnimations(),
+        { provide: TasksService, useValue: service },
+        {
+          provide: TaskActionsService,
+          useValue: {
+            toggle: (task: Tasks) => service.updateTask({ isDone: !task.isDone }, task.id),
+          },
+        },
       ],
-    }).compileComponents();
-  });
-
-  beforeEach(() => {
+    })
+      .overrideComponent(TaskComponent, {
+        set: { providers: [{ provide: IsAllowedService, useValue: allowed }] },
+      })
+      .compileComponents();
     fixture = TestBed.createComponent(TaskComponent);
     component = fixture.componentInstance;
-    component.task = { isDone: false, id: '123' } as Tasks;
+    fixture.componentRef.setInput('task', {
+      id: 'parent',
+      content: 'Parent',
+      isDone: false,
+      isPrivate: true,
+    } as Tasks);
     fixture.detectChanges();
   });
-
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
-  it('should complete and then reopen a task', async () => {
-    const updateTaskSpy = vi
-      .spyOn(component['tasksService'], 'updateTask')
-      .mockImplementation(async (payload) => {
-        Object.assign(component.task, payload);
-      });
-
-    await component.toggleTaskIsDone();
-
-    expect(component.task.isDone).toBe(true);
-    expect(updateTaskSpy).toHaveBeenCalledWith({ isDone: true }, '123');
-
-    await component.toggleTaskIsDone();
-
-    expect(component.task.isDone).toBe(false);
-    expect(updateTaskSpy).toHaveBeenCalledWith({ isDone: false }, '123');
-    expect(updateTaskSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it('should deleteTask and emit taskDeleted', async () => {
-    const deleteTaskSpy = vi
-      .spyOn(component['tasksService'], 'deleteTask')
-      .mockResolvedValue(undefined);
-    const emitSpy = vi.spyOn(component.taskDeleted, 'emit');
-
-    await component.deleteTask();
-
-    expect(deleteTaskSpy).toHaveBeenCalledTimes(1);
-    expect(deleteTaskSpy).toHaveBeenCalledWith('123');
-    expect(emitSpy).toHaveBeenCalled();
-  });
-
-  it('should refresh children when shared tasks change', async () => {
-    await fixture.whenStable();
-
-    const subtask = {
-      id: 'sub-1',
-      content: 'Subtask 1',
-      parentId: '123',
-    } as Tasks;
-
-    const loadSpy = vi
-      .spyOn(component['tasksService'], 'getTasksByParent')
-      .mockResolvedValue([subtask]);
-
-    const service = TestBed.inject(TasksService) as unknown as TasksServiceMock;
-    service.currentTasks.next([]);
-
-    await fixture.whenStable();
-
-    expect(loadSpy).toHaveBeenCalledTimes(1);
-    expect(loadSpy).toHaveBeenCalledWith('123');
-    expect(component.subtasks).toEqual([subtask]);
-    expect(component.hasLoadedSubtasks).toBe(true);
-    expect(component.taskHasChildren).toBe(true);
-
-    component.toggleExpand();
-    expect(component.isExpanded).toBe(true);
-
-    component.toggleExpand();
-    expect(component.isExpanded).toBe(false);
-    expect(loadSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('should create a subtask with its parent ownership and access fields', async () => {
-    vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(true);
-
-    component.task = {
-      id: '123',
-      ownerGroup: 'owners',
-      accessGroups: ['readers'],
-      isPrivate: true,
-    } as Tasks;
-
-    const addSpy = vi.spyOn(component['tasksService'], 'addTask').mockResolvedValue(undefined);
-    vi.spyOn(component['tasksService'], 'getTasksByParent').mockResolvedValue([]);
-
-    component.newSubtask = ' New sub ';
-
-    await component.addSubtask();
-
-    expect(addSpy).toHaveBeenCalledTimes(1);
-    expect(addSpy).toHaveBeenCalledWith({
-      ownerGroup: 'owners',
-      accessGroups: ['readers'],
-      isPrivate: true,
+  it('creates a parsed child under its parent and expands only after success', async () => {
+    const expanded = vi.spyOn(component.subtaskAdded, 'emit');
+    await component.createSubtask({ content: 'New child', tags: ['beamline'], priority: 2 });
+    expect(service.addTask).toHaveBeenCalledExactlyOnceWith({
+      parentId: 'parent',
+      content: 'New child',
+      tags: ['beamline'],
+      priority: 2,
       snippetType: 'task',
-      content: 'New sub',
-      parentId: '123',
       isDone: false,
+      isPrivate: true,
     });
-    expect(component.newSubtask).toBe('');
-    expect(component.isExpanded).toBe(true);
+    expect(expanded).toHaveBeenCalled();
   });
-
-  it('should prevent subtask creation when updating is denied', async () => {
-    vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(false);
-    const addSpy = vi.spyOn(component['tasksService'], 'addTask');
-    component.newSubtask = 'Restricted subtask';
-
-    component.toggleSubtaskInput();
-    await component.addSubtask();
-
-    expect(component.showSubtaskInput).toBe(false);
-    expect(addSpy).not.toHaveBeenCalled();
-  });
-
-  it('should isAllowed', () => {
-    const canUpdateSpy = vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(false);
-    const canDeleteSpy = vi.spyOn(component['isActionAllowed'], 'canDelete').mockReturnValue(false);
-
-    component.isAllowed();
-
-    expect(canUpdateSpy).toHaveBeenCalledTimes(1);
-    expect(canUpdateSpy).toHaveBeenCalledWith(false);
-    expect(canDeleteSpy).toHaveBeenCalledTimes(1);
-    expect(canDeleteSpy).toHaveBeenCalledWith(false);
-  });
-  it('does not overwrite a newer live state after a pending update completes', async () => {
-    let finish!: () => void;
-    vi.spyOn(component['tasksService'], 'updateTask').mockReturnValue(
-      new Promise<void>((resolve) => (finish = resolve)),
-    );
-    const request = component.toggleTaskIsDone();
+  it('does not create a child without update permission or for a completed parent', async () => {
+    allowed.canUpdate.mockReturnValue(false);
+    await expect(component.createSubtask({ content: 'Child', tags: [] })).rejects.toThrow();
+    await component.toggleTaskIsDone();
+    expect(service.addTask).not.toHaveBeenCalled();
+    expect(service.updateTask).not.toHaveBeenCalled();
+    allowed.canUpdate.mockReturnValue(true);
     component.task.isDone = true;
-    component.task.isDone = false;
-    finish();
-    await request;
+    await expect(component.createSubtask({ content: 'Child', tags: [] })).rejects.toThrow();
+  });
+  it('requests confirmation rather than deleting directly', () => {
+    const emit = vi.spyOn(component.deletionRequested, 'emit');
+    component.deleteTask();
+    expect(emit).toHaveBeenCalled();
+    emit.mockClear();
+    allowed.canDelete.mockReturnValue(false);
+    component.deleteTask();
+    expect(emit).not.toHaveBeenCalled();
+  });
+  it('delegates completion to the shared hierarchy action', async () => {
+    await component.toggleTaskIsDone();
+    expect(service.updateTask).toHaveBeenCalledExactlyOnceWith({ isDone: true }, 'parent');
+  });
+  it('edits text in place without changing task identity, completion or children', async () => {
+    component.children = [
+      { id: 'child', parentId: 'parent', content: 'Child', isDone: true } as Tasks,
+    ];
+    component.startEdit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input: HTMLTextAreaElement = fixture.nativeElement.querySelector(
+      'textarea[name="content"]',
+    );
+    expect(document.activeElement).toBe(input);
+    input.value = ' Renamed parent ';
+    input.dispatchEvent(new Event('input'));
+    input.closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(service.updateTask).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ content: 'Renamed parent' }),
+      'parent',
+    );
+    expect(component.editing).toBe(false);
     expect(component.task.isDone).toBe(false);
-    expect(component.isUpdatingTask).toBe(false);
+    expect(component.children[0].isDone).toBe(true);
   });
 
-  it('submits a pending subtask only once', async () => {
-    vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(true);
-    let finish!: () => void;
-    const add = vi
-      .spyOn(component['tasksService'], 'addTask')
-      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
-    component.newSubtask = 'Child';
-    const first = component.addSubtask();
-    await component.addSubtask();
-    expect(component.isAddingSubtask).toBe(true);
-    expect(add).toHaveBeenCalledTimes(1);
-    finish();
-    await first;
-    expect(component.isAddingSubtask).toBe(false);
-    expect(component.newSubtask).toBe('');
+  it('cancels with Escape without saving', () => {
+    component.startEdit();
+    fixture.detectChanges();
+    component.editedContent = 'Discard me';
+    fixture.nativeElement
+      .querySelector('textarea[name="content"]')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(component.editing).toBe(false);
+    expect(service.updateTask).not.toHaveBeenCalled();
+    expect(component.task.content).toBe('Parent');
   });
 
-  it('keeps a failed subtask draft and allows retrying', async () => {
-    vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(true);
-    const warning = vi
-      .spyOn(component['snackbar'], 'showSnackbarMessage')
-      .mockReturnValue(undefined);
-    const add = vi
-      .spyOn(component['tasksService'], 'addTask')
-      .mockRejectedValueOnce(new Error('offline'));
-    component.newSubtask = 'Child';
-    component.showSubtaskInput = true;
-    await component.addSubtask();
-    expect(component.newSubtask).toBe('Child');
-    expect(component.showSubtaskInput).toBe(true);
-    expect(component.isAddingSubtask).toBe(false);
-    expect(warning).toHaveBeenCalledWith('Could not add the subtask. Please try again.', 'warning');
-    add.mockResolvedValue(undefined);
-    await component.addSubtask();
-    expect(add).toHaveBeenCalledTimes(2);
-    expect(component.newSubtask).toBe('');
+  it('keeps a failed edit available for retry', async () => {
+    component.startEdit();
+    component.editedContent = 'Keep this draft';
+    service.updateTask.mockRejectedValue(new Error('failed'));
+    await component.saveEdit();
+    expect(component.editing).toBe(true);
+    expect(component.editedContent).toBe('Keep this draft');
+    expect(component.error).toContain('retry');
+    service.updateTask.mockResolvedValue(undefined);
+    await component.saveEdit();
+    expect(component.editing).toBe(false);
+  });
+
+  it('rejects blank edits, unchanged text and edits without update permission', async () => {
+    component.startEdit();
+    component.editedContent = '  ';
+    await component.saveEdit();
+    expect(service.updateTask).not.toHaveBeenCalled();
+    component.editedContent = 'Parent';
+    await component.saveEdit();
+    expect(component.editing).toBe(false);
+    expect(service.updateTask).not.toHaveBeenCalled();
+    allowed.canUpdate.mockReturnValue(false);
+    component.startEdit();
+    expect(component.editing).toBe(false);
+    component.editing = true;
+    component.editedContent = 'Denied';
+    await component.saveEdit();
+    expect(service.updateTask).not.toHaveBeenCalled();
+  });
+
+  it('preserves the draft if another client changes the task while editing', async () => {
+    component.startEdit();
+    component.editedContent = 'My draft';
+    fixture.componentRef.setInput('task', { ...component.task, content: 'Remote edit' });
+    fixture.detectChanges();
+    await component.saveEdit();
+    expect(service.updateTask).not.toHaveBeenCalled();
+    expect(component.editedContent).toBe('My draft');
+    expect(component.error).toContain('changed elsewhere');
+  });
+  it('keeps parent completion separate from child progress', () => {
+    component.children = [{ id: 'child', isDone: true } as Tasks];
+    fixture.detectChanges();
+    const checkbox: HTMLInputElement =
+      fixture.nativeElement.querySelector('input[type="checkbox"]');
+    expect(component.completedChildren).toBe(1);
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.indeterminate).toBe(false);
+    fixture.componentRef.setInput('task', { ...component.task, isDone: true });
+    component.children = [{ id: 'child', isDone: false } as Tasks];
+    fixture.detectChanges();
+    expect(checkbox.checked).toBe(true);
+    expect(checkbox.indeterminate).toBe(false);
+  });
+  it('keeps an edit and its draft when only the children input refreshes', () => {
+    component.startEdit();
+    component.editedContent = 'Draft while another task changes';
+    fixture.componentRef.setInput('children', [{ id: 'child', isDone: false } as Tasks]);
+    fixture.detectChanges();
+    expect(component.editing).toBe(true);
+    expect(component.editedContent).toBe('Draft while another task changes');
+    expect(fixture.nativeElement.querySelector('textarea[name="content"]')).not.toBeNull();
+  });
+  it('edits inline on double-click without opening details and respects permission', () => {
+    const details = vi.spyOn(component.detailsRequested, 'emit');
+    const text = fixture.nativeElement.querySelector('.task-text');
+    text.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect(component.editing).toBe(false);
+    text.dispatchEvent(new MouseEvent('click', { detail: 2 }));
+    text.dispatchEvent(new MouseEvent('dblclick', { detail: 2 }));
+    expect(component.editing).toBe(true);
+    expect(details).not.toHaveBeenCalled();
+    component.cancelEdit();
+    allowed.canUpdate.mockReturnValue(false);
+    component.startEdit();
+    expect(component.editing).toBe(false);
+  });
+  it('keeps Shift+Enter and IME composition literal, then saves multiline text on Enter', async () => {
+    component.startEdit();
+    component.editedContent = 'Align detector\nRecord reference';
+    const newline = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      shiftKey: true,
+      cancelable: true,
+    });
+    component.editKey(newline);
+    expect(newline.defaultPrevented).toBe(false);
+    component.editKey(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    expect(service.updateTask).not.toHaveBeenCalled();
+    const save = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    component.editKey(save);
+    expect(save.defaultPrevented).toBe(true);
+    await fixture.whenStable();
+    expect(service.updateTask).toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'Align detector\nRecord reference' }),
+      'parent',
+    );
   });
 });
