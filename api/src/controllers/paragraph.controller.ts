@@ -96,11 +96,14 @@ export class ParagraphController {
   async findWithSearch(
     @param.path.string('search') search: string,
     @param.filter(Paragraph) filter?: Filter<Paragraph>,
+    @param.query.boolean('regex') regex = false,
+    @param.query.boolean('caseSensitive') caseSensitive = false,
   ): Promise<Paragraph[]> {
     const snippetsFiltered = await this.paragraphRepository.findWithSearch(
       search,
       this.user,
       filter,
+      {regex, caseSensitive},
     );
     return snippetsFiltered;
   }

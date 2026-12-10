@@ -92,11 +92,14 @@ export class LogbookController {
   async findWithSearch(
     @param.path.string('search') search: string,
     @param.filter(Logbook) filter?: Filter<Logbook>,
+    @param.query.boolean('regex') regex = false,
+    @param.query.boolean('caseSensitive') caseSensitive = false,
   ): Promise<Logbook[]> {
     const snippetsFiltered = await this.logbookRepository.findWithSearch(
       search,
       this.user,
       filter,
+      {regex, caseSensitive},
     );
     return snippetsFiltered;
   }

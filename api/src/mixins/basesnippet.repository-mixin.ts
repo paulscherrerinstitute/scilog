@@ -271,6 +271,24 @@ function UpdateAndDeleteRepositoryMixin<
   return Mixed;
 }
 
+export interface SearchOptions {
+  regex?: boolean;
+  caseSensitive?: boolean;
+}
+
+/** Search for literal occurrences unless regular expressions are explicitly enabled. */
+export function createSearchRegExp(
+  text: string,
+  {regex = false, caseSensitive = false}: SearchOptions = {},
+): RegExp {
+  const pattern = regex ? text : text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  try {
+    return new RegExp(pattern, caseSensitive ? '' : 'i');
+  } catch {
+    throw new HttpErrors.BadRequest('Invalid search regular expression.');
+  }
+}
+
 function FindWithSearchRepositoryMixin<
   M extends Entity & {id: ID; tags?: string[]},
   ID,
@@ -314,10 +332,14 @@ function FindWithSearchRepositoryMixin<
       search: string,
       user: UserProfile,
       filter: Filter<M> = {},
+      searchOptions: SearchOptions = {},
     ): Promise<Basesnippet[]> {
       delete filter?.fields;
       standardiseIncludes(filter);
-      const searchCondition = this.buildAdditionalConditions(search);
+      const searchCondition = this.buildAdditionalConditions(
+        search,
+        searchOptions,
+      );
       this.user = user;
       const snippets: {[id: string]: Basesnippet} = {};
       await this.recursivelyApplySearchCondition(
@@ -360,7 +382,10 @@ function FindWithSearchRepositoryMixin<
       } as Condition<M>;
     }
 
-    private buildAdditionalConditions(search: string) {
+    private buildAdditionalConditions(
+      search: string,
+      searchOptions: SearchOptions,
+    ) {
       const additionalConditions: Where<M> & {or?: Condition<M>[]} = {};
       let searchText = '';
       search.split(' ').map(searchTerms => {
@@ -379,7 +404,7 @@ function FindWithSearchRepositoryMixin<
         searchText += ` ${searchTerms}`;
         searchText = searchText.trim();
       });
-      this.addSearchOr(searchText, additionalConditions);
+      this.addSearchOr(searchText, additionalConditions, searchOptions);
       if (
         (additionalConditions.or != null &&
           Object.keys(additionalConditions).length > 2) ||
@@ -412,10 +437,13 @@ function FindWithSearchRepositoryMixin<
     private addSearchOr(
       searchText: string,
       additionalConditions: Where<M> & {or?: {}[]},
+      searchOptions: SearchOptions,
     ) {
       if (!searchText) return;
       searchText = searchText.trimStart();
-      const searchRegex = {regexp: new RegExp(`.*${searchText}.*`, 'i')};
+      const searchRegex = {
+        regexp: createSearchRegExp(searchText, searchOptions),
+      };
       const searchCondition = [
         {name: searchRegex},
         {description: searchRegex},
