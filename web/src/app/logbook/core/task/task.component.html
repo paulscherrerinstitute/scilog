@@ -1,14 +1,31 @@
 <div>
   <mat-card appearance="outlined" class="task-mat-card">
     <mat-card-content class="task-content">
+      <!-- Expand / Collapse Arrow -->
+      @if (taskHasChildren) {
+        <button
+          mat-icon-button
+          (click)="toggleExpand()"
+          [attr.aria-label]="isExpanded ? 'Collapse subtasks' : 'Expand subtasks'"
+          [attr.aria-expanded]="isExpanded"
+        >
+          <mat-icon>
+            {{ isExpanded ? 'expand_more' : 'chevron_right' }}
+          </mat-icon>
+        </button>
+      }
+
+      <!-- Checkbox -->
       <mat-checkbox
         (change)="toggleTaskIsDone()"
         [checked]="task.isDone"
         [disabled]="isActionAllowed.tooltips.update"
         matTooltip="{{ isActionAllowed.tooltips.update }}"
+        [aria-label]="'Mark task complete: ' + (task.content || 'Untitled task')"
       >
-        <div></div>
       </mat-checkbox>
+
+      <!-- Task Text -->
       <span
         [ngStyle]="{
           'text-decoration': task.isDone ? 'line-through' : 'none',
@@ -18,17 +35,64 @@
       >
         {{ task.content }}
       </span>
+
       <span class="flexExpand"></span>
-      <span>
+
+      <!-- Add Subtask -->
+      <button
+        mat-icon-button
+        aria-label="Add subtask"
+        (click)="toggleSubtaskInput()"
+        [disabled]="!!isActionAllowed.tooltips.update"
+        [matTooltip]="isActionAllowed.tooltips.update || ''"
+      >
+        <mat-icon>add</mat-icon>
+      </button>
+
+      <!-- Delete -->
+      <button
+        mat-icon-button
+        aria-label="Delete task"
+        (click)="deleteTask()"
+        [disabled]="isActionAllowed.tooltips.delete"
+        matTooltip="{{ isActionAllowed.tooltips.delete }}"
+      >
+        <mat-icon>delete</mat-icon>
+      </button>
+    </mat-card-content>
+
+    <!-- Subtask Input -->
+    @if (showSubtaskInput) {
+      <div class="subtask-input">
+        <mat-form-field appearance="outline" class="subtask-field">
+          <input
+            matInput
+            placeholder="Add subtask"
+            [(ngModel)]="newSubtask"
+            (keydown.enter)="addSubtask()"
+          />
+        </mat-form-field>
+
         <button
           mat-icon-button
-          (click)="deleteTask()"
-          [disabled]="isActionAllowed.tooltips.delete"
-          matTooltip="{{ isActionAllowed.tooltips.delete }}"
+          aria-label="Save subtask"
+          color="primary"
+          (click)="addSubtask()"
+          [disabled]="!!isActionAllowed.tooltips.update"
+          [matTooltip]="isActionAllowed.tooltips.update || ''"
         >
-          <mat-icon>delete</mat-icon>
+          <mat-icon>check</mat-icon>
         </button>
-      </span>
-    </mat-card-content>
+      </div>
+    }
+
+    <!-- Subtasks -->
+    @if (isExpanded && subtasks.length > 0) {
+      <div class="subtasks">
+        @for (sub of subtasks; track sub.id) {
+          <app-task [task]="sub" (taskDeleted)="loadSubtasks()"></app-task>
+        }
+      </div>
+    }
   </mat-card>
 </div>
