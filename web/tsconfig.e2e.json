@@ -5,5 +5,5 @@
     "noEmit": true,
     "resolveJsonModule": true
   },
-  "include": ["e2e/**/*.ts", "playwright.live.config.ts"]
+  "include": ["e2e/**/*.ts", "playwright.live.config.ts", "playwright.docs.config.ts"]
 }
