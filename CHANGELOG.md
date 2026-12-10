@@ -1,3 +1,10 @@
+## [6.1.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.1.0...v6.1.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **web:** open the Location list while it is loading ([#1042](https://github.com/paulscherrerinstitute/scilog/issues/1042)) ([e25e59b](https://github.com/paulscherrerinstitute/scilog/commit/e25e59b8a78dbaae0cb0f3737cd91cf7d4b17ada))
+
 # [6.1.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.0.14...v6.1.0) (2026-12-10)
 
 
