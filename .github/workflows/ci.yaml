@@ -46,6 +46,8 @@ jobs:
             sdk:
               - *ci
               - sdk/python/**
+              - compose.yaml
+              - compose.e2e.yaml
             docs:
               - *ci
               - docs/**
@@ -350,6 +352,44 @@ jobs:
       - name: Run tests
         run: pytest
 
+  test-sdk-live:
+    name: SDK and Atlas ingestion regressions
+    needs: detect-changes
+    if: needs.detect-changes.outputs.sdk == 'true' || needs.detect-changes.outputs.api == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      COMPOSE_PROJECT_NAME: scilog-sdk-e2e
+      COMPOSE_FILE: compose.yaml:compose.e2e.yaml
+      SCILOG_E2E_URL: http://127.0.0.1:3300/api/v1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: sdk/python/pyproject.toml
+      - name: Install SDK
+        run: pip install -e 'sdk/python[dev]'
+      - name: Start production API and replica-set database
+        run: docker compose up --build -d --wait --wait-timeout 180 api-production
+      - name: Run SDK end-to-end tests
+        run: pytest sdk/python/tests/e2e -v
+      - name: Run standalone Atlas ingestion compatibility suite
+        run: pytest sdk/python/tests/atlas_ingestion -v
+      - name: Show Docker logs on failure
+        if: failure()
+        run: docker compose logs --tail 150
+      - name: Stop test stack
+        if: always()
+        run: docker compose down --volumes
+
   test-api-image:
     name: Test api image (${{ matrix.arch }})
     needs: [detect-changes, test-api]
@@ -442,6 +482,7 @@ jobs:
       - test-web
       - test-web-live
       - test-sdk
+      - test-sdk-live
       - test-api-image
       - test-web-image
     runs-on: ubuntu-26.04
@@ -453,5 +494,5 @@ jobs:
         with:
           allowed-skips: >-
             lint-api, lint-web, lint-sdk, lint-workflows, build-docs,
-            test-api, test-web, test-web-live, test-sdk, test-api-image, test-web-image
+            test-api, test-web, test-web-live, test-sdk, test-sdk-live, test-api-image, test-web-image
           jobs: ${{ toJSON(needs) }}

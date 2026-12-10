@@ -3,6 +3,7 @@ import os
 from unittest import mock
 
 import pytest
+from requests import HTTPError
 
 from scilog import LogbookMessage, SciLog
 from scilog.authmixin import HEADER_JSON
@@ -243,29 +244,54 @@ def test_patch_snippet_updates_and_calls_http(scilog):
         updatedAt="2024-01-02",
         updatedBy="user",
     )
-    response = {"snippetType": "paragraph", "id": "updated_id", "textcontent": "updated"}
-
-    with mock.patch.object(
-        log.http_client, "patch_request", return_value=response
-    ) as patch_request:
-        result = log.core.patch_snippet(snippet)
+    before = snippet.model_dump()
+    response = {
+        "snippetType": "paragraph",
+        "id": "snippet_id",
+        "textcontent": "updated",
+        "updatedAt": "2025-01-01",
+        "updatedBy": "server-user",
+    }
+    with mock.patch.object(log.http_client, "patch_request", return_value={}) as patch_request:
+        with mock.patch.object(
+            log.http_client, "get_request", return_value=response
+        ) as get_request:
+            result = log.core.patch_snippet(snippet)
 
     assert isinstance(result, Paragraph)
+    assert result.id == "snippet_id"
+    assert result.updatedAt == "2025-01-01"
+    assert result.updatedBy == "server-user"
+    assert snippet.model_dump() == before
+    url = log.http_client.address + "/basesnippets/snippet_id"
+    get_request.assert_called_once_with(url, headers=HEADER_JSON)
     patch_request.assert_called_once()
-    (url,) = patch_request.call_args.args
+    assert patch_request.call_args.args == (url,)
     payload = patch_request.call_args.kwargs["payload"]
-    headers = patch_request.call_args.kwargs["headers"]
-
-    assert url == log.http_client.address + "/basesnippets/snippet_id"
-    assert headers == HEADER_JSON
+    assert patch_request.call_args.kwargs["headers"] == HEADER_JSON
     assert payload["snippetType"] == "paragraph"
     assert payload["parentId"] == "logbook_id_test"
     assert payload["textcontent"] == "updated"
-    assert "id" not in payload
-    assert "createdAt" not in payload
-    assert "createdBy" not in payload
-    assert "updatedAt" not in payload
-    assert "updatedBy" not in payload
+    for field in ("id", "createdAt", "createdBy", "updatedAt", "updatedBy", "expiresAt"):
+        assert field not in payload
+
+
+def test_patch_snippet_failure_preserves_input_and_does_not_fetch(scilog):
+    snippet = Paragraph(id="snippet_id", textcontent="changed", createdBy="user")
+    before = snippet.model_dump()
+    with mock.patch.object(scilog.http_client, "patch_request", side_effect=HTTPError("denied")):
+        with mock.patch.object(scilog.http_client, "get_request") as get_request:
+            with pytest.raises(HTTPError, match="denied"):
+                scilog.core.patch_snippet(snippet)
+    assert snippet.model_dump() == before
+    get_request.assert_not_called()
+
+
+def test_patch_snippet_requires_id(scilog):
+    with mock.patch.object(scilog.http_client, "patch_request") as patch_request:
+        with pytest.raises(ValueError, match="id"):
+            scilog.core.patch_snippet(Paragraph(textcontent="unsaved"))
+    patch_request.assert_not_called()
 
 
 def test_append_files_to_snippet_calls_patch(scilog):

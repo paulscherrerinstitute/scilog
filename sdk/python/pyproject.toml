@@ -21,6 +21,7 @@ classifiers = [
 dependencies = [
     "typeguard ~= 4.0",
     "requests >= 2.28.1",
+    "websockets >=15, <18",
     "pydantic~=2.14, <2.15",
 ]
 
