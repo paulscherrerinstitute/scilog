@@ -204,10 +204,13 @@ export class LogbookItemDataService extends RemoteDataService {
         params: this._prepareParams(config, index, count),
       }).toPromise();
     } else {
-      return this.getSnippets<any[]>('basesnippets/search=' + this._searchString, {
-        headers: headers,
-        params: this._prepareParams(config, index, count),
-      }).toPromise();
+      return this.getSnippets<any[]>(
+        `basesnippets/search=${encodeURIComponent(this._searchString)}`,
+        {
+          headers: headers,
+          params: this._prepareParams(config, index, count),
+        },
+      ).toPromise();
     }
   }
 
@@ -494,10 +497,13 @@ export class LogbookDataService extends RemoteDataService {
         params: params,
       }).toPromise();
     } else {
-      return this.getSnippets<any[]>('basesnippets/search=' + this._searchString, {
-        headers: headers,
-        params: params,
-      }).toPromise();
+      return this.getSnippets<any[]>(
+        `basesnippets/search=${encodeURIComponent(this._searchString)}`,
+        {
+          headers: headers,
+          params: params,
+        },
+      ).toPromise();
     }
   }
 
