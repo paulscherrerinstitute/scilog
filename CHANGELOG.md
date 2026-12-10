@@ -1,3 +1,15 @@
+# [6.2.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.1.2...v6.2.0) (2026-12-10)
+
+### Bug Fixes
+
+* **web:** open a logbook at its newest entry ([#1036](https://github.com/paulscherrerinstitute/scilog/issues/1036)) ([1a1c027](https://github.com/paulscherrerinstitute/scilog/commit/1a1c0272f10c7ad2890399de8f6bff96e71eb7a9)), closes [#446](https://github.com/paulscherrerinstitute/scilog/issues/446)
+
+### Features
+
+* add addressed websocket subscriptions ([#1023](https://github.com/paulscherrerinstitute/scilog/issues/1023)) ([992851e](https://github.com/paulscherrerinstitute/scilog/commit/992851e3c2216371fa5fd1a792abaacd2608e745)), references [#1021](https://github.com/paulscherrerinstitute/scilog/issues/1021) [#1014](https://github.com/paulscherrerinstitute/scilog/issues/1014) [#1021](https://github.com/paulscherrerinstitute/scilog/issues/1021)
+* **sdk:** add live snippet subscriptions ([#1027](https://github.com/paulscherrerinstitute/scilog/issues/1027)) ([7234f0e](https://github.com/paulscherrerinstitute/scilog/commit/7234f0e49baabbee08da4d215310da6c777e1dc4)), references [#1026](https://github.com/paulscherrerinstitute/scilog/issues/1026)
+* **web:** share the session websocket connection ([#1026](https://github.com/paulscherrerinstitute/scilog/issues/1026)) ([4682d23](https://github.com/paulscherrerinstitute/scilog/commit/4682d233fd56daf48f3fa07d69755e98b6a05c08)), references [#1025](https://github.com/paulscherrerinstitute/scilog/issues/1025) [#1023](https://github.com/paulscherrerinstitute/scilog/issues/1023)
+
 ## [6.1.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.1.1...v6.1.2) (2026-12-10)
 
 
