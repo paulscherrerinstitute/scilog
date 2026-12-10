@@ -15,6 +15,121 @@ async function sessionContext(browser: Browser, token: string) {
   return context;
 }
 
+test('one session socket isolates filtered widgets and survives their replacement', async ({
+  page,
+  book,
+}) => {
+  const response = await book.api.get('views', {
+    params: { filter: JSON.stringify({ where: { parentId: book.id } }) },
+  });
+  expect(response.ok()).toBeTruthy();
+  const [view] = await response.json();
+  const original = view.configuration.widgetConfig[0];
+  view.configuration.widgetConfig = ['preparation', 'analysis'].map((tag, index) => ({
+    ...original,
+    cols: 1,
+    x: index,
+    config: {
+      ...original.config,
+      general: { ...original.config.general, title: `${tag} entries` },
+      filter: { ...original.config.filter, tags: [tag] },
+    },
+  }));
+  await expect(
+    await book.api.patch(`views/${view.id}`, { data: { configuration: view.configuration } }),
+  ).toBeOK();
+
+  const sockets: WebSocket[] = [];
+  const active = new Set<string>();
+  const acknowledged = new Set<string>();
+  const socketURL = new URL(apiURL);
+  socketURL.protocol = 'ws:';
+  page.on('websocket', (socket) => {
+    if (socket.url() !== socketURL.href) return;
+    sockets.push(socket);
+    socket.on('framesent', ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (message?.type === 'subscribe') active.add(message.subscriptionId);
+      if (message?.type === 'unsubscribe') {
+        active.delete(message.subscriptionId);
+        acknowledged.delete(message.subscriptionId);
+      }
+    });
+    socket.on('framereceived', ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (message.type === 'joined' && active.has(message.subscriptionId))
+        acknowledged.add(message.subscriptionId);
+    });
+  });
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await expect(page.locator('app-logbook-item .ck-editor__editable')).toHaveCount(2);
+  await expect.poll(() => acknowledged.size).toBe(2);
+  expect(sockets.length).toBe(1);
+
+  const insert = async (tag: string, title: string) => {
+    await expect(
+      await book.api.post('basesnippets', {
+        data: {
+          parentId: book.id,
+          snippetType: 'paragraph',
+          linkType: 'paragraph',
+          ownerGroup: 'admin',
+          tags: [tag],
+          textcontent: `<p>${title}</p>`,
+        },
+      }),
+    ).toBeOK();
+  };
+  await insert('preparation', 'Only preparation widget receives this');
+  await insert('analysis', 'Only analysis widget receives this');
+  const timelines = page.locator('app-logbook-item');
+  await expect(
+    timelines.nth(0).getByText('Only preparation widget receives this', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    timelines.nth(1).getByText('Only analysis widget receives this', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    timelines.nth(0).getByText('Only analysis widget receives this', { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    timelines.nth(1).getByText('Only preparation widget receives this', { exact: true }),
+  ).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Edit dashboard', exact: true }).click();
+  await expect.poll(() => active.size).toBe(0);
+  expect(sockets[0].isClosed()).toBe(false);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect.poll(() => acknowledged.size).toBe(2);
+  await expect(timelines).toHaveCount(2);
+  await insert('analysis', 'Delivery survives widget replacement');
+  await expect(
+    timelines.nth(1).getByText('Delivery survives widget replacement', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    timelines.nth(0).getByText('Delivery survives widget replacement', { exact: true }),
+  ).toHaveCount(0);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page
+    .locator('mat-sidenav button')
+    .filter({
+      has: page.locator('mat-icon', { hasText: /^arrow_back$/ }),
+    })
+    .click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await expect.poll(() => active.size).toBe(0);
+  expect(sockets[0].isClosed()).toBe(false);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/logbooks/${book.id}/dashboard$`));
+  await expect.poll(() => acknowledged.size).toBe(2);
+  await insert('analysis', 'Delivery survives route replacement');
+  await expect(
+    timelines.nth(1).getByText('Delivery survives route replacement', { exact: true }),
+  ).toBeVisible();
+  expect(sockets.length).toBe(1);
+  expect(sockets[0].isClosed()).toBe(false);
+});
+
 test('logout closes the session connection', async ({ browser, book }) => {
   const context = await sessionContext(browser, book.token);
   try {

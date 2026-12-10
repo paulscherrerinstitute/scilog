@@ -39,24 +39,65 @@ export class WebSocketSubscriptionError extends Error {
   }
 }
 
+interface LogbookSubscription {
+  readonly logbookId: string;
+  readonly config: WebsocketConfig;
+  readonly observer: Subscriber<ChangeStreamNotification>;
+  readonly callbacks: SubscriptionCallbacks;
+  readonly warning: symbol;
+  subscriptionId?: string;
+  ready: boolean;
+  everReady: boolean;
+  disconnected: boolean;
+  registration?: ReturnType<typeof setTimeout>;
+  retry?: ReturnType<typeof setTimeout>;
+}
+
+interface SessionConnection {
+  readonly socket: WebSocketSubject<WebsocketMessage>;
+  transport?: Subscription;
+  authenticated: boolean;
+  watchdog?: ReturnType<typeof setTimeout>;
+  authentication?: ReturnType<typeof setTimeout>;
+}
+
 const HEARTBEAT_TIMEOUT = 30_000;
 const REGISTRATION_TIMEOUT = 30_000;
 const RECONNECT_DELAY = 10_000;
 
-@Injectable()
+/** Own one lazy connection per application session and route addressed subscriptions. */
+@Injectable({ providedIn: 'root' })
 export class ChangeStreamService {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly channels = new Set<LogbookSubscription>();
+  private readonly registrations = new Map<string, LogbookSubscription>();
+  private readonly warning = Symbol('session-connection');
   private nextSubscriptionId = 0;
+  private connection?: SessionConnection;
+  private retry?: ReturnType<typeof setTimeout>;
+  private sessionToken: string | null;
+  private disconnected = false;
+  private failure?: WebSocketSubscriptionError;
+  private destroyed = false;
 
   constructor(
     private readonly serverSettings: ServerSettingsService,
     private readonly snackBar: SnackbarService,
     private readonly session: AuthSessionService,
-  ) {}
+  ) {
+    this.sessionToken = session.token;
+    session.changes.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.resetSession());
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.resetSession();
+    });
+  }
 
   /**
-   * Own one connection for this consumer until unsubscribe, logout, or destruction.
-   * Notifications begin only after authentication and addressed registration.
+   * Register an independently owned logbook/filter subscription on the session socket.
+   * Unsubscription cancels its registration; the shared connection remains open until
+   * logout, session replacement, or application destruction. Configuration is copied
+   * when subscribed, and notifications follow the matching registration acknowledgment.
    */
   getNotification(
     logbookId: string,
@@ -64,70 +105,76 @@ export class ChangeStreamService {
     callbacks: SubscriptionCallbacks = {},
   ): Observable<ChangeStreamNotification> {
     return new Observable<ChangeStreamNotification>((observer) => {
-      const connection = new LogbookConnection(
+      if (this.destroyed) {
+        observer.complete();
+        return;
+      }
+      if (this.sessionToken !== this.session.token) this.resetSession();
+      if (this.failure || !this.sessionToken) {
+        if (this.failure) this.showError(this.failure);
+        observer.error(
+          this.failure ??
+            new WebSocketSubscriptionError('AUTHENTICATION_FAILED', 'Session unavailable'),
+        );
+        return;
+      }
+      const channel: LogbookSubscription = {
         logbookId,
-        websocketConfigSchema.parse(structuredClone(config)),
-        callbacks,
+        config: websocketConfigSchema.parse(structuredClone(config)),
         observer,
-        this.session,
-        this.serverSettings,
-        this.snackBar,
-        () => String(++this.nextSubscriptionId),
-      );
-      connection.connect();
-      return () => connection.stop();
-    }).pipe(takeUntilDestroyed(this.destroyRef));
-  }
-}
-
-/** Authentication, registration, retry timers, and teardown for one consumer. */
-class LogbookConnection {
-  private readonly warning = Symbol('logbook-connection');
-  private readonly sessionToken: string | null;
-  private readonly sessionChanges: Subscription;
-  private disposed = false;
-  private disconnected = false;
-  private authenticated = false;
-  private ready = false;
-  private everReady = false;
-  private generation = 0;
-  private subscriptionId?: string;
-  private socket?: WebSocketSubject<WebsocketMessage>;
-  private transport?: Subscription;
-  private watchdog?: ReturnType<typeof setTimeout>;
-  private registration?: ReturnType<typeof setTimeout>;
-  private retry?: ReturnType<typeof setTimeout>;
-
-  constructor(
-    private readonly logbookId: string,
-    private readonly config: WebsocketConfig,
-    private readonly callbacks: SubscriptionCallbacks,
-    private readonly observer: Subscriber<ChangeStreamNotification>,
-    private readonly session: AuthSessionService,
-    private readonly settings: ServerSettingsService,
-    private readonly snackBar: SnackbarService,
-    private readonly allocateId: () => string,
-  ) {
-    this.sessionToken = session.token;
-    this.sessionChanges = session.changes.subscribe(() => this.endSession());
+        callbacks,
+        warning: Symbol('logbook-subscription'),
+        ready: false,
+        everReady: false,
+        disconnected: false,
+      };
+      this.channels.add(channel);
+      if (this.retry !== undefined) this.reportDisconnection();
+      if (this.connection?.authenticated) this.register(this.connection, channel);
+      else if (!this.connection && this.retry === undefined) this.connect();
+      return () => this.remove(channel);
+    });
   }
 
-  connect(): void {
-    if (this.disposed || this.observer.closed) return;
-    if (this.session.token !== this.sessionToken) {
-      this.endSession();
+  private resetSession(): void {
+    clearTimeout(this.retry);
+    this.retry = undefined;
+    this.closeConnection();
+    const previous = [...this.channels];
+    previous.forEach((channel) => this.remove(channel));
+    this.clearConnectionWarning(false);
+    this.failure = undefined;
+    this.sessionToken = this.session.token;
+    previous.forEach((channel) => channel.observer.complete());
+  }
+
+  private closeConnection(): void {
+    const connection = this.connection;
+    // Invalidate callbacks before native/RxJS teardown can invoke them.
+    this.connection = undefined;
+    if (connection) {
+      clearTimeout(connection.watchdog);
+      clearTimeout(connection.authentication);
+      connection.transport?.unsubscribe();
+      connection.socket.complete();
+    }
+    for (const channel of this.channels) {
+      this.release(channel);
+      clearTimeout(channel.retry);
+      channel.retry = undefined;
+    }
+  }
+
+  private connect(): void {
+    if (this.destroyed || this.failure || !this.sessionToken) return;
+    if (this.sessionToken !== this.session.token) {
+      this.resetSession();
       return;
     }
-    if (!this.sessionToken) {
-      this.fail(new WebSocketSubscriptionError('AUTHENTICATION_FAILED', 'Session unavailable'));
-      return;
-    }
-    const attempt = ++this.generation;
-    this.watchForPing();
-    this.registration = setTimeout(() => this.reconnect(), REGISTRATION_TIMEOUT);
+    const token = this.sessionToken;
     try {
-      this.socket = webSocket<WebsocketMessage>({
-        url: this.settings.getSocketAddress(),
+      const socket = webSocket<WebsocketMessage>({
+        url: this.serverSettings.getSocketAddress(),
         deserializer: (event) => {
           try {
             return parseServerMessage(event.data);
@@ -139,144 +186,227 @@ class LogbookConnection {
           }
         },
       });
-      this.transport = this.socket.subscribe({
+      const connection: SessionConnection = { socket, authenticated: false };
+      this.connection = connection;
+      this.watchForPing(connection);
+      connection.authentication = setTimeout(
+        () => this.reconnect(connection),
+        REGISTRATION_TIMEOUT,
+      );
+      connection.transport = socket.subscribe({
         next: (data) => {
           if (
             data.type !== 'authenticate' &&
             data.type !== 'subscribe' &&
             data.type !== 'unsubscribe'
           )
-            this.onMessage(data, attempt);
+            this.receive(connection, data);
         },
         error: (error) => {
-          if (attempt !== this.generation) return;
-          if (error instanceof WebSocketSubscriptionError) this.fail(error);
-          else this.reconnect();
+          if (this.connection !== connection) return;
+          if (error instanceof WebSocketSubscriptionError) this.failSession(error);
+          else this.reconnect(connection);
         },
-        complete: () => {
-          if (attempt === this.generation) this.reconnect();
-        },
+        complete: () => this.reconnect(connection),
       });
-      this.socket.next({
-        type: 'authenticate',
-        token: this.sessionToken,
-        version: WEBSOCKET_PROTOCOL_VERSION,
-      });
+      if (this.connection === connection)
+        socket.next({ type: 'authenticate', token, version: WEBSOCKET_PROTOCOL_VERSION });
     } catch {
-      this.reconnect();
+      this.reconnect(this.connection);
     }
   }
 
-  /** Release all connection ownership before callbacks from native closure run. */
-  stop(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    clearTimeout(this.retry);
-    this.sessionChanges.unsubscribe();
-    this.closeTransport();
-    if (this.disconnected) this.snackBar.hideServerMessage(this.warning, false);
-  }
-
-  private onMessage(data: WebsocketServerMessage, attempt: number): void {
-    if (this.disposed || attempt !== this.generation) return;
+  private reconnect(connection?: SessionConnection): void {
+    if (
+      this.connection !== connection ||
+      this.destroyed ||
+      this.failure ||
+      this.retry !== undefined
+    )
+      return;
     if (this.session.token !== this.sessionToken) {
-      this.endSession();
+      this.resetSession();
       return;
     }
-    if ('subscriptionId' in data && data.subscriptionId !== this.subscriptionId) return;
-    switch (data.type) {
-      case 'error':
-        this.fail(new WebSocketSubscriptionError(data.code, data.message));
-        return;
-      case 'ping':
-        this.watchForPing();
-        return;
-      case 'authenticated':
-        if (this.authenticated) return;
-        this.authenticated = true;
-        clearTimeout(this.registration);
-        this.subscriptionId = this.allocateId();
-        this.registration = setTimeout(() => this.reconnect(), REGISTRATION_TIMEOUT);
-        this.socket?.next({
-          type: 'subscribe',
-          subscriptionId: this.subscriptionId,
-          logbookId: this.logbookId,
-          config: this.config,
-        });
-        return;
-      case 'joined': {
-        if (data.logbookId !== this.logbookId || this.ready) return;
-        clearTimeout(this.registration);
-        const recovered = this.everReady;
-        this.ready = true;
-        this.everReady = true;
-        if (this.disconnected) {
-          this.disconnected = false;
-          this.snackBar.hideServerMessage(this.warning);
-        }
-        this.invokeCallback(this.callbacks.onReady);
-        if (recovered && !this.observer.closed) this.invokeCallback(this.callbacks.onReconnect);
-        return;
-      }
-      case 'notification':
-        if (this.ready && !this.observer.closed) this.observer.next(parseNotification(data.event));
-        return;
-      case 'unsubscribed':
-        return;
-    }
-  }
-
-  private closeTransport(): void {
-    ++this.generation;
-    if (this.authenticated && this.subscriptionId)
-      this.socket?.next({ type: 'unsubscribe', subscriptionId: this.subscriptionId });
-    this.authenticated = false;
-    this.subscriptionId = undefined;
-    this.ready = false;
-    clearTimeout(this.watchdog);
-    clearTimeout(this.registration);
-    this.transport?.unsubscribe();
-    this.socket?.complete();
-    this.transport = undefined;
-    this.socket = undefined;
-  }
-
-  private reconnect(): void {
-    if (this.disposed || this.observer.closed || this.retry !== undefined) return;
-    this.closeTransport();
-    if (!this.disconnected) {
-      this.disconnected = true;
-      this.snackBar.showServerMessage(this.warning);
-    }
+    this.closeConnection();
+    this.reportDisconnection();
     this.retry = setTimeout(() => {
       this.retry = undefined;
       this.connect();
     }, RECONNECT_DELAY);
   }
 
-  private watchForPing(): void {
-    clearTimeout(this.watchdog);
-    this.watchdog = setTimeout(() => this.reconnect(), HEARTBEAT_TIMEOUT);
+  private watchForPing(connection: SessionConnection): void {
+    clearTimeout(connection.watchdog);
+    connection.watchdog = setTimeout(() => this.reconnect(connection), HEARTBEAT_TIMEOUT);
   }
 
-  private endSession(): void {
-    this.stop();
-    this.observer.complete();
+  private register(connection: SessionConnection, channel: LogbookSubscription): void {
+    if (
+      this.connection !== connection ||
+      !connection.authenticated ||
+      !this.channels.has(channel) ||
+      channel.observer.closed ||
+      channel.subscriptionId ||
+      channel.retry !== undefined
+    )
+      return;
+    const subscriptionId = String(++this.nextSubscriptionId);
+    channel.subscriptionId = subscriptionId;
+    this.registrations.set(subscriptionId, channel);
+    channel.registration = setTimeout(() => {
+      if (this.connection !== connection || channel.subscriptionId !== subscriptionId) return;
+      this.release(channel, connection);
+      if (this.connection !== connection || !this.channels.has(channel)) return;
+      if (!channel.disconnected) {
+        channel.disconnected = true;
+        this.snackBar.showServerMessage(channel.warning);
+      }
+      channel.retry = setTimeout(() => {
+        channel.retry = undefined;
+        this.register(connection, channel);
+      }, RECONNECT_DELAY);
+    }, REGISTRATION_TIMEOUT);
+    connection.socket.next({
+      type: 'subscribe',
+      subscriptionId,
+      logbookId: channel.logbookId,
+      config: channel.config,
+    });
   }
 
-  private fail(error: WebSocketSubscriptionError): void {
-    if (this.disposed || this.observer.closed) return;
-    this.stop();
+  private release(channel: LogbookSubscription, connection?: SessionConnection): void {
+    clearTimeout(channel.registration);
+    channel.registration = undefined;
+    channel.ready = false;
+    const id = channel.subscriptionId;
+    channel.subscriptionId = undefined;
+    if (id) {
+      this.registrations.delete(id);
+      connection?.socket.next({ type: 'unsubscribe', subscriptionId: id });
+    }
+  }
+
+  private remove(channel: LogbookSubscription): void {
+    if (!this.channels.delete(channel)) return;
+    this.release(channel, this.connection?.authenticated ? this.connection : undefined);
+    clearTimeout(channel.retry);
+    channel.retry = undefined;
+    if (channel.disconnected) this.snackBar.hideServerMessage(channel.warning, false);
+    channel.disconnected = false;
+    if (this.channels.size === 0) this.clearConnectionWarning(false);
+    else this.reportRecovery();
+  }
+
+  private reportDisconnection(): void {
+    if (this.channels.size > 0 && !this.disconnected) {
+      this.disconnected = true;
+      this.snackBar.showServerMessage(this.warning);
+    }
+  }
+
+  private clearConnectionWarning(reconnected: boolean): void {
+    if (this.disconnected) this.snackBar.hideServerMessage(this.warning, reconnected);
+    this.disconnected = false;
+  }
+
+  private reportRecovery(): void {
+    if (
+      this.channels.size > 0 &&
+      this.connection?.authenticated &&
+      [...this.channels].every((channel) => channel.ready)
+    )
+      this.clearConnectionWarning(true);
+  }
+
+  private receive(connection: SessionConnection, data: WebsocketServerMessage): void {
+    if (this.connection !== connection) return;
+    if (this.sessionToken !== this.session.token) {
+      this.resetSession();
+      return;
+    }
+    if (data.type === 'error') {
+      const error = new WebSocketSubscriptionError(data.code, data.message);
+      if (data.subscriptionId !== undefined) {
+        const channel = this.registrations.get(data.subscriptionId);
+        if (channel) this.failChannel(channel, error);
+      } else this.failSession(error);
+      return;
+    }
+    if (data.type === 'ping') {
+      this.watchForPing(connection);
+      return;
+    }
+    if (data.type === 'authenticated') {
+      if (connection.authenticated) return;
+      connection.authenticated = true;
+      clearTimeout(connection.authentication);
+      for (const channel of this.channels) this.register(connection, channel);
+      this.reportRecovery();
+      return;
+    }
+    const channel = this.registrations.get(data.subscriptionId);
+    if (!channel) return;
+    if (data.type === 'joined' && data.logbookId === channel.logbookId && !channel.ready) {
+      clearTimeout(channel.registration);
+      channel.registration = undefined;
+      channel.ready = true;
+      const recovered = channel.everReady;
+      channel.everReady = true;
+      if (channel.disconnected) this.snackBar.hideServerMessage(channel.warning);
+      channel.disconnected = false;
+      this.reportRecovery();
+      this.invokeCallback(connection, channel, channel.callbacks.onReady);
+      if (
+        recovered &&
+        this.connection === connection &&
+        channel.ready &&
+        this.channels.has(channel) &&
+        !channel.observer.closed
+      )
+        this.invokeCallback(connection, channel, channel.callbacks.onReconnect);
+    }
+    if (data.type === 'notification' && channel.ready && !channel.observer.closed)
+      channel.observer.next(parseNotification(data.event));
+  }
+
+  private failChannel(channel: LogbookSubscription, error: WebSocketSubscriptionError): void {
+    this.remove(channel);
+    this.showError(error);
+    channel.observer.error(error);
+  }
+
+  private failSession(error: WebSocketSubscriptionError): void {
+    this.failure = error;
+    clearTimeout(this.retry);
+    this.retry = undefined;
+    this.closeConnection();
+    const channels = [...this.channels];
+    channels.forEach((channel) => this.remove(channel));
+    this.clearConnectionWarning(false);
+    if (channels.length > 0) this.showError(error);
+    channels.forEach((channel) => channel.observer.error(error));
+  }
+
+  private showError(error: WebSocketSubscriptionError): void {
     if (error.code === 'PROTOCOL_MISMATCH') this.snackBar.showProtocolMismatchMessage();
     else this.snackBar.showSnackbarMessage('Live updates unavailable: ' + error.message, 'warning');
-    this.observer.error(error);
   }
 
-  private invokeCallback(callback?: () => void | Promise<void>): void {
-    const generation = this.generation;
+  private invokeCallback(
+    connection: SessionConnection,
+    channel: LogbookSubscription,
+    callback?: () => void | Promise<void>,
+  ): void {
+    const id = channel.subscriptionId;
     const failed = (): void => {
-      if (generation === this.generation)
-        this.fail(
+      if (
+        this.connection === connection &&
+        this.channels.has(channel) &&
+        channel.subscriptionId === id
+      )
+        this.failChannel(
+          channel,
           new WebSocketSubscriptionError(
             'SUBSCRIPTION_FAILED',
             'Live-update reconciliation failed',
