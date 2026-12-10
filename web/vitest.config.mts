@@ -8,6 +8,9 @@ export default defineConfig({
   test: {
     provide: { websocketFuzzSeed: process.env.WS_FUZZ_SEED ?? null },
     maxWorkers: 4,
+    // Node 25+ defines a global localStorage that is undefined without
+    // --localstorage-file and hides jsdom's; turn it off in the test workers.
+    execArgv: ['--no-experimental-webstorage'],
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
     server: { deps: { inline: ['ngx-ui-scroll', 'vscroll'] } },
     clearMocks: true,

@@ -2,7 +2,7 @@
 
 # Shared foundation for every stage: OS, workdir, and chromium
 # (required for PDF export, even in production).
-FROM node:24.23.0-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS base
+FROM node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS base
 
 WORKDIR /home/node/app
 
