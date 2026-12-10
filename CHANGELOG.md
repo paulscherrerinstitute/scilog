@@ -1,3 +1,9 @@
+## [6.2.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.1...v6.2.2) (2026-12-10)
+
+### Bug Fixes
+
+* preserve literal search text and add explicit regex options ([#1039](https://github.com/paulscherrerinstitute/scilog/issues/1039)) ([f92322f](https://github.com/paulscherrerinstitute/scilog/commit/f92322fa7f15202ad39d1d24b42ce87457b6e24b))
+
 ## [6.2.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.0...v6.2.1) (2026-12-10)
 
 ### Bug Fixes
