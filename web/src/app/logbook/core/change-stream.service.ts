@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscriber, Subscription } from 'rxjs';
 import { webSocket, WebSocketSubject } from 'rxjs/webSocket';
@@ -69,6 +70,7 @@ const RECONNECT_DELAY = 10_000;
 @Injectable({ providedIn: 'root' })
 export class ChangeStreamService {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
   private readonly channels = new Set<LogbookSubscription>();
   private readonly registrations = new Map<string, LogbookSubscription>();
   private readonly warning = Symbol('session-connection');
@@ -85,9 +87,14 @@ export class ChangeStreamService {
     private readonly snackBar: SnackbarService,
     private readonly session: AuthSessionService,
   ) {
+    const onVisibilityChange = () => {
+      if (this.connection) this.watchForPing(this.connection);
+    };
+    this.document.addEventListener('visibilitychange', onVisibilityChange);
     this.sessionToken = session.token;
     session.changes.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.resetSession());
     this.destroyRef.onDestroy(() => {
+      this.document.removeEventListener('visibilitychange', onVisibilityChange);
       this.destroyed = true;
       this.resetSession();
     });
@@ -238,7 +245,13 @@ export class ChangeStreamService {
 
   private watchForPing(connection: SessionConnection): void {
     clearTimeout(connection.watchdog);
-    connection.watchdog = setTimeout(() => this.reconnect(connection), HEARTBEAT_TIMEOUT);
+    // Browsers can keep answering protocol pings while suspending page JavaScript.
+    // Resume with a full interval so queued heartbeats can be processed first.
+    if (this.document.visibilityState === 'hidden') return;
+    connection.watchdog = setTimeout(() => {
+      // A suspended timer may run before the queued visibilitychange event.
+      if (this.document.visibilityState !== 'hidden') this.reconnect(connection);
+    }, HEARTBEAT_TIMEOUT);
   }
 
   private register(connection: SessionConnection, channel: LogbookSubscription): void {
