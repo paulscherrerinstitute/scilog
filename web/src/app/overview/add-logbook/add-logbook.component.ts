@@ -128,6 +128,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   customImageLoaded = false;
   subscriptions: Subscription[] = [];
   availLocations: any[] = [];
+  locationsNote = 'Loading locations…';
   selectedLocation: any;
 
   thumbnailText = 'Add thumbnail';
@@ -283,9 +284,13 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   }
 
   async getLocations() {
-    let data = await this.logbookDataService.getLocations();
-    if (data.length > 0) {
-      this.availLocations = data[0].subsnippets;
+    try {
+      const data = await this.logbookDataService.getLocations();
+      this.availLocations = data?.[0]?.subsnippets ?? [];
+      this.locationsNote = 'No location is set up yet.';
+    } catch (error) {
+      this.locationsNote = 'The locations could not be loaded.';
+      console.error('Loading the locations failed', error);
     }
   }
 
