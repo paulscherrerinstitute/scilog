@@ -171,7 +171,10 @@ export class ElnExportService {
     );
     paragraphEntity.hasPart ||= [];
     for (const file of paragraph.files ?? []) {
-      const fileObj: Filesnippet = await this.findFileOrForbidden(file.fileId);
+      const fileObj: Filesnippet = await this.findFileOrForbidden(
+        file.fileId,
+        file.accessHash,
+      );
       paragraphEntity.hasPart.push(
         this.entityBuilder.buildFileEntity(paragraph.id, fileObj),
       );
@@ -191,7 +194,15 @@ export class ElnExportService {
 
   private async findFileOrForbidden(
     fileId: string | undefined,
+    accessHash?: string,
   ): Promise<Filesnippet> {
+    if (fileId && typeof accessHash === 'string' && accessHash !== '') {
+      const byHash = await this.fileRepository.findOne(
+        {where: {id: fileId, accessHash}},
+        {openAccess: true},
+      );
+      if (byHash) return byHash;
+    }
     try {
       const fileObj = await this.fileRepository.findById(
         fileId,

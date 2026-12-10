@@ -162,4 +162,102 @@ describe('ElnExportController', function (this: Suite) {
         );
       });
   });
+  it('exports a file with a stale readACL through the paragraph accessHash', async () => {
+    const logbook = await databaseHelper.givenLogbook(logbookSnippet, {
+      currentUser: user,
+    });
+    const fileRepository = await app.getRepository(FileRepository);
+    const paragraphRepository = await app.getRepository(ParagraphRepository);
+    const staleFile = await fileRepository.create(
+      {
+        snippetType: 'image',
+        readACL: ['someOtherGroup'],
+        accessHash: 'a'.repeat(128),
+        _fileId: '5f1f1f1f1f1f1f1f1f1f1f1f',
+        fileExtension: 'png',
+      },
+      {currentUser: user},
+    );
+    await paragraphRepository.create(
+      {
+        parentId: logbook.id,
+        linkType: LinkType.PARAGRAPH,
+        textcontent: 'Paragraph referencing a stale file',
+        files: [{fileId: staleFile.id, accessHash: 'a'.repeat(128)}],
+      },
+      {currentUser: user},
+    );
+
+    const res = await client
+      .get(`/logbooks/export/${logbook.id}/eln/metadata`)
+      .set('Authorization', 'Bearer ' + token)
+      .set('Content-Type', 'application/json')
+      .expect(200);
+    expect(JSON.stringify(res.body)).to.containEql('5f1f1f1f1f1f1f1f1f1f1f1f');
+  });
+
+  it('does not open a file whose accessHash does not match the entry', async () => {
+    const logbook = await databaseHelper.givenLogbook(logbookSnippet, {
+      currentUser: user,
+    });
+    const fileRepository = await app.getRepository(FileRepository);
+    const paragraphRepository = await app.getRepository(ParagraphRepository);
+    const otherFile = await fileRepository.create(
+      {
+        snippetType: 'image',
+        readACL: ['someOtherGroup'],
+        accessHash: 'b'.repeat(128),
+      },
+      {currentUser: user},
+    );
+    await paragraphRepository.create(
+      {
+        parentId: logbook.id,
+        linkType: LinkType.PARAGRAPH,
+        textcontent: 'Paragraph with a wrong hash',
+        files: [{fileId: otherFile.id, accessHash: 'c'.repeat(128)}],
+      },
+      {currentUser: user},
+    );
+
+    await client
+      .get(`/logbooks/export/${logbook.id}/eln/metadata`)
+      .set('Authorization', 'Bearer ' + token)
+      .set('Content-Type', 'application/json')
+      .expect(403);
+  });
+  it("does not open a file through another file's accessHash", async () => {
+    const logbook = await databaseHelper.givenLogbook(logbookSnippet, {
+      currentUser: user,
+    });
+    const fileRepository = await app.getRepository(FileRepository);
+    const paragraphRepository = await app.getRepository(ParagraphRepository);
+    const restrictedFile = await fileRepository.create(
+      {snippetType: 'image', readACL: ['someOtherGroup']},
+      {currentUser: user},
+    );
+    await fileRepository.create(
+      {
+        snippetType: 'image',
+        readACL: ['someOtherGroup'],
+        accessHash: 'd'.repeat(128),
+      },
+      {currentUser: user},
+    );
+    await paragraphRepository.create(
+      {
+        parentId: logbook.id,
+        linkType: LinkType.PARAGRAPH,
+        textcontent: "Paragraph pairing one file's id with another's hash",
+        files: [{fileId: restrictedFile.id, accessHash: 'd'.repeat(128)}],
+      },
+      {currentUser: user},
+    );
+
+    await client
+      .get(`/logbooks/export/${logbook.id}/eln/metadata`)
+      .set('Authorization', 'Bearer ' + token)
+      .set('Content-Type', 'application/json')
+      .expect(403);
+  });
 });
