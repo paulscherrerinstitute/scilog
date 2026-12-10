@@ -203,11 +203,14 @@ export class FileController {
   async findWithSearch(
     @param.path.string('search') search: string,
     @param.filter(Filesnippet) filter?: Filter<Filesnippet>,
+    @param.query.boolean('regex') regex = false,
+    @param.query.boolean('caseSensitive') caseSensitive = false,
   ): Promise<Filesnippet[]> {
     const snippetsFiltered = await this.fileRepository.findWithSearch(
       search,
       this.user,
       filter,
+      {regex, caseSensitive},
     );
     return snippetsFiltered;
   }

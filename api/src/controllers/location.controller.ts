@@ -94,11 +94,14 @@ export class LocationController {
   async findWithSearch(
     @param.path.string('search') search: string,
     @param.filter(Location) filter?: Filter<Location>,
+    @param.query.boolean('regex') regex = false,
+    @param.query.boolean('caseSensitive') caseSensitive = false,
   ): Promise<Location[]> {
     const snippetsFiltered = await this.locationRepository.findWithSearch(
       search,
       this.user,
       filter,
+      {regex, caseSensitive},
     );
     return snippetsFiltered;
   }

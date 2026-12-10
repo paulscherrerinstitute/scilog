@@ -98,11 +98,14 @@ export class TaskController {
   async findWithSearch(
     @param.path.string('search') search: string,
     @param.filter(Task) filter?: Filter<Task>,
+    @param.query.boolean('regex') regex = false,
+    @param.query.boolean('caseSensitive') caseSensitive = false,
   ): Promise<Task[]> {
     const snippetsFiltered = await this.taskRepository.findWithSearch(
       search,
       this.user,
       filter,
+      {regex, caseSensitive},
     );
     return snippetsFiltered;
   }
