@@ -1,3 +1,9 @@
+## [6.2.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.0...v6.2.1) (2026-12-10)
+
+### Bug Fixes
+
+* **web:** show no entry twice when it arrives during loading ([#1037](https://github.com/paulscherrerinstitute/scilog/issues/1037)) ([eecb35a](https://github.com/paulscherrerinstitute/scilog/commit/eecb35ab5d4285d548e6ac3d25226c4ee40a147e))
+
 # [6.2.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.1.2...v6.2.0) (2026-12-10)
 
 ### Bug Fixes
