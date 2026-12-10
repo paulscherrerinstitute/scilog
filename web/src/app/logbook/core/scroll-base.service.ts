@@ -5,6 +5,8 @@ import { filter, firstValueFrom, race, timer } from 'rxjs';
 
 const LIST_START_WAIT_MS = 2000;
 
+type Announced = { id?: string; subsnippets?: { id?: string }[] };
+
 @Injectable()
 export class ScrollBaseService {
   datasource: IDatasource = null;
@@ -15,6 +17,7 @@ export class ScrollBaseService {
   private letPagesGo: () => void = () => {};
   private setUps = 0;
   private pages = { givenUp: false };
+  private listVersion = 0;
 
   constructor() {
     this.getDataBuffer = this.isLoadedDecorator(this.getDataBuffer.bind(this));
@@ -100,6 +103,7 @@ export class ScrollBaseService {
       },
       devSettings: { cacheOnReload: this.preserveItemSizesOnJump },
     });
+    ++this.listVersion;
     if (this.datasource) {
       const asked = this.datasource.get;
       this.datasource.adapter.reset(datasource);
@@ -152,6 +156,7 @@ export class ScrollBaseService {
   reset() {
     if (this.datasource != null) {
       this.isLoaded = false;
+      ++this.listVersion;
       this.datasource.adapter.reset();
     }
   }
@@ -159,7 +164,9 @@ export class ScrollBaseService {
   async appendToEOF(content: any) {
     let resArray: any = [];
     resArray.push(content);
+    const version = this.listVersion;
     await this.datasource.adapter.relax();
+    if (!(await this.stillMissing(content, version))) return;
     await this.datasource.adapter.append({ items: resArray, eof: true });
   }
 
@@ -167,7 +174,35 @@ export class ScrollBaseService {
     let resArray: any = [];
     resArray.push(content);
     console.log(resArray);
+    const version = this.listVersion;
+    await this.datasource.adapter.relax();
+    if (!(await this.stillMissing(content, version))) return;
     await this.datasource.adapter.prepend({ items: resArray, bof: true });
+  }
+
+  private async stillMissing(content: Announced, version: number): Promise<boolean> {
+    if (version !== this.listVersion) return false;
+    const held = await this.holds(content);
+    return !held && version === this.listVersion;
+  }
+
+  private async holds(content: Announced): Promise<boolean> {
+    const id = content?.id;
+    if (!id) return false;
+    let held = false;
+    await this.datasource.adapter.fix({
+      updater: ({ data }) => {
+        const item = data as Announced;
+        if (item?.id !== id) return;
+        held = true;
+        // Replies that arrived before their entry travel with the announcement only.
+        const replies = (content.subsnippets ?? []).filter(
+          (reply) => !item.subsnippets?.some(({ id }) => id === reply.id),
+        );
+        if (replies.length) item.subsnippets = [...(item.subsnippets ?? []), ...replies];
+      },
+    });
+    return held;
   }
 
   async relax() {
@@ -175,6 +210,7 @@ export class ScrollBaseService {
   }
 
   async reload() {
+    ++this.listVersion;
     await this.datasource.adapter.reload();
   }
 
@@ -189,6 +225,7 @@ export class ScrollBaseService {
     // jump to index in viewport, starting with index 0
     this.startIndex = index;
     if (this.preserveItemSizesOnJump) {
+      ++this.listVersion;
       await this.datasource.adapter.reload(index);
     } else {
       this.setupDatasource();

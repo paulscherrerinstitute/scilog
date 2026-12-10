@@ -52,6 +52,157 @@ describe('ScrollBaseService', () => {
     service = TestBed.inject(ScrollBaseService);
   });
 
+  describe('an item that is announced', () => {
+    type Held = { id?: string };
+    let held: Held[];
+    let calls: string[];
+    let adapter: {
+      relax: Mock;
+      fix: Mock;
+      append: Mock;
+      prepend: Mock;
+      reset: Mock;
+      reload: Mock;
+    };
+
+    const listWith = (items: Held[], arriving: Held[] = []) => {
+      held = items;
+      calls = [];
+      adapter = {
+        relax: vi.fn().mockImplementation(async () => {
+          calls.push('relax');
+          held = [...held, ...arriving];
+        }),
+        fix: vi.fn().mockImplementation(async ({ updater }) => {
+          calls.push('fix');
+          held.forEach((data, $index) => updater({ $index, data, element: null }));
+        }),
+        append: vi.fn().mockImplementation(async () => calls.push('append')),
+        prepend: vi.fn().mockImplementation(async () => calls.push('prepend')),
+        reset: vi.fn(),
+        reload: vi.fn(),
+      };
+      service.datasource = { adapter } as unknown as IDatasource;
+    };
+
+    beforeEach(() => vi.spyOn(console, 'log').mockReturnValue(undefined));
+
+    it('is added at the end, once the list has come to rest', async () => {
+      listWith([{ id: 'a' }]);
+      await service.appendToEOF({ id: 'b' });
+      expect(calls).toEqual(['relax', 'fix', 'append']);
+      expect(adapter.append).toHaveBeenCalledExactlyOnceWith({ items: [{ id: 'b' }], eof: true });
+    });
+
+    it('is added at the start, once the list has come to rest', async () => {
+      listWith([{ id: 'a' }]);
+      await service.prependToBOF({ id: 'b' });
+      expect(calls).toEqual(['relax', 'fix', 'prepend']);
+      expect(adapter.prepend).toHaveBeenCalledExactlyOnceWith({ items: [{ id: 'b' }], bof: true });
+    });
+
+    it('is added to a list that holds nothing', async () => {
+      listWith([]);
+      await service.appendToEOF({ id: 'b' });
+      expect(adapter.append).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not added at the end again when the list holds it', async () => {
+      listWith([{ id: 'a' }, { id: 'b' }]);
+      await service.appendToEOF({ id: 'b' });
+      expect(adapter.append).not.toHaveBeenCalled();
+    });
+
+    it('is not added at the start again when the list holds it', async () => {
+      listWith([{ id: 'b' }, { id: 'c' }]);
+      await service.prependToBOF({ id: 'b' });
+      expect(adapter.prepend).not.toHaveBeenCalled();
+    });
+
+    it('is not added again when the list read it from the server while it was awaited', async () => {
+      listWith([], [{ id: 'b' }]);
+      await service.appendToEOF({ id: 'b' });
+      expect(adapter.append).not.toHaveBeenCalled();
+
+      listWith([{ id: 'c' }], [{ id: 'b' }]);
+      await service.prependToBOF({ id: 'b' });
+      expect(adapter.prepend).not.toHaveBeenCalled();
+    });
+
+    it('is looked for only once the list has come to rest', async () => {
+      listWith([{ id: 'a' }]);
+      let rest!: () => void;
+      adapter.relax.mockReturnValue(new Promise<void>((resolve) => (rest = resolve)));
+      const adding = service.appendToEOF({ id: 'b' });
+      await Promise.resolve();
+      expect(adapter.fix).not.toHaveBeenCalled();
+      rest();
+      await adding;
+      expect(adapter.fix).toHaveBeenCalledTimes(1);
+      expect(adapter.append).toHaveBeenCalledTimes(1);
+    });
+
+    it('is left out when the list starts over while it waits', async () => {
+      for (const add of [
+        () => service.appendToEOF({ id: 'b' }),
+        () => service.prependToBOF({ id: 'b' }),
+      ]) {
+        listWith([{ id: 'a' }]);
+        adapter.relax.mockImplementation(async () => service.reset());
+        await add();
+        expect(adapter.fix).not.toHaveBeenCalled();
+        expect(adapter.append).not.toHaveBeenCalled();
+        expect(adapter.prepend).not.toHaveBeenCalled();
+      }
+    });
+
+    it('is left out when the reader jumps elsewhere in the list while it waits', async () => {
+      Object.defineProperty(service, 'preserveItemSizesOnJump', { value: true });
+      for (const add of [
+        () => service.appendToEOF({ id: 'b' }),
+        () => service.prependToBOF({ id: 'b' }),
+      ]) {
+        listWith([{ id: 'a' }]);
+        adapter.relax.mockImplementationOnce(async () => {
+          adapter.relax.mockResolvedValue(undefined);
+          await service.goToSnippetIndex(40);
+        });
+        await add();
+        expect(adapter.reload).toHaveBeenCalledWith(40);
+        expect(adapter.append).not.toHaveBeenCalled();
+        expect(adapter.prepend).not.toHaveBeenCalled();
+      }
+    });
+
+    it('is left out when the list starts over while it is looked for', async () => {
+      for (const add of [
+        () => service.appendToEOF({ id: 'b' }),
+        () => service.prependToBOF({ id: 'b' }),
+      ]) {
+        listWith([{ id: 'a' }]);
+        adapter.fix.mockImplementation(async () => service.reset());
+        await add();
+        expect(adapter.append).not.toHaveBeenCalled();
+        expect(adapter.prepend).not.toHaveBeenCalled();
+      }
+    });
+
+    it('brings the replies that arrived before it to the copy the list holds', async () => {
+      const entry: Held & { subsnippets?: Held[] } = { id: 'b', subsnippets: [{ id: 'r1' }] };
+      listWith([entry]);
+      await service.appendToEOF({ id: 'b', subsnippets: [{ id: 'r1' }, { id: 'r2' }] });
+      expect(adapter.append).not.toHaveBeenCalled();
+      expect(entry.subsnippets).toEqual([{ id: 'r1' }, { id: 'r2' }]);
+    });
+
+    it('is added when it cannot be told apart, for want of an id', async () => {
+      listWith([{}, { id: 'a' }]);
+      await service.appendToEOF({});
+      expect(adapter.append).toHaveBeenCalledTimes(1);
+      expect(adapter.fix).not.toHaveBeenCalled();
+    });
+  });
+
   it('should be created', () => {
     expect(service).toBeTruthy();
   });
