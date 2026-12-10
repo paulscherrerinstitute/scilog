@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { IDatasource, Datasource, SizeStrategy } from 'ngx-ui-scroll';
 import { WidgetItemConfig } from '@model/config';
-import { filter, firstValueFrom, race, timer } from 'rxjs';
+import { Subject, filter, firstValueFrom, map, race, takeUntil, timer } from 'rxjs';
 
 const LIST_START_WAIT_MS = 2000;
 
@@ -15,7 +15,10 @@ export class ScrollBaseService {
   isLoaded = false;
   private startKnown: Promise<void> = Promise.resolve();
   private letPagesGo: () => void = () => {};
-  private setUps = 0;
+  private runs = 0;
+  private readonly superseded = new Subject<void>();
+  private resetIgnored = false;
+  private shown: { config: WidgetItemConfig; startIndex: number } = null;
   private pages = { givenUp: false };
   private listVersion = 0;
 
@@ -41,13 +44,15 @@ export class ScrollBaseService {
   ): Promise<void> {
     if (!isCurrent()) return;
 
+    const run = this.supersede();
     this.config = config;
     this.setupDatasource();
+    this.letPagesGo();
     await this.datasource.adapter.reload();
 
     if (!isCurrent()) return;
 
-    this.holdPages();
+    const letPagesGo = this.holdPages();
     try {
       const startIndex = await this.calculateStartIndex(config);
 
@@ -60,10 +65,19 @@ export class ScrollBaseService {
 
       this.startIndex = startIndex;
       this.setupDatasource();
+      if (this.resetIgnored)
+        this.placeOnceStarted(run, isCurrent).catch((error) =>
+          console.error('Failed to place the list once it started', error),
+        );
     } finally {
-      this.releasePages();
+      letPagesGo();
     }
     await this.datasource.adapter.reload();
+  }
+
+  private supersede(): number {
+    this.superseded.next();
+    return ++this.runs;
   }
 
   private listStarted(): Promise<unknown> {
@@ -73,14 +87,25 @@ export class ScrollBaseService {
     return firstValueFrom(race(running, timer(LIST_START_WAIT_MS)), { defaultValue: undefined });
   }
 
-  private holdPages() {
-    if (this.setUps++ === 0) {
-      this.startKnown = new Promise<void>((resolve) => (this.letPagesGo = resolve));
-    }
+  private async placeOnceStarted(run: number, isCurrent: () => boolean) {
+    const started = await firstValueFrom(
+      this.datasource.adapter.init$.pipe(
+        filter((started) => started),
+        map(() => true),
+        takeUntil(this.superseded),
+      ),
+      { defaultValue: false },
+    );
+    if (!started || run !== this.runs || !isCurrent()) return;
+    this.setupDatasource();
+    await this.datasource.adapter.reload();
   }
 
-  private releasePages() {
-    if (--this.setUps === 0) this.letPagesGo();
+  private holdPages(): () => void {
+    let letPagesGo: () => void;
+    this.startKnown = new Promise<void>((resolve) => (letPagesGo = resolve));
+    this.letPagesGo = letPagesGo;
+    return letPagesGo;
   }
 
   protected readonly preserveItemSizesOnJump: boolean = false;
@@ -104,17 +129,22 @@ export class ScrollBaseService {
       devSettings: { cacheOnReload: this.preserveItemSizesOnJump },
     });
     ++this.listVersion;
+    const wanted = { config, startIndex: this.startIndex };
+    this.resetIgnored = false;
     if (this.datasource) {
       const asked = this.datasource.get;
       this.datasource.adapter.reset(datasource);
-      if (this.datasource.get !== asked) {
-        this.pages.givenUp = true;
-        this.pages = pages;
+      if (this.datasource.get === asked) {
+        this.resetIgnored =
+          this.shown?.config !== wanted.config || this.shown?.startIndex !== wanted.startIndex;
+        return;
       }
+      this.pages.givenUp = true;
     } else {
       this.datasource = datasource;
-      this.pages = pages;
     }
+    this.pages = pages;
+    this.shown = wanted;
   }
 
   protected async calculateStartIndex(_config: WidgetItemConfig): Promise<number> {
@@ -157,6 +187,7 @@ export class ScrollBaseService {
     if (this.datasource != null) {
       this.isLoaded = false;
       ++this.listVersion;
+      this.supersede();
       this.datasource.adapter.reset();
     }
   }
