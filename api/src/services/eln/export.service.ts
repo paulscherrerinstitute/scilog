@@ -175,6 +175,7 @@ export class ElnExportService {
         file.fileId,
         file.accessHash,
       );
+      if (fileObj.deleted) continue;
       paragraphEntity.hasPart.push(
         this.entityBuilder.buildFileEntity(paragraph.id, fileObj),
       );

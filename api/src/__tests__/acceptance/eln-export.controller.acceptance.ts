@@ -260,4 +260,40 @@ describe('ElnExportController', function (this: Suite) {
       .set('Content-Type', 'application/json')
       .expect(403);
   });
+  it('leaves a soft-deleted file out of the export', async () => {
+    const logbook = await databaseHelper.givenLogbook(logbookSnippet, {
+      currentUser: user,
+    });
+    const fileRepository = await app.getRepository(FileRepository);
+    const paragraphRepository = await app.getRepository(ParagraphRepository);
+    const deletedFile = await fileRepository.create(
+      {
+        snippetType: 'image',
+        readACL: ['someOtherGroup'],
+        accessHash: 'e'.repeat(128),
+        _fileId: '6e6e6e6e6e6e6e6e6e6e6e6e',
+        fileExtension: 'png',
+        deleted: true,
+      },
+      {currentUser: user},
+    );
+    await paragraphRepository.create(
+      {
+        parentId: logbook.id,
+        linkType: LinkType.PARAGRAPH,
+        textcontent: 'Paragraph referencing a deleted file',
+        files: [{fileId: deletedFile.id, accessHash: 'e'.repeat(128)}],
+      },
+      {currentUser: user},
+    );
+
+    const res = await client
+      .get(`/logbooks/export/${logbook.id}/eln/metadata`)
+      .set('Authorization', 'Bearer ' + token)
+      .set('Content-Type', 'application/json')
+      .expect(200);
+    expect(JSON.stringify(res.body)).not.to.containEql(
+      '6e6e6e6e6e6e6e6e6e6e6e6e',
+    );
+  });
 });
