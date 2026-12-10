@@ -464,17 +464,22 @@ describe('AddContentComponent', () => {
     expect(localStorageSpy).toHaveBeenCalledWith('123_message', 'edit');
   });
 
-  it('should test sendEditMessage', () => {
+  it('should include edited tags when saving an entry', () => {
     component.notification = notificationMock;
     component.data = 'abc';
+    component.tag = ['renamed-tag', 'new-tag'];
+
     const sendMessageSpy = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
+
     component['sendEditMessage']();
+
     expect(sendMessageSpy).toHaveBeenCalledTimes(1);
     expect(sendMessageSpy).toHaveBeenCalledWith({
       textcontent: 'abc',
       id: '6061d9a13587f37b851694d5',
       linkType: 'paragraph',
       files: [],
+      tags: ['renamed-tag', 'new-tag'],
     });
   });
 });

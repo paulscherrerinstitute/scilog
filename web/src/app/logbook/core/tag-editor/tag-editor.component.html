@@ -1,13 +1,3 @@
-<!-- <mat-chip-list #chipList aria-label="Tag selection">
-        <mat-chip *ngFor="let tagItem of tag" [selectable]="selectable" [removable]="removable"
-          (removed)="remove(tagItem)">
-          {{ tagItem.name }}
-          <mat-icon matChipRemove *ngIf="removable">cancel</mat-icon>
-        </mat-chip>
-        <input placeholder="Add tags" [matChipInputFor]="chipList"
-          [matChipInputSeparatorKeyCodes]="separatorKeysCodes" [matChipInputAddOnBlur]="addOnBlur"
-          (matChipInputTokenEnd)="addTag($event)">
-      </mat-chip-list> -->
 <ng-container class="tagContainer">
   <button class="renewButton" (click)="syncWithLastEntry()" matTooltip="Copy tags from last entry">
     <mat-icon class="renewButtonIcon">autorenew</mat-icon>
@@ -15,11 +5,17 @@
   <mat-form-field [floatLabel]="'auto'" subscriptSizing="dynamic">
     <mat-chip-grid #chipList aria-label="Tag selection">
       @for (tagItem of tag; track tagItem) {
-        <mat-chip-row [removable]="removable" (removed)="remove(tagItem)" class="tag">
+        <mat-chip-row
+          class="tag"
+          [editable]="true"
+          (edited)="edit(tagItem, $event)"
+          (removed)="remove(tagItem)"
+          matTooltip="Double-click to edit tag"
+        >
           {{ tagItem.name }}
-          @if (removable) {
-            <mat-icon matChipRemove>cancel</mat-icon>
-          }
+          <button matChipRemove [attr.aria-label]="'Remove tag ' + tagItem.name">
+            <mat-icon>cancel</mat-icon>
+          </button>
         </mat-chip-row>
       }
       <input
