@@ -1,3 +1,10 @@
+## [6.1.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.1.1...v6.1.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **web:** send an entry with Cmd+Enter on a Mac ([#1043](https://github.com/paulscherrerinstitute/scilog/issues/1043)) ([c924e0e](https://github.com/paulscherrerinstitute/scilog/commit/c924e0ec76e7cf5c1467c2221de0f07c44eae3bf))
+
 ## [6.1.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.1.0...v6.1.1) (2026-12-10)
 
 
