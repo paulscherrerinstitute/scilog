@@ -219,6 +219,28 @@ describe('SnippetComponent', () => {
     });
   });
 
+  it('keeps the edit, reply and quote dialogs open on Escape or a click beside them', async () => {
+    component.snippet = {
+      id: 'source-entry',
+      parentId: 'source-logbook',
+      linkType: LinkType.PARAGRAPH,
+      tags: [],
+      ownerGroup: 'source-group',
+      accessGroups: ['source-access'],
+      isPrivate: false,
+    };
+    const open = vi.spyOn(component.dialog, 'open').mockReturnValue({
+      afterClosed: () => of(undefined),
+    } as any);
+
+    component.editSnippet();
+    component.addComment();
+    await component.addCitation();
+
+    expect(open).toHaveBeenCalledTimes(3);
+    for (const call of open.mock.calls) expect(call[1].disableClose).toBe(true);
+  });
+
   it('should include the originating widget when editing a snippet', () => {
     const dialogOpenSpy = vi
       .spyOn(component.dialog, 'open')

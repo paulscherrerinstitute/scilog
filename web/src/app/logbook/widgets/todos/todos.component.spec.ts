@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { TodosComponent } from './todos.component';
@@ -91,6 +92,42 @@ describe('TodosComponent', () => {
       snippetType: 'task',
       content: '2',
       isDone: false,
+    });
+  });
+
+  describe('the field for a new task', () => {
+    let add: MockInstance;
+    const field = (): HTMLInputElement =>
+      fixture.nativeElement.querySelector('input[aria-label="Add task"]');
+
+    beforeEach(() => {
+      add = vi.spyOn(component['tasksService'], 'addTask').mockReturnValue(undefined);
+    });
+
+    it('adds nothing while it is empty or holds only spaces', () => {
+      for (const text of ['', '   ']) {
+        component.newTask = text;
+        component.addTasks();
+      }
+      expect(add).not.toHaveBeenCalled();
+    });
+
+    it('drops the spaces around the task', () => {
+      component.newTask = '  Check the detector ';
+      component.addTasks();
+      expect(add.mock.lastCall[0].content).toBe('Check the detector');
+    });
+
+    it('adds a task with Enter only, not with Shift and Enter', () => {
+      component.newTask = 'Check the detector';
+      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }));
+      expect(add).not.toHaveBeenCalled();
+      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(add).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not take the cursor when the logbook opens', () => {
+      expect(field().hasAttribute('autofocus')).toBe(false);
     });
   });
 });

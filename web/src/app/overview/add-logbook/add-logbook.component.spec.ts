@@ -144,6 +144,54 @@ describe('AddLogbookComponent', () => {
     });
   });
 
+  describe('saving a new logbook', () => {
+    const button = (): HTMLButtonElement =>
+      [...fixture.nativeElement.querySelectorAll('button')].find((button: HTMLButtonElement) =>
+        button.textContent.includes('Create logbook'),
+      );
+
+    beforeEach(() => {
+      for (const control of Object.values(component.optionsFormGroup.controls)) {
+        control.clearValidators();
+        control.updateValueAndValidity();
+      }
+      component.optionsFormGroup.patchValue({
+        title: 'Beamtime',
+        location: 'location-1',
+        ownerGroup: 'group',
+      });
+      logbookDataSpy.postLogbook.mockReset();
+      mockDialogRef.close.mockClear();
+    });
+
+    it('creates one logbook when the button is pressed again while it saves', async () => {
+      let created: (value: { id: string }) => void;
+      logbookDataSpy.postLogbook.mockReturnValue(new Promise((resolve) => (created = resolve)));
+      const first = component.addLogbook(new MouseEvent('click'));
+      await component.addLogbook(new MouseEvent('click'));
+      fixture.detectChanges();
+      expect(button().disabled).toBe(true);
+      created({ id: 'lb1' });
+      await first;
+      expect(logbookDataSpy.postLogbook).toHaveBeenCalledTimes(1);
+      expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('can be pressed again after a save that failed', async () => {
+      vi.spyOn(console, 'error').mockReturnValue(undefined);
+      logbookDataSpy.postLogbook
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce({ id: 'lb1' });
+      await component.addLogbook(new MouseEvent('click'));
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
+      fixture.detectChanges();
+      expect(button().disabled).toBe(false);
+      await component.addLogbook(new MouseEvent('click'));
+      expect(logbookDataSpy.postLogbook).toHaveBeenCalledTimes(2);
+      expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('#addAccessGroup', () => {
     const spyUpdate = vi.spyOn(component.optionsFormGroup, 'updateValueAndValidity');
     component.addAccessGroup({ value: 'addAccessGroup ' } as MatChipInputEvent);

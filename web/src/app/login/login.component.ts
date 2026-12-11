@@ -42,6 +42,7 @@ export class LoginComponent implements OnInit {
   form: UntypedFormGroup;
   loginMessage = ' ';
   showLocal = false;
+  busy = false;
   appConfig: AppConfig = this.appConfigService.getConfig();
   oAuth2Endpoint: Oauth2Endpoint;
 
@@ -73,24 +74,30 @@ export class LoginComponent implements OnInit {
   }
 
   async login() {
+    if (this.busy) return;
     const val = this.form.value;
-    if (val.email && val.password) {
-      try {
-        await this.authService.login(val.email, val.password).toPromise();
-        this.returnToPage();
-      } catch (error) {
-        switch (error.statusText) {
-          case 'Unknown Error':
-            this.loginMessage = 'Sign-in failed: the server cannot be reached.';
-            return;
-          case 'Unauthorized':
-            this.loginMessage = 'User name or password is not correct.';
-            return;
-          default:
-            this.loginMessage = 'Sign-in failed. Try again in a moment.';
-            return;
-        }
+    if (!val.email || !val.password) {
+      this.loginMessage = 'Enter your user name and your password.';
+      return;
+    }
+    this.busy = true;
+    this.loginMessage = ' ';
+    try {
+      await this.authService.login(val.email, val.password).toPromise();
+      this.returnToPage();
+    } catch (error) {
+      switch (error?.statusText) {
+        case 'Unauthorized':
+          this.loginMessage = 'User name or password is not correct.';
+          break;
+        case 'Unknown Error':
+          this.loginMessage = 'Sign-in failed: the server cannot be reached.';
+          break;
+        default:
+          this.loginMessage = 'Sign-in failed. Try again in a moment.';
       }
+    } finally {
+      this.busy = false;
     }
   }
 

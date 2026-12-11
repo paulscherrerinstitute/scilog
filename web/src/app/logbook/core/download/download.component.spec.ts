@@ -75,4 +75,18 @@ describe('DownloadComponent', () => {
     expect(component['logbookItemDataService'].getFilesnippet).toHaveBeenCalled();
     expect(component['logbookItemDataService'].getImage).toHaveBeenCalled();
   });
+
+  it('says the download failed when the server sends no file', async () => {
+    const link = new NativeElementMock();
+    vi.spyOn(link, 'click');
+    component['downloadLink'].nativeElement = link;
+    logbookItemDataServiceSpy.getImage.mockResolvedValueOnce(null);
+    vi.spyOn(console, 'error').mockReturnValue(undefined);
+    component.failed = false;
+
+    await component.exportData();
+
+    expect(component.failed).toBe(true);
+    expect(link.click).not.toHaveBeenCalled();
+  });
 });

@@ -124,6 +124,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
 
   thumbnailText = 'Choose image';
   isEdit = false;
+  saving = false;
   uploadThumbnailFile: File = null;
 
   // chips for accessGroups
@@ -269,6 +270,16 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   }
 
   async addLogbook($event) {
+    if (this.saving) return;
+    this.saving = true;
+    try {
+      await this.saveLogbook();
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  private async saveLogbook() {
     if (this.optionsFormGroup.invalid) {
       const invalidKeys = [];
       for (const key in this.optionsFormGroup.controls) {

@@ -393,6 +393,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   openAddContentComponent(dialogConfig: MatDialogConfig) {
+    dialogConfig.disableClose = true;
     dialogConfig.closeOnNavigation = !this.originId;
     return this.dialog.open(AddContentComponent, dialogConfig);
   }

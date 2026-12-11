@@ -67,13 +67,14 @@ export class TodosComponent implements OnInit, OnDestroy {
   }
 
   addTasks() {
+    if (!this.newTask.trim()) return;
     let newTask: Tasks = {
       ownerGroup: this.logbookInfo.logbookInfo.ownerGroup,
       accessGroups: this.logbookInfo.logbookInfo.accessGroups,
       isPrivate: this.logbookInfo.logbookInfo.isPrivate,
       parentId: this.logbookInfo.logbookInfo.id,
       snippetType: 'task',
-      content: this.newTask,
+      content: this.newTask.trim(),
       isDone: false,
     };
     this.tasksService.addTask(newTask);

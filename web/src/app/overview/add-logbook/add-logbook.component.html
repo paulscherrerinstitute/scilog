@@ -163,7 +163,7 @@
     mat-flat-button
     type="button"
     (click)="addLogbook($event)"
-    [disabled]="optionsFormGroup.invalid"
+    [disabled]="optionsFormGroup.invalid || saving"
   >
     {{ isEdit ? 'Save changes' : 'Create logbook' }}
   </button>

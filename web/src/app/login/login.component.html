@@ -77,7 +77,9 @@
               <span>{{ loginMessage }}</span>
             </p>
           }
-          <button mat-flat-button type="submit" class="login__wide">Sign in</button>
+          <button mat-flat-button type="submit" class="login__wide" [disabled]="busy">
+            Sign in
+          </button>
         </form>
       }
     </div>
