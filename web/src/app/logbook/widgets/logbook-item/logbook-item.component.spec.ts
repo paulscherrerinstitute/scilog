@@ -1383,6 +1383,56 @@ describe('LogbookItemComponent', () => {
     expect(vi.mocked(dialogOpenMock).mock.lastCall[1].data['originId']).toEqual(component.originId);
   });
 
+  it('starts a new entry in the dialog with the tags of the entry that stands last in the feed', () => {
+    const dialogOpenMock = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+    component['logbookScrollService'].datasource = { adapter: { eof: true } } as any;
+    component.childSnippets.reset([
+      { index: 40, snippet: { tags: ['handover'] } },
+      { index: 38, snippet: { tags: ['S3'] } },
+      { index: 39, snippet: { tags: ['analysis', 'report'] } },
+    ] as any);
+    component.openDialog();
+    expect(dialogOpenMock.mock.lastCall[1].data['defaultTags']).toEqual(['handover']);
+  });
+
+  it('starts a new entry in the dialog with the tags of the top entry when the newest stand on top', () => {
+    const dialogOpenMock = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+    component.isDescending = true;
+    component['logbookScrollService'].datasource = { adapter: { bof: true } } as any;
+    component.childSnippets.reset([
+      { index: 2, snippet: { tags: ['S3'] } },
+      { index: 1, snippet: { tags: ['handover'] } },
+      { index: 3, snippet: { tags: ['analysis', 'report'] } },
+    ] as any);
+    component.openDialog();
+    expect(dialogOpenMock.mock.lastCall[1].data['defaultTags']).toEqual(['handover']);
+  });
+
+  it('starts a new entry without tags while the newest entries are not loaded', () => {
+    const dialogOpenMock = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+    component['logbookScrollService'].datasource = { adapter: { eof: false } } as any;
+    component.childSnippets.reset([{ index: 12, snippet: { tags: ['last-year'] } }] as any);
+    component.openDialog();
+    expect(dialogOpenMock.mock.lastCall[1].data['defaultTags']).toBeUndefined();
+  });
+
+  it('sends an entry with the tags under the editor and leaves them as they are', () => {
+    component.editorContentRef = {
+      editorInstance: {
+        getData: () => '<p>Beam is back</p>',
+        setData: () => undefined,
+        fileAttachments: [],
+      },
+    } as any;
+    component.tagEditorRef = { tag: [{ name: 'series-b' }], addTyped: () => undefined } as any;
+    component.childSnippets.reset([{ index: 1, snippet: { tags: ['block-12'] } }] as any);
+    const submit = vi.spyOn(component, 'submitContent').mockReturnValue(undefined);
+    const tagsBefore = component.tag;
+    component.addContent();
+    expect(submit.mock.lastCall[0].tags).toEqual(['series-b']);
+    expect(component.tag).toBe(tagsBefore);
+  });
+
   it('sends only when the shortcut is pressed in the editor or its tags', () => {
     const add = vi.spyOn(component, 'addContent').mockReturnValue(undefined);
     const press = (target: EventTarget) => {
