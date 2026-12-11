@@ -57,7 +57,7 @@
         aria-label="Search logbooks"
         autocomplete="off"
         spellcheck="false"
-        (keydown.enter)="setSearch(overviewInput.value)"
+        (input)="onOverviewSearch(overviewInput.value)"
         (keydown.escape)="resetSearch()"
       />
       @if (searched) {

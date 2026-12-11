@@ -20,6 +20,7 @@ import { FormsModule } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatTooltip } from '@angular/material/tooltip';
+import { LogbookDataService } from '@shared/remote-data.service';
 
 enum ContentType {
   COLLECTION = 'collection',
@@ -78,10 +79,12 @@ export class OverviewComponent implements OnInit, OnDestroy {
     public dialog: MatDialog,
     private logbookInfo: LogbookInfoService,
     private cookie: CookiesService,
+    private logbookData: LogbookDataService,
   ) {}
 
   ngOnInit(): void {
     this.logbookInfo.logbookInfo = null;
+    this.logbookData.searchString = '';
     this.subscriptions.push(
       this.userPreferences.currentCollectionsConfig.subscribe((data) => {
         this.collections = data;

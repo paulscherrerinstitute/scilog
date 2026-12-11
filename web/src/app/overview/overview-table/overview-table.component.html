@@ -27,7 +27,12 @@
       <ng-container matColumnDef="name">
         <th mat-header-cell cdkDrag *matHeaderCellDef mat-sort-header class="col-name">Title</th>
         <td mat-cell *matCellDef="let row" class="col-name">
-          <span class="title">{{ row.name }}</span>
+          <a
+            class="title"
+            [routerLink]="['/logbooks', row.id, 'dashboard']"
+            (click)="$event.stopPropagation(); logbookSelected(row.id)"
+            >{{ row.name }}</a
+          >
         </td>
       </ng-container>
 
@@ -73,7 +78,7 @@
         <th mat-header-cell *matHeaderCellDef class="col-actions">
           <span class="sl-sr-only">Actions</span>
         </th>
-        <td mat-cell *matCellDef="let row" class="col-actions">
+        <td mat-cell *matCellDef="let row" class="col-actions" (click)="$event.stopPropagation()">
           <app-actions-menu
             [logbook]="row"
             (logbookEdit)="editLogbook($event)"
@@ -87,7 +92,7 @@
         mat-row
         class="logbooks"
         *matRowDef="let row; columns: displayedColumns"
-        (dblclick)="openLogbook(row.id)"
+        (click)="openLogbook(row.id)"
       ></tr>
     </table>
   </div>
@@ -95,7 +100,7 @@
   <mat-paginator
     class="sheet__pager"
     [length]="totalItems"
-    [pageSize]="10"
+    [pageSize]="20"
     [pageSizeOptions]="[10, 20, 50, 100]"
     (page)="onPageChange()"
     showFirstLastButtons
