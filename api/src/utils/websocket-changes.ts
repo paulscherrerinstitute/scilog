@@ -24,8 +24,9 @@ export class WebsocketChangeDispatcher {
   /**
    * Deliver an insert, update, or replacement to matching logbook subscribers.
    *
-   * Uses the current document's read ACL for authorization and normalizes ACL
-   * fields on the event's fullDocument before sending. Other event types,
+   * Uses the current document's read ACL, with the same admin bypass as REST,
+   * for authorization and normalizes ACL fields on the event's fullDocument
+   * before sending. Other event types,
    * missing documents, and cyclic parent chains produce no notifications.
    * Registrations must exist when delivery starts and still be active after
    * lookups finish; new or replaced subscriptions do not receive older changes.
@@ -63,7 +64,10 @@ export class WebsocketChangeDispatcher {
     for (const subscriber of this.subscriptions[String(id)] ?? []) {
       if (!eligibleSubscribers.has(subscriber)) continue;
       if (!subscriber.session.isAuthenticated()) continue;
-      if (!document.readACL?.some(role => subscriber.user.roles.includes(role)))
+      if (
+        !subscriber.user.roles.includes('admin') &&
+        !document.readACL?.some(role => subscriber.user.roles.includes(role))
+      )
         continue;
       if (
         change.operationType !== 'replace' &&
