@@ -1,3 +1,9 @@
+## [6.2.7](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.6...v6.2.7) (2026-12-11)
+
+### Bug Fixes
+
+* allow admin websocket ACL bypass ([#1073](https://github.com/paulscherrerinstitute/scilog/issues/1073)) ([2ccae02](https://github.com/paulscherrerinstitute/scilog/commit/2ccae022048f5b00de9cda3c371d3ee6aee0a530))
+
 ## [6.2.6](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.5...v6.2.6) (2026-12-11)
 
 ### Bug Fixes
