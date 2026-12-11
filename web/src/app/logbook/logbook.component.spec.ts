@@ -3,6 +3,7 @@ import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
+import { Event, NavigationCancel, NavigationEnd, NavigationSkipped, Router } from '@angular/router';
 import { AppConfigService } from '../app-config.service';
 
 import { LogbookComponent } from './logbook.component';
@@ -12,8 +13,10 @@ const getConfig = () => ({});
 
 describe('LogbookComponent', () => {
   const originalWidth = window.innerWidth;
+  const originalHeight = window.innerHeight;
   afterEach(() => {
     window.innerWidth = originalWidth;
+    window.innerHeight = originalHeight;
   });
 
   let component: LogbookComponent;
@@ -100,6 +103,31 @@ describe('LogbookComponent', () => {
         fixture.detectChanges();
         expect(rail.classList).not.toContain('rail--open');
       }
+    });
+
+    it('closes the menu after a choice, also of the open page or when the reader stays', async () => {
+      const router = TestBed.inject(Router);
+      router.resetConfig([{ path: 'refused', canActivate: [() => false], children: [] }]);
+      let last: Event;
+      router.events.subscribe((event) => (last = event));
+      for (const [url, end] of [
+        ['/', NavigationEnd],
+        ['/', NavigationSkipped],
+        ['/refused', NavigationCancel],
+      ] as const) {
+        component.openMenu();
+        await router.navigateByUrl(url);
+        expect(last).toBeInstanceOf(end);
+        fixture.detectChanges();
+        expect(rail.classList).not.toContain('rail--open');
+      }
+    });
+
+    it('keeps the menu open when the browser only changes its height', () => {
+      component.openMenu();
+      window.innerHeight = originalHeight - 200;
+      component.onResized();
+      expect(component.sidenavOpened).toBe(true);
     });
   });
 
