@@ -122,9 +122,12 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     this.subscriptions.forEach((subscription) => subscription.unsubscribe());
   }
 
+  hasDraft(): boolean {
+    return !!this.logbookChild?.hasUnsent();
+  }
+
   @HostListener('window:beforeunload')
   canDeactivate(): boolean {
-    if (false) return true;
-    return false;
+    return !this.hasDraft() && !this.views.layoutUnsaved;
   }
 }

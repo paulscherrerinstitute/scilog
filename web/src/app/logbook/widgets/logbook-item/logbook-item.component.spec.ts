@@ -23,7 +23,7 @@ import { Views } from '@model/views';
 import { Logbooks } from '@model/logbooks';
 import { Datasource, IDatasource } from 'ngx-ui-scroll';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
-import { LogbookDataService } from '@shared/remote-data.service';
+import { LogbookDataService, QuoteNotSavedError } from '@shared/remote-data.service';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
 import { AppConfigService } from 'src/app/app-config.service';
 import { Component, Renderer2, ChangeDetectionStrategy, input } from '@angular/core';
@@ -1340,6 +1340,106 @@ describe('LogbookItemComponent', () => {
     window.innerWidth = 10;
     component.isMobile();
     expect(component.mobile).toEqual(true);
+  });
+
+  describe('what would be lost on leaving', () => {
+    const dialogWith = (originId: string, unsent: boolean) => {
+      const content = Object.create(AddContentComponent.prototype);
+      content.originId = originId;
+      content.hasUnsent = () => unsent;
+      return { componentInstance: content } as any;
+    };
+
+    it('counts an entry that is still being sent', async () => {
+      let sent: () => void;
+      vi.spyOn(component['logbookItemDataService'], 'uploadParagraph').mockReturnValue(
+        new Promise<void>((resolve) => (sent = resolve)) as any,
+      );
+      component['logbookInfo'].logbookInfo = { ownerGroup: 'p1', accessGroups: [] };
+      component.submitContent({ textcontent: '<p>Beam is back</p>' } as any);
+      expect(component.hasUnsent()).toBe(true);
+      sent();
+      await Promise.resolve();
+      expect(component.hasUnsent()).toBe(false);
+    });
+
+    describe('an entry the server did not take', () => {
+      const entry = { textcontent: '<p>Beam is back</p>' } as any;
+      let upload: any;
+
+      beforeEach(async () => {
+        vi.spyOn(console, 'error').mockReturnValue(undefined);
+        upload = vi
+          .spyOn(component['logbookItemDataService'], 'uploadParagraph')
+          .mockRejectedValueOnce(new Error('500'))
+          .mockResolvedValue(undefined);
+        component['logbookInfo'].logbookInfo = { ownerGroup: 'p1', accessGroups: [] };
+        component.submitContent(entry);
+        await vi.waitFor(() => expect(component.failedEntries).toEqual([entry]));
+      });
+
+      it('is kept as unsent and shown with its actions', () => {
+        expect(component.hasUnsent()).toBe(true);
+        fixture.detectChanges();
+        const bar = fixture.nativeElement.querySelector('.unsent');
+        expect(bar.textContent).toContain('An entry was not sent.');
+        const [discard, retry] = bar.querySelectorAll('button');
+        expect(discard.textContent).toContain('Discard');
+        expect(retry.textContent).toContain('Try again');
+        retry.click();
+        expect(upload).toHaveBeenCalledTimes(2);
+        expect(component.failedEntries).toEqual([]);
+      });
+
+      it('can be sent again', async () => {
+        component.retryFailedEntries();
+        expect(upload).toHaveBeenCalledTimes(2);
+        expect(upload.mock.lastCall[0].textcontent).toBe('<p>Beam is back</p>');
+        await vi.waitFor(() => expect(component.hasUnsent()).toBe(false));
+        expect(component.failedEntries).toEqual([]);
+      });
+
+      it('can be discarded', () => {
+        component.discardFailedEntries();
+        expect(component.hasUnsent()).toBe(false);
+      });
+    });
+
+    it('adds only the quote again when a reply was saved without it', async () => {
+      vi.spyOn(console, 'error').mockReturnValue(undefined);
+      const reply = {
+        textcontent: '<p>Agreed</p>',
+        subsnippets: [{ textcontent: '<p>Beam is back</p>' }],
+      } as any;
+      const service = component['logbookItemDataService'];
+      const paragraph = vi
+        .spyOn(service, 'uploadParagraph')
+        .mockRejectedValueOnce(new QuoteNotSavedError('reply-1', new Error('500')));
+      const quote = vi.spyOn(service, 'uploadQuote').mockResolvedValue(undefined);
+      component['logbookInfo'].logbookInfo = { ownerGroup: 'p1', accessGroups: [] };
+      component.submitContent(reply);
+      await vi.waitFor(() => expect(component.failedEntries).toEqual([reply]));
+
+      component.retryFailedEntries();
+      expect(paragraph).toHaveBeenCalledTimes(1);
+      expect(quote).toHaveBeenCalledWith(
+        expect.objectContaining({ subsnippets: reply.subsnippets }),
+        'reply-1',
+      );
+      await vi.waitFor(() => expect(component.hasUnsent()).toBe(false));
+    });
+
+    it('counts an unsent entry in a dialog of this feed only', () => {
+      const dialogs = vi.spyOn(component.dialog, 'openDialogs', 'get');
+      dialogs.mockReturnValue([
+        dialogWith('another feed', true),
+        dialogWith(component.originId, false),
+      ]);
+      expect(component.hasUnsent()).toBe(false);
+      dialogs.mockReturnValue([dialogWith(component.originId, true)]);
+      expect(component.hasUnsent()).toBe(true);
+      dialogs.mockRestore();
+    });
   });
 
   it('should open dialog with or without last', () => {

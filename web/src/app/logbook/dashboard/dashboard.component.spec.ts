@@ -93,6 +93,33 @@ describe('DashboardComponent', () => {
     expect(TestBed.inject(ViewsService).updateAllWidgets).toHaveBeenCalledTimes(1);
   });
 
+  it('asks before rearranging while a feed has something unsent', () => {
+    const feeds = [{ hasDraft: () => false }];
+    component['tiles'] = feeds as any;
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    component.editGrid();
+    expect(ask).not.toHaveBeenCalled();
+    expect(component.editMode).toBe(true);
+    component.editMode = false;
+
+    feeds[0].hasDraft = () => true;
+    component.editGrid();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(component.editMode).toBe(false);
+    ask.mockReturnValue(true);
+    component.editGrid();
+    expect(component.editMode).toBe(true);
+    ask.mockRestore();
+  });
+
+  it('warns on leaving while the layout is not saved yet', () => {
+    const views = TestBed.inject(ViewsService);
+    const unsaved = vi.spyOn(views, 'layoutUnsaved', 'get').mockReturnValue(true);
+    expect(component.canDeactivate()).toBe(false);
+    unsaved.mockReturnValue(false);
+    expect(component.canDeactivate()).toBe(true);
+  });
+
   it('takes its button out of the app bar when it goes', () => {
     const edit = TestBed.inject(DashboardEditService);
     window.innerWidth = 1400;

@@ -143,10 +143,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
       document.querySelector<HTMLElement>('.bar__menu')?.focus();
   }
 
-  deactivateLogbook() {
-    this.logbookInfo.logbookInfo = null;
-  }
-
   openDashboardItem(id: number) {}
 
   initialNavigation() {
