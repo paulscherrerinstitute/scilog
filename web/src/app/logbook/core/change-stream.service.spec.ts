@@ -83,6 +83,8 @@ describe('ChangeStreamService shared connection', () => {
   let previousToken: string | null;
   let previousSession: string | null;
   let events: EventTarget & { localStorage: Storage };
+  let page: EventTarget & { visibilityState: string };
+  let visibilityListener: EventListenerOrEventListenerObject;
   let reload: ReturnType<typeof vi.fn>;
   const firstConfig = { filter: { snippetType: ['task'] } } as WidgetItemConfig;
   const secondConfig = { filter: { tags: ['alignment'] } } as WidgetItemConfig;
@@ -122,10 +124,16 @@ describe('ChangeStreamService shared connection', () => {
     };
     events = Object.assign(new EventTarget(), { localStorage });
     reload = vi.fn().mockName('reload');
+    page = Object.assign(new EventTarget(), {
+      visibilityState: 'visible',
+      location: { reload },
+      defaultView: events,
+    });
+    const addListener = vi.spyOn(page, 'addEventListener');
     TestBed.configureTestingModule({
       teardown: { destroyAfterEach: true },
       providers: [
-        { provide: DOCUMENT, useValue: { location: { reload }, defaultView: events } },
+        { provide: DOCUMENT, useValue: page },
         { provide: SnackbarService, useValue: snackbar },
         {
           provide: ServerSettingsService,
@@ -134,6 +142,7 @@ describe('ChangeStreamService shared connection', () => {
       ],
     });
     service = TestBed.inject(ChangeStreamService);
+    visibilityListener = addListener.mock.calls.find(([type]) => type === 'visibilitychange')[1];
     session = TestBed.inject(AuthSessionService);
   });
 
@@ -519,6 +528,73 @@ describe('ChangeStreamService shared connection', () => {
       expect(TestSocket.instances).toHaveLength(2);
       socket.onclose?.({ wasClean: true });
       expect(TestSocket.instances).toHaveLength(2);
+    }),
+  );
+
+  it(
+    'keeps a background connection and grants queued heartbeats a full interval on return',
+    run(async () => {
+      const next = vi.fn();
+      subscribe('book-a', firstConfig, {}, next);
+      const socket = authenticate();
+      acknowledge(socket, joins(socket)[0]);
+      page.visibilityState = 'hidden';
+      page.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(120_000);
+      socket.receive({ type: 'ping' });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(socket.close).not.toHaveBeenCalled();
+      page.visibilityState = 'visible';
+      page.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(29_000);
+      socket.receive({ type: 'ping' });
+      socket.receive(event(joins(socket)[0].subscriptionId));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(socket.close).not.toHaveBeenCalled();
+      expect(snackbar.showServerMessage).not.toHaveBeenCalled();
+      expect(TestSocket.instances).toHaveLength(1);
+    }),
+  );
+
+  it(
+    'ignores an overdue watchdog before visibilitychange and detects a silent socket after return',
+    run(async () => {
+      subscribe();
+      const socket = authenticate();
+      acknowledge(socket, joins(socket)[0]);
+      // A browser may dispatch the overdue timer before its visibility event.
+      page.visibilityState = 'hidden';
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(socket.close).not.toHaveBeenCalled();
+      expect(snackbar.showServerMessage).not.toHaveBeenCalled();
+      page.visibilityState = 'visible';
+      page.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(socket.close).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(socket.close).toHaveBeenCalledTimes(1);
+      expect(snackbar.showServerMessage).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(TestSocket.instances).toHaveLength(2);
+    }),
+  );
+
+  it(
+    'removes the visibility listener when destroyed',
+    run(async () => {
+      const removeListener = vi.spyOn(page, 'removeEventListener');
+      subscribe();
+      const socket = authenticate();
+      acknowledge(socket, joins(socket)[0]);
+      TestBed.resetTestingModule();
+      expect(removeListener).toHaveBeenCalledExactlyOnceWith(
+        'visibilitychange',
+        visibilityListener,
+      );
+      page.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(TestSocket.instances).toHaveLength(1);
     }),
   );
 
