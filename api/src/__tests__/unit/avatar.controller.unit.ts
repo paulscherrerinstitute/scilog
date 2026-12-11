@@ -176,41 +176,46 @@ describe('AvatarController (HTTP)', () => {
       .expect('Cache-Control', 'no-store')
       .expect('Retry-After', '60');
   });
-  it('partitions cookie-authenticated images and conditional responses by both credentials', async () => {
+  it('rejects cookie-only requests even when an avatar is cached', async () => {
     const result = await client
       .get('/avatars')
-      .set('Cookie', `id_token=${token}`)
+      .set('Authorization', `Bearer ${token}`)
       .query({email: 'cookie@example.org'})
       .expect(200);
-    expect(result.headers.vary).to.containEql('Cookie');
-    expect(result.headers.vary).to.containEql('Authorization');
+    for (const cookieToken of [token, forbiddenToken]) {
+      await client
+        .get('/avatars')
+        .set('Cookie', `id_token=${cookieToken}`)
+        .query({email: 'cookie@example.org'})
+        .expect(401);
+      await client
+        .get('/avatars')
+        .set('Cookie', `id_token=${cookieToken}`)
+        .set('If-None-Match', result.headers.etag)
+        .query({email: 'cookie@example.org'})
+        .expect(401);
+    }
     const unchanged = await client
       .get('/avatars')
-      .set('Cookie', `id_token=${token}`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Cookie', `id_token=${forbiddenToken}`)
       .set('If-None-Match', result.headers.etag)
       .query({email: 'cookie@example.org'})
       .expect(304);
+    expect(unchanged.headers.vary).to.containEql('Authorization');
     expect(unchanged.headers.vary).to.containEql('Cookie');
-    await client
-      .get('/avatars')
-      .query({email: 'cookie@example.org'})
-      .expect(401);
-    await client
-      .get('/avatars')
-      .set('Cookie', `id_token=${forbiddenToken}`)
-      .query({email: 'cookie@example.org'})
-      .expect(403);
     expect(fetchStub.callCount).to.equal(1);
   });
 
-  it('keeps genuine missing images cacheable and partitions them by cookie', async () => {
+  it('keeps genuine missing images private and cacheable', async () => {
     fetchStub.resolves(new Response(null, {status: 404}));
     const result = await client
       .get('/avatars')
-      .set('Cookie', `id_token=${token}`)
+      .set('Authorization', `Bearer ${token}`)
       .query({email: 'missing@example.org'})
       .expect(204)
       .expect('Cache-Control', 'private, max-age=60');
+    expect(result.headers.vary).to.containEql('Authorization');
     expect(result.headers.vary).to.containEql('Cookie');
   });
 });

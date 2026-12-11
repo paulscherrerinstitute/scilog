@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, NgZone, OnDestroy } from '@angular/core';
 import { firstValueFrom, Observable, ReplaySubject, timeout } from 'rxjs';
+import { AppConfigService } from '../../app-config.service';
 import { ServerSettingsService } from '../config/server-settings.service';
 
 export interface AvatarLease {
@@ -26,6 +27,7 @@ type CachedAvatar = {
 export class AvatarService implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly settings = inject(ServerSettingsService);
+  private readonly config = inject(AppConfigService);
   private readonly zone = inject(NgZone);
   private readonly avatars = new Map<string, CachedAvatar>();
   // Active streams remain discoverable even when the bounded cache evicts their entry.
@@ -36,7 +38,12 @@ export class AvatarService implements OnDestroy {
 
   acquire(author: string | null | undefined): AvatarLease {
     const email = author?.trim().toLowerCase() ?? '';
-    if (this.destroyed || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
+    if (
+      this.config.getConfig().gravatarEnabled === false ||
+      this.destroyed ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+$/.test(email)
+    ) {
       const url = new ReplaySubject<string | null>(1);
       url.next(null);
       url.complete();

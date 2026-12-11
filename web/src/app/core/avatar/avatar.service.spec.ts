@@ -2,6 +2,7 @@ import type { Mock } from 'vitest';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { AppConfigService } from '../../app-config.service';
 import { ServerSettingsService } from '../config/server-settings.service';
 import { AvatarLease, AvatarService } from './avatar.service';
 
@@ -51,6 +52,7 @@ describe('AvatarService', () => {
     );
     TestBed.configureTestingModule({
       providers: [
+        AppConfigService,
         provideHttpClient(),
         provideHttpClientTesting(),
         {
@@ -79,6 +81,31 @@ describe('AvatarService', () => {
     expect(avatar.latest()).toMatch(/^blob:/);
     expect(createUrl).toHaveBeenCalledTimes(1);
     expect(createUrl).toHaveBeenCalledWith(image);
+    avatar.release();
+  });
+
+  it('keeps initials without requests or retries when Gravatar is disabled in config.json', async () => {
+    const config = TestBed.inject(AppConfigService).loadAppConfig();
+    http.expectOne('/assets/config.json').flush({ gravatarEnabled: false });
+    await config;
+    const first = observe(service.acquire('alice@example.org'));
+    const second = observe(service.acquire('bob@example.org'));
+    expect(first.latest()).toBeNull();
+    expect(second.latest()).toBeNull();
+    await vi.advanceTimersByTimeAsync(300000);
+    http.expectNone((req) => req.url === endpoint);
+    expect(createUrl).not.toHaveBeenCalled();
+    first.release();
+    second.release();
+  });
+
+  it('fetches avatars when Gravatar is explicitly enabled in config.json', async () => {
+    const config = TestBed.inject(AppConfigService).loadAppConfig();
+    http.expectOne('/assets/config.json').flush({ gravatarEnabled: true });
+    await config;
+    const avatar = observe(service.acquire('alice@example.org'));
+    await respond();
+    expect(avatar.latest()).toMatch(/^blob:/);
     avatar.release();
   });
 

@@ -149,6 +149,8 @@ The following configuration files need to be adjusted for your environment.
 }
 ```
 
+Gravatar avatars are enabled by default. Set `"gravatarEnabled": false` in `web/src/assets/config.json` to show initials instead of profile images throughout the web app. The web app then skips avatar API requests, so it does not trigger backend Gravatar lookups. Omit the setting or set it to `true` to enable avatars. Reload the web app after changing this setting.
+
 The optional `logo` replaces the SciLog mark in the toolbar and on the sign-in page with your own image, given as a web address or a path on the web server, such as `"logo": "assets/logo.png"`. To change the icon in the browser tab, replace `favicon.png`.
 
 
