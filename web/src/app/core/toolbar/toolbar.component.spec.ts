@@ -104,6 +104,50 @@ describe('ToolbarComponent', () => {
     expect(component.searched).toEqual('searched');
   });
 
+  describe('the search for logbooks', () => {
+    let searches: string[];
+    const field = (): HTMLInputElement =>
+      fixture.nativeElement.querySelector('input[aria-label="Search logbooks"]');
+    const type = (text: string) => {
+      field().value = text;
+      field().dispatchEvent(new Event('input'));
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      searches = [];
+      component.overviewSearch.subscribe((search) => searches.push(search));
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    it('searches once the typing pauses, without Enter, and drops the spaces around', async () => {
+      type(' bea');
+      await vi.advanceTimersByTimeAsync(100);
+      type(' beam ');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(searches).toEqual([]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(searches).toEqual(['beam']);
+      expect(component.searched).toBe('beam');
+    });
+
+    it('drops a search still waiting when the field is cleared with Escape', async () => {
+      type('beam');
+      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(searches).toEqual([]);
+      expect(field().value).toBe('');
+    });
+
+    it('drops a search still waiting when the bar goes away', async () => {
+      type('beam');
+      fixture.destroy();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(searches).toEqual([]);
+    });
+  });
+
   describe('the search over the page', () => {
     beforeEach(() => {
       component.isLogbookOpen = true;

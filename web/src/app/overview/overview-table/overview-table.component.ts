@@ -22,12 +22,12 @@ import {
   MatRow,
 } from '@angular/material/table';
 import { MatPaginator } from '@angular/material/paginator';
-import { MatSort, MatSortHeader } from '@angular/material/sort';
+import { MatSort, MatSortHeader, Sort } from '@angular/material/sort';
 import { CdkDragDrop, moveItemInArray, CdkDropList, CdkDrag } from '@angular/cdk/drag-drop';
 import { Logbooks } from '../../core/model/logbooks';
 import { WidgetItemConfig } from '../../core/model/config';
 import { LogbookDataService } from '../../core/remote-data.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ActionsMenuComponent } from '../actions-menu/actions-menu.component';
 import { MatTooltip } from '@angular/material/tooltip';
 import { BrandMarkComponent } from 'src/app/core/brand/brand-mark.component';
@@ -58,6 +58,7 @@ import { toneOf } from 'src/app/core/format/people';
     MatRow,
     MatPaginator,
     MatTooltip,
+    RouterLink,
     BrandMarkComponent,
     TimeAgoPipe,
     CalendarDatePipe,
@@ -71,7 +72,6 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   @Output() logbookSelection = new EventEmitter<string>();
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
-  @ViewChild(MatSort) sort!: MatSort;
 
   dataSource: MatTableDataSource<Logbooks>;
   totalItems: number;
@@ -85,6 +85,7 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     'actions',
   ];
   private _config: WidgetItemConfig;
+  sorted: Sort = { active: '', direction: '' };
   isLoaded: boolean;
 
   constructor(
@@ -101,11 +102,10 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     this.itemsCount();
   }
 
-  onSortChange(): void {
+  onSortChange(sorted: Sort): void {
+    this.sorted = sorted;
     this.paginator.pageIndex = 0;
-    this._config.view.order = [
-      `${this.sort.active || 'defaultOrder'} ${this.sort.direction || 'DESC'}`,
-    ];
+    this._config.view.order = [`${sorted.active || 'defaultOrder'} ${sorted.direction || 'DESC'}`];
     this.getLogbooks();
   }
 
@@ -113,17 +113,21 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     this.getLogbooks();
   }
 
+  private requests = 0;
+
   private async itemsCount() {
     this.totalItems = (await this.dataService.getCount(this._config)).count;
   }
 
   async getLogbooks() {
+    const request = ++this.requests;
     this.isLoaded = false;
     const data = await this.dataService.getDataBuffer(
       this.paginator.pageIndex * this.paginator.pageSize,
       this.paginator.pageSize,
       this._config,
     );
+    if (request !== this.requests) return;
     this.isLoaded = true;
     this.dataSource = new MatTableDataSource<Logbooks>(data);
   }
@@ -131,16 +135,17 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   async reloadLogbooks(resetSort = true, search?: string) {
     if (search !== null && search !== undefined) this.dataService.searchString = search;
     if (resetSort) {
-      this.sort.active = '';
-      this.sort.direction = '';
-      this.sort.sort({ id: '', start: 'asc', disableClear: false });
+      this.sorted = { active: '', direction: '' };
       this.paginator.pageIndex = 0;
       this._config = JSON.parse(JSON.stringify(this.config));
     }
     await this.getLogbooks();
   }
 
-  openLogbook(row: string) {
+  openLogbook(row: string, event?: MouseEvent) {
+    if (event?.ctrlKey || event?.metaKey || event?.shiftKey || event?.altKey) return;
+    if (window.getSelection()?.toString()) return;
+    this.logbookSelected(row);
     this.router.navigateByUrl(`/logbooks/${encodeURIComponent(row)}/dashboard`);
   }
 

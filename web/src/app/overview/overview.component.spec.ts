@@ -114,6 +114,12 @@ describe('OverviewComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('starts without the search of an earlier visit', () => {
+    logbookDataSpy.searchString = 'beam';
+    TestBed.createComponent(OverviewComponent).detectChanges();
+    expect(logbookDataSpy.searchString).toBe('');
+  });
+
   (
     [
       ['logbook-module', scrollSpy.reloadLogbooks, 'add', true],
