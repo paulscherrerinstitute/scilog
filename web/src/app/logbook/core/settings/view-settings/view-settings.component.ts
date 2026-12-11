@@ -149,9 +149,7 @@ export class ViewSettingsComponent implements OnInit {
           this.currentLocation = loc;
           this.userPreferences.userInfo.roles.forEach((role) => {
             if (role == this.currentLocation.ownerGroup) {
-              this.viewFormGroup
-                .get('shareWithLocation')
-                .setValue({ value: false, disabled: false });
+              this.viewFormGroup.get('shareWithLocation').reset({ value: false, disabled: false });
             }
           });
         }

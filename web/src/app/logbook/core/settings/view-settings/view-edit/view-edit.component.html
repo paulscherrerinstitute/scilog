@@ -112,6 +112,7 @@
       [formControl]="editFormGroup.get('applyCurrentView')"
     >
       <span class="sl-switch__name">Replace its layout with the current dashboard</span>
+      <span class="sl-switch__hint">Otherwise only the name and the sharing change.</span>
     </mat-slide-toggle>
   </div>
 
@@ -122,6 +123,8 @@
         {{ saveMessage }}
       </span>
     }
-    <button mat-flat-button type="button" (click)="saveLogbook()">Save changes</button>
+    <button mat-flat-button type="button" (click)="saveLogbook()" [disabled]="!selectedView">
+      Save changes
+    </button>
   </div>
 </form>

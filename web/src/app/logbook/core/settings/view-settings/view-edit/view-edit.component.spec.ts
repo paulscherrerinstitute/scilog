@@ -43,4 +43,43 @@ describe('ViewEditComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  describe('saving the chosen view', () => {
+    const shift = { widgetConfig: [], isTemplate: false };
+    const open = { widgetConfig: [], isTemplate: true };
+    let views: any[];
+
+    beforeEach(() => {
+      viewDataServiceSpy.patchView.mockReset().mockResolvedValue({});
+      views = [
+        { id: 'a', name: 'Shift', ownerGroup: 'roles', accessGroups: ['p1'], configuration: shift },
+        { id: 'b', name: 'Other', ownerGroup: 'roles', accessGroups: [], configuration: shift },
+      ];
+      component.views = views;
+      component.currentView = { id: 'open', name: 'Open', configuration: open } as any;
+      component.logbook = { id: 'logbook' } as any;
+      component.selectView({ value: 'a' });
+    });
+
+    it('leaves its layout alone unless the current one is to be applied', async () => {
+      await component.saveLogbook();
+      expect(viewDataServiceSpy.patchView.mock.lastCall[1]).toBe('a');
+      expect(viewDataServiceSpy.patchView.mock.lastCall[0]).not.toHaveProperty('configuration');
+
+      component.editFormGroup.get('applyCurrentView').setValue(true);
+      await component.saveLogbook();
+      expect(viewDataServiceSpy.patchView.mock.lastCall[0].configuration).toBe(open);
+    });
+
+    it('shows what was saved when it is chosen again', async () => {
+      component.editFormGroup.get('name').setValue('Night shift');
+      component.accessGroupsSelected.push('p2');
+      await component.saveLogbook();
+      component.selectView({ value: 'b' });
+      component.selectView({ value: 'a' });
+      expect(component.editFormGroup.get('name').value).toBe('Night shift');
+      expect(component.accessGroupsSelected).toEqual(['p1', 'p2']);
+      expect(views[1].accessGroups).toEqual([]);
+    });
+  });
 });
