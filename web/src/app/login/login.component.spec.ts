@@ -130,6 +130,14 @@ describe('LoginComponent return address', () => {
     expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 
+  it('says what is missing instead of signing in with an empty field', async () => {
+    const component = createComponent({});
+    component.form.setValue({ email: 'a@b', password: '' });
+    await component.login();
+    expect(authService.login).not.toHaveBeenCalled();
+    expect(component.loginMessage()).toBe('Enter your user name and your password.');
+  });
+
   it('goes to the return address after a password login', async () => {
     await loginWithPassword({ returnUrl: '/logbooks/1/dashboard' });
     expect(router.navigateByUrl).toHaveBeenCalledWith('/logbooks/1/dashboard', {

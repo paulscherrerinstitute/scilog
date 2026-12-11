@@ -21,9 +21,16 @@ export class DownloadComponent {
   protected readonly download = rxResource({
     params: this.fileId,
     stream: ({ params: id }) =>
-      this.data
-        .getFilesnippet$(id)
-        .pipe(switchMap((file) => this.data.getImage$(id).pipe(map((blob) => ({ file, blob }))))),
+      this.data.getFilesnippet$(id).pipe(
+        switchMap((file) =>
+          this.data.getImage$(id).pipe(
+            map((blob) => {
+              if (blob == null) throw new Error('The server sent no file');
+              return { file, blob };
+            }),
+          ),
+        ),
+      ),
   });
 
   private readonly save = effect(() => {
