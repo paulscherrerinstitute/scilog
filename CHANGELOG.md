@@ -1,3 +1,9 @@
+## [6.2.3](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.2...v6.2.3) (2026-12-11)
+
+### Bug Fixes
+
+* **api:** export files by paragraph access hash ([#1067](https://github.com/paulscherrerinstitute/scilog/issues/1067)) ([aef79b5](https://github.com/paulscherrerinstitute/scilog/commit/aef79b5fe7511523904e8282470c9cb759816b28)), references [#847](https://github.com/paulscherrerinstitute/scilog/issues/847) [#847](https://github.com/paulscherrerinstitute/scilog/issues/847)
+
 ## [6.2.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.1...v6.2.2) (2026-12-10)
 
 ### Bug Fixes
