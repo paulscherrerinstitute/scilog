@@ -5,6 +5,7 @@ import {
   Component,
   inject,
   signal,
+  ChangeDetectorRef,
   afterRenderEffect,
   ElementRef,
   HostListener,
@@ -103,6 +104,9 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   tag: string[] = [];
 
+  readonly composerRests = signal(true);
+  private composerTimer?: ReturnType<typeof setTimeout>;
+
   messagesEnabled = false;
 
   _snippetHeightRef = 0;
@@ -148,6 +152,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     private hotkeys: Hotkeys,
     public logbookScrollService: LogbookScrollService,
     private scrollToElementService: ScrollToElementService,
+    private cdr: ChangeDetectorRef,
   ) {
     afterRenderEffect({
       read: () => {
@@ -425,6 +430,44 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       .getEditableElement()
       .parentElement.insertBefore($event.ui.view.toolbar.element, $event.ui.getEditableElement());
     configureImageUploads($event, this.uploading);
+    $event.model?.document?.on('change:data', () => {
+      if (this.composerRests() && this.hasDraft()) this.wakeComposer();
+    });
+    $event.ui.focusTracker?.on(
+      'change:isFocused',
+      (_event: unknown, _name: string, on: boolean) => {
+        if (!on) this.restComposer();
+      },
+    );
+    // CKEditor's own Alt+F10 only looks for a toolbar that is shown, so show it first.
+    $event.keystrokes?.set(
+      'Alt+F10',
+      () => {
+        this.wakeComposer();
+        this.cdr.detectChanges();
+      },
+      { priority: 'high' },
+    );
+  }
+
+  wakeComposer() {
+    clearTimeout(this.composerTimer);
+    this.composerRests.set(false);
+  }
+
+  onComposerKey(event: KeyboardEvent) {
+    if (!['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) this.wakeComposer();
+  }
+
+  restComposer() {
+    clearTimeout(this.composerTimer);
+    this.composerTimer = setTimeout(() => {
+      const composer: HTMLElement | undefined = this.editorRef?.nativeElement;
+      const inUse =
+        this.editorContentRef?.editorInstance?.ui?.focusTracker?.isFocused ||
+        composer?.contains(document.activeElement);
+      if (!this.destroyed && !inUse && !this.hasDraft()) this.composerRests.set(true);
+    }, 250);
   }
 
   addMessage() {
@@ -437,7 +480,9 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   setFocusToEditor() {
     const editor = this.editorContentRef?.editorInstance;
-    if (editor?.ui.getEditableElement()?.getClientRects().length) editor.editing.view.focus();
+    if (!editor?.ui.getEditableElement()?.getClientRects().length) return;
+    this.wakeComposer();
+    editor.editing.view.focus();
   }
 
   /** Highlight the requested snippet only while its search is current. */
@@ -612,6 +657,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       if (current()) this.sendError.set(error);
     } finally {
       this.sending.set(false);
+      this.restComposer();
     }
   }
 
@@ -632,6 +678,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       dialogRef.close();
     });
 
+    clearTimeout(this.composerTimer);
     if (this.dataService != null) {
       this.dataService.unsubscribe();
     }
