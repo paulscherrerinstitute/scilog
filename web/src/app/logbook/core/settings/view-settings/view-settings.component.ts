@@ -95,6 +95,8 @@ export class ViewSettingsComponent implements OnInit {
   currentLocation: Basesnippets = {};
   showSaveMessage = false;
   saveMessage: string = '';
+  saveFailed = false;
+  saving = false;
   formBuilder: UntypedFormBuilder;
 
   @ViewChild('accessGroupsInput') accessGroupsInput: ElementRef<HTMLInputElement>;
@@ -149,9 +151,7 @@ export class ViewSettingsComponent implements OnInit {
           this.currentLocation = loc;
           this.userPreferences.userInfo.roles.forEach((role) => {
             if (role == this.currentLocation.ownerGroup) {
-              this.viewFormGroup
-                .get('shareWithLocation')
-                .setValue({ value: false, disabled: false });
+              this.viewFormGroup.get('shareWithLocation').reset({ value: false, disabled: false });
             }
           });
         }
@@ -259,6 +259,7 @@ export class ViewSettingsComponent implements OnInit {
   }
 
   async saveLogbook() {
+    if (this.saving) return;
     let payload: Views = {
       name: this.viewFormGroup.get('name').value,
       location: this.viewFormGroup.get('location').value,
@@ -272,9 +273,26 @@ export class ViewSettingsComponent implements OnInit {
     } else {
       payload.parentId = this.logbook.id;
     }
-    let data = await this.viewDataService.postView(payload);
+    this.saving = true;
+    try {
+      const saved = await this.viewDataService.postView(payload);
+      if (saved?.id) {
+        this.views.push(structuredClone(saved));
+        this.viewService.addSavedView(saved);
+        this.viewFormGroup.get('name').updateValueAndValidity();
+      }
+      this.showResult('View saved', false);
+    } catch {
+      this.showResult('The view was not saved. Try again.', true);
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  private showResult(message: string, failed: boolean) {
+    this.saveMessage = message;
+    this.saveFailed = failed;
     this.showSaveMessage = true;
-    this.saveMessage = 'View saved';
     setTimeout(() => {
       this.showSaveMessage = false;
     }, 5000);

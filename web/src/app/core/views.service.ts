@@ -144,6 +144,22 @@ export class ViewsService implements OnDestroy {
     this.widgetConfigSource.next(this.widgetConfigs);
   }
 
+  public addSavedView(saved: Views) {
+    if (saved?.id && !this.views.some((view) => view.id === saved.id)) {
+      this.views.push(structuredClone(saved));
+    }
+  }
+
+  public updateSavedView(id: string, changes: Partial<Views>) {
+    const cached = this.views.find((view) => view.id === id);
+    if (!cached) return;
+    const { configuration, ...rest } = structuredClone(changes);
+    Object.assign(cached, rest);
+    if (configuration && cached !== this._currentView) {
+      cached.configuration = configuration;
+    }
+  }
+
   private updateView(config: WidgetConfig[]) {
     this._currentView.configuration.widgetConfig = config;
   }

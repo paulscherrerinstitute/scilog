@@ -148,12 +148,19 @@
 
         <div class="views__actions">
           @if (showSaveMessage) {
-            <span class="views__saved" role="status">
-              <mat-icon>check_circle</mat-icon>
+            <span class="views__saved" [class.views__saved--failed]="saveFailed" role="status">
+              <mat-icon>{{ saveFailed ? 'error' : 'check_circle' }}</mat-icon>
               {{ saveMessage }}
             </span>
           }
-          <button mat-flat-button type="button" (click)="saveLogbook()">Save view</button>
+          <button
+            mat-flat-button
+            type="button"
+            (click)="saveLogbook()"
+            [disabled]="viewFormGroup.get('name').invalid || saving"
+          >
+            Save view
+          </button>
         </div>
       </form>
     </mat-tab>
