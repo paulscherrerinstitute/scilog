@@ -5,9 +5,10 @@
       class="logbook-content"
       data-shot="feed"
       tabindex="-1"
-      (wheel)="cancelSearchJump()"
-      (pointerdown)="cancelSearchJump()"
-      (keydown)="cancelSearchJump()"
+      (wheel)="onReaderInput()"
+      (pointerdown)="onReaderInput()"
+      (keydown)="onReaderInput()"
+      (scroll)="onFeedScroll()"
     >
       <div
         class="feed__item"
