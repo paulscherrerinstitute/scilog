@@ -156,6 +156,20 @@
     border-radius: var(--sl-r-xs);
   }
 
+  .sl-zoom {
+    cursor: zoom-in;
+  }
+
+  img.sl-zoom:focus-visible,
+  a.sl-zoom:focus-visible > img {
+    outline: 2px solid var(--sl-focus);
+    outline-offset: 2px;
+  }
+
+  a.sl-zoom:focus-visible {
+    outline: none;
+  }
+
   figure.image,
   .image {
     margin: 0.5em 0 0.9em;

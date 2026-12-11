@@ -100,12 +100,13 @@
     @for (quote of quotes; track quote.id) {
       <blockquote class="quote">
         <span class="quote__label"><mat-icon>reply</mat-icon>In reply to</span>
-        <app-snippet-content [snippet]="quote"></app-snippet-content>
+        <app-snippet-content [snippet]="quote" [viewPictures]="!pickOnly"></app-snippet-content>
       </blockquote>
     }
     <app-snippet-content
       #snippetContent
       [snippet]="snippet"
+      [viewPictures]="!pickOnly"
       (htmlContent)="updateHtmlContent($event)"
       (isLoading)="setElementLoading($event)"
     >

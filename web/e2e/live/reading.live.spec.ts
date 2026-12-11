@@ -1,4 +1,5 @@
-import type { Locator } from '@playwright/test';
+import { join } from 'node:path';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect, openTimeline, submitEntry, type LiveBook } from './fixtures';
 
 async function addEntry(book: LiveBook, textcontent: string, tags: string[] = []) {
@@ -80,4 +81,115 @@ test('on a narrow screen a new entry starts with the tags of the newest entry', 
     return box ? box.y + box.height : NaN;
   };
   await expect.poll(() => bottomOf(text)).toBeGreaterThan(700);
+});
+
+test('an uploaded picture opens over the logbook instead of in another tab', async ({
+  page,
+  context,
+  book,
+}) => {
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const editor = timeline.locator('.ck-editor__editable[contenteditable=true]');
+  const marker = `Detector flat field ${Date.now()}`;
+  await editor.fill(marker);
+  await editor.press('End');
+  await editor.press('Enter');
+  const chooser = page.waitForEvent('filechooser');
+  await timeline.getByRole('button', { name: 'Upload image from computer', exact: true }).click();
+  await (await chooser).setFiles(join(__dirname, '../assets/attachment-edit.png'));
+  await expect(editor.locator('img')).toBeVisible();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),
+  );
+  await timeline
+    .locator('button')
+    .filter({ has: page.locator('mat-icon', { hasText: /^send$/ }) })
+    .click();
+  const created = await saved;
+  expect(created.ok(), await created.text()).toBeTruthy();
+
+  const picture = timeline
+    .locator('app-snippet')
+    .filter({ has: page.getByText(marker, { exact: true }) })
+    .getByRole('link', { name: /^View picture/ });
+  const tabs: Page[] = [];
+  context.on('page', (tab) => tabs.push(tab));
+  await picture.click();
+  const viewer = page.getByRole('dialog', { name: 'Picture of this entry', exact: true });
+  await expect
+    .poll(() => viewer.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  expect(tabs, 'The picture stays in this tab').toEqual([]);
+  await viewer.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+
+  await picture.focus();
+  await page.keyboard.press('Enter');
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(picture).toBeFocused();
+  expect(tabs).toEqual([]);
+});
+
+test('the viewer pages through the pictures of an entry with what the author wrote about them', async ({
+  page,
+  book,
+}) => {
+  await addEntry(
+    book,
+    '<p>Reference spectra</p>' +
+      '<figure class="image"><img src="/reading-regression-edge.svg" alt="Fe K-edge of the references">' +
+      '<figcaption>Fe K-edge of the references R1 to R3</figcaption></figure>' +
+      '<figure class="image"><img src="/reading-regression-difference.svg" alt="Difference spectra of S1"></figure>',
+  );
+  await page.route('**/reading-regression-*.svg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#345471"/></svg>',
+    }),
+  );
+  try {
+    await openTimeline(page, book);
+    const first = page.locator('app-logbook-item').getByRole('button', {
+      name: 'View picture: Fe K-edge of the references R1 to R3',
+      exact: true,
+    });
+    await first.focus();
+    await page.keyboard.press('Enter');
+    const viewer = page.getByRole('dialog', { name: 'Pictures of this entry', exact: true });
+    await expect(viewer.getByText('Picture 1 of 2', { exact: true })).toBeVisible();
+    await expect(
+      viewer.getByText('Fe K-edge of the references R1 to R3', { exact: true }),
+    ).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Previous picture' })).toBeDisabled();
+
+    const shown = viewer.locator('.viewer__picture');
+    const fitted = await shown.boundingBox();
+    const next = await viewer.getByRole('button', { name: 'Next picture' }).boundingBox();
+    expect(next.x, 'The button to the next picture lies beside it').toBeGreaterThanOrEqual(
+      fitted.x + fitted.width,
+    );
+    await viewer.getByRole('button', { name: 'Real size' }).click();
+    await expect.poll(async () => (await shown.boundingBox()).width).toBe(1600);
+    const stage = viewer.locator('.viewer__stage');
+    const left = await stage.evaluate((element) => element.scrollLeft);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => stage.evaluate((element) => element.scrollLeft)).toBe(left + 120);
+    await expect(viewer.getByText('Picture 1 of 2', { exact: true })).toBeVisible();
+    await viewer.getByRole('button', { name: 'Real size' }).click();
+    await expect.poll(async () => (await shown.boundingBox()).width).toBeLessThan(1600);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(viewer.getByText('Picture 2 of 2', { exact: true })).toBeVisible();
+    await expect(viewer.getByText('Difference spectra of S1', { exact: true })).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Next picture' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(first).toBeFocused();
+  } finally {
+    await page.unrouteAll({ behavior: 'wait' });
+  }
 });
