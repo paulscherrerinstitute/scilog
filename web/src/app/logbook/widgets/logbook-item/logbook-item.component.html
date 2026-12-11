@@ -39,26 +39,33 @@
       </div>
     }
 
+    <span class="sl-sr-only" role="status">{{ newEntries ? newEntriesLabel : '' }}</span>
     @if (!isAt('end') && !isDescending) {
       <button
         type="button"
         class="float"
+        [class.float--new]="newEntries > 0"
         (click)="scrollOnClickTo('end')"
-        aria-label="Jump to the newest entry"
+        [attr.aria-label]="
+          newEntries ? 'Jump to the newest entry, ' + newEntriesLabel : 'Jump to the newest entry'
+        "
       >
         <mat-icon>keyboard_double_arrow_down</mat-icon>
-        <span>Newest</span>
+        <span>{{ newEntries ? newEntriesLabel : 'Newest' }}</span>
       </button>
     }
     @if (!isAt('start') && isDescending) {
       <button
         type="button"
         class="float float--top"
+        [class.float--new]="newEntries > 0"
         (click)="scrollOnClickTo('start')"
-        aria-label="Jump to the newest entry"
+        [attr.aria-label]="
+          newEntries ? 'Jump to the newest entry, ' + newEntriesLabel : 'Jump to the newest entry'
+        "
       >
         <mat-icon>keyboard_double_arrow_up</mat-icon>
-        <span>Newest</span>
+        <span>{{ newEntries ? newEntriesLabel : 'Newest' }}</span>
       </button>
     }
   </div>

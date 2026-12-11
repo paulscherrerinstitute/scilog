@@ -74,6 +74,16 @@
   background: var(--sl-primary-tint);
 }
 
+.float--new {
+  border-color: transparent;
+  background: var(--sl-primary);
+  color: var(--sl-on-primary);
+}
+
+.float--new:hover {
+  background: var(--sl-primary-hover);
+}
+
 .float .mat-icon {
   width: 18px;
   height: 18px;

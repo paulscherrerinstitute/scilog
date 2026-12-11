@@ -257,3 +257,37 @@ test('a copied link opens the logbook at that entry', async ({ page, context, bo
     timeline.getByRole('heading', { name: 'Linked measurement 70', exact: true }),
   ).toBeInViewport();
 });
+
+test('entries that arrive while reading further up are counted until the reader goes to them', async ({
+  page,
+  book,
+}) => {
+  for (let index = 1; index <= 40; index++) {
+    await addEntry(book, `<h2>Shift note ${index}</h2><p>${'Beam stable. '.repeat(12)}</p>`);
+  }
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  await expect(
+    timeline.getByRole('heading', { name: 'Shift note 40', exact: true }),
+  ).toBeInViewport();
+  const jump = timeline.getByRole('button', { name: /^Jump to the newest entry/ });
+  await expect(jump).toBeHidden();
+  await timeline.locator('.logbook-content').hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, -900);
+    await expect(jump).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry');
+
+  await addEntry(book, '<p>Arrived while reading: injection at 14:02</p>');
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 1 new entry');
+  await addEntry(book, '<p>Arrived while reading: top-up resumed</p>');
+  await expect(jump).toHaveAccessibleName('Jump to the newest entry, 2 new entries');
+  await expect(jump).toContainText('2 new entries');
+
+  await jump.click();
+  await expect(
+    timeline.getByText('Arrived while reading: top-up resumed', { exact: true }),
+  ).toBeInViewport();
+  await expect(jump).toBeHidden();
+});
