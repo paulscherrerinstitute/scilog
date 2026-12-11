@@ -12,6 +12,7 @@ import {
   AfterViewInit,
   OnDestroy,
   ChangeDetectionStrategy,
+  signal,
 } from '@angular/core';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
@@ -121,6 +122,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   renderedHeights: number[] = [];
   editorClassRef: any = null;
+  readonly composerRests = signal(true);
+  private composerTimer?: ReturnType<typeof setTimeout>;
 
   messagesEnabled = false;
   searchObservable: BehaviorSubject<number> = null;
@@ -976,8 +979,37 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     $event.plugins.get('FileRepository').createUploadAdapter = (loader) => {
       return new CK5ImageUploadAdapter(loader, this.httpClient);
     };
-    $event.editing.view.focus();
+    if (window.matchMedia?.('(pointer: fine)').matches ?? true) $event.editing.view.focus();
     this.editorClassRef = $event;
+    $event.model?.document?.on('change:data', () => {
+      if (this.hasDraft()) this.wakeComposer();
+    });
+    $event.ui.focusTracker?.on(
+      'change:isFocused',
+      (_event: unknown, _name: string, on: boolean) => {
+        if (!on) this.restComposer();
+      },
+    );
+  }
+
+  wakeComposer() {
+    clearTimeout(this.composerTimer);
+    this.composerRests.set(false);
+  }
+
+  onComposerKey(event: KeyboardEvent) {
+    if (!['Tab', 'Shift', 'Control', 'Meta'].includes(event.key)) this.wakeComposer();
+  }
+
+  restComposer() {
+    clearTimeout(this.composerTimer);
+    this.composerTimer = setTimeout(() => {
+      const composer: HTMLElement | undefined = this.editorRef?.nativeElement;
+      const inUse =
+        this.editorClassRef?.ui?.focusTracker?.isFocused ||
+        composer?.contains(document.activeElement);
+      if (!this.destroyed && !inUse && !this.hasDraft()) this.composerRests.set(true);
+    }, 250);
   }
 
   addMessage() {
@@ -990,6 +1022,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   setFocusToEditor() {
     if (this.editorClassRef != null) {
+      this.wakeComposer();
       this.editorClassRef.editing.view.focus();
     }
   }
@@ -1110,6 +1143,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         dialogRef.componentInstance.sendEditDelitionMessage();
         dialogRef.close();
       });
+    clearTimeout(this.composerTimer);
     if (this.currentViewSubscription != null) {
       this.currentViewSubscription.unsubscribe();
     }

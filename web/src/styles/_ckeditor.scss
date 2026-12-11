@@ -111,6 +111,10 @@ a.ck.ck-button {
     background: transparent;
   }
 
+  &.composer--rest .ck.ck-toolbar {
+    display: none;
+  }
+
   .ck.ck-toolbar > .ck-toolbar__items > :not(.ck-toolbar__line-break),
   .ck.ck-toolbar > .ck.ck-toolbar__grouped-dropdown {
     margin-top: 3px;
