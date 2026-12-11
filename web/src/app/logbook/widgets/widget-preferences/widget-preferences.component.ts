@@ -46,8 +46,7 @@ import { WidgetPreferencesDataService, LogbookDataService } from '@shared/remote
 import { WidgetItemConfig } from '@model/config';
 import { AppConfigService } from 'src/app/app-config.service';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { MatDivider } from '@angular/material/divider';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { AsyncPipe } from '@angular/common';
@@ -56,27 +55,29 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatAutocompleteTrigger, MatAutocomplete } from '@angular/material/autocomplete';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
+import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-widget-preferences',
   templateUrl: './widget-preferences.component.html',
   styleUrls: ['./widget-preferences.component.scss'],
+  host: { class: 'sl-sheet' },
   imports: [
     MatDialogTitle,
     CdkScrollable,
     MatDialogContent,
     FormsModule,
     ReactiveFormsModule,
-    MatDivider,
     MatFormField,
     MatLabel,
+    MatHint,
+    MatError,
     MatInput,
     MatSelect,
     MatOption,
     MatSlideToggle,
     MatTooltip,
-    CdkTextareaAutosize,
     MatAutocompleteTrigger,
     MatAutocomplete,
     MatChipGrid,
@@ -86,6 +87,9 @@ import { MatButton } from '@angular/material/button';
     MatChipInput,
     MatDialogActions,
     MatButton,
+    MatTab,
+    MatTabGroup,
+    MatTabLabel,
     AsyncPipe,
   ],
 })
@@ -161,13 +165,11 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
 
     if (this.data.filter.tags?.length > 0) {
       this.data.filter.tags.forEach((tag: string) => {
-        console.log(tag);
         this.tag.push({ name: tag });
       });
     }
     if (this.data.filter.excludeTags?.length > 0) {
       this.data.filter.excludeTags.forEach((tag: string) => {
-        console.log(tag);
         this.excludeTag.push({ name: tag });
       });
     }
@@ -182,8 +184,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     }
     if (typeof this.data.view.order != 'undefined') {
       let orderTag = this.data.view.order[0].split(' ')[1];
-      console.log(this.data.view.order);
-      console.log(orderTag);
       this.descendingOrder.setValue(this.orderTagToBoolean(orderTag));
     }
     this.getSnippetViewerOptions();
@@ -258,7 +258,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
       map((value) => (typeof value === 'string' ? value : value.name)),
       map((name) => (name ? this._filter(name) : this.snippetViewerOptions.slice())),
     );
-    console.log(this.snippetViewerOptions);
   }
 
   async setupLogbookSelection() {
@@ -333,7 +332,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     const value = $event.value;
 
     // if ((value || '').trim()) {
-    console.log($event);
     this.additionalLogbooks.push($event.option.value);
     // }
 
@@ -391,7 +389,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   }
 
   private _filterOwnerGroups(value: string): string[] {
-    console.log(value);
     const filterValue = value.toLowerCase();
 
     return this.ownerGroupsAvail.filter(
@@ -400,7 +397,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   }
 
   private _filterAdditionalLogbooks(value: string): Logbooks[] {
-    console.log(value);
     let additionalLogbooks = this._getAvailAdditionalLogbooks();
 
     return additionalLogbooks.filter((log) => {
@@ -420,7 +416,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   }
 
   private _filterLogbooks(value: string): Logbooks[] {
-    console.log(value);
     const filterValue = value.toLowerCase();
     return this.logbookInfo.availLogbooks.filter((log) => {
       if (log?.name) {
@@ -465,7 +460,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     this.data.view.showSnippetHeader = this.showSnippetHeader.value;
     this.data.general.readonly = this.readOnlyLogbook.value;
     this.data.view.order = ['defaultOrder ' + this.booleanToOrderTag(this.descendingOrder.value)];
-    console.log(this.data);
     this.dialogRef.close(this.data);
   }
 

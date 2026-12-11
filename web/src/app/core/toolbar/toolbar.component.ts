@@ -1,6 +1,5 @@
 import {
   Component,
-  inject,
   EventEmitter,
   Input,
   OnInit,
@@ -9,6 +8,7 @@ import {
   ElementRef,
   ViewChild,
   ChangeDetectionStrategy,
+  inject,
 } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { Subscription } from 'rxjs';
@@ -23,14 +23,18 @@ import { SettingsComponent } from '@shared/settings/settings.component';
 import { WidgetConfig } from '@model/config';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
-import { DOCUMENT, NgClass, NgStyle } from '@angular/common';
-import { MatToolbar } from '@angular/material/toolbar';
+import { DashboardEditService } from '../dashboard-edit.service';
+import { RouterLink } from '@angular/router';
+import { BrandMarkComponent } from '../brand/brand-mark.component';
+import { initialsOf, toneOf } from '../format/people';
+import { DOCUMENT } from '@angular/common';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -38,8 +42,8 @@ import { MatDivider } from '@angular/material/divider';
   templateUrl: './toolbar.component.html',
   styleUrls: ['./toolbar.component.scss'],
   imports: [
-    MatToolbar,
-    NgClass,
+    RouterLink,
+    BrandMarkComponent,
     MatIconButton,
     MatIcon,
     SearchWindowComponent,
@@ -47,22 +51,23 @@ import { MatDivider } from '@angular/material/divider';
     MatMenuTrigger,
     MatMenu,
     MatMenuItem,
-    NgStyle,
     MatDivider,
+    CdkTrapFocus,
   ],
 })
 export class ToolbarComponent implements OnInit, OnDestroy {
   private readonly location = inject(DOCUMENT).location;
   @Input()
   showMenuIcon: boolean;
+  @Input() menuOpen = false;
+
+  protected readonly dashboardEdit = inject(DashboardEditService);
 
   searched: string;
   subscriptions: Subscription[] = [];
   logbookName: string;
   isLogbookOpen = false;
   username: string;
-  showVersionInfo = true;
-  versionInfo = 'BETA';
   currentView: string = '';
   showSearch = false;
   config: WidgetConfig[];
@@ -70,15 +75,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   @Output() openMenu = new EventEmitter<any>();
   @Output() overviewSearch = new EventEmitter<string>();
 
-  private logbookTitleRef: ElementRef;
-  @ViewChild('logbookTitle', { static: false }) set content(content: ElementRef) {
-    if (content) {
-      // initially setter gets called with undefined
-      console.log(content);
-      this.logbookTitleRef = content;
-      this.adjustHeaderFontSize(this.logbookTitleRef);
-    }
-  }
+  @ViewChild('overviewInput') private overviewInput?: ElementRef<HTMLInputElement>;
 
   views: Views[] = [];
   appConfig: AppConfig = this.appConfigService.getConfig();
@@ -119,7 +116,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
         } else {
           this.currentView = '';
         }
-        console.log(this.currentView);
       }),
     );
 
@@ -127,14 +123,12 @@ export class ToolbarComponent implements OnInit, OnDestroy {
       this.hotkeys
         .addShortcut({
           keys: 'shift.control.f',
-          description: { label: 'Search snippets', group: 'General' },
+          description: { label: 'Search this logbook', group: 'General' },
         })
         .subscribe(() => {
           this.openSearch();
         }),
     );
-    this.showVersionInfo = !this.showMenuIcon;
-    console.log(this.showVersionInfo);
   }
 
   setSearch(search: string) {
@@ -143,7 +137,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   }
 
   logout() {
-    console.log('logout');
     const endpoint = this.appConfig.oAuth2Endpoint?.authURL;
     this.cookie.clearIdToken();
     if (endpoint) this.cookie.idToken = localStorage.getItem('id_token');
@@ -152,7 +145,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   }
 
   openSideMenu() {
-    console.log('open menu');
     this.openMenu.emit();
   }
 
@@ -162,16 +154,29 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     dialogConfig.disableClose = true;
     dialogConfig.data = settingsType;
     dialogConfig.panelClass = 'app-full-bleed-dialog';
-    const dialogRef = this.dialog.open(SettingsComponent, dialogConfig);
-    this.subscriptions.push(
-      dialogRef.afterClosed().subscribe((data) => {
-        console.log(data);
-      }),
-    );
+    this.dialog.open(SettingsComponent, dialogConfig);
   }
 
   openSearch() {
+    if (!this.isLogbookOpen) {
+      this.overviewInput?.nativeElement.focus();
+      return;
+    }
+    if (this.showSearch) return;
     this.showSearch = true;
+  }
+
+  resetSearch() {
+    if (this.overviewInput) this.overviewInput.nativeElement.value = '';
+    if (this.searched) this.setSearch('');
+  }
+
+  get userInitials() {
+    return initialsOf(this.username);
+  }
+
+  get userTone() {
+    return toneOf(this.username);
   }
 
   closeSearch() {
@@ -179,28 +184,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   }
 
   loadView(index: number) {
-    console.log('loading view: ', index);
     this.viewService.setView(index);
-  }
-
-  isOverflown(element: ElementRef) {
-    return (
-      element.nativeElement.scrollHeight > element.nativeElement.clientHeight ||
-      element.nativeElement.scrollWidth > element.nativeElement.clientWidth
-    );
-  }
-
-  adjustHeaderFontSize(element: ElementRef) {
-    // console.log(element)
-    let fontSize = parseInt(element.nativeElement.style.fontSize);
-    for (let i = fontSize; i >= 0; i--) {
-      let overflow = this.isOverflown(element);
-      // console.log(overflow)
-      if (overflow) {
-        fontSize--;
-        element.nativeElement.style.fontSize = fontSize + 'px';
-      }
-    }
   }
 
   openHelp() {

@@ -17,30 +17,18 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TagService } from '@shared/tag.service';
 import { Hotkeys } from '@shared/hotkeys.service';
 import { SearchScrollService } from 'src/app/core/search-scroll.service';
-import { MatFormField } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
 import { FormsModule } from '@angular/forms';
 import { MatTooltip } from '@angular/material/tooltip';
-import { MatIconButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { SearchComponent } from '../search/search.component';
-import { MatDivider } from '@angular/material/divider';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-search-window',
   templateUrl: './search-window.component.html',
   styleUrls: ['./search-window.component.css'],
-  imports: [
-    MatFormField,
-    MatInput,
-    FormsModule,
-    MatTooltip,
-    MatIconButton,
-    MatIcon,
-    SearchComponent,
-    MatDivider,
-  ],
+  imports: [FormsModule, MatTooltip, MatButton, MatIconButton, MatIcon, SearchComponent],
 })
 export class SearchWindowComponent implements OnInit, OnDestroy {
   @Input()
@@ -89,7 +77,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     );
     this.subscriptions.push(
       this.hotkeys
-        .addShortcut({ keys: 'enter', description: { label: 'Submit search', group: 'General' } })
+        .addShortcut({ keys: 'enter', description: { label: 'Run the search', group: 'General' } })
         .subscribe(() => {
           this.submitSearch();
         }),

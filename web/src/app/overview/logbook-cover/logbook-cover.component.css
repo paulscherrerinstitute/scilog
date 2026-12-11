@@ -1,62 +1,174 @@
-.logbook-module {
-  width: 300px;
-  height: 400px;
+:host {
+  display: block;
+  min-width: 0;
 }
 
-.logbook-module .mat-mdc-card-content {
-  padding: 15px;
-  height: 170px;
-  overflow-y: scroll;
-  scrollbar-width: none;
-}
-
-:host ::ng-deep .mat-mdc-card-header-text {
-  flex: 1;
-  width: 100%;
-}
-
-.logbook-module .mat-mdc-card-header .mat-mdc-card-title {
-  width: 95%;
-  height: 30px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.logbook-module .image-container {
-  text-align: center;
-}
-
-.logbook-module .mat-fab-top-right {
-  position: absolute;
-  top: 5px;
-  right: 1px;
-  z-index: 100;
+.cover {
+  position: relative;
   display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-}
-
-.logbook-module .mat-mdc-card-actions {
-  width: 100%;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  position: absolute;
-  bottom: 0;
+  height: 164px;
+  padding: 14px 8px 12px 16px;
+  overflow: hidden;
+  border: 1px solid var(--sl-border);
+  border-radius: var(--sl-r-card);
+  background: var(--sl-surface);
+  transition:
+    border-color var(--sl-dur-1) var(--sl-ease),
+    box-shadow var(--sl-dur-2) var(--sl-ease);
 }
 
-.logbook-module mat-divider {
-  position: absolute;
-  bottom: 50px;
+.cover:hover {
+  border-color: var(--sl-border-strong);
+  box-shadow: var(--sl-shadow-2);
+}
+
+.cover__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: none;
+}
+
+.cover__tile {
+  --bg: var(--sl-av1-bg);
+  --fg: var(--sl-av1-fg);
+
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 17px;
+  font-weight: var(--sl-fw-bold);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.cover__tile[data-tone='2'] {
+  --bg: var(--sl-av2-bg);
+  --fg: var(--sl-av2-fg);
+}
+
+.cover__tile[data-tone='3'] {
+  --bg: var(--sl-av3-bg);
+  --fg: var(--sl-av3-fg);
+}
+
+.cover__tile[data-tone='4'] {
+  --bg: var(--sl-av4-bg);
+  --fg: var(--sl-av4-fg);
+}
+
+.cover__tile[data-tone='5'] {
+  --bg: var(--sl-av5-bg);
+  --fg: var(--sl-av5-fg);
+}
+
+.cover__tile[data-tone='6'] {
+  --bg: var(--sl-av6-bg);
+  --fg: var(--sl-av6-fg);
+}
+
+.cover__tile img {
+  display: block;
   width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.logbook-module img {
-  max-width: 250px;
-  height: 80px;
-  box-shadow:
-    0 1px 4px 0 rgba(0, 0, 0, 0.2),
-    0 2px 8px 0 rgba(0, 0, 0, 0.14),
-    0 4px 8px -1px rgba(0, 0, 0, 0.12);
+.cover__names {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.cover__title {
+  font-size: var(--sl-fs-md);
+  font-weight: var(--sl-fw-semibold);
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+}
+
+.cover__open {
+  display: block;
+  overflow: hidden;
+  color: var(--sl-text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cover__open::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.cover__open:focus-visible {
+  outline: none;
+}
+
+.cover:has(.cover__open:focus-visible) {
+  outline: 2px solid var(--sl-focus);
+  outline-offset: 2px;
+}
+
+.cover__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 3px;
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-sm);
+  line-height: 1.3;
+}
+
+.cover__private {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-xs);
+}
+
+.cover__private .mat-icon {
+  width: 14px;
+  height: 14px;
+  font-size: 14px;
+}
+
+.cover__desc {
+  display: -webkit-box;
+  margin-top: 12px;
+  padding-right: 8px;
+  overflow: hidden;
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-sm);
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cover__foot {
+  margin-top: auto;
+  padding-right: 8px;
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-xs);
+  line-height: 1.3;
+}
+
+.cover__when,
+.cover__actions {
+  position: relative;
+  z-index: 1;
+}
+
+.cover__actions {
+  flex: none;
+  margin: -6px 0 -6px -4px;
 }

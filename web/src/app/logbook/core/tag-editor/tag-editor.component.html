@@ -1,40 +1,51 @@
-<ng-container class="tagContainer">
-  <button class="renewButton" (click)="syncWithLastEntry()" matTooltip="Copy tags from last entry">
-    <mat-icon class="renewButtonIcon">autorenew</mat-icon>
+<div class="tags">
+  <button
+    type="button"
+    class="tags__reuse"
+    (click)="syncWithLastEntry()"
+    matTooltip="Use the tags of the last entry"
+    aria-label="Use the tags of the last entry"
+  >
+    <mat-icon>history</mat-icon>
   </button>
-  <mat-form-field [floatLabel]="'auto'" subscriptSizing="dynamic">
-    <mat-chip-grid #chipList aria-label="Tag selection">
-      @for (tagItem of tag; track tagItem) {
-        <mat-chip-row
-          class="tag"
-          [editable]="true"
-          (edited)="edit(tagItem, $event)"
-          (removed)="remove(tagItem)"
-          matTooltip="Double-click to edit tag"
-        >
-          {{ tagItem.name }}
-          <button matChipRemove [attr.aria-label]="'Remove tag ' + tagItem.name">
-            <mat-icon>cancel</mat-icon>
-          </button>
-        </mat-chip-row>
-      }
-      <input
-        matInput
-        placeholder="Add tags"
-        #tagInput
-        [formControl]="tagsCtrl"
-        [matAutocomplete]="auto"
-        [matChipInputFor]="chipList"
-        [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-        (matChipInputTokenEnd)="addTag($event)"
-      />
-    </mat-chip-grid>
-    <mat-autocomplete #auto="matAutocomplete" (optionSelected)="selectedTags($event)">
-      @for (tag of filteredTags | async; track tag) {
-        <mat-option [value]="tag" class="tagOption">
-          {{ tag.name }}
-        </mat-option>
-      }
-    </mat-autocomplete>
-  </mat-form-field>
-</ng-container>
+  <mat-chip-grid #chipList class="tags__grid" aria-label="Tags">
+    @for (tagItem of tag; track tagItem) {
+      <mat-chip-row
+        [editable]="true"
+        (edited)="edit(tagItem, $event)"
+        (removed)="remove(tagItem)"
+        matTooltip="Double-click to edit tag"
+      >
+        {{ tagItem.name }}
+        <button matChipRemove [attr.aria-label]="'Remove tag ' + tagItem.name">
+          <mat-icon>close</mat-icon>
+        </button>
+      </mat-chip-row>
+    }
+    <input
+      class="tags__input"
+      placeholder="Add tags"
+      aria-label="Add tags"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      #tagInput
+      [formControl]="tagsCtrl"
+      [matAutocomplete]="auto"
+      [matChipInputFor]="chipList"
+      [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+      (matChipInputTokenEnd)="addTag($event)"
+    />
+  </mat-chip-grid>
+  <mat-autocomplete
+    #auto="matAutocomplete"
+    panelWidth="auto"
+    (optionSelected)="selectedTags($event)"
+  >
+    @for (tag of filteredTags | async; track tag) {
+      <mat-option [value]="tag">
+        {{ tag.name }}
+      </mat-option>
+    }
+  </mat-autocomplete>
+</div>

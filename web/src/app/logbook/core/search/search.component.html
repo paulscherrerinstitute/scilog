@@ -1,16 +1,31 @@
-<div class="searchResults">
-  <div class="header">Logbook view:</div>
+<div class="results">
+  <div class="results__head">
+    <span class="sl-eyebrow">Matching entries</span>
+    <span class="results__hint">Select one to jump to it in the logbook</span>
+  </div>
   @if (!searchScrollService.isLoaded) {
-    <mat-spinner [@spinner] class="spinner"></mat-spinner>
+    <div class="results__busy">
+      <mat-spinner [@spinner] diameter="28" aria-label="Searching"></mat-spinner>
+    </div>
+  } @else if (searchScrollService.datasource?.adapter?.itemsCount === 0) {
+    <div class="sl-empty">
+      <mat-icon>search_off</mat-icon>
+      <p class="sl-empty__title">No entries match</p>
+      <p>Check the spelling, or search for fewer words.</p>
+    </div>
   }
-  <div class="searchContainer">
-    <div *uiScroll="let snippet of searchScrollService.datasource; let i = index">
+  <div class="searchContainer sl-pick">
+    <div
+      class="results__item"
+      *uiScroll="let snippet of searchScrollService.datasource; let i = index"
+    >
       <app-snippet
         [snippet]="snippet"
         [updatedAt]="snippet.updatedAt"
         [index]="i + 1"
         [config]="config"
         [showEditButtonsMenu]="false"
+        [pickOnly]="true"
         (selected)="selectedSnippet($event)"
       >
       </app-snippet>

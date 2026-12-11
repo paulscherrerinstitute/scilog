@@ -19,6 +19,7 @@ export interface AppConfig {
   frontendBaseURL?: string;
   oAuth2Endpoint?: Oauth2Endpoint;
   help?: string;
+  logo?: string;
   scicat?: ScicatSettings;
 }
 

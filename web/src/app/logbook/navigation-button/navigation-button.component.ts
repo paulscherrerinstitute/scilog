@@ -1,19 +1,16 @@
 import { Component, Input, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { WidgetConfig } from '@model/config';
-import { MatFabButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
-import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
-import { MatBadge } from '@angular/material/badge';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-navigation-button',
   templateUrl: './navigation-button.component.html',
   styleUrls: ['./navigation-button.component.scss'],
-  imports: [MatFabButton, MatMenuTrigger, MatTooltip, MatIcon, MatBadge, MatMenu, MatMenuItem],
+  imports: [MatMenuTrigger, MatIcon, MatMenu, MatMenuItem],
 })
 export class NavigationButtonComponent implements OnInit, OnDestroy {
   @Input()
@@ -34,6 +31,7 @@ export class NavigationButtonComponent implements OnInit, OnDestroy {
   iconName: string;
   iconTip: string;
   urlPath: object;
+  activeIndex: number | null = null;
   subscriptions: Subscription[] = [];
 
   constructor(
@@ -50,36 +48,50 @@ export class NavigationButtonComponent implements OnInit, OnDestroy {
       );
     }
 
+    if (this.router.events) {
+      this.subscriptions.push(
+        this.router.events.subscribe((event) => {
+          if (event instanceof NavigationEnd) this.updateActive();
+        }),
+      );
+    }
+    this.updateActive();
+
     switch (this.type) {
       case 'logbook':
-        this.iconName = 'book';
+        this.iconName = 'menu_book';
         this.iconTip = 'Logbook';
         break;
       case 'task':
-        this.iconName = 'playlist_add_check';
+        this.iconName = 'checklist';
         this.iconTip = 'Tasks';
         break;
       case 'chat':
-        this.iconName = 'chat';
+        this.iconName = 'forum';
         this.iconTip = 'Chat';
         break;
       case 'snippetViewer':
         this.iconName = 'pageview';
-        this.iconTip = 'SnippetViewer';
+        this.iconTip = 'Viewer';
         break;
       default:
         break;
     }
   }
 
+  get isActive(): boolean {
+    return this.activeIndex !== null && !!this.container?.includes(this.activeIndex);
+  }
+
+  private updateActive() {
+    const [path, query = ''] = (this.router.url ?? '').split('?');
+    const id = new URLSearchParams(query).get('id');
+    this.activeIndex =
+      path.endsWith('/dashboard-item') && id !== null && /^\d+$/.test(id) ? Number(id) : null;
+  }
+
   navigateToItem(index: number) {
     if (typeof this.urlPath != 'undefined') {
-      let routerPath = '';
-      for (const key in this.urlPath) {
-        console.log(this.urlPath[key]);
-        routerPath += '/' + this.urlPath[key]['path'];
-      }
-      console.log([routerPath + '/logbooks/' + this.logbookId + '/dashboard-item']);
       this.router.navigate(['logbooks/' + this.logbookId + '/dashboard-item'], {
         queryParams: { id: index },
       });

@@ -1,27 +1,41 @@
-<!-- [(ngModel)]="newTodo.title" (keyup.enter)="addTodo()" -->
-@if (tasks.length > 0) {
-  <div class="counter">
-    <span
-      ><strong>{{ numTasks }}</strong> {{ tasks.length === 1 ? 'item' : 'items' }} left</span
-    >
-  </div>
-}
-<mat-form-field class="add-task">
-  <input
-    matInput
-    class="new-task"
-    placeholder="Add task"
-    autofocus=""
-    (keydown.shift.enter)="addTasks()"
-    (keydown.enter)="addTasks()"
-    [(ngModel)]="newTask"
-  />
-</mat-form-field>
+<div class="tasks">
+  <label class="tasks__add">
+    <mat-icon>add_task</mat-icon>
+    <input
+      class="new-task"
+      placeholder="Add task"
+      aria-label="Add task"
+      autocomplete="off"
+      enterkeyhint="done"
+      autofocus=""
+      (keydown.shift.enter)="addTasks()"
+      (keydown.enter)="addTasks()"
+      [(ngModel)]="newTask"
+    />
+    @if (newTask.trim()) {
+      <button mat-button type="button" (click)="addTasks()">Add</button>
+    }
+  </label>
 
-<div class="task-container">
-  @for (task of tasks; track task) {
-    <div>
-      <app-task [task]="task"></app-task>
+  @if (tasks.length > 0) {
+    <p class="tasks__count">
+      <strong>{{ numTasks }}</strong> open
+      @if (tasks.length - numTasks > 0) {
+        <span> · {{ tasks.length - numTasks }} done</span>
+      }
+    </p>
+    <ul class="tasks__list">
+      @for (task of tasks; track task) {
+        <li>
+          <app-task [task]="task"></app-task>
+        </li>
+      }
+    </ul>
+  } @else {
+    <div class="sl-empty">
+      <mat-icon>checklist</mat-icon>
+      <p class="sl-empty__title">No tasks yet</p>
+      <p>Note what still has to be done, so the next shift sees it.</p>
     </div>
   }
 </div>

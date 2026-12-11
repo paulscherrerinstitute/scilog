@@ -57,7 +57,8 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
 
   logbooks: Logbooks[][] = [];
   isLoaded: boolean;
-  private contentSize: Sizes = { width: 300, height: 400 };
+  private contentSize: Sizes = { width: 296, height: 176 };
+  private readonly gap = 12;
   private minPageSize = 20;
   private pageSize: number;
   private asked = 0;
@@ -97,6 +98,18 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     return this.contentSize.height;
   }
 
+  get columns() {
+    return this.groupSize ?? 1;
+  }
+
+  get isAddingMore() {
+    return this.isLoadingMore && this.asked > 0;
+  }
+
+  get isEmpty() {
+    return !!this.isLoaded && this.logbooks.length === 0;
+  }
+
   private setPageSize(pageSize: number) {
     const minSize = this.minPageSize;
     if (this.pageSize && this.pageSize % this.groupSize === 0) return;
@@ -105,7 +118,10 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   }
 
   private setGroupSize(containerSize: Sizes) {
-    const cols = Math.max(Math.round(containerSize.width / this.contentSize.width) - 1, 1);
+    const cols = Math.max(
+      Math.floor((containerSize.width + this.gap) / (this.contentSize.width + this.gap)),
+      1,
+    );
     const rows = Math.ceil(containerSize.height / this.contentSize.height);
     this.groupSize = cols;
     this.setPageSize(cols * rows * 2);

@@ -46,7 +46,7 @@ test('profile token copy uses the browser clipboard', async ({
     .getByRole('button')
     .filter({ has: page.locator('mat-icon', { hasText: /^content_copy$/ }) })
     .click();
-  await expect(page.getByText('Token copied to clipboard', { exact: true })).toBeVisible();
+  await expect(page.getByText('Token copied', { exact: true })).toBeVisible();
   if (browserName === 'chromium') {
     try {
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(book.token);

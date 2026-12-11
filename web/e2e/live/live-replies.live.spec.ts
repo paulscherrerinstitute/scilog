@@ -13,14 +13,14 @@ test('comments and quoted replies arrive in another open logbook', async ({ page
   const card = entryCard(page, entry.id);
 
   for (const action of [
-    { menu: 'Add comment', text: 'Live alignment comment' },
-    { menu: 'Reply', text: 'Live quoted alignment reply' },
+    { menu: 'Add comment', send: 'Add comment', text: 'Live alignment comment' },
+    { menu: 'Reply', send: 'Send reply', text: 'Live quoted alignment reply' },
   ]) {
     await card.getByRole('button', { name: 'Entry actions' }).first().click();
     await page.getByRole('menuitem', { name: action.menu, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: action.menu });
     await richTextEditor(dialog).replaceText(action.text);
-    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await dialog.getByRole('button', { name: action.send, exact: true }).click();
     await expect(observer.getByText(action.text, { exact: true })).toBeVisible();
   }
   await expect(observer.getByText(source, { exact: true })).toHaveCount(2);

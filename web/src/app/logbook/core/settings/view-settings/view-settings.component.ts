@@ -30,16 +30,13 @@ import { Logbooks } from '@model/logbooks';
 import { Views } from '@model/views';
 import { map, startWith } from 'rxjs/operators';
 import { LogbookDataService, ViewDataService } from '@shared/remote-data.service';
-import { MatSidenavContainer } from '@angular/material/sidenav';
 import { MatTabGroup, MatTab } from '@angular/material/tabs';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { AsyncPipe } from '@angular/common';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
-import { MatDivider } from '@angular/material/divider';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { MatIcon } from '@angular/material/icon';
-import { MatTooltip } from '@angular/material/tooltip';
 import { MatButton } from '@angular/material/button';
 import { ViewEditComponent } from './view-edit/view-edit.component';
 import {
@@ -53,9 +50,8 @@ import {
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-view-settings',
   templateUrl: './view-settings.component.html',
-  styleUrls: ['./view-settings.component.css'],
+  styleUrls: ['./view-settings.component.scss'],
   imports: [
-    MatSidenavContainer,
     MatTabGroup,
     MatTab,
     FormsModule,
@@ -65,7 +61,6 @@ import {
     MatInput,
     MatError,
     MatSlideToggle,
-    MatDivider,
     MatSelect,
     MatOption,
     MatAutocompleteTrigger,
@@ -75,7 +70,6 @@ import {
     MatIcon,
     MatChipRemove,
     MatChipInput,
-    MatTooltip,
     MatButton,
     ViewEditComponent,
     AsyncPipe,
@@ -198,11 +192,9 @@ export class ViewSettingsComponent implements OnInit {
   }
 
   selectLocation(id: any) {
-    console.log('locationId:', id.value);
     this.availLocations.forEach((loc) => {
       if (loc.id == id.value) {
         this.selectedLocation = loc;
-        console.log(this.selectedLocation);
       }
     });
   }
@@ -248,8 +240,6 @@ export class ViewSettingsComponent implements OnInit {
   }
 
   shareWithLogbookSlide() {
-    console.log('change');
-    console.log(this.viewFormGroup.get('shareWithLogbook'));
     if (this.viewFormGroup.get('shareWithLogbook').value) {
       this.viewFormGroup.get('ownerGroup').setValue(this.logbook.ownerGroup);
     } else {
@@ -269,7 +259,6 @@ export class ViewSettingsComponent implements OnInit {
   }
 
   async saveLogbook() {
-    console.log(this.viewFormGroup.get('shareWithLogbook'));
     let payload: Views = {
       name: this.viewFormGroup.get('name').value,
       location: this.viewFormGroup.get('location').value,
@@ -284,11 +273,8 @@ export class ViewSettingsComponent implements OnInit {
       payload.parentId = this.logbook.id;
     }
     let data = await this.viewDataService.postView(payload);
-    console.log(payload);
-    console.log(data);
-    console.log(this.viewService.view);
     this.showSaveMessage = true;
-    this.saveMessage = 'Saved successfully';
+    this.saveMessage = 'View saved';
     setTimeout(() => {
       this.showSaveMessage = false;
     }, 5000);

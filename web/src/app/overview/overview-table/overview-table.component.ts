@@ -29,13 +29,17 @@ import { WidgetItemConfig } from '../../core/model/config';
 import { LogbookDataService } from '../../core/remote-data.service';
 import { Router } from '@angular/router';
 import { ActionsMenuComponent } from '../actions-menu/actions-menu.component';
-import { DatePipe } from '@angular/common';
+import { MatTooltip } from '@angular/material/tooltip';
+import { BrandMarkComponent } from 'src/app/core/brand/brand-mark.component';
+import { CalendarDatePipe, FullDateTimePipe, TimeAgoPipe } from 'src/app/core/format/when.pipe';
+import { toneOf } from 'src/app/core/format/people';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview-table',
   templateUrl: './overview-table.component.html',
   styleUrls: ['./overview-table.component.scss'],
+  host: { '[class.is-empty]': 'isEmpty' },
   imports: [
     MatTable,
     MatSort,
@@ -53,7 +57,11 @@ import { DatePipe } from '@angular/common';
     MatRowDef,
     MatRow,
     MatPaginator,
-    DatePipe,
+    MatTooltip,
+    BrandMarkComponent,
+    TimeAgoPipe,
+    CalendarDatePipe,
+    FullDateTimePipe,
   ],
 })
 export class OverviewTableComponent implements OnInit, AfterViewInit {
@@ -68,12 +76,12 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   dataSource: MatTableDataSource<Logbooks>;
   totalItems: number;
   displayedColumns = [
+    'thumbnail',
     'name',
     'description',
     'ownerGroup',
     'touchedAt',
     'createdAt',
-    'thumbnail',
     'actions',
   ];
   private _config: WidgetItemConfig;
@@ -134,6 +142,14 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
 
   openLogbook(row: string) {
     this.router.navigateByUrl(`/logbooks/${encodeURIComponent(row)}/dashboard`);
+  }
+
+  get isEmpty() {
+    return !!this.isLoaded && !this.dataSource?.data?.length;
+  }
+
+  toneFor(logbook: Logbooks) {
+    return toneOf(logbook?.id ?? logbook?.name);
   }
 
   drop(event: CdkDragDrop<string[]>) {

@@ -36,10 +36,9 @@ import { Views } from '@model/views';
 import { map, startWith } from 'rxjs/operators';
 import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-validators';
 import { ViewDataService } from '@shared/remote-data.service';
-import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
+import { MatFormField, MatLabel, MatError, MatHint } from '@angular/material/form-field';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { AsyncPipe } from '@angular/common';
-import { MatDivider } from '@angular/material/divider';
 import { MatInput } from '@angular/material/input';
 import { MatIcon } from '@angular/material/icon';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
@@ -49,15 +48,15 @@ import { MatButton } from '@angular/material/button';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-view-edit',
   templateUrl: './view-edit.component.html',
-  styleUrls: ['./view-edit.component.css'],
+  styleUrls: ['./view-edit.component.scss'],
   imports: [
     FormsModule,
     ReactiveFormsModule,
     MatFormField,
     MatLabel,
+    MatHint,
     MatSelect,
     MatOption,
-    MatDivider,
     MatInput,
     MatError,
     MatAutocompleteTrigger,
@@ -153,11 +152,9 @@ export class ViewEditComponent implements OnInit {
   }
 
   selectLocation(id: any) {
-    console.log('locationId:', id.value);
     this.availLocations.forEach((loc) => {
       if (loc.id == id.value) {
         this.selectedLocation = loc;
-        console.log(this.selectedLocation);
       }
     });
   }
@@ -194,7 +191,6 @@ export class ViewEditComponent implements OnInit {
   }
 
   private _filter(value: string): string[] {
-    console.log(value);
     const filterValue = value.toLowerCase();
 
     return this.accessGroupsAvail.filter(
@@ -203,7 +199,6 @@ export class ViewEditComponent implements OnInit {
   }
 
   selectView(id: any) {
-    console.log(id);
     this.views.forEach((view) => {
       if (view.id == id.value) {
         this.selectedView = view;
@@ -244,7 +239,6 @@ export class ViewEditComponent implements OnInit {
   }
 
   async saveLogbook() {
-    console.log(this.editFormGroup.get('shareWithLogbook'));
     let payload: Views = {
       name: this.editFormGroup.get('name').value,
       location: this.editFormGroup.get('location').value,
@@ -259,11 +253,9 @@ export class ViewEditComponent implements OnInit {
       payload.parentId = this.logbook.id;
     }
 
-    let data = await this.viewDataService.patchView(payload, this.currentView.id);
-    console.log(payload);
-    console.log(data);
+    await this.viewDataService.patchView(payload, this.currentView.id);
     this.showSaveMessage = true;
-    this.saveMessage = 'Saved successfully';
+    this.saveMessage = 'Changes saved';
     setTimeout(() => {
       this.showSaveMessage = false;
     }, 5000);

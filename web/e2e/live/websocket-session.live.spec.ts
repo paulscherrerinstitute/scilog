@@ -116,10 +116,8 @@ test('one admin session socket isolates restricted entries and survives widget r
   ).toHaveCount(0);
   page.once('dialog', (dialog) => dialog.accept());
   await page
-    .locator('mat-sidenav button')
-    .filter({
-      has: page.locator('mat-icon', { hasText: /^arrow_back$/ }),
-    })
+    .getByRole('navigation', { name: 'Logbook sections' })
+    .getByRole('link', { name: 'Logbooks', exact: true })
     .click();
   await expect(page).toHaveURL(/\/overview$/);
   await expect.poll(() => active.size).toBe(0);
@@ -150,7 +148,7 @@ test('logout closes the session connection', async ({ browser, book }) => {
       await route.continue();
     });
     await page.getByRole('button', { name: 'Account', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Logout', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
     await expect(page).toHaveURL(/\/login/);
     await expect.poll(() => sockets.every((socket) => socket.isClosed())).toBe(true);
     expect(await page.evaluate(() => localStorage.getItem('id_token'))).toBeNull();

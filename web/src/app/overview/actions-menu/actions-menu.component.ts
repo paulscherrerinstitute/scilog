@@ -12,13 +12,14 @@ import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
+import { MatDivider } from '@angular/material/divider';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-actions-menu',
   templateUrl: './actions-menu.component.html',
   providers: [IsAllowedService],
-  imports: [MatIconButton, MatMenuTrigger, MatTooltip, MatIcon, MatMenu, MatMenuItem],
+  imports: [MatIconButton, MatMenuTrigger, MatTooltip, MatIcon, MatMenu, MatMenuItem, MatDivider],
 })
 export class ActionsMenuComponent implements OnInit {
   @Input() logbook: Logbooks;
