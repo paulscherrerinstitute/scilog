@@ -32,6 +32,7 @@ export class SettingsComponent implements OnInit {
 
   close() {
     this.dialogRef.close();
+    this.router.navigate([{ outlets: { settings: null } }], { replaceUrl: true });
   }
 
   applyChanges($event) {

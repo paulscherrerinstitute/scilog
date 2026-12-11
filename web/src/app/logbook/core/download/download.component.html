@@ -1,10 +1,15 @@
 <main class="download">
   <div class="sl-empty">
-    <mat-icon>download</mat-icon>
-    <p class="sl-empty__title">Your download is starting</p>
-    <p>
-      File <span class="sl-id">{{ route.snapshot.params.fileId }}</span>
-    </p>
+    <mat-icon>{{ failed ? 'error' : 'download' }}</mat-icon>
+    @if (failed) {
+      <p class="sl-empty__title">The file could not be downloaded</p>
+      <p>It may have been removed, or you may not have access to it.</p>
+    } @else {
+      <p class="sl-empty__title">Your download is starting</p>
+      <p>
+        File <span class="sl-id">{{ route.snapshot.params.fileId }}</span>
+      </p>
+    }
     <a mat-stroked-button routerLink="/overview">Go to your logbooks</a>
   </div>
   <a class="download-link" hidden #downloadLink></a>

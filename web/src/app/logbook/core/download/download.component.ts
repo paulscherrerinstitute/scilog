@@ -13,6 +13,7 @@ import { LogbookItemDataService } from '@shared/remote-data.service';
 })
 export class DownloadComponent implements OnInit {
   @ViewChild('downloadLink') private downloadLink: ElementRef;
+  failed = false;
 
   constructor(
     public route: ActivatedRoute,
@@ -24,11 +25,12 @@ export class DownloadComponent implements OnInit {
   }
 
   async exportData() {
-    let fileSnippet = await this.logbookItemDataService.getFilesnippet(
-      this.route.snapshot.params.fileId,
-    );
-    const blob = await this.logbookItemDataService.getImage(this.route.snapshot.params.fileId);
-    if (typeof blob != undefined && blob != null) {
+    try {
+      let fileSnippet = await this.logbookItemDataService.getFilesnippet(
+        this.route.snapshot.params.fileId,
+      );
+      const blob = await this.logbookItemDataService.getImage(this.route.snapshot.params.fileId);
+      if (blob == null) throw new Error('The server sent no file');
       const url = window.URL.createObjectURL(blob);
       const link = this.downloadLink.nativeElement;
       link.href = url;
@@ -36,6 +38,9 @@ export class DownloadComponent implements OnInit {
       link.click();
 
       window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Download failed', error);
+      this.failed = true;
     }
   }
 }
