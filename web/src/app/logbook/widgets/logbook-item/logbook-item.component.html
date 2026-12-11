@@ -67,6 +67,10 @@
       <div
         #editor
         class="composer sl-editor"
+        [class.composer--rest]="composerRests()"
+        (pointerdown)="wakeComposer()"
+        (keydown)="onComposerKey($event)"
+        (focusout)="restComposer()"
         (appResized)="onResized()"
         (appSendShortcut)="addContent()"
       >

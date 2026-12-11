@@ -1461,6 +1461,56 @@ describe('LogbookItemComponent', () => {
     expect(submit.mock.lastCall[0].tags).toEqual(['shift', 'beamtime']);
   });
 
+  describe('the box for a new entry', () => {
+    const box = (): HTMLElement => fixture.nativeElement.querySelector('.composer');
+    const draft = (text: string) =>
+      (component.editorContentRef = { editorInstance: { getData: () => text } } as any);
+
+    afterEach(() => vi.useRealTimers());
+
+    it('hides the editor tools until the box is used', () => {
+      expect(box().classList).toContain('composer--rest');
+      box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      fixture.detectChanges();
+      expect(box().classList).toContain('composer--rest');
+      box().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      fixture.detectChanges();
+      expect(box().classList).not.toContain('composer--rest');
+    });
+
+    it('hides the tools again when the cursor leaves an empty box', async () => {
+      vi.useFakeTimers();
+      draft('');
+      component.wakeComposer();
+      box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+      fixture.detectChanges();
+      expect(box().classList).toContain('composer--rest');
+    });
+
+    it('keeps the tools when the box is used again before they are hidden', async () => {
+      vi.useFakeTimers();
+      draft('');
+      component.wakeComposer();
+      box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(100);
+      box().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+      fixture.detectChanges();
+      expect(box().classList).not.toContain('composer--rest');
+    });
+
+    it('keeps the tools while the box holds a draft', async () => {
+      vi.useFakeTimers();
+      draft('<p>Beam is back</p>');
+      component.wakeComposer();
+      box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+      fixture.detectChanges();
+      expect(box().classList).not.toContain('composer--rest');
+    });
+  });
+
   it('should scrollToElement', async () => {
     const _id = '123';
     const config = { general: { title: 'Logbook view' } };

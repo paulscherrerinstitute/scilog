@@ -116,6 +116,10 @@
   border-top: 1px solid var(--sl-border);
 }
 
+.composer--rest .composer__foot {
+  border-top-color: transparent;
+}
+
 .composer__tags {
   flex: 1 1 auto;
   min-width: 0;
