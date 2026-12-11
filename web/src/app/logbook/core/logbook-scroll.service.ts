@@ -17,7 +17,6 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
   isLoadedSubject: Subject<void> = new Subject();
   subscriptions: Subscription[] = [];
   containerRef: ElementRef = null;
-  scrollToEnd = false;
   targetPosition = null;
 
   constructor(private logbookItemDataService: LogbookItemDataService) {

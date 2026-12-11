@@ -12,6 +12,8 @@ import {
   AfterViewInit,
   OnDestroy,
   ChangeDetectionStrategy,
+  NgZone,
+  inject,
 } from '@angular/core';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
@@ -23,14 +25,23 @@ import { v4 as uuid } from 'uuid';
 import { Basesnippets, Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { Subject, Subscription, BehaviorSubject, concatMap, merge, catchError, EMPTY } from 'rxjs';
+import {
+  Subject,
+  Subscription,
+  BehaviorSubject,
+  concatMap,
+  merge,
+  catchError,
+  EMPTY,
+  fromEvent,
+} from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
 import { ClassicEditor } from '@shared/ckeditor/editor';
 import { CK5ImageUploadAdapter } from '@shared/ckeditor/ck5-image-upload-adapter';
 import { entryContentFromEditorHtml } from '../../../entries/entry-content';
 import { UserPreferencesService } from '@shared/user-preferences.service';
-import { debounceTime } from 'rxjs/operators';
+import { debounceTime, filter, take } from 'rxjs/operators';
 import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { LogbookItemDataService, QuoteNotSavedError } from '@shared/remote-data.service';
 import { Hotkeys } from '@shared/hotkeys.service';
@@ -53,6 +64,8 @@ import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
+
+const READER_SCROLL_MS = 800;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -122,7 +135,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   renderedHeights: number[] = [];
   editorClassRef: any = null;
 
-  autoScrollFraction = 0.4; // fraction of viewport height (==clientHeight) in which auto scrolling is enabled
   messagesEnabled = false;
   searchObservable: BehaviorSubject<number> = null;
   isLightMode = false;
@@ -133,12 +145,17 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   showSearch = false;
   showSearchExpanded = false;
 
-  forceScrollToEnd = false;
-
   logbookCount = 0;
   isDescending: boolean;
 
+  private pinnedToEnd = true;
+  private readerIntent = 0;
   readonly sendHint = `Send · ${sendKeysLabel()}`;
+  private pinQueued = false;
+  private readonly zone = inject(NgZone);
+  private readerPresses = false;
+  private readerScrollsUntil = 0;
+  private lastScrollTop = 0;
 
   @ViewChildren(SnippetComponent) childSnippets: QueryList<SnippetComponent>;
 
@@ -227,7 +244,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private searchJumpRequest = 0;
-  private staysAtEnd = false;
 
   private scrollToElement() {
     this.subscriptions.push(
@@ -239,19 +255,33 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
           return;
         }
 
-        this.staysAtEnd = false;
-        this.logbookScrollService.clearSearchAnchor();
-        const index = await this.logbookItemDataService.getIndex(id, config);
-        if (request !== this.searchJumpRequest || !(index >= 0)) return;
-        await this.goToSnippetIndex(index, () => request === this.searchJumpRequest);
-        if (request === this.searchJumpRequest) {
-          await this.logbookScrollService.anchorSearchResult(id);
-        }
+        await this.jumpToEntry(id, config, request);
       }),
     );
   }
 
   private viewInitialization = 0;
+  private async jumpToEntry(
+    id: string,
+    config: WidgetItemConfig,
+    request = ++this.searchJumpRequest,
+  ): Promise<boolean | null> {
+    this.logbookScrollService.clearSearchAnchor();
+    ++this.readerIntent;
+    const pinnedBefore = this.pinnedToEnd;
+    this.pinnedToEnd = false;
+    const index = await this.logbookItemDataService.getIndex(id, config);
+    if (request !== this.searchJumpRequest) return null;
+    if (!(index >= 0)) {
+      this.pinnedToEnd = pinnedBefore;
+      return false;
+    }
+    await this.goToSnippetIndex(index, () => request === this.searchJumpRequest);
+    if (request === this.searchJumpRequest) {
+      await this.logbookScrollService.anchorSearchResult(id);
+    }
+    return true;
+  }
 
   updateViewSubscription() {
     ++this.viewInitialization;
@@ -265,10 +295,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       if (config != null) {
         this.clearPendingSubsnippets();
         ++this.searchJumpRequest;
+        ++this.readerIntent;
         this.logbookScrollService.clearSearchAnchor();
         this.config = config[this.configIndex].config;
         this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
-        this.staysAtEnd = !this.isDescending;
+        this.pinnedToEnd = !this.isDescending;
         this.targetId = this.config.filter.targetId;
         this.isReadOnly = this.config.general.readonly;
         const currentConfig = this.config;
@@ -280,6 +311,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!isCurrent()) return;
         this.logbookCount = count;
         this.logbookScrollService.containerRef = this.snippetContainerRef;
+        this.keepPinned();
         // console.log(res)
         this.startNotificationManager();
       }
@@ -452,60 +484,21 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                 case 'paragraph':
                   // pos = this.insertIntoSortedArray(notification.content);
                   // console.log(pos);
-                  console.log(notification.content);
-                  let _descending = this.isDescending;
-                  const firstOrder = this.snippetAtFeedEnd('first').snippet.defaultOrder;
-                  const lastOrder = this.snippetAtFeedEnd('last').snippet.defaultOrder;
-                  let _bof = _descending
-                    ? notification.content.defaultOrder > firstOrder
-                    : notification.content.defaultOrder < firstOrder;
-                  let _eof = _descending
-                    ? notification.content.defaultOrder < lastOrder
-                    : notification.content.defaultOrder > lastOrder;
-                  if (this.logbookScrollService.isBOF && _bof) {
-                    console.log('prepending to BOF');
-                    await this.logbookScrollService.prependToBOF(notification.content);
-                    // let autoScrollEnabled = ((this.snippetContainerRef.nativeElement.scrollHeight - this.snippetContainerRef.nativeElement.scrollTop - this.snippetContainerRef.nativeElement.clientHeight < this.autoScrollFraction*this.snippetContainerRef.nativeElement.clientHeight))? true: false;
-                    if (true) {
-                      setTimeout(() => {
-                        this.snippetContainerRef.nativeElement.scrollTop = 0;
-                      }, 50);
-                    }
-                  } else if (this.logbookScrollService.isEOF && _eof) {
-                    console.log('appending to EOF');
-                    console.log(notification.content);
-                    await this.logbookScrollService.appendToEOF(notification.content);
-                    let autoScrollEnabled = this.isAt('end', this.autoScrollFraction, 0);
-                    console.log('autoscroll: ', autoScrollEnabled);
-                    if (autoScrollEnabled || this.forceScrollToEnd) {
-                      console.log('scheduling scrolling to EOF');
-                      this.logbookScrollService.scrollToEnd = true;
-                      // await this.logbookScrollService.isLoaded$;
-                      setTimeout(() => {
-                        console.log('scrolling to EOF');
-                        this.scrollWindowTo('end');
-                      }, 50);
-                    }
-                  } else {
-                    const comesNext = ({ defaultOrder }: Basesnippets) =>
-                      _descending
-                        ? defaultOrder < notification.content.defaultOrder
-                        : defaultOrder > notification.content.defaultOrder;
-                    if (this.forceScrollToEnd) {
-                      console.log('scrolling to new item');
-                      await this.scrollTo('end');
-                    } else if (!_bof && comesNext(this.snippetAtFeedEnd('last').snippet)) {
-                      await this.logbookScrollService.insertBefore(
-                        notification.content,
-                        comesNext,
-                        _descending,
-                      );
-                    } else if (_bof) {
-                      await this.logbookScrollService.prependToBOF(notification.content);
-                    } else {
-                      await this.logbookScrollService.appendToEOF(notification.content);
-                    }
-                  }
+                  const entry = notification.content;
+                  const list = this.logbookScrollService;
+                  const descending = this.isDescending;
+                  const comesNext = ({ defaultOrder }: Basesnippets) =>
+                    descending
+                      ? defaultOrder < entry.defaultOrder
+                      : defaultOrder > entry.defaultOrder;
+                  const goesFirst = comesNext(this.snippetAtFeedEnd('first').snippet);
+                  const goesLast = !comesNext(this.snippetAtFeedEnd('last').snippet);
+                  const atTop = list.isBOF && this.snippetContainerRef.nativeElement.scrollTop < 48;
+                  let adding: Promise<void>;
+                  if (goesFirst) adding = list.prependToBOF(entry);
+                  else if (goesLast) adding = list.appendToEOF(entry);
+                  else adding = list.insertBefore(entry, comesNext, descending);
+                  await this.follow(adding, atTop);
                   break;
 
                 default:
@@ -524,6 +517,22 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         break;
       default:
         break;
+    }
+  }
+
+  private async follow(adding: Promise<void>, atTop: boolean) {
+    const intent = this.readerIntent;
+    // From here on the list moves the feed, until the reader does something again.
+    if (this.pinnedToEnd) this.readerScrollsUntil = 0;
+    await adding;
+    const follows = this.isDescending
+      ? atTop && intent === this.readerIntent
+      : this.pinnedToEnd && this.logbookScrollService.isEOF;
+    if (follows) {
+      this.scrollWindowTo(this.isDescending ? 'start' : 'end');
+    } else {
+      // The list moved the feed to make room, not the reader.
+      this.lastScrollTop = this.snippetContainerRef.nativeElement.scrollTop;
     }
   }
 
@@ -557,7 +566,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     const request = this.searchJumpRequest;
     let positionIndex = 0;
     if (position === 'end') {
-      this.forceScrollToEnd = false;
       positionIndex = (await this.logbookItemDataService.getCount(this.config)).count - 1;
     }
     if (request !== this.searchJumpRequest) return;
@@ -572,8 +580,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private scrollWindowTo(position: 'end' | 'start') {
-    this.snippetContainerRef.nativeElement.scrollTop =
-      position === 'end' ? this.snippetContainerRef.nativeElement.scrollHeight : 0;
+    const feed: HTMLElement = this.snippetContainerRef.nativeElement;
+    feed.scrollTop = position === 'end' ? feed.scrollHeight : 0;
+    this.lastScrollTop = feed.scrollTop;
   }
 
   private updateSnippetValues(content: Basesnippets, snippet: Basesnippets) {
@@ -610,20 +619,21 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         : this.logbookItemDataService.uploadParagraph(payload);
     }
     this.sending++;
-    Promise.resolve(upload).then(
+    this.modifiedMetadata = false;
+    return Promise.resolve(upload).then(
       () => {
         this.sending--;
         this.savedWithoutQuote.delete(msg);
+        return true;
       },
       (error) => {
         this.sending--;
         console.error('The entry could not be sent', error);
         if (error instanceof QuoteNotSavedError) this.savedWithoutQuote.set(msg, error.entryId);
         if (msg.snippetType !== 'edit') this.failedEntries = [...this.failedEntries, msg];
+        return false;
       },
     );
-
-    this.modifiedMetadata = false;
   }
 
   _prepareEditPostPayload(
@@ -888,6 +898,54 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       '--feed-scrollbar',
       `${Math.max(scrollbar, 0)}px`,
     );
+    this.keepPinned();
+  }
+
+  onFeedScroll() {
+    const feed: HTMLElement | undefined = this.snippetContainerRef?.nativeElement;
+    if (!feed) return;
+    const now = performance.now();
+    const moved = feed.scrollTop - this.lastScrollTop;
+    this.lastScrollTop = feed.scrollTop;
+    const leaves = this.isDescending ? moved > 0 : moved < 0;
+    // Away from the newest entry and yet at it: the list got shorter, or it bounces back (Safari).
+    const byItself = leaves && this.isAt(this.isDescending ? 'start' : 'end');
+    const reader =
+      moved !== 0 && !byItself && (this.readerPresses || now < this.readerScrollsUntil);
+    if (!reader) return;
+    this.readerScrollsUntil = now + READER_SCROLL_MS;
+    if (this.isDescending) {
+      if (leaves) this.stopFollowing();
+    } else if (leaves || feed.scrollHeight - feed.clientHeight - feed.scrollTop >= 48) {
+      this.stopFollowing();
+    } else if (this.logbookScrollService.datasource?.adapter?.eof) {
+      this.pinnedToEnd = true;
+    }
+  }
+
+  private stopFollowing() {
+    this.pinnedToEnd = false;
+    ++this.readerIntent;
+  }
+
+  onEntryResized() {
+    this.logbookScrollService.onEntryResized();
+    this.keepPinned();
+  }
+
+  private keepPinned() {
+    if (!this.pinnedToEnd || this.isDescending) return;
+    if (!this.logbookScrollService.datasource?.adapter?.eof) return;
+    if (!this.snippetContainerRef?.nativeElement) return;
+    this.scrollWindowTo('end');
+    if (this.pinQueued) return;
+    this.pinQueued = true;
+    requestAnimationFrame(() => {
+      this.pinQueued = false;
+      if (this.destroyed || !this.pinnedToEnd || !this.snippetContainerRef?.nativeElement) return;
+      if (!this.logbookScrollService.datasource?.adapter?.eof) return;
+      this.scrollWindowTo('end');
+    });
   }
 
   get audience(): string[] {
@@ -998,43 +1056,73 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
+  onReaderInput() {
+    this.cancelSearchJump();
+    this.readerScrollsUntil = performance.now() + READER_SCROLL_MS;
+  }
+
+  onReaderPress({ pointerType, target }: PointerEvent) {
+    this.onReaderInput();
+    this.readerPresses = true;
+    const released =
+      pointerType === 'touch'
+        ? // Only the entry a finger was put on hears that it is lifted, even once that entry is gone.
+          merge(fromEvent(target, 'touchend'), fromEvent(target, 'touchcancel'))
+        : merge(
+            fromEvent(window, 'pointerup'),
+            fromEvent(window, 'pointercancel'),
+            // A context menu can keep the pointerup to itself.
+            fromEvent(window, 'pointermove').pipe(filter((event: PointerEvent) => !event.buttons)),
+          );
+    this.zone.runOutsideAngular(() =>
+      released.pipe(take(1)).subscribe(({ type }) => {
+        this.readerPresses = false;
+        if (type === 'pointercancel') this.onReaderInput();
+      }),
+    );
+  }
+
   cancelSearchJump() {
     ++this.searchJumpRequest;
-    this.staysAtEnd = false;
     this.logbookScrollService.clearSearchAnchor();
   }
 
-  onEntryResized() {
-    this.logbookScrollService.onEntryResized();
-    if (this.staysAtEnd && this.logbookScrollService.isEOF) this.scrollWindowTo('end');
+  scrollOnClickTo(position: 'end' | 'start') {
+    ++this.readerIntent;
+    this.moveToFeedEnd(position);
   }
 
-  scrollOnClickTo(position: 'end' | 'start') {
+  private moveToFeedEnd(position: 'end' | 'start') {
     this.cancelSearchJump();
-    this.staysAtEnd = position === 'end' && !this.isDescending;
+    this.pinnedToEnd = position === 'end' && !this.isDescending;
     const scrollServicePosition = position === 'end' ? 'isEOF' : 'isBOF';
     if (this.logbookScrollService[scrollServicePosition]) this.scrollWindowTo(position);
     else this.scrollTo(position);
   }
 
   addContent(isMessage = false) {
-    this.forceScrollToEnd = true;
     this.tagEditorRef?.addTyped();
     const content = entryContentFromEditorHtml(
       this.editorContentRef.editorInstance.getData(),
       this.editorContentRef.editorInstance.fileAttachments,
       document.baseURI,
     );
+    if (content == null) return;
 
-    if (content != null) {
-      const notification: ChangeStreamNotification = { ...content, linkType: LinkType.PARAGRAPH };
-      notification.parentId = this.targetId;
-      notification.isMessage = isMessage;
-      notification.tags = this.tagEditorRef.tag.map((tag) => tag.name);
+    const notification: ChangeStreamNotification = { ...content, linkType: LinkType.PARAGRAPH };
+    notification.parentId = this.targetId;
+    notification.isMessage = isMessage;
+    notification.tags = this.tagEditorRef.tag.map((tag) => tag.name);
 
-      this.submitContent(notification);
-      this.editorContentRef.editorInstance.setData('');
-    }
+    const intent = this.readerIntent;
+    const config = this.config;
+    this.submitContent(notification).then((saved) => {
+      if (!saved || this.destroyed || this.config !== config || intent !== this.readerIntent) {
+        return;
+      }
+      this.moveToFeedEnd(this.isDescending ? 'start' : 'end');
+    });
+    this.editorContentRef.editorInstance.setData('');
   }
 
   snippetIsLoading(status: boolean, id: string) {
