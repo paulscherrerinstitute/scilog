@@ -11,6 +11,8 @@
     [class.is-active]="section === 'profileSettings'"
     [attr.aria-current]="section === 'profileSettings' ? 'page' : null"
     [routerLink]="[{ outlets: { settings: ['profileSettings'] } }]"
+    queryParamsHandling="preserve"
+    replaceUrl
   >
     <mat-icon>account_circle</mat-icon>
     <span>Profile</span>
@@ -20,6 +22,8 @@
     [class.is-active]="section === 'viewSettings'"
     [attr.aria-current]="section === 'viewSettings' ? 'page' : null"
     [routerLink]="[{ outlets: { settings: ['viewSettings'] } }]"
+    queryParamsHandling="preserve"
+    replaceUrl
   >
     <mat-icon>preview</mat-icon>
     <span>Views</span>

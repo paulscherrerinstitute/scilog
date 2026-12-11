@@ -76,4 +76,17 @@ describe('DownloadComponent', () => {
     expect(next.observed).toBe(false);
     expect(service.getImage$).not.toHaveBeenCalled();
   });
+
+  it('says the download failed when the server sends no file', async () => {
+    service.getImage$.mockReturnValueOnce(of(null));
+    const fixture = TestBed.createComponent(DownloadComponent);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain(
+      'could not be downloaded',
+    );
+    expect(fixture.nativeElement.textContent).toContain('It may have been removed');
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+  });
 });

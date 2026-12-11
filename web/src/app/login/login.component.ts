@@ -77,29 +77,33 @@ export class LoginComponent implements OnInit {
 
   async login(): Promise<void> {
     const val = this.form.value;
-    if (val.email && val.password && !this.signingIn()) {
-      this.signingIn.set(true);
-      try {
-        const result = await firstValueFrom(
-          this.authService.login(val.email, val.password).pipe(takeUntilDestroyed(this.destroyRef)),
-          { defaultValue: null },
-        );
-        if (result && !this.destroyRef.destroyed) this.returnToPage();
-      } catch (error) {
-        switch (error.statusText) {
-          case 'Unknown Error':
-            this.loginMessage.set('Sign-in failed: the server cannot be reached.');
-            return;
-          case 'Unauthorized':
-            this.loginMessage.set('User name or password is not correct.');
-            return;
-          default:
-            this.loginMessage.set('Sign-in failed. Try again in a moment.');
-            return;
-        }
-      } finally {
-        this.signingIn.set(false);
+    if (this.signingIn()) return;
+    if (!val.email || !val.password) {
+      this.loginMessage.set('Enter your user name and your password.');
+      return;
+    }
+    this.signingIn.set(true);
+    this.loginMessage.set(' ');
+    try {
+      const result = await firstValueFrom(
+        this.authService.login(val.email, val.password).pipe(takeUntilDestroyed(this.destroyRef)),
+        { defaultValue: null },
+      );
+      if (result && !this.destroyRef.destroyed) this.returnToPage();
+    } catch (error) {
+      switch (error.statusText) {
+        case 'Unknown Error':
+          this.loginMessage.set('Sign-in failed: the server cannot be reached.');
+          return;
+        case 'Unauthorized':
+          this.loginMessage.set('User name or password is not correct.');
+          return;
+        default:
+          this.loginMessage.set('Sign-in failed. Try again in a moment.');
+          return;
       }
+    } finally {
+      this.signingIn.set(false);
     }
   }
 

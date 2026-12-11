@@ -174,6 +174,7 @@ describe('SnippetComponent', () => {
       expect(open).toHaveBeenCalledTimes(1);
       expect(open).toHaveBeenCalledWith(AddContentComponent, {
         autoFocus: true,
+        disableClose: true,
         closeOnNavigation: false,
         data: {
           snippet: {
@@ -227,6 +228,17 @@ describe('SnippetComponent', () => {
     fixture.componentRef.setInput('entry', snippetMock);
     await lookup;
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps the edit, reply and quote dialogs open on Escape or a click beside them', async () => {
+    fixture.componentRef.setInput('entry', { ...snippetMock, linkType: LinkType.PARAGRAPH });
+    fixture.detectChanges();
+    const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+    component.editSnippet();
+    component.addComment();
+    await component.addCitation();
+    expect(open).toHaveBeenCalledTimes(3);
+    for (const call of open.mock.calls) expect(call[1].disableClose).toBe(true);
   });
 
   it('passes the originating widget and rendered content to the editor', () => {
