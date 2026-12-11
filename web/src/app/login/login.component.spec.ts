@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
 import { RouterTestingModule } from '@angular/router/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { from, of } from 'rxjs';
 import { AuthService } from '@shared/auth-services/auth.service';
 import { AppConfigService, Oauth2Endpoint } from '../app-config.service';
 
@@ -112,6 +112,20 @@ describe('LoginComponent return address', () => {
     component.form.setValue({ email: 'a@b', password: 'secret' });
     await component.login();
   }
+
+  it('signs in once when the button is pressed again while signing in', async () => {
+    let answer: (value: { token: string }) => void;
+    authService.login.mockReturnValue(
+      from(new Promise<{ token: string }>((resolve) => (answer = resolve))),
+    );
+    const component = createComponent({});
+    component.form.setValue({ email: 'a@b', password: 'secret' });
+    const first = component.login();
+    await component.login();
+    answer({ token: 'a-token' });
+    await first;
+    expect(authService.login).toHaveBeenCalledTimes(1);
+  });
 
   it('goes to the return address after a password login', async () => {
     await loginWithPassword({ returnUrl: '/logbooks/1/dashboard' });

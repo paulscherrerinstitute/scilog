@@ -42,4 +42,11 @@ describe('SettingsComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('closes without leaving a page that Back would open again', () => {
+    TestBed.inject(MatDialogRef).close = vi.fn();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    component.close();
+    expect(navigate).toHaveBeenCalledWith([{ outlets: { settings: null } }], { replaceUrl: true });
+  });
 });

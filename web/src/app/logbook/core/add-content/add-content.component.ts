@@ -294,7 +294,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
 
   onChange({ editor }: ChangeEvent) {
     if (!editor) return;
-    localStorage.setItem(`${this.message.id}_message`, editor.getData());
+    if (this.message?.id) localStorage.setItem(`${this.message.id}_message`, editor.getData());
     this.contentChanged = true;
   }
 
@@ -376,7 +376,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
   updateTags(tags: string[]) {
     this.tag = tags;
     this.contentChanged = true;
-    localStorage.setItem(`${this.message.id}_tags`, JSON.stringify(tags));
+    if (this.message?.id) localStorage.setItem(`${this.message.id}_tags`, JSON.stringify(tags));
     this.changeChain();
   }
 

@@ -282,6 +282,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
         isPrivate: this.snippet.isPrivate,
       },
     };
+    dialogConfig.disableClose = true;
     const dialogRef = this.dialog.open(AddContentComponent, dialogConfig);
     this._editDialog = dialogRef;
   }
@@ -394,7 +395,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   openAddContentComponent(dialogConfig: MatDialogConfig) {
-    this.dialog.open(AddContentComponent, dialogConfig);
+    this.dialog.open(AddContentComponent, { ...dialogConfig, disableClose: true });
   }
 
   setElementLoading($event) {
