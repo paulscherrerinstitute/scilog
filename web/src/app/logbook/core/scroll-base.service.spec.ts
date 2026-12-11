@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ScrollBaseService } from './scroll-base.service';
 import { IDatasource } from 'ngx-ui-scroll';
 import { Subject } from 'rxjs';
+import { WidgetItemConfig } from '@model/config';
 
 class StartsAt extends ScrollBaseService {
   constructor(private readonly start: number) {
@@ -38,6 +39,8 @@ class StartsLater extends ScrollBaseService {
     return Promise.resolve([{ id: `entry ${index}` }]) as never;
   }
 }
+
+const LIST_START_WAIT = 2000;
 
 const page = (list: ScrollBaseService, index: number) =>
   (list.datasource.get as (index: number, count: number) => Promise<unknown[]>)(index, 50);
@@ -234,13 +237,22 @@ describe('ScrollBaseService', () => {
 
     const listOn = (list: ScrollBaseService, running = false) => {
       init$ = new Subject();
+      const tell = init$.next.bind(init$);
+      init$.next = (started: boolean) => {
+        adapter.init = started;
+        tell(started);
+      };
       adapter = {
         init: running,
         init$,
         reload: vi.fn().mockResolvedValue(undefined),
-        reset: vi.fn().mockResolvedValue(undefined),
+        reset: vi.fn().mockImplementation(async (to: IDatasource) => {
+          if (adapter.init && to)
+            Object.assign(list.datasource, { get: to.get, settings: to.settings });
+        }),
       };
       list.datasource = { adapter } as unknown as IDatasource;
+      list['shown'] = { config: null, startIndex: 0 };
     };
     const lastStart = () => adapter.reset.mock.lastCall[0].settings.startIndex;
 
@@ -310,9 +322,69 @@ describe('ScrollBaseService', () => {
       await vi.advanceTimersByTimeAsync(1999);
       expect(ready).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
-      expect(lastStart()).toBe(451);
       expect(ready).toBe(true);
+    });
+
+    it('is handed over when the list starts after it stopped waiting', async () => {
+      const list = new StartsAt(451);
+      listOn(list);
+      void list.initialize(null);
+      await vi.advanceTimersByTimeAsync(LIST_START_WAIT);
+      const resets = adapter.reset.mock.calls.length;
+      const reloads = adapter.reload.mock.calls.length;
+
+      init$.next(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(adapter.reset.mock.calls.length).toBe(resets + 1);
+      expect(lastStart()).toBe(451);
+      expect(adapter.reload.mock.calls.length).toBe(reloads + 1);
       expect(init$.observed).toBe(false);
+    });
+
+    it('is not handed over late once the list was started over meanwhile', async () => {
+      const list = new StartsAt(451);
+      listOn(list);
+      void list.initialize(null);
+      await vi.advanceTimersByTimeAsync(LIST_START_WAIT);
+      list.reset();
+      expect(init$.observed).toBe(false);
+      const resets = adapter.reset.mock.calls.length;
+
+      init$.next(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(adapter.reset.mock.calls.length).toBe(resets);
+    });
+
+    it('is handed over when the list starts, for a view that replaced another at the same place', async () => {
+      const list = new StartsAt(0);
+      listOn(list);
+      const first = { general: { title: 'first' } } as unknown as WidgetItemConfig;
+      const second = { general: { title: 'second' } } as unknown as WidgetItemConfig;
+      await list.initialize(first);
+      await list.initialize(second);
+      const resets = adapter.reset.mock.calls.length;
+
+      init$.next(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(adapter.reset.mock.calls.length).toBe(resets + 1);
+      const asked = vi.spyOn(list, 'getDataBuffer');
+      await page(list, 0);
+      expect(asked).toHaveBeenCalledWith(0, 50, second);
+      expect(init$.observed).toBe(false);
+    });
+
+    it('is not handed over late by a view that was replaced meanwhile', async () => {
+      const list = new StartsAt(451);
+      listOn(list);
+      let current = true;
+      void list.initialize(null, () => current);
+      await vi.advanceTimersByTimeAsync(LIST_START_WAIT);
+      current = false;
+      const resets = adapter.reset.mock.calls.length;
+
+      init$.next(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(adapter.reset.mock.calls.length).toBe(resets);
     });
 
     const runningListOn = (list: ScrollBaseService) => {
@@ -369,6 +441,30 @@ describe('ScrollBaseService', () => {
       void page(list, 0);
       await vi.advanceTimersByTimeAsync(0);
       expect(list.fetched).toEqual([0]);
+    });
+
+    it('does not keep a view that replaces another waiting for the first one', async () => {
+      class FirstNeverKnown extends StartsLater {
+        private asked = 0;
+        protected override async calculateStartIndex(): Promise<number> {
+          if (this.asked++ === 0) return new Promise<number>(() => {});
+          return 451;
+        }
+      }
+      const list = new FirstNeverKnown(0);
+      runningListOn(list);
+      adapter.reload.mockImplementation(async () => {
+        await page(list, list.datasource.settings.startIndex);
+      });
+      void list.initialize(null);
+      await vi.advanceTimersByTimeAsync(0);
+
+      let ready = false;
+      void list.initialize(null).then(() => (ready = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ready).toBe(true);
+      expect(lastStart()).toBe(451);
+      expect(list.fetched.at(-1)).toBe(451);
     });
 
     it('is not kept back by a list that went away before it started', async () => {
