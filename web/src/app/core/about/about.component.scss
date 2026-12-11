@@ -1,0 +1,86 @@
+:host {
+  display: block;
+  position: relative;
+  color: var(--sl-text);
+}
+
+.about__close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  --mat-icon-button-icon-color: var(--sl-text-3);
+}
+
+.about__body {
+  padding: 30px 24px 26px;
+  text-align: center;
+}
+
+app-brand-mark {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 10px;
+}
+
+h2 {
+  margin: 0;
+  font-family: var(--sl-font-display);
+  font-size: var(--sl-fs-3xl);
+  font-weight: var(--sl-fw-semibold);
+  letter-spacing: var(--sl-tracking-title);
+  line-height: 1.3;
+}
+
+.about__version {
+  margin: 6px 0 0;
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.about__description {
+  margin: 16px 0 0;
+  font-size: var(--sl-fs-md);
+  line-height: 1.6;
+}
+
+.about__license {
+  margin: 8px 0 0;
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-xs);
+}
+
+.about__links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 24px;
+}
+
+.about__links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--sl-r-xs);
+  color: var(--sl-link);
+  font-size: var(--sl-fs-sm);
+  text-decoration: none;
+}
+
+.about__links a:hover {
+  text-decoration: underline;
+}
+
+.about__links mat-icon,
+.about__github {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+
+.about__github {
+  background: currentColor;
+  mask: url('/assets/icons/github.svg') center / contain no-repeat;
+}
