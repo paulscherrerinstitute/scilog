@@ -54,6 +54,8 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
 
+const READER_SCROLL_MS = 800;
+
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-logbook-item',
@@ -120,7 +122,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   renderedHeights: number[] = [];
   editorClassRef: any = null;
 
-  autoScrollFraction = 0.4; // fraction of viewport height (==clientHeight) in which auto scrolling is enabled
   messagesEnabled = false;
   searchObservable: BehaviorSubject<number> = null;
   isLightMode = false;
@@ -136,7 +137,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   logbookCount = 0;
   isDescending: boolean;
 
+  private pinnedToEnd = true;
   readonly sendHint = `Send · ${sendKeysLabel()}`;
+  private pinQueued = false;
+  private readerScrollsUntil = 0;
+  private lastScrollTop = 0;
 
   @ViewChildren(SnippetComponent) childSnippets: QueryList<SnippetComponent>;
 
@@ -225,7 +230,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private searchJumpRequest = 0;
-  private staysAtEnd = false;
 
   private scrollToElement() {
     this.subscriptions.push(
@@ -237,19 +241,32 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
           return;
         }
 
-        this.staysAtEnd = false;
-        this.logbookScrollService.clearSearchAnchor();
-        const index = await this.logbookItemDataService.getIndex(id, config);
-        if (request !== this.searchJumpRequest || !(index >= 0)) return;
-        await this.goToSnippetIndex(index, () => request === this.searchJumpRequest);
-        if (request === this.searchJumpRequest) {
-          await this.logbookScrollService.anchorSearchResult(id);
-        }
+        await this.jumpToEntry(id, config, request);
       }),
     );
   }
 
   private viewInitialization = 0;
+  private async jumpToEntry(
+    id: string,
+    config: WidgetItemConfig,
+    request = ++this.searchJumpRequest,
+  ): Promise<boolean | null> {
+    this.logbookScrollService.clearSearchAnchor();
+    const pinnedBefore = this.pinnedToEnd;
+    this.pinnedToEnd = false;
+    const index = await this.logbookItemDataService.getIndex(id, config);
+    if (request !== this.searchJumpRequest) return null;
+    if (!(index >= 0)) {
+      this.pinnedToEnd = pinnedBefore;
+      return false;
+    }
+    await this.goToSnippetIndex(index, () => request === this.searchJumpRequest);
+    if (request === this.searchJumpRequest) {
+      await this.logbookScrollService.anchorSearchResult(id);
+    }
+    return true;
+  }
 
   updateViewSubscription() {
     ++this.viewInitialization;
@@ -266,7 +283,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         this.logbookScrollService.clearSearchAnchor();
         this.config = config[this.configIndex].config;
         this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
-        this.staysAtEnd = !this.isDescending;
+        this.pinnedToEnd = !this.isDescending;
         this.targetId = this.config.filter.targetId;
         this.isReadOnly = this.config.general.readonly;
         const currentConfig = this.config;
@@ -278,6 +295,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!isCurrent()) return;
         this.logbookCount = count;
         this.logbookScrollService.containerRef = this.snippetContainerRef;
+        this.keepPinned();
         // console.log(res)
         this.startNotificationManager();
       }
@@ -473,15 +491,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                     console.log('appending to EOF');
                     console.log(notification.content);
                     await this.logbookScrollService.appendToEOF(notification.content);
-                    let autoScrollEnabled = this.isAt('end', this.autoScrollFraction, 0);
-                    console.log('autoscroll: ', autoScrollEnabled);
-                    if (autoScrollEnabled || this.forceScrollToEnd) {
-                      console.log('scheduling scrolling to EOF');
+                    if (this.pinnedToEnd || this.forceScrollToEnd) {
+                      this.pinnedToEnd = true;
                       this.logbookScrollService.scrollToEnd = true;
-                      // await this.logbookScrollService.isLoaded$;
                       setTimeout(() => {
-                        console.log('scrolling to EOF');
-                        this.scrollWindowTo('end');
+                        if (!this.destroyed && this.pinnedToEnd) this.scrollWindowTo('end');
                       }, 50);
                     }
                   } else {
@@ -871,6 +885,44 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       '--feed-scrollbar',
       `${Math.max(scrollbar, 0)}px`,
     );
+    this.keepPinned();
+  }
+
+  onFeedScroll() {
+    const feed: HTMLElement | undefined = this.snippetContainerRef?.nativeElement;
+    if (!feed) return;
+    const now = performance.now();
+    const reader = now < this.readerScrollsUntil;
+    const up = feed.scrollTop < this.lastScrollTop;
+    this.lastScrollTop = feed.scrollTop;
+    if (reader) this.readerScrollsUntil = now + READER_SCROLL_MS;
+    if (reader && up) {
+      this.pinnedToEnd = false;
+    } else if (feed.scrollHeight - feed.clientHeight - feed.scrollTop < 48) {
+      if (this.logbookScrollService.datasource?.adapter?.eof && reader) this.pinnedToEnd = true;
+    } else if (reader) {
+      this.pinnedToEnd = false;
+    }
+  }
+
+  onEntryResized() {
+    this.logbookScrollService.onEntryResized();
+    this.keepPinned();
+  }
+
+  private keepPinned() {
+    if (!this.pinnedToEnd || this.isDescending) return;
+    if (!this.logbookScrollService.datasource?.adapter?.eof) return;
+    if (!this.snippetContainerRef?.nativeElement) return;
+    this.scrollWindowTo('end');
+    if (this.pinQueued) return;
+    this.pinQueued = true;
+    requestAnimationFrame(() => {
+      this.pinQueued = false;
+      if (this.destroyed || !this.pinnedToEnd || !this.snippetContainerRef?.nativeElement) return;
+      if (!this.logbookScrollService.datasource?.adapter?.eof) return;
+      this.scrollWindowTo('end');
+    });
   }
 
   get audience(): string[] {
@@ -971,20 +1023,19 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
-  cancelSearchJump() {
-    ++this.searchJumpRequest;
-    this.staysAtEnd = false;
-    this.logbookScrollService.clearSearchAnchor();
+  onReaderInput() {
+    this.cancelSearchJump();
+    this.readerScrollsUntil = performance.now() + READER_SCROLL_MS;
   }
 
-  onEntryResized() {
-    this.logbookScrollService.onEntryResized();
-    if (this.staysAtEnd && this.logbookScrollService.isEOF) this.scrollWindowTo('end');
+  cancelSearchJump() {
+    ++this.searchJumpRequest;
+    this.logbookScrollService.clearSearchAnchor();
   }
 
   scrollOnClickTo(position: 'end' | 'start') {
     this.cancelSearchJump();
-    this.staysAtEnd = position === 'end' && !this.isDescending;
+    this.pinnedToEnd = position === 'end' && !this.isDescending;
     const scrollServicePosition = position === 'end' ? 'isEOF' : 'isBOF';
     if (this.logbookScrollService[scrollServicePosition]) this.scrollWindowTo(position);
     else this.scrollTo(position);
