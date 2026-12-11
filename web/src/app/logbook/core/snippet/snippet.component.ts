@@ -1,3 +1,4 @@
+import { AvatarComponent } from 'src/app/core/avatar/avatar.component';
 import {
   Component,
   OnInit,
@@ -44,6 +45,7 @@ import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
   styleUrls: ['./snippet.component.scss'],
   providers: [IsAllowedService],
   imports: [
+    AvatarComponent,
     MatIcon,
     MatTooltip,
     MatIconButton,

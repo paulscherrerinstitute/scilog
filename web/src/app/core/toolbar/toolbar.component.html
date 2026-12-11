@@ -137,13 +137,23 @@
       aria-label="Account"
       data-shot="account"
     >
-      <span class="sl-avatar" [attr.data-tone]="userTone">{{ userInitials }}</span>
+      <app-avatar
+        class="sl-avatar"
+        [attr.data-tone]="userTone"
+        [author]="userEmail"
+        [avatarInitials]="userInitials"
+      ></app-avatar>
     </button>
     <!-- a menu may only hold items, so the name is hidden from screen readers and labels the menu instead -->
     <mat-menu #menu="matMenu" [aria-label]="username" xPosition="before">
       @if (username) {
         <div class="menu-user" aria-hidden="true">
-          <span class="sl-avatar" [attr.data-tone]="userTone">{{ userInitials }}</span>
+          <app-avatar
+            class="sl-avatar"
+            [attr.data-tone]="userTone"
+            [author]="userEmail"
+            [avatarInitials]="userInitials"
+          ></app-avatar>
           <span class="menu-user__text">
             <span class="menu-user__label">Signed in as</span>
             <span class="menu-user__name">{{ username }}</span>

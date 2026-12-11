@@ -20,6 +20,7 @@ export interface AppConfig {
   oAuth2Endpoint?: Oauth2Endpoint;
   help?: string;
   logo?: string;
+  gravatarEnabled?: boolean;
   scicat?: ScicatSettings;
 }
 

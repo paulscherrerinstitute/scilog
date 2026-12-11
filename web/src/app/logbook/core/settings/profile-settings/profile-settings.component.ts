@@ -1,3 +1,4 @@
+import { AvatarComponent } from '@shared/avatar/avatar.component';
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import {
@@ -23,6 +24,7 @@ import { initialsOf, toneOf } from '@shared/format/people';
   templateUrl: './profile-settings.component.html',
   styleUrls: ['./profile-settings.component.scss'],
   imports: [
+    AvatarComponent,
     FormsModule,
     ReactiveFormsModule,
     MatFormFieldModule,
