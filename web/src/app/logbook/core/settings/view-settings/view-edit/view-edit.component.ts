@@ -36,6 +36,7 @@ import { Views } from '@model/views';
 import { map, startWith } from 'rxjs/operators';
 import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-validators';
 import { ViewDataService } from '@shared/remote-data.service';
+import { ViewsService } from '@shared/views.service';
 import { MatFormField, MatLabel, MatError, MatHint } from '@angular/material/form-field';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { AsyncPipe } from '@angular/common';
@@ -97,6 +98,8 @@ export class ViewEditComponent implements OnInit {
   currentLocation: Basesnippets = {};
   showSaveMessage = false;
   saveMessage: string = '';
+  saveFailed = false;
+  saving = false;
   selectedView: Views = null;
 
   @ViewChild('accessGroupsInput') accessGroupsInput: ElementRef<HTMLInputElement>;
@@ -106,6 +109,7 @@ export class ViewEditComponent implements OnInit {
     fb: UntypedFormBuilder,
     private userPreferences: UserPreferencesService,
     private viewDataService: ViewDataService,
+    private viewsService: ViewsService,
   ) {
     this.formBuilder = fb;
   }
@@ -129,7 +133,7 @@ export class ViewEditComponent implements OnInit {
         this.currentLocation = loc;
         this.userPreferences.userInfo.roles.forEach((role) => {
           if (role == this.currentLocation.ownerGroup) {
-            this.editFormGroup.get('shareWithLocation').setValue({ value: false, disabled: false });
+            this.editFormGroup.get('shareWithLocation').reset({ value: false, disabled: false });
           }
         });
       }
@@ -229,33 +233,53 @@ export class ViewEditComponent implements OnInit {
       this.editFormGroup.get('description').setValue(this.selectedView.description);
       this.editFormGroup.get('location').setValue(this.selectedView.location);
       this.accessGroupsAvail = this.userPreferences.userInfo?.roles;
-      if (this.selectedView.accessGroups.length > 0) {
-        this.editFormGroup.get('accessGroupsCtrl').setValue(this.selectedView.accessGroups);
-      } else {
-        this.editFormGroup.get('accessGroupsCtrl').setValue('');
-      }
+      // Changed in place: the validator holds on to the array.
+      this.accessGroupsSelected.splice(
+        0,
+        this.accessGroupsSelected.length,
+        ...(this.selectedView.accessGroups ?? []),
+      );
+      this.editFormGroup.get('accessGroupsCtrl').setValue('');
       this.editFormGroup.get('ownerGroup').setValue(this.selectedView.ownerGroup);
     }
   }
 
   async saveLogbook() {
-    let payload: Views = {
+    const view = this.selectedView;
+    if (!view || this.saving) return;
+    const payload: Partial<Views> = {
       name: this.editFormGroup.get('name').value,
       location: this.editFormGroup.get('location').value,
       ownerGroup: this.editFormGroup.get('ownerGroup').value,
-      accessGroups: this.accessGroupsSelected,
+      accessGroups: [...this.accessGroupsSelected],
       snippetType: 'view',
-      configuration: this.currentView.configuration,
     };
-    if (payload.ownerGroup == this.currentLocation.ownerGroup) {
+    if (this.editFormGroup.get('applyCurrentView').value) {
+      payload.configuration = this.currentView.configuration;
+    }
+    if (payload.ownerGroup == this.currentLocation?.ownerGroup) {
       payload.parentId = this.currentLocation.id;
     } else {
       payload.parentId = this.logbook.id;
     }
 
-    await this.viewDataService.patchView(payload, this.currentView.id);
+    this.saving = true;
+    try {
+      await this.viewDataService.patchView(payload, view.id);
+      Object.assign(view, structuredClone(payload));
+      this.viewsService.updateSavedView(view.id, payload);
+      this.showResult('Changes saved', false);
+    } catch {
+      this.showResult('The changes were not saved. Try again.', true);
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  private showResult(message: string, failed: boolean) {
+    this.saveMessage = message;
+    this.saveFailed = failed;
     this.showSaveMessage = true;
-    this.saveMessage = 'Changes saved';
     setTimeout(() => {
       this.showSaveMessage = false;
     }, 5000);

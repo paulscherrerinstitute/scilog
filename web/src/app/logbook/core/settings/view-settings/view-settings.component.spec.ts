@@ -63,6 +63,30 @@ describe('ViewSettingsComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  describe('saving a new view', () => {
+    let created: any;
+
+    beforeEach(() => {
+      viewSpy.view = { configuration: { widgetConfig: [], isTemplate: false } };
+      viewSpy.addSavedView = vi.fn();
+      created = { id: 'new', name: 'Test A', configuration: viewSpy.view.configuration };
+      component['viewDataService'] = { postView: vi.fn().mockResolvedValue(created) } as any;
+      component.viewFormGroup.get('name').setValue('Test A');
+    });
+
+    it('lists it for editing and in the views menu', async () => {
+      await component.saveLogbook();
+      expect(component.views.map((view) => view.id)).toContain('new');
+      expect(viewSpy.addSavedView).toHaveBeenCalledWith(created);
+      expect(component.saveMessage).toBe('View saved');
+    });
+
+    it('creates it once when Save is pressed twice', async () => {
+      await Promise.all([component.saveLogbook(), component.saveLogbook()]);
+      expect(component['viewDataService'].postView).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('should retrieve logbook data', async () => {
     logbookDataSpy.getLocations.mockReturnValue(of([{ subsnippets: [] }]).toPromise());
     vi.spyOn(component, 'setDefaults').mockReturnValue(undefined);
