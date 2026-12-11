@@ -1,3 +1,9 @@
+## [6.2.5](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.4...v6.2.5) (2026-12-11)
+
+### Bug Fixes
+
+* **web:** list every logbook once when paging ([#1040](https://github.com/paulscherrerinstitute/scilog/issues/1040)) ([722b868](https://github.com/paulscherrerinstitute/scilog/commit/722b868795a0c49876dc7bcb857aaf6899a135b2))
+
 ## [6.2.4](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.3...v6.2.4) (2026-12-11)
 
 ### Bug Fixes
