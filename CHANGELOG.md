@@ -1,3 +1,9 @@
+## [6.2.6](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.5...v6.2.6) (2026-12-11)
+
+### Bug Fixes
+
+* **web:** open a late or replaced feed at its newest entry ([#1071](https://github.com/paulscherrerinstitute/scilog/issues/1071)) ([92e83df](https://github.com/paulscherrerinstitute/scilog/commit/92e83dffa5fe14c6d1ef42955434d841f8ff0d98)), references [#1036](https://github.com/paulscherrerinstitute/scilog/issues/1036)
+
 ## [6.2.5](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.4...v6.2.5) (2026-12-11)
 
 ### Bug Fixes
