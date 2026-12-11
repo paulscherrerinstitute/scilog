@@ -1,0 +1,63 @@
+name: Documentation screenshots
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  capture:
+    name: Capture screenshots
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      COMPOSE_PROJECT_NAME: scilog-docs
+      COMPOSE_FILE: compose.yaml:compose.e2e.yaml:compose.docs.yaml
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.23.0
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: web
+      - name: Check screenshot types
+        run: npm run typecheck:e2e
+        working-directory: web
+      - name: Install desktop and mobile browsers
+        run: npx playwright install --with-deps chromium webkit
+        working-directory: web
+      - name: Start isolated production stack
+        run: docker compose up --build -d --wait --wait-timeout 180 api-production web-production
+      - name: Capture documentation screenshots
+        run: npm run docs:screenshots
+        working-directory: web
+      - name: Upload screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-screenshots
+          path: docs/Users/img/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-screenshots-failure
+          path: web/test-results/docs/
+          retention-days: 7
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Stop screenshot stack
+        if: always()
+        run: docker compose down
