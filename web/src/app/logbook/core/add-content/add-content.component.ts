@@ -255,6 +255,10 @@ export class AddContentComponent implements OnInit, OnDestroy {
     this.sendButton.nativeElement.click();
   }
 
+  hasUnsent(): boolean {
+    return this.contentChanged && !this.sent;
+  }
+
   addContent($event: any) {
     this.tagEditor?.addTyped();
     if (this.liveFeedback || this.sent) {

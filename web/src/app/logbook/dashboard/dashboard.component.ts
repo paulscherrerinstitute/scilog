@@ -1,4 +1,12 @@
-import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  HostListener,
+  OnInit,
+  OnDestroy,
+  ChangeDetectionStrategy,
+  QueryList,
+  ViewChildren,
+} from '@angular/core';
 import {
   CompactType,
   DisplayGrid,
@@ -45,6 +53,8 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   renderContent = true;
   editMode = false;
   mobile = false;
+
+  @ViewChildren(DashboardItemComponent) private tiles: QueryList<DashboardItemComponent>;
 
   options: GridsterConfig = {
     gridType: GridType.Fit,
@@ -262,7 +272,6 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
 
   @HostListener('window:beforeunload')
   canDeactivate(): boolean {
-    if (false) return true;
-    return false;
+    return !this.editMode && !this.tiles?.some((tile) => tile.hasDraft());
   }
 }
