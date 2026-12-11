@@ -1,3 +1,9 @@
+## [6.2.4](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.3...v6.2.4) (2026-12-11)
+
+### Bug Fixes
+
+* **web:** keep the editor's pop-ups in front of dialogs ([#1041](https://github.com/paulscherrerinstitute/scilog/issues/1041)) ([00b2e01](https://github.com/paulscherrerinstitute/scilog/commit/00b2e0106ea050d836ec19f46b5a7fef02aa7576))
+
 ## [6.2.3](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.2...v6.2.3) (2026-12-11)
 
 ### Bug Fixes
