@@ -84,3 +84,62 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
     expect(el.querySelector('.sl-empty')).toBeNull();
   });
 });
+
+describe('DashboardItemComponent opened from a link to an entry', () => {
+  let fixture: ComponentFixture<DashboardItemComponent>;
+  let widgetsOfView: BehaviorSubject<WidgetConfig[]>;
+
+  const widget = (type: string, title: string): WidgetConfig => ({
+    x: 0,
+    y: 0,
+    cols: 1,
+    rows: 1,
+    config: { general: { type, title }, filter: {}, view: {} },
+  });
+
+  const open = (id: string) => {
+    widgetsOfView = new BehaviorSubject<WidgetConfig[]>([]);
+    TestBed.configureTestingModule({
+      imports: [DashboardItemComponent],
+      providers: [
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: new BehaviorSubject(convertToParamMap({ id, entry: 'entry-1' })),
+          },
+        },
+        { provide: ViewsService, useValue: { currentWidgetConfigs: widgetsOfView } },
+        { provide: MatDialog, useValue: { open: () => ({}) } },
+      ],
+    });
+    TestBed.overrideComponent(DashboardItemComponent, { set: { template: '' } });
+    fixture = TestBed.createComponent(DashboardItemComponent);
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  };
+
+  it('opens the feed of this view when the link names another kind of widget', () => {
+    const item = open('1');
+    widgetsOfView.next([
+      widget('tasks', 'Tasks'),
+      widget('chat', 'Chat'),
+      widget('logbook', 'Feed'),
+    ]);
+    expect(item.configIndex).toBe(2);
+    expect(item.config.general.title).toBe('Feed');
+  });
+
+  it('opens the feed of this view when the link names a widget it does not have', () => {
+    const item = open('5');
+    widgetsOfView.next([widget('logbook', 'Feed'), widget('tasks', 'Tasks')]);
+    expect(item.configIndex).toBe(0);
+    expect(item.config.general.title).toBe('Feed');
+  });
+
+  it('keeps to the feed the link names', () => {
+    const item = open('1');
+    widgetsOfView.next([widget('logbook', 'First'), widget('logbook', 'Second')]);
+    expect(item.configIndex).toBe(1);
+    expect(item.config.general.title).toBe('Second');
+  });
+});

@@ -13,9 +13,9 @@ import { AddContentService } from '@shared/add-content.service';
 import { AddContentComponent } from '@shared/add-content/add-content.component';
 import { ViewsService } from '@shared/views.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { SnackbarService } from '@shared/snackbar.service';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Params } from '@angular/router';
 import { Observable, BehaviorSubject, Subject } from 'rxjs';
 import { of } from 'rxjs';
 import { WidgetConfig } from '@model/config';
@@ -134,11 +134,14 @@ describe('LogbookItemComponent', () => {
     data = input<string>();
   }
 
+  const address = new BehaviorSubject<Params>({ id: '1234' });
   const activatedRouteMock = {
     parent: { url: of(queryParams) },
     snapshot: { queryParams: { id: '1234' } },
+    queryParams: address,
   };
   beforeEach(async () => {
+    address.next({ id: '1234' });
     viewsSpy = {
       getLogbookViews: vi.fn().mockName('ViewsService.getLogbookViews'),
     };
@@ -1853,6 +1856,178 @@ describe('LogbookItemComponent', () => {
       scrolledTo(100);
       component.onEntryResized();
       expect(feed.scrollTop).toBe(100);
+    });
+  });
+
+  async function loadView() {
+    const data = component['logbookItemDataService'];
+    if (!vi.isMockFunction(data.getCount)) {
+      vi.spyOn(data, 'getCount').mockResolvedValue({ count: 10 } as any);
+      vi.spyOn(component['logbookScrollService'], 'initialize').mockResolvedValue(undefined);
+      vi.spyOn(component, 'startNotificationManager').mockReturnValue(undefined);
+    }
+    component.updateViewSubscription();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  describe('a link to one entry', () => {
+    const notInView =
+      'The linked entry is not in this view. It may have been deleted, or the view leaves it out.';
+    let getIndex: MockInstance;
+    let jump: MockInstance;
+    let anchor: MockInstance;
+    let toast: MockInstance;
+
+    beforeEach(() => {
+      getIndex = vi.spyOn(component['logbookItemDataService'], 'getIndex').mockResolvedValue(7);
+      jump = vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
+      anchor = vi
+        .spyOn(component['logbookScrollService'], 'anchorSearchResult')
+        .mockResolvedValue(undefined);
+      toast = vi.spyOn(TestBed.inject(MatSnackBar), 'open').mockReturnValue(undefined);
+    });
+
+    it('opens the feed at the entry the address names, once the feed runs', async () => {
+      address.next({ id: '1234', entry: 'abc' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getIndex).not.toHaveBeenCalled();
+
+      await loadView();
+
+      expect(getIndex).toHaveBeenCalledExactlyOnceWith('abc', component.config);
+      expect(jump.mock.calls.map(([index]) => index)).toEqual([7]);
+      expect(anchor.mock.calls).toEqual([['abc']]);
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('goes to an entry that is named while the page is open, once for each', async () => {
+      await loadView();
+      expect(getIndex).not.toHaveBeenCalled();
+
+      address.next({ id: '1234', entry: 'abc' });
+      await vi.advanceTimersByTimeAsync(0);
+      address.next({ id: '1234', entry: 'abc' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(anchor.mock.calls).toEqual([['abc']]);
+
+      address.next({ id: '1234', entry: 'def' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(anchor.mock.calls).toEqual([['abc'], ['def']]);
+    });
+
+    it('does not go back to the entry when the view is loaded again', async () => {
+      address.next({ id: '1234', entry: 'abc' });
+      await loadView();
+
+      await loadView();
+
+      expect(getIndex).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops following the newest entry', async () => {
+      address.next({ id: '1234', entry: 'abc' });
+
+      await loadView();
+
+      expect(component['pinnedToEnd']).toBe(false);
+    });
+
+    it('says so when the view does not hold the entry', async () => {
+      getIndex.mockResolvedValue(-1);
+      address.next({ id: '1234', entry: 'gone' });
+
+      await loadView();
+
+      expect(jump).not.toHaveBeenCalled();
+      expect(toast).toHaveBeenCalledExactlyOnceWith(notInView, 'Dismiss', expect.any(Object));
+      expect(component['pinnedToEnd'], 'the feed stays at its newest entry').toBe(true);
+    });
+
+    it('says so when the entry cannot be looked up', async () => {
+      const failure = new Error('offline');
+      getIndex.mockRejectedValue(failure);
+      const logged = vi.spyOn(console, 'error').mockReturnValue(undefined);
+      address.next({ id: '1234', entry: 'abc' });
+
+      await loadView();
+
+      expect(logged).toHaveBeenCalledExactlyOnceWith('Failed to open the linked entry', failure);
+      expect(toast).toHaveBeenCalledExactlyOnceWith(
+        'The linked entry could not be opened. Reload the page to try again.',
+        'Dismiss',
+        expect.any(Object),
+      );
+    });
+
+    it('still goes to the entry when the view is loaded again while it is looked up', async () => {
+      let first!: (index: number) => void;
+      getIndex.mockReturnValueOnce(new Promise<number>((resolve) => (first = resolve)));
+      address.next({ id: '1234', entry: 'abc' });
+      await loadView();
+
+      await loadView();
+      first(3);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(getIndex).toHaveBeenCalledTimes(2);
+      expect(jump.mock.calls.map(([index]) => index)).toEqual([7]);
+      expect(anchor.mock.calls).toEqual([['abc']]);
+    });
+
+    it('does not go to an entry the address no longer names', async () => {
+      let found!: (index: number) => void;
+      getIndex.mockReturnValue(new Promise<number>((resolve) => (found = resolve)));
+      address.next({ id: '1234', entry: 'abc' });
+      await loadView();
+
+      address.next({ id: '1234' });
+      found(7);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(jump).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('gives way without a word when the reader moves on first', async () => {
+      let found!: (index: number) => void;
+      getIndex.mockReturnValue(new Promise<number>((resolve) => (found = resolve)));
+      address.next({ id: '1234', entry: 'abc' });
+      await loadView();
+
+      component.snippetContainerRef.nativeElement.dispatchEvent(new Event('wheel'));
+      found(-1);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(jump).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('leaves a logbook tile on the dashboard where it is', async () => {
+      component.dashboardView = true;
+      address.next({ id: '1234', entry: 'abc' });
+
+      await loadView();
+
+      expect(getIndex).not.toHaveBeenCalled();
+    });
+
+    it('gives the entries the address that opens this feed at them', async () => {
+      component.logbookId = 'logbook 1';
+
+      await loadView();
+
+      expect(component.entryLinkBase).toBe(
+        new URL('logbooks/logbook%201/dashboard-item?id=1&entry=', document.baseURI).href,
+      );
+    });
+
+    it('offers no link before it knows which logbook it shows', async () => {
+      component.logbookId = undefined;
+
+      await loadView();
+
+      expect(component.entryLinkBase).toBe('');
     });
   });
 });

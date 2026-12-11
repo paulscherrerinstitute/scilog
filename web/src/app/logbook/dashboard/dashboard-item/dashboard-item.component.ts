@@ -78,7 +78,12 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
         if (this.viewSubscription != null) {
           this.viewSubscription.unsubscribe();
         }
+        const linked = data.get('entry') !== null;
         this.viewSubscription = this.views.currentWidgetConfigs.subscribe((config) => {
+          if (linked && config?.[this.configIndex]?.config?.general?.type !== 'logbook') {
+            const feed = config?.findIndex((widget) => widget?.config?.general?.type === 'logbook');
+            if (feed >= 0) this.configIndex = feed;
+          }
           if (config != null && config.length > 0 && this.configIndex < config.length) {
             this.config = config[this.configIndex].config;
           }

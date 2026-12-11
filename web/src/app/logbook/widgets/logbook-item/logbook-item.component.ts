@@ -20,6 +20,7 @@ import { HttpClient } from '@angular/common/http';
 import { AddContentComponent } from '@shared/add-content/add-content.component';
 import { AddContentService } from '@shared/add-content.service';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { v4 as uuid } from 'uuid';
 import { Basesnippets, Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
@@ -145,6 +146,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   private pinQueued = false;
   private readerScrollsUntil = 0;
   private lastScrollTop = 0;
+  entryLinkBase = '';
+  private linkedEntry: string | null = null;
+  private linkedEntrySeen: string | null = null;
+  private linkedEntryOpening: string | null = null;
+  private feedRuns = false;
 
   @ViewChildren(SnippetComponent) childSnippets: QueryList<SnippetComponent>;
 
@@ -174,6 +180,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     public logbookScrollService: LogbookScrollService,
     private scrollToElementService: ScrollToElementService,
     private cdr: ChangeDetectorRef,
+    private snackBar: MatSnackBar,
   ) {
     this.subscriptions.push(
       this.hotkeys
@@ -227,6 +234,10 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       this.submitContent(message),
     );
 
+    this.subscriptions.push(
+      this.route.queryParams.subscribe((params) => this.onLinkedEntry(params?.['entry'])),
+    );
+
     this.updateViewSubscription();
 
     this.scrollToElement();
@@ -271,6 +282,52 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     return true;
   }
 
+  private onLinkedEntry(id: unknown) {
+    const entry = typeof id === 'string' && id ? id : null;
+    if (entry === this.linkedEntrySeen) return;
+    this.linkedEntrySeen = entry;
+    if (this.linkedEntryOpening) {
+      this.linkedEntryOpening = null;
+      this.cancelSearchJump();
+    }
+    this.linkedEntry = entry;
+    if (this.feedRuns) void this.openLinkedEntry();
+  }
+
+  private async openLinkedEntry() {
+    const id = this.linkedEntry;
+    if (!id || this.dashboardView) return;
+    this.linkedEntry = null;
+    this.linkedEntryOpening = id;
+    const request = ++this.searchJumpRequest;
+    let message = '';
+    try {
+      if ((await this.jumpToEntry(id, this.config, request)) === false) {
+        message =
+          'The linked entry is not in this view. It may have been deleted, or the view leaves it out.';
+      }
+    } catch (error) {
+      console.error('Failed to open the linked entry', error);
+      if (request === this.searchJumpRequest) {
+        message = 'The linked entry could not be opened. Reload the page to try again.';
+      }
+    }
+    if (this.linkedEntryOpening === id) this.linkedEntryOpening = null;
+    if (message && !this.destroyed) {
+      this.snackBar.open(message, 'Dismiss', { duration: 8000, verticalPosition: 'top' });
+    }
+  }
+
+  private updateEntryLinkBase() {
+    const known = !!this.logbookId && Number.isInteger(Number(this.configIndex));
+    this.entryLinkBase = known
+      ? new URL(
+          `logbooks/${encodeURIComponent(this.logbookId)}/dashboard-item?id=${Number(this.configIndex)}&entry=`,
+          document.baseURI,
+        ).href
+      : '';
+  }
+
   updateViewSubscription() {
     ++this.viewInitialization;
     // console.log("Config: ", this.config);
@@ -282,8 +339,14 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       // console.log(config[this.configIndex].config);
       if (config != null) {
         this.clearPendingSubsnippets();
+        if (this.linkedEntryOpening) {
+          this.linkedEntry = this.linkedEntryOpening;
+          this.linkedEntryOpening = null;
+        }
         ++this.searchJumpRequest;
         this.logbookScrollService.clearSearchAnchor();
+        this.feedRuns = false;
+        this.updateEntryLinkBase();
         this.config = config[this.configIndex].config;
         this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
         this.pinnedToEnd = !this.isDescending;
@@ -301,6 +364,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         this.keepPinned();
         // console.log(res)
         this.startNotificationManager();
+        this.feedRuns = true;
+        void this.openLinkedEntry();
       }
     });
   }

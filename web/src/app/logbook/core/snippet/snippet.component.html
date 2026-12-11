@@ -79,6 +79,12 @@
           <mat-icon>reply</mat-icon>
           <span>Reply</span>
         </button>
+        @if (canCopyLink) {
+          <button mat-menu-item (click)="copyLink()">
+            <mat-icon>link</mat-icon>
+            <span>Copy link</span>
+          </button>
+        }
         @if (showEditButtons) {
           <mat-divider />
           <button

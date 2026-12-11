@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, openTimeline, submitEntry, type LiveBook } from './fixtures';
+import { test, expect, frontendURL, openTimeline, submitEntry, type LiveBook } from './fixtures';
 
 async function addEntry(book: LiveBook, textcontent: string, tags: string[] = []) {
   const response = await book.api.post('basesnippets', {
@@ -212,4 +212,48 @@ test('a tag on an entry opens the search for that tag', async ({ page, book }) =
   await expect(
     page.locator('app-search').getByRole('button', { name: /^Search for the tag/ }),
   ).toHaveCount(0);
+});
+
+test('a copied link opens the logbook at that entry', async ({ page, context, book }) => {
+  const ids: string[] = [];
+  for (let index = 1; index <= 70; index++) {
+    const entry = await addEntry(
+      book,
+      `<h2>Linked measurement ${index}</h2><p>Intensity ${index}</p>`,
+    );
+    ids.push(entry.id);
+  }
+  const [oldest, newest] = [ids[0], ids[ids.length - 1]];
+  await page.addInitScript(() => {
+    document.addEventListener('copy', () => {
+      const field = document.activeElement as HTMLTextAreaElement | null;
+      (window as unknown as { copiedLink?: string }).copiedLink = field?.value;
+    });
+  });
+  await openTimeline(page, book);
+  await page
+    .locator('app-logbook-item app-snippet')
+    .filter({ has: page.getByRole('heading', { name: 'Linked measurement 70', exact: true }) })
+    .getByRole('button', { name: 'Entry actions' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Copy link', exact: true }).click();
+  await expect(page.getByText('Link to this entry copied', { exact: true })).toBeVisible();
+  const link = await page.evaluate(() => (window as unknown as { copiedLink?: string }).copiedLink);
+  expect(link).toBe(`${frontendURL}/logbooks/${book.id}/dashboard-item?id=0&entry=${newest}`);
+
+  const reader = await context.newPage();
+  const timeline = reader.locator('app-logbook-item');
+  await reader.goto(link!.replace(newest, oldest));
+  await expect(
+    timeline.getByRole('heading', { name: 'Linked measurement 1', exact: true }),
+  ).toBeInViewport();
+  await expect(
+    timeline.getByRole('button', { name: 'Jump to the newest entry', exact: true }),
+  ).toBeVisible();
+
+  await reader.goto(link!.replace(newest, '0'.repeat(24)));
+  await expect(reader.getByText('The linked entry is not in this view.')).toBeVisible();
+  await expect(
+    timeline.getByRole('heading', { name: 'Linked measurement 70', exact: true }),
+  ).toBeInViewport();
 });

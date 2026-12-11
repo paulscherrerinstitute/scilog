@@ -22,6 +22,7 @@
           [config]="config"
           [originId]="originId"
           [indexOrdered]="_indexOrder(i)"
+          [linkBase]="entryLinkBase"
           (isLoading)="logbookScrollService.setItemStatus(snippet.id, $event)"
         >
         </app-snippet>
