@@ -33,7 +33,9 @@ export class TasksService implements OnDestroy {
   }
 
   async getTasks(id: string) {
-    this.tasks = await this.dataService.getTasksData(id);
+    const tasks = await this.dataService.getTasksData(id);
+    if (id !== this.logbookInfo.logbookInfo?.id) return;
+    this.tasks = tasks;
     this.tasksSource.next(this.tasks);
   }
 

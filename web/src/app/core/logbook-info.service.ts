@@ -13,6 +13,7 @@ export class LogbookInfoService implements OnDestroy {
   private logbook: Logbooks = null;
   private _availLogbooks: Logbooks[] = [];
   private oldLogbookId: String = null;
+  private wantedId: string = null;
   private logbookInfoSource = new BehaviorSubject(this.logbook);
   public currentLogbookInfo = this.logbookInfoSource.asObservable();
 
@@ -24,7 +25,9 @@ export class LogbookInfoService implements OnDestroy {
   }
 
   async getLogbookInfo(id: string) {
-    this.logbookInfo = await this.dataService._getLogbookInfo(id);
+    this.wantedId = id;
+    const logbook = await this.dataService._getLogbookInfo(id);
+    if (id === this.wantedId) this.logbookInfo = logbook;
   }
 
   async getAvailLogbooks() {
@@ -48,6 +51,7 @@ export class LogbookInfoService implements OnDestroy {
 
   set logbookInfo(logbook: Logbooks) {
     console.log('new logbook');
+    this.wantedId = logbook?.id ?? null;
     this.logbook = logbook;
     console.log(this.logbook);
 

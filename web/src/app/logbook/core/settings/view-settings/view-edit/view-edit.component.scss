@@ -29,6 +29,10 @@
   font-weight: var(--sl-fw-medium);
 }
 
+.edit__saved--failed {
+  color: var(--sl-danger);
+}
+
 .edit__saved .mat-icon {
   width: 18px;
   height: 18px;

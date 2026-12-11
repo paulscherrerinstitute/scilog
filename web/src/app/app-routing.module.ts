@@ -1,5 +1,5 @@
 import { NgModule } from '@angular/core';
-import { mapToCanDeactivate, RouterModule, Routes } from '@angular/router';
+import { mapToCanDeactivate, RouteReuseStrategy, RouterModule, Routes } from '@angular/router';
 
 import { DashboardComponent } from './logbook/dashboard/dashboard.component';
 import { TodosComponent } from './logbook/widgets/todos/todos.component';
@@ -14,6 +14,7 @@ import { ViewSettingsComponent } from '@shared/settings/view-settings/view-setti
 import { ProfileSettingsComponent } from '@shared/settings/profile-settings/profile-settings.component';
 import { DownloadComponent } from '@shared/download/download.component';
 import { NavigationGuardService } from './logbook/core/navigation-guard-service';
+import { LogbookRouteReuse } from './logbook/core/logbook-route-reuse';
 import { AuthCallbackComponent } from './auth-callback/auth-callback.component';
 import { authGuard } from '@shared/auth-services/auth.guard';
 
@@ -60,7 +61,7 @@ export const routes: Routes = [
 
 @NgModule({
   imports: [RouterModule.forRoot(routes, { canceledNavigationResolution: 'computed' })],
-  providers: [NavigationGuardService],
+  providers: [NavigationGuardService, { provide: RouteReuseStrategy, useClass: LogbookRouteReuse }],
   exports: [RouterModule],
 })
 export class AppRoutingModule {}

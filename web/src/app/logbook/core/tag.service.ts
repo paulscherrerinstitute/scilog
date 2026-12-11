@@ -23,7 +23,11 @@ export class TagService {
   ) {}
 
   private async _getTagsFromDB() {
-    this.tagStat = await this.tagDataService.getTags(this.logbookInfoService.logbookInfo.id);
+    const id = this.logbookInfoService.logbookInfo?.id;
+    if (!id) return;
+    const tagStat = await this.tagDataService.getTags(id);
+    if (id !== this.logbookInfoService.logbookInfo?.id) return;
+    this.tagStat = tagStat;
     this._retrievedFromDB = true;
   }
 

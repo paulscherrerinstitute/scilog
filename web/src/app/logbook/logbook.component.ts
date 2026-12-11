@@ -125,7 +125,9 @@ export class LogbookComponent implements OnInit, OnDestroy {
   }
 
   async updateLogbookInfo() {
-    if (this.logbookInfo.logbookInfo == null) {
+    const open = this.logbookInfo.logbookInfo;
+    if (open?.id !== this.logbookId) {
+      if (open) this.logbookInfo.logbookInfo = null;
       await this.logbookInfo.getLogbookInfo(this.logbookId);
     }
     await this.tags.updateTags();

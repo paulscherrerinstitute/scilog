@@ -83,6 +83,34 @@ describe('LogbookInfoService', () => {
     expect(service['dataService']._getLogbookInfo).toHaveBeenCalledWith('123');
   });
 
+  it('keeps the logbook that was opened last, whatever is answered last', async () => {
+    const answers: Record<string, () => void> = {};
+    dataserviceSpy._getLogbookInfo.mockImplementation(
+      (id: string) => new Promise((resolve) => (answers[id] = () => resolve({ id }))),
+    );
+    const left = service.getLogbookInfo('A');
+    service.logbookInfo = null;
+    answers['A']();
+    await left;
+    expect(service.logbookInfo).toBeNull();
+
+    const first = service.getLogbookInfo('A');
+    service.logbookInfo = null;
+    const second = service.getLogbookInfo('B');
+    answers['B']();
+    await second;
+    answers['A']();
+    await first;
+    expect(service.logbookInfo.id).toBe('B');
+
+    const again = service.getLogbookInfo('A');
+    service.logbookInfo = logbookMock[0];
+    answers['A']();
+    await again;
+    expect(service.logbookInfo).toBe(logbookMock[0]);
+    expect(viewsSpy.getLogbookViews).not.toHaveBeenCalledWith({ id: 'A' });
+  });
+
   it('should update views', () => {
     service.updateViews();
     expect(service['views'].getLogbookViews).toHaveBeenCalledWith(service['logbook']);

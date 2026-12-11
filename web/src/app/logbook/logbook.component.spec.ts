@@ -103,6 +103,22 @@ describe('LogbookComponent', () => {
     });
   });
 
+  it('opens the logbook of its address, also when another one is still open', async () => {
+    const info = component['logbookInfo'];
+    const load = vi.spyOn(info, 'getLogbookInfo').mockResolvedValue(undefined);
+    vi.spyOn(info, 'updateViews').mockReturnValue(undefined);
+    vi.spyOn(component['tags'], 'updateTags').mockResolvedValue(undefined);
+    component.logbookId = 'first';
+    info.logbookInfo = { id: 'first' };
+    await component.updateLogbookInfo();
+    expect(load).not.toHaveBeenCalled();
+
+    info.logbookInfo = { id: 'second' };
+    await component.updateLogbookInfo();
+    expect(load.mock.calls).toEqual([['first']]);
+    expect(info.logbookInfo, 'nothing of the second one is left meanwhile').toBeNull();
+  });
+
   it('should call touchLogbook on init', () => {
     const logbookDataServiceSpy = vi.spyOn(component['logbookDataService'], 'touchLogbook');
     component.ngOnInit();

@@ -18,6 +18,7 @@ export class ViewsService implements OnDestroy {
   subscriptions: Subscription[] = [];
   personalViewIndex: number = null;
   private currentLogbook: Logbooks = null;
+  private viewsLoad = 0;
 
   defaultConfig: WidgetConfig[];
 
@@ -69,19 +70,13 @@ export class ViewsService implements OnDestroy {
   // get all views for a specific logbook
   async getLogbookViews(logbook: Logbooks) {
     this.currentLogbook = logbook;
+    const load = ++this.viewsLoad;
 
     if (logbook != null) {
-      // get user views
-      let userViews = await this.dataService.getViews(logbook.id);
-      userViews.forEach((view) => {
-        this.views.push(view);
-      });
-
-      // get location views
-      let locationViews = await this.dataService.getViews(logbook.location);
-      locationViews.forEach((view) => {
-        this.views.push(view);
-      });
+      const logbookViews = await this.dataService.getViews(logbook.id);
+      const locationViews = await this.dataService.getViews(logbook.location);
+      if (load !== this.viewsLoad) return;
+      this.views = [...logbookViews, ...locationViews];
 
       // create default view if all of the above are not defined
       if (this.views.length == 0) {
@@ -142,6 +137,22 @@ export class ViewsService implements OnDestroy {
     console.log(this.views);
     this.widgetConfigs = this._currentView.configuration.widgetConfig;
     this.widgetConfigSource.next(this.widgetConfigs);
+  }
+
+  public addSavedView(saved: Views) {
+    const here = [this.currentLogbook?.id, this.currentLogbook?.location];
+    if (!saved?.parentId || !here.includes(saved.parentId)) return;
+    if (!this.views.some((view) => view.id === saved.id)) this.views.push(structuredClone(saved));
+  }
+
+  public updateSavedView(id: string, changes: Partial<Views>) {
+    const cached = this.views.find((view) => view.id === id);
+    if (!cached) return;
+    const { configuration, ...rest } = structuredClone(changes);
+    Object.assign(cached, rest);
+    if (configuration && cached !== this._currentView) {
+      cached.configuration = configuration;
+    }
   }
 
   private updateView(config: WidgetConfig[]) {
