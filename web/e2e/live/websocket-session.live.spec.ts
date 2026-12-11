@@ -190,6 +190,17 @@ test('a login in another tab rebuilds the mounted session and its live subscript
         return replacement;
       })
       .not.toBe(book.token);
+    expect(sockets).toHaveLength(1);
+    // Keep the old document tracked until its close handshake completes.
+    // Chromium can commit the reload before Playwright observes the close event.
+    await page.route(
+      page.url(),
+      async (route) => {
+        await expect.poll(() => sockets[0].isClosed()).toBe(true);
+        await route.continue();
+      },
+      { times: 1 },
+    );
     await otherTab.evaluate((token) => localStorage.setItem('id_token', token), replacement);
     await expect.poll(() => sockets.length).toBe(2);
     await expect.poll(() => sockets[0].isClosed()).toBe(true);
