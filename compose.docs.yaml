@@ -1,0 +1,20 @@
+# Isolated documentation capture stack. Use with compose.yaml:compose.e2e.yaml.
+services:
+  # Capture data is disposable; avoid retaining another local database volume.
+  mongo:
+    command: ["--replSet", "rs0", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes: !reset []
+    tmpfs:
+      - /data/db:size=1g
+  api-production:
+    tmpfs:
+      - /tmp:size=256m
+    ports: !override
+      - "127.0.0.1:3301:3000"
+  web-production:
+    tmpfs:
+      - /tmp:size=64m
+    ports: !override
+      - "127.0.0.1:8082:8080"
+    volumes: !override
+      - ./web/e2e/docs-config.json:/usr/share/nginx/html/assets/config.json:ro

@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
     "test:e2e:live": "playwright test --config playwright.live.config.ts",
     "typecheck:e2e": "tsc --noEmit -p tsconfig.e2e.json",
-    "test:serving": "node --test e2e/static-serving.test.mjs"
+    "test:serving": "node --test e2e/static-serving.test.mjs",
+    "docs:screenshots": "playwright test --config playwright.docs.config.ts"
   },
   "private": true,
   "dependencies": {
