@@ -2,10 +2,8 @@ import { Component, Input, OnInit, ChangeDetectionStrategy } from '@angular/core
 import { Tasks } from '@model/tasks';
 import { TasksService } from '@shared/tasks.service';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
-import { MatCard, MatCardContent } from '@angular/material/card';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatTooltip } from '@angular/material/tooltip';
-import { NgStyle } from '@angular/common';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 
@@ -15,7 +13,7 @@ import { MatIcon } from '@angular/material/icon';
   templateUrl: './task.component.html',
   styleUrls: ['./task.component.scss'],
   providers: [IsAllowedService],
-  imports: [MatCard, MatCardContent, MatCheckbox, MatTooltip, NgStyle, MatIconButton, MatIcon],
+  imports: [MatCheckbox, MatTooltip, MatIconButton, MatIcon],
 })
 export class TaskComponent implements OnInit {
   @Input()
@@ -24,9 +22,7 @@ export class TaskComponent implements OnInit {
   constructor(
     private tasksService: TasksService,
     protected isActionAllowed: IsAllowedService,
-  ) {
-    console.log('constructor called');
-  }
+  ) {}
 
   ngOnInit(): void {
     this.isActionAllowed.snippet = this.task;
@@ -41,7 +37,6 @@ export class TaskComponent implements OnInit {
   }
 
   deleteTask() {
-    console.log('deleting task');
     this.tasksService.deleteTask(this.task.id);
   }
 

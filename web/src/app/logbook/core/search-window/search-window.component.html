@@ -1,77 +1,100 @@
-<div class="windowContainer">
-  <div class="searchBarTop">
-    <span class="searchInput">
-      @if (searchStringFromConfig) {
-        <mat-form-field class="searchConfigField">
-          <input
-            matInput
-            class="searchConfig"
-            [ngModel]="searchStringFromConfig"
-            disabled="true"
-            matTooltip="Remove from widget preferences"
-          />
-        </mat-form-field>
-      }
-      <mat-form-field subscriptSizing="dynamic">
-        <input
-          placeholder="Search"
-          #searchSnippets
-          matInput
-          type="text"
-          [(ngModel)]="searchString"
-        />
-      </mat-form-field>
-    </span>
-    <span>
-      <button mat-icon-button (click)="submitSearch()">
-        <mat-icon>search</mat-icon>
-      </button>
-      <button mat-icon-button (click)="closeSearch()">
-        <mat-icon>close</mat-icon>
-      </button>
-    </span>
+<div class="search" role="dialog" aria-label="Search this logbook" data-shot="search">
+  <div class="search__bar">
+    @if (searchStringFromConfig) {
+      <span
+        class="search__fixed"
+        matTooltip="This view is limited to these tags. Change that in the logbook widget's preferences."
+      >
+        <mat-icon>lock</mat-icon>{{ searchStringFromConfig }}
+      </span>
+    }
+    <input
+      #searchSnippets
+      class="search__input"
+      type="text"
+      placeholder="Search"
+      aria-label="Search this logbook"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      enterkeyhint="search"
+      [(ngModel)]="searchString"
+    />
+    <button mat-flat-button class="search__go" (click)="submitSearch()">
+      <mat-icon>search</mat-icon>
+      Search
+    </button>
+    <button mat-icon-button (click)="closeSearch()" matTooltip="Close" aria-label="Close search">
+      <mat-icon>close</mat-icon>
+    </button>
   </div>
+
   @if (logbookId && searched) {
     <app-search [config]="config" (closed)="closeSearch()"></app-search>
   }
   @if (!logbookId || !searched) {
-    <div class="searchHelp">
-      <mat-divider></mat-divider>
-      <div class="header">
-        Suggestions...
-        <div>
-          Created by (prepend "-" to negate):
-          <button class="suggestion-button" (click)="addToSearch('@' + _sample_user)">
-            &#64;{{ _sample_user }}
+    <div class="search__help">
+      <section>
+        <h2 class="sl-eyebrow">Narrow it down</h2>
+        <dl class="hints">
+          <div class="hints__row">
+            <dt>By author</dt>
+            <dd>
+              <button
+                type="button"
+                class="suggestion sl-reach"
+                (click)="addToSearch('@' + _sample_user)"
+              >
+                &#64;{{ _sample_user }}
+              </button>
+            </dd>
+          </div>
+          @if (tags[0]) {
+            <div class="hints__row">
+              <dt>By tag</dt>
+              <dd>
+                @for (tag of tags.slice(0, 3); track tag) {
+                  <button
+                    type="button"
+                    class="suggestion sl-reach"
+                    (click)="addToSearch('#' + tag)"
+                  >
+                    #{{ tag }}
+                  </button>
+                }
+              </dd>
+            </div>
+          }
+          <div class="hints__row">
+            <dt>Leave out</dt>
+            <dd class="hints__text">
+              Put a minus in front:
+              <code>-{{ tags[0] ? '#' + tags[0] : '@' + _sample_user }}</code>
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <section>
+        <h2 class="sl-eyebrow">Combine them</h2>
+        <p class="example">
+          <button
+            type="button"
+            class="suggestion sl-reach"
+            (click)="addToSearch('#' + tags[0] + ' @' + _sample_user + ' alignment')"
+          >
+            {{ tags[0] ? '#' + tags[0] : '' }} &#64;{{ _sample_user }} alignment
           </button>
-        </div>
-        @if (tags[0]) {
-          <div>
-            Tag (prepend "-" to negate):
-            @for (tag of tags.slice(0, 3); track tag) {
-              <span>
-                <button class="suggestion-button" (click)="addToSearch('#' + tag)">
-                  #{{ tag }}
-                </button>
-              </span>
-            }
-          </div>
-        }
-        <mat-divider></mat-divider>
-        <div class="header">
-          Examples:
-          <div>
-            Search everywhere for entries created by "{{ _sample_user }}" that contain the word
-            "alignment" {{ tags[0] ? 'and have a tag "' + tags[0] + '"' : '' }}:
-            <button
-              class="suggestion-button"
-              (click)="addToSearch('#' + tags[0] + ' @' + _sample_user + ' alignment')"
-            >
-              {{ tags[0] ? '#' + tags[0] : '' }} &#64;{{ _sample_user }} alignment
-            </button>
-          </div>
-        </div>
-      </div>
+          <span>
+            finds entries by {{ _sample_user }} that mention “alignment”{{
+              tags[0] ? ' and carry the tag “' + tags[0] + '”' : ''
+            }}.
+          </span>
+        </p>
+      </section>
+    </div>
+    <div class="search__foot" aria-hidden="true">
+      <span><kbd class="sl-kbd">Enter</kbd> search</span>
+      <span><kbd class="sl-kbd">Esc</kbd> close</span>
     </div>
   }
 </div>

@@ -1,167 +1,170 @@
-<div class="settings-container">
-  <mat-sidenav-container class="sidenav-container">
-    <mat-tab-group mat-align-tabs="center">
-      <mat-tab label="Save">
-        <div class="header">
-          <span class="headerTitle"> Save current view </span>
-        </div>
-        <div class="saveTab">
-          <form [formGroup]="viewFormGroup" style="width: 80%">
-            <mat-form-field required>
-              <mat-label>Title</mat-label>
-              <input
-                matInput
-                placeholder="Title of the view"
-                [formControl]="viewFormGroup.get('name')"
-              />
-              @if (viewFormGroup.get('name').hasError('required')) {
-                <mat-error>Please specify a name.</mat-error>
-              }
-              @if (viewFormGroup.get('name').hasError('forbiddenName')) {
-                <mat-error>_personal is a protected suffix. </mat-error>
-              }
-              @if (viewFormGroup.get('name').hasError('existingName')) {
-                <mat-error>A view with this name already exists. </mat-error>
+<section class="views">
+  <header class="views__intro">
+    <h3 class="views__title">Views</h3>
+    <p class="views__lede">
+      A view remembers how the dashboard of this logbook is laid out. Save the one you see now, or
+      change who an existing view is shared with.
+    </p>
+  </header>
+
+  <mat-tab-group class="views__tabs" animationDuration="0ms" mat-stretch-tabs="false">
+    <mat-tab label="Save current view">
+      <form class="views__form" [formGroup]="viewFormGroup" (submit)="$event.preventDefault()">
+        <mat-form-field>
+          <mat-label>Name</mat-label>
+          <input matInput autocomplete="off" [formControl]="viewFormGroup.get('name')" />
+          @if (viewFormGroup.get('name').hasError('required')) {
+            <mat-error>Give the view a name.</mat-error>
+          } @else if (viewFormGroup.get('name').hasError('forbiddenName')) {
+            <mat-error>Names with “_personal” are reserved.</mat-error>
+          } @else if (viewFormGroup.get('name').hasError('existingName')) {
+            <mat-error>A view with this name already exists.</mat-error>
+          }
+        </mat-form-field>
+
+        <div class="views__group">
+          <h4 class="sl-eyebrow views__heading">Sharing</h4>
+          @if (viewFormGroup.get('enableAdvanced').value) {
+            <mat-form-field>
+              <mat-label>Location</mat-label>
+              <mat-select
+                [formControl]="viewFormGroup.get('location')"
+                (selectionChange)="selectLocation($event)"
+              >
+                @for (location of availLocations; track location) {
+                  <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
+                }
+              </mat-select>
+              @if (viewFormGroup.get('location').hasError('required')) {
+                <mat-error>Choose a location.</mat-error>
               }
             </mat-form-field>
-            <div class="advancedSlider">
-              <mat-slide-toggle [formControl]="viewFormGroup.get('enableAdvanced')">
-                Advanced
-              </mat-slide-toggle>
-            </div>
-            <mat-divider></mat-divider>
-            @if (viewFormGroup.get('enableAdvanced').value) {
-              <div class="sharingSettings">
-                <div>
-                  <mat-form-field>
-                    <mat-label>Location</mat-label>
-                    <mat-select
-                      [formControl]="viewFormGroup.get('location')"
-                      (selectionChange)="selectLocation($event)"
-                    >
-                      @for (location of availLocations; track location) {
-                        <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
-                      }
-                    </mat-select>
-                    @if (viewFormGroup.get('location').hasError('required')) {
-                      <mat-error>Please select a location. </mat-error>
+            <mat-form-field>
+              <mat-label>Owner group</mat-label>
+              <input
+                matInput
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                [matAutocomplete]="autoOwnerGroup"
+                [formControl]="viewFormGroup.get('ownerGroup')"
+              />
+              @if (viewFormGroup.get('ownerGroup').hasError('required')) {
+                <mat-error>Name the group that owns the view.</mat-error>
+              } @else if (viewFormGroup.get('ownerGroup').hasError('forbiddenGroup')) {
+                <mat-error>You are not a member of this group.</mat-error>
+              }
+              <mat-autocomplete #autoOwnerGroup="matAutocomplete">
+                @for (group of filteredAccessGroups | async; track group) {
+                  <mat-option [value]="group">
+                    {{ group }}
+                  </mat-option>
+                }
+              </mat-autocomplete>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Access groups</mat-label>
+              <mat-chip-grid #accessGroupsChipList aria-label="Access groups">
+                @for (group of accessGroupsSelected; track group) {
+                  <mat-chip-row
+                    [selectable]="selectable"
+                    [removable]="removable"
+                    (removed)="removeAccessGroup(group)"
+                  >
+                    {{ group }}
+                    @if (removable) {
+                      <button matChipRemove [attr.aria-label]="'Remove ' + group">
+                        <mat-icon>close</mat-icon>
+                      </button>
                     }
-                  </mat-form-field>
-                </div>
-                <div>
-                  <mat-form-field required>
-                    <mat-label>ownerGroup</mat-label>
-                    <input
-                      matInput
-                      placeholder="ownerGroup"
-                      [matAutocomplete]="autoOwnerGroup"
-                      [formControl]="viewFormGroup.get('ownerGroup')"
-                    />
-                    @if (viewFormGroup.get('ownerGroup').hasError('required')) {
-                      <mat-error>Please specify the owner group. </mat-error>
-                    }
-                    @if (viewFormGroup.get('ownerGroup').hasError('forbiddenGroup')) {
-                      <mat-error>You are not a member of this group. </mat-error>
-                    }
-                    <mat-autocomplete #autoOwnerGroup="matAutocomplete">
-                      @for (group of filteredAccessGroups | async; track group) {
-                        <mat-option [value]="group">
-                          {{ group }}
-                        </mat-option>
-                      }
-                    </mat-autocomplete>
-                  </mat-form-field>
-                </div>
-                <div>
-                  <mat-form-field>
-                    <mat-chip-grid #accessGroupsChipList aria-label="AccessGroups selection">
-                      @for (group of accessGroupsSelected; track group) {
-                        <mat-chip-row
-                          [selectable]="selectable"
-                          [removable]="removable"
-                          (removed)="removeAccessGroup(group)"
-                        >
-                          {{ group }}
-                          @if (removable) {
-                            <mat-icon matChipRemove>cancel</mat-icon>
-                          }
-                        </mat-chip-row>
-                      }
-                      <input
-                        placeholder="accessGroups"
-                        #accessGroupsInput
-                        [formControl]="viewFormGroup.get('accessGroupsCtrl')"
-                        [matAutocomplete]="autoAccessGroups"
-                        [matChipInputFor]="accessGroupsChipList"
-                        [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-                        (matChipInputTokenEnd)="addAccessGroup($event)"
-                      />
-                      @if (viewFormGroup.get('accessGroupsCtrl').hasError('forbiddenGroup')) {
-                        <mat-error>You are not a member of this group. </mat-error>
-                      }
-                    </mat-chip-grid>
-                    <mat-autocomplete
-                      #autoAccessGroups="matAutocomplete"
-                      (optionSelected)="selectedAccessGroup($event)"
-                    >
-                      @for (group of filteredAccessGroups | async; track group) {
-                        <mat-option [value]="group">
-                          {{ group }}
-                        </mat-option>
-                      }
-                    </mat-autocomplete>
-                  </mat-form-field>
-                </div>
-              </div>
-            } @else {
-              <div>
-                <mat-slide-toggle
-                  [formControl]="viewFormGroup.get('shareWithLogbook')"
-                  (change)="shareWithLogbookSlide()"
-                >
-                  Share with all members of the logbook
-                </mat-slide-toggle>
-              </div>
-              <div>
-                <mat-slide-toggle
-                  [formControl]="viewFormGroup.get('shareWithLocation')"
-                  (change)="shareWithLocationSlide()"
-                  [matTooltip]="
-                    viewFormGroup.get('shareWithLocation').enabled
-                      ? ''
-                      : 'You have to be a member of the location to share views.'
-                  "
-                >
-                  Share with all users of the location {{ currentLocation.location }}
-                </mat-slide-toggle>
-              </div>
-            }
-
-            <mat-divider></mat-divider>
-            <div class="saveButton">
-              <button mat-button (click)="saveLogbook()">Save</button>
-            </div>
-            @if (showSaveMessage) {
-              <div class="saveMessage">
-                <div>
-                  {{ saveMessage }}
-                </div>
-              </div>
-            }
-          </form>
+                  </mat-chip-row>
+                }
+                <input
+                  placeholder="Add a group"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  #accessGroupsInput
+                  [formControl]="viewFormGroup.get('accessGroupsCtrl')"
+                  [matAutocomplete]="autoAccessGroups"
+                  [matChipInputFor]="accessGroupsChipList"
+                  [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+                  (matChipInputTokenEnd)="addAccessGroup($event)"
+                />
+              </mat-chip-grid>
+              @if (viewFormGroup.get('accessGroupsCtrl').hasError('forbiddenGroup')) {
+                <mat-error>You are not a member of this group.</mat-error>
+              }
+              <mat-autocomplete
+                #autoAccessGroups="matAutocomplete"
+                (optionSelected)="selectedAccessGroup($event)"
+              >
+                @for (group of filteredAccessGroups | async; track group) {
+                  <mat-option [value]="group">
+                    {{ group }}
+                  </mat-option>
+                }
+              </mat-autocomplete>
+            </mat-form-field>
+          } @else {
+            <mat-slide-toggle
+              class="sl-switch"
+              labelPosition="before"
+              [formControl]="viewFormGroup.get('shareWithLogbook')"
+              (change)="shareWithLogbookSlide()"
+            >
+              <span class="sl-switch__name">Share with everyone in this logbook</span>
+              <span class="sl-switch__hint">Otherwise the view is yours alone.</span>
+            </mat-slide-toggle>
+            <mat-slide-toggle
+              class="sl-switch"
+              labelPosition="before"
+              [formControl]="viewFormGroup.get('shareWithLocation')"
+              (change)="shareWithLocationSlide($event)"
+            >
+              <span class="sl-switch__name"
+                >Share with everyone at {{ currentLocation?.location || 'the location' }}</span
+              >
+              <span class="sl-switch__hint">
+                @if (viewFormGroup.get('shareWithLocation').enabled) {
+                  It is offered in every logbook of the location.
+                } @else {
+                  Only members of the location can share a view with it.
+                }
+              </span>
+            </mat-slide-toggle>
+          }
+          <mat-slide-toggle
+            class="sl-switch"
+            labelPosition="before"
+            [formControl]="viewFormGroup.get('enableAdvanced')"
+          >
+            <span class="sl-switch__name">Choose the groups myself</span>
+            <span class="sl-switch__hint"
+              >Set location, owner group and access groups by hand.</span
+            >
+          </mat-slide-toggle>
         </div>
-      </mat-tab>
 
-      <mat-tab label="Edit">
-        <app-view-edit
-          [views]="views"
-          [currentView]="viewService.view"
-          [logbook]="logbook"
-          [availLocations]="availLocations"
-        ></app-view-edit>
-      </mat-tab>
-    </mat-tab-group>
+        <div class="views__actions">
+          @if (showSaveMessage) {
+            <span class="views__saved" role="status">
+              <mat-icon>check_circle</mat-icon>
+              {{ saveMessage }}
+            </span>
+          }
+          <button mat-flat-button type="button" (click)="saveLogbook()">Save view</button>
+        </div>
+      </form>
+    </mat-tab>
 
-    <!-- </mat-sidenav-content> -->
-  </mat-sidenav-container>
-</div>
+    <mat-tab label="Edit a view">
+      <app-view-edit
+        [views]="views"
+        [currentView]="viewService.view"
+        [logbook]="logbook"
+        [availLocations]="availLocations"
+      ></app-view-edit>
+    </mat-tab>
+  </mat-tab-group>
+</section>

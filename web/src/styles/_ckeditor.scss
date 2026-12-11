@@ -1,0 +1,206 @@
+:root {
+  --ck-z-panel: 1002;
+
+  --ck-font-face: var(--sl-font-ui);
+  --ck-font-size-base: 13px;
+  --ck-border-radius: var(--sl-r-sm);
+  --ck-icon-size: 18px;
+
+  --ck-color-base-background: var(--sl-surface);
+  --ck-color-base-foreground: var(--sl-surface-2);
+  --ck-color-base-border: var(--sl-border-strong);
+  --ck-color-base-text: var(--sl-text);
+  --ck-color-base-active: var(--sl-primary);
+  --ck-color-base-active-focus: var(--sl-primary-hover);
+  --ck-color-base-error: var(--sl-danger);
+  --ck-color-text: var(--sl-text);
+  --ck-color-focus-border: var(--sl-primary);
+  --ck-color-focus-outer-shadow: var(--sl-focus-halo);
+  --ck-color-shadow-drop: rgb(8 43 54 / 0.14);
+  --ck-color-shadow-drop-active: rgb(8 43 54 / 0.18);
+  --ck-color-shadow-inner: transparent;
+
+  --ck-color-toolbar-background: transparent;
+  --ck-color-toolbar-border: var(--sl-border);
+  --ck-color-button-default-background: transparent;
+  --ck-color-button-default-hover-background: var(--sl-surface-3);
+  --ck-color-button-default-active-background: var(--sl-surface-3);
+  --ck-color-button-on-background: var(--sl-primary-tint);
+  --ck-color-button-on-hover-background: var(--sl-primary-tint-2);
+  --ck-color-button-on-active-background: var(--sl-primary-tint-2);
+  --ck-color-button-on-color: var(--sl-on-primary-tint);
+  --ck-color-button-action-background: var(--sl-primary);
+  --ck-color-button-action-hover-background: var(--sl-primary-hover);
+  --ck-color-button-action-active-background: var(--sl-primary-pressed);
+  --ck-color-button-action-text: var(--sl-on-primary);
+  --ck-color-button-save: var(--sl-success);
+  --ck-color-button-cancel: var(--sl-danger);
+  --ck-color-split-button-hover-background: var(--sl-surface-3);
+  --ck-color-split-button-hover-border: var(--sl-border-strong);
+
+  --ck-color-dropdown-panel-background: var(--sl-overlay);
+  --ck-color-dropdown-panel-border: var(--sl-border);
+  --ck-color-panel-background: var(--sl-overlay);
+  --ck-color-panel-border: var(--sl-border);
+  --ck-color-list-background: var(--sl-overlay);
+  --ck-color-list-button-hover-background: var(--sl-surface-3);
+  --ck-color-list-button-on-background: var(--sl-primary-tint);
+  --ck-color-list-button-on-background-focus: var(--sl-primary-tint-2);
+  --ck-color-list-button-on-text: var(--sl-on-primary-tint);
+  --ck-color-input-background: var(--sl-surface);
+  --ck-color-input-border: var(--sl-border-control);
+  --ck-color-input-text: var(--sl-text);
+  --ck-color-input-disabled-background: var(--sl-surface-2);
+  --ck-color-input-disabled-border: var(--sl-border-strong);
+  --ck-color-input-disabled-text: var(--sl-text-3);
+  --ck-color-labeled-field-label-background: var(--sl-overlay);
+  --ck-color-tooltip-background: var(--sl-text);
+  --ck-color-tooltip-text: var(--sl-surface);
+  --ck-color-link-default: var(--sl-link);
+  --ck-color-engine-placeholder-text: var(--sl-text-3);
+  --ck-color-widget-blurred-border: var(--sl-border-strong);
+  --ck-color-widget-hover-border: var(--sl-primary-tint-2);
+  --ck-color-widget-editable-focus-background: var(--sl-surface);
+  --ck-color-code-block-label-background: var(--sl-text-3);
+  --ck-color-table-focused-cell-background: var(--sl-primary-tint);
+  --ck-color-image-caption-background: transparent;
+  --ck-color-image-caption-text: var(--sl-text-2);
+}
+
+.ck.ck-balloon-panel.ck-powered-by-balloon {
+  display: none;
+}
+
+.ck.ck-balloon-panel,
+.ck.ck-dropdown__panel {
+  border-radius: var(--sl-r-md);
+  box-shadow: var(--sl-shadow-2);
+}
+
+.ck.ck-list {
+  padding: 4px;
+  border-radius: var(--sl-r-md);
+}
+
+.ck.ck-list__item .ck-button {
+  border-radius: var(--sl-r-xs);
+}
+
+.ck.ck-button,
+a.ck.ck-button {
+  border-radius: var(--sl-r-xs);
+  cursor: pointer;
+}
+
+.sl-editor {
+  .ck.ck-editor {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .ck.ck-editor__top {
+    display: none;
+  }
+
+  // With padding on the right, CKEditor hides every tool while a dialog scales in.
+  .ck.ck-toolbar {
+    padding: 2px 0 2px 6px;
+    border: 0;
+    border-bottom: 1px solid var(--sl-border);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .ck.ck-toolbar > .ck-toolbar__items > :not(.ck-toolbar__line-break),
+  .ck.ck-toolbar > .ck.ck-toolbar__grouped-dropdown {
+    margin-top: 3px;
+    margin-bottom: 3px;
+    margin-right: 1px;
+  }
+
+  .ck.ck-toolbar > .ck-toolbar__items:last-child,
+  .ck.ck-toolbar > .ck.ck-toolbar__grouped-dropdown:last-child {
+    margin-right: 6px;
+  }
+
+  .ck.ck-toolbar .ck.ck-button:not(.ck-on) {
+    color: var(--sl-text-2);
+  }
+
+  // CKEditor finds out what does not fit by the last child, so the row must not shrink.
+  .ck.ck-toolbar.ck-toolbar_grouping > .ck-toolbar__items {
+    flex-shrink: 0;
+  }
+
+  .ck.ck-toolbar.ck-toolbar_grouping > .ck-toolbar__items > * {
+    flex-shrink: 0;
+  }
+
+  .ck.ck-toolbar .ck-heading-dropdown .ck-dropdown__button .ck-button__label {
+    width: 5.6em;
+    line-height: 1.5; // Safari cuts the tails of "Paragraph" off at the editor's line height of 1
+  }
+
+  .ck.ck-toolbar .ck.ck-toolbar__separator {
+    margin-inline: 5px;
+  }
+
+  .ck.ck-editor__main > .ck-editor__editable,
+  .ck.ck-editor__main > .ck-editor__editable:not(.ck-focused),
+  .ck.ck-editor__editable:not(.ck-editor__nested-editable).ck-focused {
+    border: 0;
+    border-bottom: 14px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .ck.ck-editor__editable_inline {
+    min-height: 64px;
+    max-height: min(40vh, 420px);
+    padding: 0 16px;
+  }
+
+  .ck.ck-editor__editable_inline > :first-child {
+    margin-top: 12px;
+  }
+
+  .ck.ck-editor__editable_inline > :last-child {
+    margin-bottom: 2px;
+  }
+}
+
+.sl-editor--roomy .ck.ck-editor__editable_inline {
+  min-height: 220px;
+  max-height: min(52vh, 560px);
+}
+
+@media (max-width: 599px) {
+  .sl-sheet .sl-editor--roomy {
+    ckeditor,
+    ckeditor-editor-element,
+    .ck.ck-editor,
+    .ck.ck-editor__main {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .ck.ck-editor__editable_inline {
+      flex: 1 1 0;
+      min-height: 96px;
+      max-height: none;
+    }
+  }
+}
+
+.ck.ck-editor__editable pre[data-language]::after {
+  top: 0;
+  right: 0;
+  padding: 2px 8px;
+  border-radius: 0 var(--sl-r-sm) 0 var(--sl-r-xs);
+  font-family: var(--sl-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}

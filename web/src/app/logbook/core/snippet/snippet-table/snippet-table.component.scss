@@ -1,0 +1,20 @@
+.mat-mdc-table {
+  border: 1px solid var(--sl-border);
+  border-radius: var(--sl-r-card);
+  text-align: left;
+}
+
+.mat-column-content {
+  flex: 0 0 70%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.mat-column-action {
+  flex: 0 0 10%;
+  text-align: right;
+}
+
+.mat-mdc-cell {
+  padding-block: 6px;
+}

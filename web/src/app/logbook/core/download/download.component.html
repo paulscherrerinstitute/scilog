@@ -1,5 +1,11 @@
-<div class="download">
-  <p>Downloading file</p>
-  {{ this.route.snapshot.params.fileId }}
-  <a class="download-link" #downloadLink></a>
-</div>
+<main class="download">
+  <div class="sl-empty">
+    <mat-icon>download</mat-icon>
+    <p class="sl-empty__title">Your download is starting</p>
+    <p>
+      File <span class="sl-id">{{ route.snapshot.params.fileId }}</span>
+    </p>
+    <a mat-stroked-button routerLink="/overview">Go to your logbooks</a>
+  </div>
+  <a class="download-link" hidden #downloadLink></a>
+</main>

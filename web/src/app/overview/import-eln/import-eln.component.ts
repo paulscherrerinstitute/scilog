@@ -6,12 +6,11 @@ import {
   MatDialogActions,
   MatDialogClose,
 } from '@angular/material/dialog';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { MatButton } from '@angular/material/button';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatIcon } from '@angular/material/icon';
-import { MatTooltip } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
 import { Basesnippets } from '@model/basesnippets';
 import { LogbookDataService } from '@shared/remote-data.service';
@@ -33,7 +32,7 @@ const ACCEPTED_EXTENSIONS = ['.eln', '.zip'];
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-import-eln',
   templateUrl: './import-eln.component.html',
-  styleUrls: ['./import-eln.component.css'],
+  styleUrls: ['./import-eln.component.scss'],
   imports: [
     MatDialogTitle,
     MatDialogContent,
@@ -41,9 +40,9 @@ const ACCEPTED_EXTENSIONS = ['.eln', '.zip'];
     MatDialogClose,
     MatProgressBar,
     MatIcon,
-    MatTooltip,
     MatFormField,
     MatLabel,
+    MatHint,
     MatSelect,
     MatOption,
     MatButton,
@@ -99,12 +98,12 @@ export class ImportElnComponent implements OnInit {
     if (!file) return;
     const name = file.name.toLowerCase();
     if (!ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext))) {
-      this.snackBar.showSnackbarMessage('Please choose a .eln or .zip file.', 'warning');
+      this.snackBar.showSnackbarMessage('Choose an .eln or .zip file.', 'warning');
       return;
     }
     if (file.size > MAX_FILE_SIZE) {
       this.snackBar.showSnackbarMessage(
-        `File is too large (max ${MAX_FILE_SIZE_MB} MB).`,
+        `The file is too large: ${MAX_FILE_SIZE_MB} MB is the limit.`,
         'warning',
       );
       return;
@@ -131,7 +130,7 @@ export class ImportElnComponent implements OnInit {
         this.snackBar.showSnackbarMessage('The archive could not be imported.', 'warning');
       } else {
         this.snackBar.showSnackbarMessage(
-          'Error while importing the logbook. If the error persists contact an administrator',
+          'The logbook could not be imported. If this keeps happening, contact an administrator.',
           'warning',
         );
       }

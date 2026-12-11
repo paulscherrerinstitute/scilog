@@ -19,6 +19,7 @@ import { MatButton } from '@angular/material/button';
 import { FormsModule } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
+import { MatTooltip } from '@angular/material/tooltip';
 
 enum ContentType {
   COLLECTION = 'collection',
@@ -51,6 +52,7 @@ export type MatCardType = 'logbook-module' | 'logbook-headline';
     MatButtonToggle,
     MatIcon,
     MatProgressSpinner,
+    MatTooltip,
     OverviewTableComponent,
     OverviewScrollComponent,
   ],
@@ -67,7 +69,9 @@ export class OverviewComponent implements OnInit, OnDestroy {
   subscriptions: Subscription[] = [];
   @ViewChild(OverviewTableComponent) overviewTable: OverviewTableComponent;
   @ViewChild(OverviewScrollComponent) overviewSroll: OverviewScrollComponent;
+  @ViewChild(ToolbarComponent) private toolbar?: ToolbarComponent;
   matCardType: MatCardType = 'logbook-module';
+  search = '';
 
   constructor(
     private userPreferences: UserPreferencesService,
@@ -78,10 +82,8 @@ export class OverviewComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.logbookInfo.logbookInfo = null;
-    console.log(this.logbookInfo.logbookInfo);
     this.subscriptions.push(
       this.userPreferences.currentCollectionsConfig.subscribe((data) => {
-        console.log('collections:', data);
         this.collections = data;
 
         // if there is only one collection, select it! -- TODO: save last collection in userPreferences
@@ -99,14 +101,10 @@ export class OverviewComponent implements OnInit, OnDestroy {
 
   collectionSelected(collection: CollectionConfig) {
     this.showViewSelection = true;
-    // this.views = [];
-    console.log('selected collection: ', collection);
   }
 
   logbookSelected(logbookID: string) {
     this.cookie.lastLogbook = logbookID;
-    console.log('selected logbook: ', logbookID);
-    console.log('opening logbook...');
   }
 
   setView(view: string) {
@@ -138,7 +136,6 @@ export class OverviewComponent implements OnInit, OnDestroy {
   }
 
   addCollectionLogbook(contentType: string) {
-    console.log(contentType);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     let dialogRef: any;
@@ -187,7 +184,13 @@ export class OverviewComponent implements OnInit, OnDestroy {
     return _config;
   }
 
+  clearSearch() {
+    if (this.toolbar) this.toolbar.resetSearch();
+    else this.setSearch('');
+  }
+
   async setSearch(search: string) {
+    this.search = search ?? '';
     await this.overviewComponent.reloadLogbooks(true, search);
   }
 

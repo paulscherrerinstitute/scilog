@@ -78,22 +78,22 @@ describe('OverviewTableComponent', () => {
 
   it('should test drop', () => {
     expect(component.displayedColumns).toEqual([
+      'thumbnail',
       'name',
       'description',
       'ownerGroup',
       'touchedAt',
       'createdAt',
-      'thumbnail',
       'actions',
     ]);
     component.drop({ previousIndex: 1, currentIndex: 2 } as CdkDragDrop<string[]>);
     expect(component.displayedColumns).toEqual([
+      'thumbnail',
+      'description',
       'name',
       'ownerGroup',
-      'description',
       'touchedAt',
       'createdAt',
-      'thumbnail',
       'actions',
     ]);
   });

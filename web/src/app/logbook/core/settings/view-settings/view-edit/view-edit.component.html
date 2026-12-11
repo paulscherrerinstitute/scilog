@@ -1,129 +1,127 @@
-<div class="header">
-  <span class="headerTitle"> Edit view </span>
-</div>
-<div class="saveTab">
-  <form [formGroup]="editFormGroup" style="width: 80%">
-    <div>
-      <mat-form-field appearance="fill">
-        <mat-label>View</mat-label>
-        <mat-select
-          [formControl]="editFormGroup.get('views')"
-          (selectionChange)="selectView($event)"
-        >
-          @for (view of views; track view) {
-            <mat-option [(value)]="view.id">{{ view.name }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-    </div>
-    <mat-divider></mat-divider>
-    <div>
-      <mat-form-field required>
-        <mat-label>Title</mat-label>
-        <input matInput placeholder="Title of the view" [formControl]="editFormGroup.get('name')" />
-        @if (editFormGroup.get('name').hasError('required')) {
-          <mat-error>Please specify a name.</mat-error>
+<form class="edit" [formGroup]="editFormGroup" (submit)="$event.preventDefault()">
+  <mat-form-field>
+    <mat-label>View to edit</mat-label>
+    <mat-select [formControl]="editFormGroup.get('views')" (selectionChange)="selectView($event)">
+      @for (view of views; track view) {
+        <mat-option [(value)]="view.id">{{ view.name }}</mat-option>
+      }
+    </mat-select>
+    @if (!views?.length) {
+      <mat-hint>No views have been saved for this logbook yet.</mat-hint>
+    }
+  </mat-form-field>
+
+  <div class="edit__group" [class.is-idle]="!selectedView">
+    <mat-form-field>
+      <mat-label>Name</mat-label>
+      <input matInput autocomplete="off" [formControl]="editFormGroup.get('name')" />
+      @if (editFormGroup.get('name').hasError('required')) {
+        <mat-error>Give the view a name.</mat-error>
+      } @else if (editFormGroup.get('name').hasError('forbiddenName')) {
+        <mat-error>Names with “_personal” are reserved.</mat-error>
+      }
+    </mat-form-field>
+    <mat-form-field>
+      <mat-label>Location</mat-label>
+      <mat-select
+        [formControl]="editFormGroup.get('location')"
+        (selectionChange)="selectLocation($event)"
+      >
+        @for (location of availLocations; track location) {
+          <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
         }
-        @if (editFormGroup.get('name').hasError('forbiddenName')) {
-          <mat-error>_personal is a protected suffix. </mat-error>
+      </mat-select>
+      @if (editFormGroup.get('location').hasError('required')) {
+        <mat-error>Choose a location.</mat-error>
+      }
+    </mat-form-field>
+    <mat-form-field>
+      <mat-label>Owner group</mat-label>
+      <input
+        matInput
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        [matAutocomplete]="autoOwnerGroup"
+        [formControl]="editFormGroup.get('ownerGroup')"
+      />
+      @if (editFormGroup.get('ownerGroup').hasError('required')) {
+        <mat-error>Name the group that owns the view.</mat-error>
+      } @else if (editFormGroup.get('ownerGroup').hasError('forbiddenGroup')) {
+        <mat-error>You are not a member of this group.</mat-error>
+      }
+      <mat-autocomplete #autoOwnerGroup="matAutocomplete">
+        @for (group of filteredAccessGroups | async; track group) {
+          <mat-option [value]="group">
+            {{ group }}
+          </mat-option>
         }
-      </mat-form-field>
-    </div>
-    <div>
-      <mat-form-field>
-        <mat-label>Location</mat-label>
-        <mat-select
-          [formControl]="editFormGroup.get('location')"
-          (selectionChange)="selectLocation($event)"
-        >
-          @for (location of availLocations; track location) {
-            <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
-          }
-        </mat-select>
-        @if (editFormGroup.get('location').hasError('required')) {
-          <mat-error>Please select a location. </mat-error>
+      </mat-autocomplete>
+    </mat-form-field>
+    <mat-form-field>
+      <mat-label>Access groups</mat-label>
+      <mat-chip-grid
+        #accessGroupsChipList
+        aria-label="Access groups"
+        [disabled]="editFormGroup.get('accessGroupsCtrl').disabled"
+      >
+        @for (group of accessGroupsSelected; track group) {
+          <mat-chip-row
+            [selectable]="selectable"
+            [removable]="removable"
+            (removed)="removeAccessGroup(group)"
+          >
+            {{ group }}
+            @if (removable) {
+              <button matChipRemove [attr.aria-label]="'Remove ' + group">
+                <mat-icon>close</mat-icon>
+              </button>
+            }
+          </mat-chip-row>
         }
-      </mat-form-field>
-    </div>
-    <div>
-      <mat-form-field required>
-        <mat-label>ownerGroup</mat-label>
         <input
-          matInput
-          placeholder="ownerGroup"
-          [matAutocomplete]="autoOwnerGroup"
-          [formControl]="editFormGroup.get('ownerGroup')"
+          placeholder="Add a group"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          #accessGroupsInput
+          [formControl]="editFormGroup.get('accessGroupsCtrl')"
+          [matAutocomplete]="autoAccessGroups"
+          [matChipInputFor]="accessGroupsChipList"
+          [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+          (matChipInputTokenEnd)="addAccessGroup($event)"
         />
-        @if (editFormGroup.get('ownerGroup').hasError('required')) {
-          <mat-error>Please specify the owner group. </mat-error>
+      </mat-chip-grid>
+      @if (editFormGroup.get('accessGroupsCtrl').hasError('forbiddenGroup')) {
+        <mat-error>You are not a member of this group.</mat-error>
+      }
+      <mat-autocomplete
+        #autoAccessGroups="matAutocomplete"
+        (optionSelected)="selectedAccessGroup($event)"
+      >
+        @for (group of filteredAccessGroups | async; track group) {
+          <mat-option [value]="group">
+            {{ group }}
+          </mat-option>
         }
-        @if (editFormGroup.get('ownerGroup').hasError('forbiddenGroup')) {
-          <mat-error>You are not a member of this group. </mat-error>
-        }
-        <mat-autocomplete #autoOwnerGroup="matAutocomplete">
-          @for (group of filteredAccessGroups | async; track group) {
-            <mat-option [value]="group">
-              {{ group }}
-            </mat-option>
-          }
-        </mat-autocomplete>
-      </mat-form-field>
-    </div>
-    <div>
-      <mat-form-field>
-        <mat-chip-grid #accessGroupsChipList aria-label="AccessGroups selection">
-          @for (group of accessGroupsSelected; track group) {
-            <mat-chip-row
-              [selectable]="selectable"
-              [removable]="removable"
-              (removed)="removeAccessGroup(group)"
-            >
-              {{ group }}
-              @if (removable) {
-                <mat-icon matChipRemove>cancel</mat-icon>
-              }
-            </mat-chip-row>
-          }
-          <input
-            placeholder="accessGroups"
-            #accessGroupsInput
-            [formControl]="editFormGroup.get('accessGroupsCtrl')"
-            [matAutocomplete]="autoAccessGroups"
-            [matChipInputFor]="accessGroupsChipList"
-            [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-            (matChipInputTokenEnd)="addAccessGroup($event)"
-            [disabled]="editFormGroup.get('accessGroupsCtrl').disabled"
-          />
-          @if (editFormGroup.get('accessGroupsCtrl').hasError('forbiddenGroup')) {
-            <mat-error>You are not a member of this group. </mat-error>
-          }
-        </mat-chip-grid>
-        <mat-autocomplete
-          #autoAccessGroups="matAutocomplete"
-          (optionSelected)="selectedAccessGroup($event)"
-        >
-          @for (group of filteredAccessGroups | async; track group) {
-            <mat-option [value]="group">
-              {{ group }}
-            </mat-option>
-          }
-        </mat-autocomplete>
-      </mat-form-field>
-    </div>
-    <div>
-      <mat-slide-toggle [formControl]="editFormGroup.get('applyCurrentView')">
-        Apply current view
-      </mat-slide-toggle>
-    </div>
-  </form>
-</div>
-<div class="saveButton">
-  <button mat-button (click)="saveLogbook()">Save changes</button>
-  @if (showSaveMessage) {
-    <div class="saveMessage">
-      <div>
+      </mat-autocomplete>
+    </mat-form-field>
+    <mat-slide-toggle
+      class="sl-switch"
+      labelPosition="before"
+      [formControl]="editFormGroup.get('applyCurrentView')"
+    >
+      <span class="sl-switch__name">Replace its layout with the current dashboard</span>
+    </mat-slide-toggle>
+  </div>
+
+  <div class="edit__actions">
+    @if (showSaveMessage) {
+      <span class="edit__saved" role="status">
+        <mat-icon>check_circle</mat-icon>
         {{ saveMessage }}
-      </div>
-    </div>
-  }
-</div>
+      </span>
+    }
+    <button mat-flat-button type="button" (click)="saveLogbook()">Save changes</button>
+  </div>
+</form>

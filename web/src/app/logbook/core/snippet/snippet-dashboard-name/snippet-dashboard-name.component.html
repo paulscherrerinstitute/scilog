@@ -1,11 +1,22 @@
-<h1 mat-dialog-title>Dashboard name</h1>
-<div mat-dialog-content>
-  <mat-form-field>
-    <mat-label>dashboardName</mat-label>
-    <input matInput [(ngModel)]="data.dashboardName" />
-  </mat-form-field>
-</div>
-<div mat-dialog-actions>
-  <button mat-button (click)="cancelClick()">Cancel</button>
-  <button mat-button (click)="saveClick()" cdkFocusInitial>Save</button>
-</div>
+<h2 mat-dialog-title>Name on the dashboard</h2>
+<mat-dialog-content class="name">
+  <p class="name__lede">
+    An entry with a name can be shown on the dashboard, in a widget of the type “Single entry”.
+  </p>
+  <form (ngSubmit)="saveClick()">
+    <mat-form-field appearance="outline" class="name__field">
+      <mat-label>Dashboard name</mat-label>
+      <input
+        matInput
+        name="dashboardName"
+        autocomplete="off"
+        cdkFocusInitial
+        [(ngModel)]="data.dashboardName"
+      />
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancelClick()">Cancel</button>
+  <button mat-flat-button type="button" (click)="saveClick()">Save</button>
+</mat-dialog-actions>

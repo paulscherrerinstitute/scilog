@@ -53,12 +53,54 @@ describe('LogbookComponent', () => {
     expect(component.sidenavOver).toEqual('over');
   });
 
+  it('uses the phone menu from the same width as the layout', () => {
+    window.innerWidth = 959;
+    component['setMobileDependentOptions']();
+    expect(component.mobile).toBe(true);
+    window.innerWidth = 960;
+    component['setMobileDependentOptions']();
+    expect(component.mobile).toBe(false);
+  });
+
   it('should set mobile false', () => {
     window.innerWidth = 2000;
     component['setMobileDependentOptions']();
     expect(component.mobile).toEqual(false);
     expect(component.sidenavOpened).toEqual(true);
     expect(component.sidenavOver).toEqual('side');
+  });
+
+  describe('on a phone', () => {
+    let rail: HTMLElement;
+
+    beforeEach(() => {
+      window.innerWidth = 10;
+      component.onResized();
+      fixture.detectChanges();
+      rail = fixture.nativeElement.querySelector('#logbook-menu');
+    });
+
+    it('keeps the menu closed until the menu button opens it', () => {
+      expect(rail.classList).not.toContain('rail--open');
+      component.openMenu();
+      fixture.detectChanges();
+      expect(rail.classList).toContain('rail--open');
+      expect(fixture.nativeElement.querySelector('.shell__scrim')).toBeTruthy();
+    });
+
+    it('closes the menu with Escape, a tap beside it or the menu button', () => {
+      for (const close of [
+        () => rail.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+        () => fixture.nativeElement.querySelector('.shell__scrim').click(),
+        () => component.openMenu(),
+      ]) {
+        component.openMenu();
+        fixture.detectChanges();
+        close();
+        fixture.detectChanges();
+        expect(rail.classList).not.toContain('rail--open');
+      }
+    });
   });
 
   it('should call touchLogbook on init', () => {

@@ -24,46 +24,34 @@ import { UserPreferencesService } from '@shared/user-preferences.service';
 import { SnippetDashboardNameComponent } from './snippet-dashboard-name/snippet-dashboard-name.component';
 import { SnippetInfoComponent } from './snippet-info/snippet-info.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
-import { trigger, state, style, transition, animate } from '@angular/animations';
 import { WidgetItemConfig } from '@model/config';
 import { Edits } from 'src/app/core/model/edits';
 import { Basesnippets } from 'src/app/core/model/basesnippets';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
-import { MatCard, MatCardContent, MatCardHeader, MatCardSubtitle } from '@angular/material/card';
-import { NgClass, DatePipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
+import { MatDivider } from '@angular/material/divider';
+import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/people';
+import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
+import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet',
   templateUrl: './snippet.component.html',
   styleUrls: ['./snippet.component.scss'],
-  animations: [
-    trigger('highlightSnippet', [
-      state('default', style({ backgroundColor: 'var(--snippet-color)' })),
-      state('highlight', style({ backgroundColor: '#efefef' })),
-      transition('highlight => default', animate('2000ms ease-out')),
-      transition('default => highlight', animate('200ms ease-in')),
-    ]),
-  ],
   providers: [IsAllowedService],
   imports: [
-    MatCard,
-    NgClass,
     MatIcon,
     MatTooltip,
     MatIconButton,
     MatMenuTrigger,
     MatMenu,
     MatMenuItem,
-    MatCardContent,
-    MatCardHeader,
-    MatCardSubtitle,
+    MatDivider,
     SnippetContentComponent,
-    DatePipe,
   ],
 })
 export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChecked, OnDestroy {
@@ -97,6 +85,9 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   @Input()
   linkType: LinkType = LinkType.PARAGRAPH;
+
+  @Input()
+  pickOnly = false;
 
   @Output()
   selected = new EventEmitter<ChangeStreamNotification>();
@@ -133,6 +124,12 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   _subsnippets: BehaviorSubject<Basesnippets[]>;
 
+  authorName = '';
+  authorDomain = '';
+  authorInitials = '';
+  authorTone = 1;
+  private _when = { key: '', clock: '', day: '', full: '' };
+
   constructor(
     public dialog: MatDialog,
     private logbookItemDataService: LogbookItemDataService,
@@ -141,11 +138,13 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   ) {}
 
   ngOnInit(): void {
+    this.authorName = localPart(this.snippet.createdBy);
+    this.authorDomain = domainPart(this.snippet.createdBy);
+    this.authorInitials = initialsOf(this.snippet.createdBy);
+    this.authorTone = toneOf(this.snippet.createdBy);
     if (this.snippet.isMessage) {
       this.enableComments = false;
       this.showEditButtons = false;
-      console.log(this.snippet);
-      console.log(this.userPreferences.userInfo.email);
 
       if (this.snippet.updatedBy != this.userPreferences.userInfo.email) {
         this.styleClass = 'messagesReply'; // just for testing
@@ -181,6 +180,19 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   get subsnippets() {
     return this._subsnippets.value;
+  }
+
+  get when() {
+    const key = `${this.snippet?.createdAt}|${new Date().toDateString()}`;
+    if (this._when.key !== key) {
+      this._when = {
+        key,
+        clock: clockTime(this.snippet?.createdAt),
+        day: dayLabel(this.snippet?.createdAt),
+        full: fullDateTime(this.snippet?.createdAt),
+      };
+    }
+    return this._when;
   }
 
   // The API sets `createdAt` and `updatedAt` with two separate clock reads,
@@ -256,8 +268,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   editSnippet() {
-    console.log('edit snippet');
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.data = {
@@ -274,11 +284,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     };
     const dialogRef = this.dialog.open(AddContentComponent, dialogConfig);
     this._editDialog = dialogRef;
-    this.subscriptions.push(
-      dialogRef.afterClosed().subscribe((result) => {
-        console.log(`Dialog result: ${result}`);
-      }),
-    );
   }
 
   selectSnippet($event) {
@@ -287,24 +292,24 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     // this.isSelected = !this.isSelected;
   }
 
-  deleteSnippet() {
-    console.log('delete snippet');
-    console.log(this.snippet.id);
-    if (window.confirm('Are you sure you want to delete this item? This cannot be undone.')) {
-      this.logbookItemDataService.deleteLogbookItem(this.snippet.id);
-    }
+  async deleteSnippet() {
+    const confirmed = await confirmWith(this.dialog, {
+      title: 'Delete this entry?',
+      message: 'It disappears from the logbook for everyone. This cannot be undone.',
+      confirmLabel: 'Delete entry',
+      danger: true,
+    });
+    if (confirmed) this.logbookItemDataService.deleteLogbookItem(this.snippet.id);
   }
 
   lockEditUntilTimeout(editingBy: string, timeOut?: number) {
     this.editingBy = editingBy;
     this.lockEdit();
     this.setEditTimeout(timeOut ?? this._timeoutMilliseconds);
-    console.log(typeof this.timerId);
   }
 
   setEditTimeout(timeOut: number) {
     this.timerId = setTimeout(async () => {
-      console.log('unlocking');
       await this.releaseLock();
       this._editDialog?.close();
     }, timeOut);
@@ -318,14 +323,11 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   lockEdit() {
     clearTimeout(this.timerId);
-    console.log('locking');
     this.snippetIsAccessedByAnotherUser = true;
     this.enableEdit = false;
   }
 
   addComment() {
-    console.log('adding a comment');
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
 
@@ -352,7 +354,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   setDashboardName() {
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
 
@@ -364,8 +365,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   async addCitation() {
-    console.log('adding a citation');
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
 
@@ -395,12 +394,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   openAddContentComponent(dialogConfig: MatDialogConfig) {
-    const dialogRef = this.dialog.open(AddContentComponent, dialogConfig);
-    this.subscriptions.push(
-      dialogRef.afterClosed().subscribe((result) => {
-        console.log(`Dialog result: ${result}`);
-      }),
-    );
+    this.dialog.open(AddContentComponent, dialogConfig);
   }
 
   setElementLoading($event) {
@@ -408,7 +402,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   showInfo() {
-    console.log(this.snippet.id);
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
 

@@ -134,7 +134,7 @@ export function richTextEditor(scope: Locator): RichTextEditor {
 }
 
 export function entryCard(page: Page, id: string): Locator {
-  return page.locator(`app-snippet > mat-card[data-entry-id="${id}"]`);
+  return page.locator(`app-snippet > [data-entry-id="${id}"]`);
 }
 
 class RichTextEditor {

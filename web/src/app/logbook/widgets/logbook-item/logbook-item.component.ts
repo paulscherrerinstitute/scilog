@@ -20,7 +20,6 @@ import { AddContentComponent } from '@shared/add-content/add-content.component';
 import { AddContentService } from '@shared/add-content.service';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
 import { v4 as uuid } from 'uuid';
-import { trigger, state, style, animate, transition } from '@angular/animations';
 import { Basesnippets, Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -41,7 +40,6 @@ import { CKeditorConfig } from '@shared/ckeditor/ckeditor-config';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
 import { ScrollToElementService } from '@shared/scroll-to-element.service';
 import { LinkType } from 'src/app/core/model/paragraphs';
-import { NgClass, NgStyle } from '@angular/common';
 import { ResizedDirective } from '../../../core/directives/resized.directive';
 import {
   SendShortcutDirective,
@@ -50,7 +48,7 @@ import {
 } from '../../../core/directives/send-shortcut.directive';
 import { UiScrollModule } from 'ngx-ui-scroll';
 import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snippet.component';
-import { MatMiniFabButton, MatFabButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
@@ -62,79 +60,20 @@ import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-edito
   templateUrl: './logbook-item.component.html',
   styleUrls: ['./logbook-item.component.scss'],
   providers: [LogbookScrollService],
-  animations: [
-    trigger('rotatedState', [
-      state('default', style({ transform: 'rotate(0)' })),
-      state('rotated', style({ transform: 'rotate(225deg)' })),
-      transition('rotated => default', animate('200ms ease-out')),
-      transition('default => rotated', animate('200ms ease-in')),
-    ]),
-    trigger('buttonEdit', [
-      state(
-        'start',
-        style({ bottom: '-50px', right: '15px', opacity: '0', transform: 'translateY(-100%)' }),
-      ),
-      state('end', style({ bottom: '90px', right: '15px', opacity: '1' })),
-      transition('start => end', animate('200ms ease-out')),
-      transition('end => start', animate('200ms ease-in')),
-    ]),
-    trigger('buttonPhoto', [
-      state(
-        'start',
-        style({ bottom: '-50px', right: '15px', opacity: '0', transform: 'translateY(-100%)' }),
-      ),
-      state('end', style({ bottom: '170px', right: '15px', opacity: '1' })),
-      transition('start => end', animate('200ms ease-out')),
-      transition('end => start', animate('200ms ease-in')),
-    ]),
-    trigger('buttonTask', [
-      state(
-        'start',
-        style({ bottom: '-50px', right: '15px', opacity: '0', transform: 'translateY(-100%)' }),
-      ),
-      state('end', style({ bottom: '250px', right: '15px', opacity: '1' })),
-      transition('start => end', animate('200ms ease-out')),
-      transition('end => start', animate('200ms ease-in')),
-    ]),
-    trigger('buttonFile', [
-      state(
-        'start',
-        style({ bottom: '-50px', right: '15px', opacity: '0', transform: 'translateY(-100%)' }),
-      ),
-      state('end', style({ bottom: '330px', right: '15px', opacity: '1' })),
-      transition('start => end', animate('200ms ease-out')),
-      transition('end => start', animate('200ms ease-in')),
-    ]),
-    trigger('searchExpand', [
-      state('start', style({ height: '10px' })),
-      state('end', style({ height: '50vh' })),
-      transition('start => end', animate('200ms ease-in')),
-      transition('end => start', animate('200ms ease-in')),
-    ]),
-    trigger('scrollButton', [
-      transition(':enter', [
-        style({ opacity: 0 }),
-        animate('1ms 0.2s ease-out', style({ opacity: 0.4 })),
-      ]),
-    ]),
-  ],
   imports: [
     ResizedDirective,
     SendShortcutDirective,
     UiScrollModule,
     SnippetComponent_1,
-    MatMiniFabButton,
+    MatButton,
+    MatIconButton,
     MatIcon,
-    NgClass,
-    NgStyle,
     MatTooltip,
     CKEditorModule,
     TagEditorComponent_1,
-    MatFabButton,
   ],
 })
 export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
-  readonly sendHint = `Send · ${sendKeysLabel()}`;
   @Input()
   config: WidgetItemConfig;
 
@@ -196,6 +135,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   logbookCount = 0;
   isDescending: boolean;
 
+  readonly sendHint = `Send · ${sendKeysLabel()}`;
+
   @ViewChildren(SnippetComponent) childSnippets: QueryList<SnippetComponent>;
 
   @ViewChild('snippetContainer') snippetContainerRef: ElementRef;
@@ -229,20 +170,20 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       this.hotkeys
         .addShortcut({
           keys: 'control.shift.n',
-          description: { label: 'Set focus to editor', group: 'Logbook' },
+          description: { label: 'Write a new entry', group: 'Logbook' },
         })
         .subscribe(() => {
           this.setFocusToEditor();
         }),
     );
     this.subscriptions.push(
-      this.hotkeys.listShortcut(sendKeys(), { label: 'Submit content', group: 'Logbook' }),
+      this.hotkeys.listShortcut(sendKeys(), { label: 'Send the entry', group: 'Logbook' }),
     );
     this.subscriptions.push(
       this.hotkeys
         .addShortcut({
           keys: 'shift.alt.enter',
-          description: { label: 'Submit message', group: 'Logbook' },
+          description: { label: 'Send it as a message', group: 'Logbook' },
         })
         .subscribe(() => {
           this.addMessage();
@@ -256,21 +197,18 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       }),
     );
     if (this.logbookInfo.logbookInfo == null) {
-      console.log('retrieving logbook info');
       this.logbookInfo.getLogbookInfo(this.logbookId);
     }
   }
 
   ngOnInit(): void {
     this.isLightMode = localStorage.getItem('light-mode') == 'true';
-    console.log(this.isLightMode);
     if (this.route.snapshot.queryParams.id) {
       this.dashboardView = false;
     }
 
     this.subscriptions.push(
       this.searchStringSubject.pipe(debounceTime(500)).subscribe(() => {
-        console.log('reset');
         this.logbookScrollService.reset();
       }),
     );
@@ -352,7 +290,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         this.changeStreamSubscriptions.forEach((sub) => sub.unsubscribe());
       }
       let logbooks = [this.config.filter.targetId, ...this.config.filter?.additionalLogbooks];
-      console.log('Subscribing to the following logbooks: ', logbooks);
       this.changeStreamSubscriptions.push(
         merge(
           ...logbooks.map((log) =>
@@ -890,6 +827,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   @HostListener('window:resize')
   onResized() {
+    // CKEditor's mark hangs on <body> and does not follow the text area on its own.
+    this.editorContentRef?.editorInstance?.ui?.update();
     const _heightRef =
       this.snippetContainerRef.nativeElement.parentElement.parentElement.parentElement.parentElement
         .offsetHeight;
@@ -903,36 +842,38 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   updateViewHeights() {
-    if (this.editorRef) {
-      let offset = this.mobile ? 210 - 28 : this.dashboardView ? 130 - 28 : 195 - 25;
-      let snippetHeight: number;
-      if (this.mobile) {
-        snippetHeight =
-          this.snippetContainerRef.nativeElement.parentElement.parentElement.parentElement
-            .parentElement.offsetHeight - offset;
-      } else {
-        snippetHeight =
-          this.snippetContainerRef.nativeElement.parentElement.parentElement.parentElement
-            .parentElement.offsetHeight -
-          this.editorRef.nativeElement.offsetHeight -
-          offset;
-      }
-      this.renderer.setStyle(
-        this.snippetContainerRef.nativeElement,
-        'height',
-        `${snippetHeight}px`,
-      );
-    } else {
-      let snippetHeight =
-        this.snippetContainerRef.nativeElement.parentElement.parentElement.parentElement
-          .parentElement.offsetHeight - 130;
-      this.renderer.setStyle(
-        this.snippetContainerRef.nativeElement,
-        'height',
-        `${snippetHeight}px`,
-      );
-    }
+    const feed: HTMLElement | undefined = this.snippetContainerRef?.nativeElement;
+    if (!feed?.style) return;
+    const scrollbar = (feed.offsetWidth ?? 0) - (feed.clientWidth ?? 0);
+    feed.parentElement?.parentElement?.style?.setProperty(
+      '--feed-scrollbar',
+      `${Math.max(scrollbar, 0)}px`,
+    );
   }
+
+  get audience(): string[] {
+    const info = this.logbookInfo?.logbookInfo;
+    return [...new Set([info?.ownerGroup, ...(info?.accessGroups ?? [])])].filter(Boolean);
+  }
+
+  get audienceHint(): string {
+    const info = this.logbookInfo?.logbookInfo;
+    const readers = (info?.accessGroups ?? []).join(', ');
+    const owner = `New entries belong to ${info?.ownerGroup}`;
+    return readers ? `${owner} and can be read by ${readers}.` : `${owner}.`;
+  }
+
+  get isEmpty() {
+    const adapter = this.logbookScrollService.datasource?.adapter;
+    return (
+      !!adapter &&
+      this.logbookScrollService.isLoaded &&
+      adapter.itemsCount === 0 &&
+      !!adapter.bof &&
+      !!adapter.eof
+    );
+  }
+
   ngAfterViewInit(): void {
     //Called after ngAfterContentInit when the component's view has been initialized. Applies to components only.
     //Add 'implements AfterViewInit' to the class.
@@ -941,7 +882,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   onEditorReady($event: any) {
-    console.log(Array.from($event.ui.componentFactory.names()));
     $event.ui
       .getEditableElement()
       .parentElement.insertBefore($event.ui.view.toolbar.element, $event.ui.getEditableElement());
@@ -1090,7 +1030,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         dialogRef.componentInstance.sendEditDelitionMessage();
         dialogRef.close();
       });
-
     if (this.currentViewSubscription != null) {
       this.currentViewSubscription.unsubscribe();
     }

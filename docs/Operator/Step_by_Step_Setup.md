@@ -149,6 +149,8 @@ The following configuration files need to be adjusted for your environment.
 }
 ```
 
+The optional `logo` replaces the SciLog mark in the toolbar and on the sign-in page with your own image, given as a web address or a path on the web server, such as `"logo": "assets/logo.png"`. To change the icon in the browser tab, replace `favicon.png`.
+
 
 
 

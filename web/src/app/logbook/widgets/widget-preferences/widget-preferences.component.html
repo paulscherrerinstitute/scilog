@@ -1,124 +1,83 @@
-<div mat-dialog-title>
-  <span class="headerTitle"> Widget preferences </span>
-</div>
-<mat-dialog-content>
-  <div class="preferences-container">
-    <form [formGroup]="options">
-      <mat-divider></mat-divider>
+<h2 mat-dialog-title>Widget preferences</h2>
 
-      <mat-form-field required>
+<mat-dialog-content class="prefs">
+  <form class="prefs__form" [formGroup]="options" (submit)="$event.preventDefault()">
+    <div class="prefs__pair">
+      <mat-form-field appearance="outline">
         <mat-label>Title</mat-label>
-        <input matInput placeholder="Title" [formControl]="title" />
+        <input matInput autocomplete="off" [formControl]="title" />
       </mat-form-field>
-      <mat-form-field>
+      <mat-form-field appearance="outline">
         <mat-label>Widget type</mat-label>
         <mat-select (selectionChange)="selectedWidgetType($event)" [formControl]="widgetType">
           <mat-option value="logbook">Logbook</mat-option>
-          <!-- <mat-option value="chat">Chat</mat-option> -->
           <mat-option value="tasks">Tasks</mat-option>
-          <mat-option value="snippetViewer">Snippet viewer</mat-option>
+          <mat-option value="snippetViewer">Single entry</mat-option>
           @if (scicatWidgetEnabled) {
-            <mat-option value="scicatViewer">Scicat viewer</mat-option>
+            <mat-option value="scicatViewer">SciCat datasets</mat-option>
           }
         </mat-select>
       </mat-form-field>
-      <mat-divider></mat-divider>
-      <div>
-        @switch (widgetType.value) {
-          @case ('logbook') {
-            <div>
-              <div>
-                <mat-slide-toggle [formControl]="readOnlyLogbook">Read-only</mat-slide-toggle>
-              </div>
-              @if (!readOnlyLogbook.value) {
-                <header class="subHeader">
-                  <span matTooltip="New entries will be appended to this logbook."
-                    >Target logbook</span
-                  >
-                </header>
-                <div>
-                  <mat-form-field style="width: 45%">
-                    <mat-label>Logbook</mat-label>
-                    <textarea
-                      matInput
-                      placeholder="Logbook"
-                      [matAutocomplete]="autoLogbook"
-                      [formControl]="filterBasics.get('logbook')"
-                      cdkTextareaAutosize
-                      #autosize="cdkTextareaAutosize"
-                      cdkAutosizeMinRows="1"
-                      cdkAutosizeMaxRows="5"
-                      required
-                    ></textarea>
-                    <mat-autocomplete
-                      #autoLogbook="matAutocomplete"
-                      [displayWith]="displayFnLogbookSelection"
-                    >
-                      @for (logbook of filteredLogbooks | async; track logbook) {
-                        <mat-option [value]="logbook">
-                          {{ logbook.name }}
-                        </mat-option>
-                      }
-                    </mat-autocomplete>
-                  </mat-form-field>
-                  <mat-form-field>
-                    <mat-label>ownerGroup</mat-label>
-                    <input
-                      matInput
-                      placeholder="ownerGroup"
-                      [matAutocomplete]="autoOwnerGroup"
-                      [formControl]="filterBasics.get('ownerGroup')"
-                    />
-                    <mat-autocomplete #autoOwnerGroup="matAutocomplete">
-                      @for (group of filteredOwnerGroups | async; track group) {
-                        <mat-option [value]="group">
-                          {{ group }}
-                        </mat-option>
-                      }
-                    </mat-autocomplete>
-                  </mat-form-field>
-                </div>
-                <div style="width: 100%">
-                  <mat-form-field appearance="fill" style="width: 100%">
-                    <mat-label>Logbook description</mat-label>
-                    <textarea
-                      matInput
-                      [formControl]="filterBasics.get('description')"
-                      cdkTextareaAutosize
-                      #autosize="cdkTextareaAutosize"
-                      cdkAutosizeMinRows="1"
-                      cdkAutosizeMaxRows="5"
-                    ></textarea>
-                  </mat-form-field>
-                </div>
-              }
+    </div>
 
-              <mat-divider></mat-divider>
-              <header class="subHeader">Filter settings</header>
-              <header class="subSubHeader">Additional logbooks</header>
-              <mat-form-field [floatLabel]="'auto'" class="chipList">
-                <mat-chip-grid #chipListLogbook aria-label="Logbook selection">
+    @switch (widgetType.value) {
+      @case ('logbook') {
+        <mat-tab-group class="prefs__tabs" animationDuration="0ms" mat-stretch-tabs="false">
+          <mat-tab label="Display">
+            <div class="prefs__section">
+              <mat-slide-toggle
+                class="sl-switch"
+                labelPosition="before"
+                [formControl]="descendingOrder"
+              >
+                <span class="sl-switch__name">Newest entries first</span>
+                <span class="sl-switch__hint"
+                  >When off, the newest entry is at the bottom, next to the editor.</span
+                >
+              </mat-slide-toggle>
+              <mat-slide-toggle
+                class="sl-switch"
+                labelPosition="before"
+                [formControl]="showSnippetHeader"
+              >
+                <span class="sl-switch__name">Show entry numbers</span>
+                <span class="sl-switch__hint">Each entry carries its position in the logbook.</span>
+              </mat-slide-toggle>
+              <mat-slide-toggle
+                class="sl-switch"
+                labelPosition="before"
+                [formControl]="hideMetadata"
+              >
+                <span class="sl-switch__name">Hide tags</span>
+                <span class="sl-switch__hint">Entries are listed without their tags.</span>
+              </mat-slide-toggle>
+            </div>
+          </mat-tab>
+
+          <mat-tab label="Entries shown">
+            <div class="prefs__section">
+              <mat-form-field appearance="outline">
+                <mat-label>Also show entries from</mat-label>
+                <mat-chip-grid #chipListLogbook aria-label="Additional logbooks">
                   @for (logbookItem of additionalLogbooks; track logbookItem) {
                     <mat-chip-row
                       [removable]="removable"
                       (removed)="removeLogbook(logbookItem)"
                       [value]="logbookItem"
-                      [matTooltip]="
-                        'Group: ' +
-                        logbookItem.ownerGroup +
-                        '; Description: ' +
-                        logbookItem.description
-                      "
+                      [matTooltip]="logbookItem.ownerGroup + ' · ' + logbookItem.description"
                     >
                       {{ logbookItem.name }}
                       @if (removable) {
-                        <mat-icon matChipRemove>cancel</mat-icon>
+                        <button matChipRemove [attr.aria-label]="'Remove ' + logbookItem.name">
+                          <mat-icon>close</mat-icon>
+                        </button>
                       }
                     </mat-chip-row>
                   }
                   <input
                     #logbookInput
-                    placeholder="Add logbooks"
+                    placeholder="Add a logbook"
+                    autocomplete="off"
                     [matChipInputFor]="chipListLogbook"
                     [matAutocomplete]="autoLogbookChip"
                     [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
@@ -132,120 +91,174 @@
                   (optionSelected)="addLogbook($event)"
                 >
                   @for (logbook of filteredAdditionalLogbooks | async; track logbook) {
-                    <mat-option
-                      [value]="logbook"
-                      [matTooltip]="
-                        'Group: ' + logbook.ownerGroup + '; Description: ' + logbook.description
-                      "
-                    >
-                      {{ logbook.name }} ({{ logbook.ownerGroup }})
+                    <mat-option [value]="logbook" [matTooltip]="logbook.description">
+                      {{ logbook.name }}
+                      <span class="sl-id prefs__group">{{ logbook.ownerGroup }}</span>
                     </mat-option>
                   }
                 </mat-autocomplete>
+                <mat-hint>Their entries are listed together with this logbook's.</mat-hint>
               </mat-form-field>
 
-              <header class="subSubHeader">Data must include the following tags</header>
-              <div class="chips">
-                <mat-chip-grid #chipList1 aria-label="Tag selection">
+              <mat-form-field appearance="outline">
+                <mat-label>Show only entries tagged</mat-label>
+                <mat-chip-grid #chipList1 aria-label="Tags an entry needs">
                   @for (tagItem of tag; track tagItem) {
                     <mat-chip-row [removable]="removable" (removed)="removeTag(tagItem)">
                       {{ tagItem.name }}
                       @if (removable) {
-                        <mat-icon matChipRemove>cancel</mat-icon>
+                        <button matChipRemove [attr.aria-label]="'Remove tag ' + tagItem.name">
+                          <mat-icon>close</mat-icon>
+                        </button>
                       }
                     </mat-chip-row>
                   }
                   <input
-                    placeholder="Add tags"
+                    placeholder="Add a tag"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
                     [matChipInputFor]="chipList1"
                     [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
                     [matChipInputAddOnBlur]="addOnBlur"
                     (matChipInputTokenEnd)="addTag($event)"
                   />
                 </mat-chip-grid>
-              </div>
-              <header class="subSubHeader">Data must NOT include the following tags</header>
-              <div class="chips">
-                <mat-chip-grid #chipList2 aria-label="Tag selection">
+                <mat-hint>An entry needs at least one of these tags.</mat-hint>
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Hide entries tagged</mat-label>
+                <mat-chip-grid #chipList2 aria-label="Tags that hide an entry">
                   @for (tagItem of excludeTag; track tagItem) {
                     <mat-chip-row [removable]="removable" (removed)="removeExcludeTag(tagItem)">
                       {{ tagItem.name }}
                       @if (removable) {
-                        <mat-icon matChipRemove>cancel</mat-icon>
+                        <button matChipRemove [attr.aria-label]="'Remove tag ' + tagItem.name">
+                          <mat-icon>close</mat-icon>
+                        </button>
                       }
                     </mat-chip-row>
                   }
                   <input
-                    placeholder="Add tags"
+                    placeholder="Add a tag"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
                     [matChipInputFor]="chipList2"
                     [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
                     [matChipInputAddOnBlur]="addOnBlur"
                     (matChipInputTokenEnd)="addExcludeTag($event)"
                   />
                 </mat-chip-grid>
-              </div>
-              <mat-divider></mat-divider>
-              <header class="subHeader">View settings</header>
-              <div>
-                <mat-slide-toggle [formControl]="hideMetadata">Hide metadata</mat-slide-toggle>
-              </div>
-              <div>
-                <mat-slide-toggle [formControl]="showSnippetHeader"
-                  >Show entry numbers</mat-slide-toggle
-                >
-              </div>
-              <div>
-                <mat-slide-toggle [formControl]="descendingOrder"
-                  >Show data in descending order</mat-slide-toggle
-                >
-              </div>
-            </div>
-          }
-          @case ('chat') {
-            <div>Chat</div>
-          }
-          @case ('snippetViewer') {
-            <div>
-              <mat-form-field class="example-full-width">
-                <input
-                  type="text"
-                  placeholder="Select snippet"
-                  aria-label="Name"
-                  matInput
-                  [formControl]="snippetViewerControl"
-                  [matAutocomplete]="auto"
-                />
-                <mat-autocomplete
-                  autoActiveFirstOption
-                  #auto="matAutocomplete"
-                  [displayWith]="displayFnSnippetSelection"
-                >
-                  @for (dashboardName of filteredOptions | async; track dashboardName) {
-                    <mat-option [value]="dashboardName">
-                      {{ dashboardName.dashboardName }}
-                    </mat-option>
-                  }
-                </mat-autocomplete>
+                <mat-hint>An entry with any of these tags is left out.</mat-hint>
               </mat-form-field>
-
-              <!-- <div *ngFor="let snippet of (snippetViewerOptions | async)?.dashboardName">
-            {{snippet.id}}
-              
-          </div> -->
             </div>
-          }
-        }
-      </div>
-    </form>
-  </div>
+          </mat-tab>
+
+          <mat-tab>
+            <ng-template mat-tab-label>
+              Writing
+              @if (filterBasics.get('logbook').invalid && filterBasics.get('logbook').dirty) {
+                <mat-icon
+                  class="prefs__missing"
+                  aria-hidden="false"
+                  aria-label="Something is missing here"
+                  >error</mat-icon
+                >
+              }
+            </ng-template>
+            <div class="prefs__section">
+              <mat-slide-toggle
+                class="sl-switch"
+                labelPosition="before"
+                [formControl]="readOnlyLogbook"
+              >
+                <span class="sl-switch__name">Read-only</span>
+                <span class="sl-switch__hint">Entries can be read in this widget, not added.</span>
+              </mat-slide-toggle>
+              @if (!readOnlyLogbook.value) {
+                <mat-form-field appearance="outline" class="prefs__after-switch">
+                  <mat-label>New entries go to</mat-label>
+                  <input
+                    matInput
+                    autocomplete="off"
+                    required
+                    [matAutocomplete]="autoLogbook"
+                    [formControl]="filterBasics.get('logbook')"
+                  />
+                  <mat-autocomplete
+                    #autoLogbook="matAutocomplete"
+                    [displayWith]="displayFnLogbookSelection"
+                  >
+                    @for (logbook of filteredLogbooks | async; track logbook) {
+                      <mat-option [value]="logbook">
+                        {{ logbook.name }}
+                      </mat-option>
+                    }
+                  </mat-autocomplete>
+                  @if (filterBasics.get('description').value; as description) {
+                    <mat-hint>{{ description }}</mat-hint>
+                  }
+                  @if (filterBasics.get('logbook').hasError('required')) {
+                    <mat-error>Choose the logbook new entries are added to.</mat-error>
+                  }
+                </mat-form-field>
+              }
+            </div>
+          </mat-tab>
+        </mat-tab-group>
+      }
+      @case ('tasks') {
+        <p class="prefs__note">A task list shows the tasks of this logbook. It needs no setup.</p>
+      }
+      @case ('snippetViewer') {
+        <section class="prefs__section">
+          <h3 class="sl-eyebrow prefs__heading">Entry</h3>
+          <mat-form-field appearance="outline">
+            <mat-label>Entry to show</mat-label>
+            <input
+              type="text"
+              matInput
+              autocomplete="off"
+              [formControl]="snippetViewerControl"
+              [matAutocomplete]="auto"
+            />
+            <mat-autocomplete
+              autoActiveFirstOption
+              #auto="matAutocomplete"
+              [displayWith]="displayFnSnippetSelection"
+            >
+              @for (dashboardName of filteredOptions | async; track dashboardName) {
+                <mat-option [value]="dashboardName">
+                  {{ dashboardName.dashboardName }}
+                </mat-option>
+              }
+            </mat-autocomplete>
+            <mat-hint>
+              An entry is listed once it has a name. Give it one in the entry's menu, under “Name on
+              the dashboard”.
+            </mat-hint>
+          </mat-form-field>
+        </section>
+      }
+      @case ('scicatViewer') {
+        <p class="prefs__note">
+          Lists the SciCat datasets linked to this logbook. It needs no setup.
+        </p>
+      }
+    }
+  </form>
 </mat-dialog-content>
+
 <mat-dialog-actions align="end">
-  <button mat-button (click)="close()">Cancel</button>
+  <button mat-button type="button" (click)="close()">Cancel</button>
   <button
-    mat-button
+    mat-flat-button
+    type="button"
     (click)="applyChanges($event)"
     [disabled]="filterBasics.get('logbook').invalid"
   >
-    Apply
+    Save
   </button>
 </mat-dialog-actions>

@@ -1,0 +1,15 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 94vw);
+  max-height: inherit;
+}
+
+.name__lede {
+  margin: 0 0 14px;
+  color: var(--sl-text-2);
+}
+
+.name__field {
+  width: 100%;
+}

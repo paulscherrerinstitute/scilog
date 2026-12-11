@@ -12,10 +12,10 @@ import { Subscription } from 'rxjs';
 import { ViewsService } from '@shared/views.service';
 import { WidgetConfig } from '@model/config';
 import { Hotkeys } from '@shared/hotkeys.service';
+import { DashboardEditService } from '@shared/dashboard-edit.service';
 import { ComponentCanDeactivate } from '../core/navigation-guard-service';
 import { ResizedDirective } from '../../core/directives/resized.directive';
-import { NgStyle, NgClass } from '@angular/common';
-import { MatIconButton, MatButton, MatMiniFabButton } from '@angular/material/button';
+import { MatIconButton, MatButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { DashboardItemComponent } from './dashboard-item/dashboard-item.component';
@@ -31,12 +31,9 @@ import { DashboardItemComponent } from './dashboard-item/dashboard-item.componen
     MatTooltip,
     MatIcon,
     MatButton,
-    NgStyle,
     Gridster,
-    NgClass,
     GridsterItem,
     DashboardItemComponent,
-    MatMiniFabButton,
   ],
 })
 export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDestroy {
@@ -47,18 +44,17 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   optionsEdit: GridsterConfig;
   renderContent = true;
   editMode = false;
-  editGridText = 'Edit dashboard';
   mobile = false;
 
   options: GridsterConfig = {
     gridType: GridType.Fit,
     compactType: CompactType.None,
-    margin: 5,
+    margin: 12,
     outerMargin: true,
-    outerMarginTop: null,
-    outerMarginRight: null,
-    outerMarginBottom: null,
-    outerMarginLeft: null,
+    outerMarginTop: 16,
+    outerMarginRight: 16,
+    outerMarginBottom: 16,
+    outerMarginLeft: 16,
     useTransformPositioning: true,
     mobileBreakpoint: 640,
     minCols: 1,
@@ -114,6 +110,7 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
     private router: Router,
     private views: ViewsService,
     private hotkeys: Hotkeys,
+    private dashboardEdit: DashboardEditService,
   ) {}
 
   ngOnInit(): void {
@@ -121,28 +118,27 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
     this.optionsEdit.draggable = { enabled: true };
     this.optionsEdit.resizable = { enabled: true };
     this.optionsEdit.displayGrid = DisplayGrid.Always;
+    this.optionsEdit.outerMarginTop = 4;
+
+    this.subscriptions.push(this.dashboardEdit.toggles.subscribe(() => this.editGrid()));
 
     this.subscriptions.push(
       this.hotkeys
         .addShortcut({
           keys: 'shift.control.d',
-          description: { label: 'Add dashboard widget', group: 'Dashboard' },
+          description: { label: 'Add a widget', group: 'Dashboard' },
         })
         .subscribe(() => {
           this.addItemToDashboard('right');
-          console.log('adding widget');
         }),
     );
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((config) => {
         if (config != null) {
-          console.log(config);
           this.dashboard = config;
         }
       }),
     );
-    console.log(this.optionsEdit);
-    console.log(this.options);
 
     if (this.route.parent != null) {
       this.subscriptions.push(
@@ -155,14 +151,11 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
 
   editGrid() {
     this.editMode = !this.editMode;
+    this.dashboardEdit.editing.set(this.editMode);
     if (this.editMode) {
-      console.log('editing grid');
       this.renderContent = false;
-      this.editGridText = 'Done';
     } else {
       this.renderContent = true;
-      console.log(this.dashboard);
-      this.editGridText = 'Edit dashboard';
       this.views.updateAllWidgets(this.dashboard);
     }
   }
@@ -249,7 +242,6 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   openFullscreen(index: number) {
     let routerPath = '';
     for (const key in this.urlPath) {
-      console.log(this.urlPath[key]);
       routerPath += '/' + this.urlPath[key]['path'];
     }
     // console.log("routerPath:", routerPath, $event["type"]);
@@ -259,10 +251,13 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   @HostListener('window:resize')
   onResized() {
     this.mobile = window.innerWidth < 959;
+    this.dashboardEdit.available.set(!this.mobile);
   }
 
   ngOnDestroy(): void {
     this.subscriptions.forEach((subscription) => subscription.unsubscribe());
+    this.dashboardEdit.available.set(false);
+    this.dashboardEdit.editing.set(false);
   }
 
   @HostListener('window:beforeunload')

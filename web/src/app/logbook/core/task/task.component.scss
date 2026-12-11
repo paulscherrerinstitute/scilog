@@ -1,32 +1,54 @@
-.task-mat-card {
-  margin-bottom: 1px;
-  margin-left: 20px;
-  margin-right: 20px;
-  margin-top: 1px;
-  min-height: 100%;
-  text-align: left;
-  border-radius: 5px;
-  padding: 4px 0px;
-  box-shadow:
-    0 1px 4px 0 rgba(0, 0, 0, 0.2),
-    0 2px 8px 0 rgba(0, 0, 0, 0.14),
-    0 4px 8px -1px rgba(0, 0, 0, 0.12);
-  // background-color: var(--sidenav-color);
-  color: var(--default-text-color);
+:host {
+  display: block;
 }
 
-.task-content {
+.task {
   display: flex;
-  align-items: center;
-  padding: 5px 5px 5px 15px !important;
-  max-width: 100%;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 44px;
+  padding: 2px 0 2px 0;
+  margin-left: -8px;
+}
+
+.task__check {
+  flex: 1 1 auto;
+  min-width: 0;
+  --mat-checkbox-label-text-size: var(--sl-fs-md);
+  --mat-checkbox-label-text-line-height: 1.4;
 }
 
 .task-text {
-  padding-left: 20px;
-  padding-right: 10px;
+  display: block;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+  transition: color var(--sl-dur-2) var(--sl-ease);
 }
 
-.flexExpand {
-  flex: 1 1 auto;
+.is-done .task-text {
+  color: var(--sl-text-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--sl-border-control);
+}
+
+.task__delete {
+  flex: none;
+  margin-top: 2px;
+  --mat-icon-button-icon-color: var(--sl-text-3);
+}
+
+.task__delete:hover:not(:disabled) {
+  --mat-icon-button-icon-color: var(--sl-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .task__delete {
+    opacity: 0;
+    transition: opacity var(--sl-dur-1) var(--sl-ease);
+  }
+
+  .task:hover .task__delete,
+  .task__delete:focus-visible {
+    opacity: 1;
+  }
 }

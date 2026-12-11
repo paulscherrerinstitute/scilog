@@ -1,43 +1,44 @@
-<div class="gridster-container" (appResized)="onResized()">
-  <div class="dashboard-edit">
-    @if (editMode) {
-      <button mat-icon-button (click)="addItemToDashboard()" matTooltip="Add widget">
+<div class="dash" (appResized)="onResized()">
+  @if (editMode) {
+    <div class="dash__bar">
+      <span class="dash__hint">Drag a tile to move it, pull its edge to resize it.</span>
+      <span class="dash__grow"></span>
+      <button mat-button (click)="addItemToDashboard()">
         <mat-icon>add</mat-icon>
+        Add widget
       </button>
-    }
-    <button
-      mat-stroked-button
-      (click)="editGrid()"
-      [ngStyle]="{ visibility: mobile ? 'hidden' : 'visible' }"
-    >
-      {{ editGridText }}
-    </button>
-  </div>
+      <button mat-flat-button (click)="editGrid()">Done</button>
+    </div>
+  }
   <gridster
+    class="dash__grid"
     [options]="editMode ? optionsEdit : options"
-    [ngClass]="editMode ? 'gridster-edit' : 'gridster'"
+    [class.gridster-edit]="editMode"
   >
     @for (item of dashboard; track item; let i = $index) {
       @if (editMode || item.config.general.type !== 'graph') {
-        <gridster-item [item]="item" class="gridster-item">
+        <gridster-item [item]="item" class="tile" [class.tile--edit]="editMode">
           @if (!editMode) {
-            <div class="dashboard-item">
-              <app-dashboard-item
-                [configIndex]="i"
-                (openFullscreen)="openFullscreen($event)"
-              ></app-dashboard-item>
-            </div>
+            <app-dashboard-item
+              [configIndex]="i"
+              (openFullscreen)="openFullscreen($event)"
+            ></app-dashboard-item>
           }
           @if (editMode) {
-            <button
-              mat-mini-fab
-              color="primary"
-              (mousedown)="removeItem($event, item)"
-              (touchstart)="removeItem($event, item)"
-              matTooltip="Remove widget"
-            >
-              <mat-icon>delete</mat-icon>
-            </button>
+            <div class="tile__ghost">
+              <mat-icon class="tile__grip">drag_indicator</mat-icon>
+              <span class="tile__name">{{ item.config.general.title || 'New widget' }}</span>
+              <button
+                mat-icon-button
+                class="sl-danger"
+                (mousedown)="removeItem($event, item)"
+                (touchstart)="removeItem($event, item)"
+                matTooltip="Remove widget"
+                aria-label="Remove widget"
+              >
+                <mat-icon>delete</mat-icon>
+              </button>
+            </div>
           }
         </gridster-item>
       }

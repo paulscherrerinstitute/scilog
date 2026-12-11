@@ -84,7 +84,7 @@ for (const resize of [false, true]) {
           response.request().method() === 'DELETE' &&
           response.url().endsWith(`/edits/paragraphs-to-delete/${entry.id}`),
       );
-      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
       const response = await updated;
       expect(response.ok(), `Saving the entry returned HTTP ${response.status()}`).toBeTruthy();
       await expect(dialog).toHaveCount(0);

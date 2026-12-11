@@ -1,76 +1,87 @@
-<div class="background-image"></div>
-<div class="login-form-flex">
-  <mat-card appearance="raised" class="card">
-    <mat-card-title class="card-title">
-      <img mat-card-image src="assets/scilog_logo.png" alt="SciLog" width="120" height="120" />
-    </mat-card-title>
-    <mat-card-content>
-      <mat-tab-group mat-align-tabs="center" dynamicHeight="true">
-        @if (oAuth2Endpoint) {
-          <mat-tab label="{{ oAuth2Endpoint.displayText }}">
-            <ng-template mat-tab-label>
-              <label
-                matTooltip="{{ oAuth2Endpoint.tooltipText }}"
-                matTooltipClass="example-tooltip-red1"
-                [matTooltipPosition]="'above'"
-              >
-                {{ oAuth2Endpoint.displayText }}
-              </label>
-            </ng-template>
-            <div style="padding: 20px">
-              <button
-                class="oauth-login-button"
-                mat-raised-button
-                type="submit"
-                color="primary"
-                (click)="redirectOIDC(oAuth2Endpoint.authURL)"
-              >
-                @if (oAuth2Endpoint.displayImage) {
-                  <img class="oauth-login-image" [src]="oAuth2Endpoint.displayImage" />
-                }
-                Login
-              </button>
-            </div>
-          </mat-tab>
+<main class="login">
+  <section class="login__panel">
+    <div class="login__brand">
+      <app-brand-mark />
+      <span class="login__wordmark">SciLog</span>
+    </div>
+
+    <div class="login__body">
+      <h1>Sign in</h1>
+      <p class="login__lede">Your logbooks, tasks and beamtime notes, where you left them.</p>
+
+      @if (oAuth2Endpoint) {
+        <button
+          mat-flat-button
+          type="button"
+          class="login__wide oauth-login-button"
+          [matTooltip]="oAuth2Endpoint.tooltipText"
+          (click)="redirectOIDC(oAuth2Endpoint.authURL)"
+        >
+          @if (oAuth2Endpoint.displayImage) {
+            <img class="oauth-login-image" [src]="oAuth2Endpoint.displayImage" alt="" />
+          }
+          Continue with {{ oAuth2Endpoint.displayText }}
+        </button>
+        <div class="login__or" aria-hidden="true"><span>or</span></div>
+        @if (!showLocal) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="login__wide"
+            data-shot="login-local"
+            (click)="showLocal = true"
+          >
+            Use a functional or admin account
+          </button>
         }
-        <mat-tab label="Admin">
-          <ng-template mat-tab-label>
-            <label
-              matTooltip="Login with functional or admin accounts."
-              matTooltipClass="example-tooltip-red1"
-              [matTooltipPosition]="'above'"
+      }
+
+      @if (showLocal || !oAuth2Endpoint) {
+        <form class="login__form" [formGroup]="form" (ngSubmit)="login()" novalidate>
+          @if (oAuth2Endpoint) {
+            <p class="login__note">For functional and admin accounts.</p>
+          }
+          <mat-form-field appearance="outline">
+            <mat-label>User name or e-mail</mat-label>
+            <input
+              matInput
+              type="text"
+              formControlName="email"
+              autocomplete="username"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Password</mat-label>
+            <input
+              matInput
+              [type]="hide ? 'password' : 'text'"
+              formControlName="password"
+              autocomplete="current-password"
+            />
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              [attr.aria-label]="hide ? 'Show password' : 'Hide password'"
+              [attr.aria-pressed]="!hide"
+              (click)="hide = !hide"
             >
-              Admin
-            </label>
-          </ng-template>
-          <form [formGroup]="form" (keyup.enter)="login()" style="padding-top: 20px">
-            <mat-form-field appearance="outline" class="form-field">
-              <mat-label>User name</mat-label>
-              <input matInput [type]="'text'" formControlName="email" />
-            </mat-form-field>
-            <br />
-            <mat-form-field appearance="outline" class="form-field">
-              <mat-label>Enter your password</mat-label>
-              <input matInput [type]="hide ? 'password' : 'text'" formControlName="password" />
-              <button
-                mat-icon-button
-                matSuffix
-                (mousedown)="hide = !hide"
-                [attr.aria-label]="'Hide password'"
-                [attr.aria-pressed]="hide"
-              >
-                <mat-icon>{{ hide ? 'visibility_off' : 'visibility' }}</mat-icon>
-              </button>
-            </mat-form-field>
-            <div class="errorText">
-              {{ loginMessage }}
-            </div>
-          </form>
-          <div class="card-actions">
-            <button mat-raised-button color="primary" (click)="login()">Login</button>
-          </div>
-        </mat-tab>
-      </mat-tab-group>
-    </mat-card-content>
-  </mat-card>
-</div>
+              <mat-icon>{{ hide ? 'visibility' : 'visibility_off' }}</mat-icon>
+            </button>
+          </mat-form-field>
+          @if (loginMessage.trim()) {
+            <p class="errorText" role="alert">
+              <mat-icon>error</mat-icon>
+              <span>{{ loginMessage }}</span>
+            </p>
+          }
+          <button mat-flat-button type="submit" class="login__wide">Sign in</button>
+        </form>
+      }
+    </div>
+  </section>
+
+  <div class="login__view" aria-hidden="true"></div>
+</main>
