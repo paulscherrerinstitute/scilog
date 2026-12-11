@@ -115,7 +115,20 @@
       <ul class="entry__tags" aria-label="Tags">
         @for (tag of snippet.tags; track $index) {
           <li>
-            <span class="sl-tag">{{ tag }}</span>
+            @if (canSearchTag(tag)) {
+              <button
+                type="button"
+                class="sl-tag"
+                [attr.aria-label]="'Search for the tag ' + tag"
+                matTooltip="Show the entries with this tag"
+                matTooltipShowDelay="700"
+                (click)="searchTag(tag, $event)"
+              >
+                {{ tag }}
+              </button>
+            } @else {
+              <span class="sl-tag">{{ tag }}</span>
+            }
           </li>
         }
       </ul>

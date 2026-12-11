@@ -193,3 +193,23 @@ test('the viewer pages through the pictures of an entry with what the author wro
     await page.unrouteAll({ behavior: 'wait' });
   }
 });
+
+test('a tag on an entry opens the search for that tag', async ({ page, book }) => {
+  await addEntry(book, '<p>Mirror pitch realigned</p>', ['alignment']);
+  await addEntry(book, '<p>Ion pump restarted</p>', ['vacuum']);
+  await addEntry(book, '<p>Slits recentred</p>', ['alignment', 'optics']);
+  await openTimeline(page, book);
+  await page
+    .locator('app-logbook-item')
+    .getByRole('button', { name: 'Search for the tag alignment', exact: true })
+    .first()
+    .click();
+  await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('#alignment');
+  const results = page.locator('app-search app-snippet');
+  await expect(results).toHaveCount(2);
+  await expect(results.filter({ hasText: 'Mirror pitch realigned' })).toHaveCount(1);
+  await expect(results.filter({ hasText: 'Slits recentred' })).toHaveCount(1);
+  await expect(
+    page.locator('app-search').getByRole('button', { name: /^Search for the tag/ }),
+  ).toHaveCount(0);
+});

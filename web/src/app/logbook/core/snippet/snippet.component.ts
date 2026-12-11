@@ -33,6 +33,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
+import { SearchRequestService } from 'src/app/core/search-request.service';
 import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/people';
 import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
 import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
@@ -135,6 +136,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     private logbookItemDataService: LogbookItemDataService,
     private userPreferences: UserPreferencesService,
     protected isActionAllowed: IsAllowedService,
+    private searchRequests: SearchRequestService,
   ) {}
 
   ngOnInit(): void {
@@ -400,6 +402,15 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   setElementLoading($event) {
     this.isLoading.emit($event);
+  }
+
+  canSearchTag(tag: string): boolean {
+    return !this.pickOnly && /^\S+$/.test(tag ?? '');
+  }
+
+  searchTag(tag: string, event: Event) {
+    event.stopPropagation();
+    this.searchRequests.open(`#${tag}`);
   }
 
   showInfo() {

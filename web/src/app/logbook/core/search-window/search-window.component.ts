@@ -37,6 +37,9 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   @Input()
   searched: string;
 
+  @Input()
+  query = '';
+
   config: WidgetItemConfig;
 
   @Output() closed = new EventEmitter<void>();
@@ -62,10 +65,13 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     afterNextRender({ read: () => this.searchSnippets.nativeElement.focus() });
   }
 
+  private destroyed = false;
+
   async ngOnInit(): Promise<void> {
     this.searchString = this.searched;
     this.logbookId = this.logbookInfo?.logbookInfo?.id;
     await this._initialize_help();
+    if (this.destroyed) return;
     this.config = this._prepareConfig();
 
     this.subscriptions.push(
@@ -82,20 +88,21 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
           this.submitSearch();
         }),
     );
+
+    if (this.query) {
+      this.searchString = this.query;
+      this.submitSearch();
+    }
   }
 
   submitSearch() {
     this.searched = this.searchString;
     if (this.logbookId) {
-      this.searchScrollService.reset(this.concatSearchStrings());
+      this.searchScrollService.reset(this.searchString);
       return;
     }
     this.overviewSearch.emit(this.searchString);
     this.closeSearch();
-  }
-
-  private concatSearchStrings(): string {
-    return `${this.searchString} ${this.searchStringFromConfig}`.trim();
   }
 
   private async _initialize_help() {
@@ -158,7 +165,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     const config = JSON.parse(JSON.stringify(this._extractConfig() ?? this.defaultConfig));
     if (!config?.filter?.tags && !config?.filter?.excludeTags) return config;
     this._prepareTags(config);
-    this.searchStringFromConfig = this.composeSearchString(config.filter);
+    this.searchStringFromConfig = this.composeSearchString({ ...config.filter });
     return config;
   }
 
@@ -189,8 +196,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
+    this.destroyed = true;
     this.subscriptions.forEach((sub) => {
       sub.unsubscribe();
     });

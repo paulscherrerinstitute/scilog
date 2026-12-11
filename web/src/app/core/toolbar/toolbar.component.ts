@@ -23,6 +23,7 @@ import { SettingsComponent } from '@shared/settings/settings.component';
 import { WidgetConfig } from '@model/config';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
+import { SearchRequestService } from '../search-request.service';
 import { DashboardEditService } from '../dashboard-edit.service';
 import { RouterLink } from '@angular/router';
 import { BrandMarkComponent } from '../brand/brand-mark.component';
@@ -64,6 +65,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   protected readonly dashboardEdit = inject(DashboardEditService);
 
   searched: string;
+  query = '';
   subscriptions: Subscription[] = [];
   logbookName: string;
   isLogbookOpen = false;
@@ -90,6 +92,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     private viewService: ViewsService,
     private hotkeys: Hotkeys,
     private cookie: CookiesService,
+    private searchRequests: SearchRequestService,
   ) {}
 
   ngOnInit(): void {
@@ -130,6 +133,9 @@ export class ToolbarComponent implements OnInit, OnDestroy {
           this.openSearch();
         }),
     );
+    this.subscriptions.push(
+      this.searchRequests.requests.subscribe((query) => this.openSearch(query)),
+    );
   }
 
   setSearch(search: string) {
@@ -158,12 +164,13 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     this.dialog.open(SettingsComponent, dialogConfig);
   }
 
-  openSearch() {
+  openSearch(query = '') {
     if (!this.isLogbookOpen) {
       this.overviewInput?.nativeElement.focus();
       return;
     }
     if (this.showSearch) return;
+    this.query = query;
     this.showSearch = true;
   }
 
