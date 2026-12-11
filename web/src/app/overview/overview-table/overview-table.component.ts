@@ -24,12 +24,12 @@ import {
   MatRow,
 } from '@angular/material/table';
 import { MatPaginator } from '@angular/material/paginator';
-import { MatSort, MatSortHeader } from '@angular/material/sort';
+import { MatSort, MatSortHeader, Sort } from '@angular/material/sort';
 import { CdkDragDrop, moveItemInArray, CdkDropList, CdkDrag } from '@angular/cdk/drag-drop';
 import { Logbooks } from '../../core/model/logbooks';
 import { WidgetItemConfig } from '../../core/model/config';
 import { LogbookDataService } from '../../core/remote-data.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ActionsMenuComponent } from '../actions-menu/actions-menu.component';
 import { MatTooltip } from '@angular/material/tooltip';
 import { BrandMarkComponent } from 'src/app/core/brand/brand-mark.component';
@@ -59,6 +59,7 @@ import { toneOf } from 'src/app/core/format/people';
     MatRow,
     MatPaginator,
     MatTooltip,
+    RouterLink,
     BrandMarkComponent,
     TimeAgoPipe,
     CalendarDatePipe,
@@ -73,7 +74,6 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   @Output() logbookSelection = new EventEmitter<string>();
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
-  @ViewChild(MatSort) sort!: MatSort;
 
   private readonly query = signal<BufferQuery | undefined>(undefined);
   private readonly page = rxResource({
@@ -112,6 +112,7 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   ];
   private _config: WidgetItemConfig;
   protected search = '';
+  sorted: Sort = { active: '', direction: '' };
 
   constructor(
     private dataService: LogbookDataService,
@@ -128,11 +129,10 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     this.population.set(this._config);
   }
 
-  onSortChange(): void {
+  onSortChange(sorted: Sort): void {
+    this.sorted = sorted;
     this.paginator.pageIndex = 0;
-    this._config.view.order = [
-      `${this.sort.active || 'defaultOrder'} ${this.sort.direction || 'DESC'}`,
-    ];
+    this._config.view.order = [`${sorted.active || 'defaultOrder'} ${sorted.direction || 'DESC'}`];
     this.getLogbooks();
   }
 
@@ -155,9 +155,7 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   reloadLogbooks(resetSort = true, search?: string): void {
     if (search != null) this.search = search.trim();
     if (resetSort) {
-      this.sort.active = '';
-      this.sort.direction = '';
-      this.sort.sort({ id: '', start: 'asc', disableClear: false });
+      this.sorted = { active: '', direction: '' };
       this.paginator.pageIndex = 0;
       this._config = JSON.parse(JSON.stringify(this.config));
     }
@@ -165,7 +163,10 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     this.population.set(structuredClone(this._config));
   }
 
-  openLogbook(row: string) {
+  openLogbook(row: string, event?: MouseEvent) {
+    if (event?.ctrlKey || event?.metaKey || event?.shiftKey || event?.altKey) return;
+    if (window.getSelection()?.toString()) return;
+    this.logbookSelected(row);
     this.router.navigateByUrl(`/logbooks/${encodeURIComponent(row)}/dashboard`);
   }
 

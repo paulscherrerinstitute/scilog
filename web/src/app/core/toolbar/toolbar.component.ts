@@ -78,6 +78,7 @@ export class ToolbarComponent {
 
   @ViewChild('accountButton') private accountButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('overviewInput') private overviewInput?: ElementRef<HTMLInputElement>;
+  private overviewSearchTimer?: ReturnType<typeof setTimeout>;
 
   appConfig: AppConfig = this.appConfigService.getConfig();
 
@@ -98,6 +99,7 @@ export class ToolbarComponent {
       })
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.openSearch());
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.overviewSearchTimer));
   }
 
   setSearch(search: string): void {
@@ -150,7 +152,13 @@ export class ToolbarComponent {
     this.showSearch.set(true);
   }
 
+  onOverviewSearch(value: string): void {
+    clearTimeout(this.overviewSearchTimer);
+    this.overviewSearchTimer = setTimeout(() => this.setSearch(value.trim()), 250);
+  }
+
   resetSearch(): void {
+    clearTimeout(this.overviewSearchTimer);
     if (this.overviewInput) this.overviewInput.nativeElement.value = '';
     if (this.searched) this.setSearch('');
   }
