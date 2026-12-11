@@ -27,7 +27,7 @@ describe('WebSocket change delivery registration boundary', () => {
   let findOne: sinon.SinonStub;
   let dispatcher: WebsocketChangeDispatcher;
 
-  async function subscribe() {
+  async function subscribe(roles = user.roles) {
     const sent: WebsocketServerMessage[] = [];
     const session = new WebsocketSession(
       {
@@ -35,7 +35,7 @@ describe('WebSocket change delivery registration boundary', () => {
         send: message => sent.push(JSON.parse(message)),
         close: sinon.spy(),
       },
-      {verifyToken: async () => user} as unknown as TokenService,
+      {verifyToken: async () => ({...user, roles})} as unknown as TokenService,
       registry,
     );
     sessions.push(session);
@@ -83,6 +83,84 @@ describe('WebSocket change delivery registration boundary', () => {
   afterEach(() => {
     dispatcher.stop();
     sessions.forEach(session => session.close());
+  });
+
+  for (const operationType of ['insert', 'update', 'replace'] as const) {
+    for (const readACL of [['group'], [], undefined]) {
+      it(`authorizes ${operationType} notifications with readACL ${JSON.stringify(readACL)}`, async () => {
+        const admin = await subscribe(['admin', 'any-authenticated-user']);
+        const member = await subscribe(['group']);
+        const outsider = await subscribe(['other-group']);
+        const document = {
+          _id: new ObjectId(),
+          parentId: String(bookId),
+          snippetType: 'paragraph',
+          readACL,
+        };
+        findOne.callsFake(async ({_id}) =>
+          String(_id) === String(bookId) ? book : document,
+        );
+        await dispatcher.deliver({
+          operationType,
+          documentKey: {_id: document._id},
+          ...(operationType === 'update'
+            ? {
+                updateDescription: {
+                  updatedFields: {textcontent: 'updated'},
+                  removedFields: [],
+                },
+              }
+            : {fullDocument: {...document}}),
+        } as unknown as ChangeStreamDocument<Basesnippet>);
+
+        const notifications = admin.sent.filter(
+          frame => frame.type === 'notification',
+        );
+        expect(notifications).to.have.length(1);
+        expect(notifications[0]).to.containDeep({
+          subscriptionId: 'one',
+          event: {operationType, documentKey: {_id: String(document._id)}},
+        });
+        expect(
+          member.sent.filter(frame => frame.type === 'notification'),
+        ).to.have.length(readACL?.length ? 1 : 0);
+        expect(outsider.sent.map(frame => frame.type)).to.eql([
+          'authenticated',
+          'joined',
+        ]);
+      });
+    }
+  }
+
+  it('still applies content filters to admin subscriptions', async () => {
+    const admin = await subscribe(['admin']);
+    await admin.session.handleMessage(
+      JSON.stringify({
+        type: 'subscribe',
+        subscriptionId: 'one',
+        logbookId: String(bookId),
+        config: {filter: {tags: ['selected']}},
+      }),
+    );
+    await dispatcher.deliver(change);
+    expect(admin.sent.map(frame => frame.type)).to.eql([
+      'authenticated',
+      'joined',
+      'joined',
+    ]);
+  });
+
+  it('does not deliver pending updates after an admin session closes', async () => {
+    const admin = await subscribe(['admin']);
+    const finishLookup = holdLookup();
+    const pending = dispatcher.deliver(change);
+    admin.session.close();
+    finishLookup();
+    await pending;
+    expect(admin.sent.map(frame => frame.type)).to.eql([
+      'authenticated',
+      'joined',
+    ]);
   });
 
   it('excludes subscribers registered during a change lookup, but delivers later changes', async () => {

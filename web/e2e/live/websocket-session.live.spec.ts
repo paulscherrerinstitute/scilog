@@ -15,7 +15,7 @@ async function sessionContext(browser: Browser, token: string) {
   return context;
 }
 
-test('one session socket isolates filtered widgets and survives their replacement', async ({
+test('one admin session socket isolates restricted entries and survives widget replacement', async ({
   page,
   book,
 }) => {
@@ -67,18 +67,23 @@ test('one session socket isolates filtered widgets and survives their replacemen
   expect(sockets.length).toBe(1);
 
   const insert = async (tag: string, title: string) => {
-    await expect(
-      await book.api.post('basesnippets', {
-        data: {
-          parentId: book.id,
-          snippetType: 'paragraph',
-          linkType: 'paragraph',
-          ownerGroup: 'admin',
-          tags: [tag],
-          textcontent: `<p>${title}</p>`,
-        },
-      }),
-    ).toBeOK();
+    const response = await book.api.post('basesnippets', {
+      data: {
+        parentId: book.id,
+        snippetType: 'paragraph',
+        linkType: 'paragraph',
+        ownerGroup: 'admin',
+        readACL: ['websocket-restricted-group'],
+        tags: [tag],
+        textcontent: `<p>${title}</p>`,
+      },
+    });
+    await expect(response).toBeOK();
+    const snippet = await response.json();
+    expect(snippet.readACL).toEqual(['websocket-restricted-group']);
+    const { roles } = JSON.parse(Buffer.from(book.token.split('.')[1], 'base64url').toString());
+    expect(roles).toContain('admin');
+    expect(roles).not.toContain('websocket-restricted-group');
   };
   await insert('preparation', 'Only preparation widget receives this');
   await insert('analysis', 'Only analysis widget receives this');
