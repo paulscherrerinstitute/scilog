@@ -35,7 +35,7 @@ mat-button-toggle-group {
 
 .spinner {
   position: fixed;
-  z-index: 1031;
+  z-index: 999;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
