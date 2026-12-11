@@ -52,6 +52,7 @@ import { UiScrollModule } from 'ngx-ui-scroll';
 import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snippet.component';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { dayHeading } from 'src/app/core/format/time';
 import { MatTooltip } from '@angular/material/tooltip';
 import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
@@ -146,6 +147,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   private pinQueued = false;
   private readerScrollsUntil = 0;
   private lastScrollTop = 0;
+  readonly dayChip = signal('');
+  private firstVisibleAt?: Basesnippets['createdAt'];
+  dayChipVisible = false;
+  private dayChipTimer?: ReturnType<typeof setTimeout>;
+  private firstVisibleSubscription: Subscription = null;
   private readonly unseen = new Set<string>();
   entryLinkBase = '';
   private linkedEntry: string | null = null;
@@ -364,6 +370,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         this.logbookCount = count;
         this.logbookScrollService.containerRef = this.snippetContainerRef;
         this.keepPinned();
+        this.followFirstVisible();
         // console.log(res)
         this.startNotificationManager();
         this.feedRuns = true;
@@ -996,6 +1003,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     ) {
       this.unseen.clear();
     }
+    this.dayChip.set(dayHeading(this.firstVisibleAt));
+    if (!this.dayChip()) return;
+    this.dayChipVisible = true;
+    clearTimeout(this.dayChipTimer);
+    this.dayChipTimer = setTimeout(() => (this.dayChipVisible = false), 1400);
   }
 
   onEntryResized() {
@@ -1015,6 +1027,16 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       if (this.destroyed || !this.pinnedToEnd || !this.snippetContainerRef?.nativeElement) return;
       if (!this.logbookScrollService.datasource?.adapter?.eof) return;
       this.scrollWindowTo('end');
+    });
+  }
+
+  private followFirstVisible() {
+    if (this.firstVisibleSubscription) return;
+    const firstVisible$ = this.logbookScrollService.datasource?.adapter?.firstVisible$;
+    if (!firstVisible$) return;
+    this.firstVisibleSubscription = firstVisible$.subscribe((item) => {
+      this.firstVisibleAt = (item?.data as Basesnippets)?.createdAt;
+      this.dayChip.set(dayHeading(this.firstVisibleAt));
     });
   }
 
@@ -1244,6 +1266,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         dialogRef.close();
       });
     clearTimeout(this.composerTimer);
+    clearTimeout(this.dayChipTimer);
+    this.firstVisibleSubscription?.unsubscribe();
     if (this.currentViewSubscription != null) {
       this.currentViewSubscription.unsubscribe();
     }
