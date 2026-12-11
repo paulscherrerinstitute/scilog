@@ -69,9 +69,15 @@ describe('ViewEditComponent', () => {
     const name = component.editFormGroup.get('name');
     expect(name.value).toBe('A');
     expect(name.valid).toBe(true);
+    component.feedback.show('Changes saved');
     name.setValue('B');
     expect(name.hasError('existingName')).toBe(true);
+    expect(component.feedback.result()).toBeFalsy();
     await component.saveLogbook();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('mat-error').textContent).toContain(
+      'A view with this name already exists.',
+    );
     expect(viewDataServiceSpy.patchView).not.toHaveBeenCalled();
     component.selectView({ value: 'B' });
     expect(name.valid).toBe(true);
@@ -180,5 +186,25 @@ describe('ViewEditComponent', () => {
     await editor.saveLogbook();
     expect(viewDataServiceSpy.patchView.mock.lastCall[1]).toBe('a');
     expect(viewDataServiceSpy.patchView.mock.lastCall[0]).not.toHaveProperty('configuration');
+  });
+
+  it('says so and keeps the changes when saving fails', async () => {
+    const view = { id: 'a', name: 'a', ownerGroup: 'roles', accessGroups: [], parentId: 'book' };
+    viewDataServiceSpy.getViews$.mockReturnValueOnce(
+      of([{ ...view, configuration: { isTemplate: false, widgetConfig: [] } }]),
+    );
+    TestBed.inject(ViewsService).setLogbook({ id: 'book' });
+    TestBed.tick();
+    await fixture.whenStable();
+    component.logbook = { id: 'book' };
+    component.availLocations = [];
+    component.selectView({ value: 'a' });
+    component.editFormGroup.get('name').setValue('Night shift');
+    viewDataServiceSpy.patchView.mockReset().mockRejectedValueOnce(new Error('offline'));
+    await component.saveLogbook();
+    fixture.detectChanges();
+    const saved: HTMLElement = fixture.nativeElement.querySelector('.edit__saved--failed');
+    expect(saved.textContent).toContain('The changes were not saved. Try again.');
+    expect(component.editFormGroup.get('name').value).toBe('Night shift');
   });
 });

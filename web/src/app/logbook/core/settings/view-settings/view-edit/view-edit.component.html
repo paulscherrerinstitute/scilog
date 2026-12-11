@@ -19,6 +19,8 @@
         <mat-error>Give the view a name.</mat-error>
       } @else if (editFormGroup.get('name').hasError('forbiddenName')) {
         <mat-error>Names with “_personal” are reserved.</mat-error>
+      } @else if (editFormGroup.get('name').hasError('existingName')) {
+        <mat-error>A view with this name already exists.</mat-error>
       }
     </mat-form-field>
     <mat-form-field>
@@ -109,16 +111,24 @@
       [formControl]="editFormGroup.get('applyCurrentView')"
     >
       <span class="sl-switch__name">Replace its layout with the current dashboard</span>
+      <span class="sl-switch__hint">Otherwise only the name and the sharing change.</span>
     </mat-slide-toggle>
   </div>
 
   <div class="edit__actions">
     @if (feedback.result(); as saveMessage) {
-      <span class="edit__saved" role="status">
-        <mat-icon>check_circle</mat-icon>
+      <span class="edit__saved" [class.edit__saved--failed]="feedback.failed()" role="status">
+        <mat-icon>{{ feedback.failed() ? 'error' : 'check_circle' }}</mat-icon>
         {{ saveMessage }}
       </span>
     }
-    <button mat-flat-button type="button" (click)="saveLogbook()">Save changes</button>
+    <button
+      mat-flat-button
+      type="button"
+      (click)="saveLogbook()"
+      [disabled]="!selectedView || viewService.savingView()"
+    >
+      Save changes
+    </button>
   </div>
 </form>
