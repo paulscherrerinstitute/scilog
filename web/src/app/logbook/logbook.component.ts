@@ -1,8 +1,9 @@
 import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
-import { Subscription } from 'rxjs';
+import { Subscription, filter } from 'rxjs';
 import {
   ActivatedRoute,
+  NavigationEnd,
   Router,
   RouterLink,
   RouterLinkActive,
@@ -114,6 +115,12 @@ export class LogbookComponent implements OnInit, OnDestroy {
     );
 
     this.subscriptions.push(
+      this.router.events
+        .pipe(filter((event) => event instanceof NavigationEnd))
+        .subscribe(() => this.closeMenu()),
+    );
+
+    this.subscriptions.push(
       this.route.paramMap.subscribe((params) => {
         this.logbookId = params.get('logbookId');
         this.updateLogbookInfo();
@@ -163,15 +170,15 @@ export class LogbookComponent implements OnInit, OnDestroy {
   }
 
   private setMobileDependentOptions() {
-    this.mobile = window.innerWidth < 960;
+    const mobile = window.innerWidth < 960;
+    if (mobile !== this.mobile) this.sidenavOpened = !mobile;
+    this.mobile = mobile;
     if (this.mobile) {
-      this.sidenavOpened = false;
       this.sidenavOver = 'over';
       if (this.route.snapshot.queryParams.id) {
         this.dashboardView = false;
       }
     } else {
-      this.sidenavOpened = true;
       this.sidenavOver = 'side';
     }
   }
