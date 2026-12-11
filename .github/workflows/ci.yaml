@@ -264,7 +264,7 @@ jobs:
       needs.detect-changes.outputs.api == 'true'
     permissions:
       contents: read
-    uses: ./.github/workflows/docs-screenshots.yaml
+    uses: $/.github/workflows/docs-screenshots.yaml
 
   build-docs:
     name: Build docs
