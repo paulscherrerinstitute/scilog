@@ -115,9 +115,15 @@ export class ScrollBaseService {
     const pages = { givenUp: false };
     const datasource = new Datasource({
       get: async (index: number, count: number) => {
+        // Items added on top have indexes below 0, while the first one stands at 0 on the server.
+        const first = this.datasource.adapter.bufferInfo?.absMinIndex;
+        const addedOnTop = Number.isFinite(first) && first < 0 ? -first : 0;
         await this.startKnown;
         if (pages.givenUp) return [];
-        return this.getDataBuffer(index, count, config);
+        const items = await this.getDataBuffer(index + addedOnTop, count, config);
+        // The list takes an empty page for its end, and never asks for it again.
+        if (!items && this.datasource.adapter.itemsCount) throw new Error('A page did not load');
+        return items;
       },
       settings: {
         minIndex: 0,
@@ -151,7 +157,7 @@ export class ScrollBaseService {
     return 0;
   }
 
-  getDataBuffer(index: number, count: number, config: any) {
+  getDataBuffer(index: number, count: number, config: any): Promise<any[]> {
     throw new Error('Abstract method needs to be implemented in derived class.');
   }
 
@@ -209,6 +215,20 @@ export class ScrollBaseService {
     await this.datasource.adapter.relax();
     if (!(await this.stillMissing(content, version))) return;
     await this.datasource.adapter.prepend({ items: resArray, bof: true });
+  }
+
+  /** Puts the item in front of the first loaded one that comes next, or at the end. */
+  async insertBefore(content: any, comesNext: (item: any) => boolean, decrease: boolean) {
+    const version = this.listVersion;
+    await this.datasource.adapter.relax();
+    if (!(await this.stillMissing(content, version))) return;
+    let placed = false;
+    await this.datasource.adapter.insert({
+      items: [content],
+      before: ({ data }) => (placed = comesNext(data)),
+      decrease,
+    });
+    if (!placed) await this.datasource.adapter.append({ items: [content], eof: true });
   }
 
   private async stillMissing(content: Announced, version: number): Promise<boolean> {

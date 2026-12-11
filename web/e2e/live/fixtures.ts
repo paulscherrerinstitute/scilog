@@ -259,7 +259,7 @@ export async function waitForTimelineSubscription(
   }).toPass({ timeout: 15_000 });
 }
 
-function isBufferRequest(request: Request) {
+export function isBufferRequest(request: Request) {
   const url = new URL(request.url());
   if (request.method() !== 'GET' || url.href.split('?')[0] !== `${apiURL}basesnippets`) {
     return false;

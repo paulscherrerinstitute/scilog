@@ -305,7 +305,9 @@ describe('LogbookItemComponent', () => {
       { snippet: { id: 'last', defaultOrder: 3 } },
     ];
     vi.spyOn(component.childSnippets, 'toArray').mockReturnValue(children as any);
-    vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockResolvedValue(undefined);
+    const insert = vi
+      .spyOn(component['logbookScrollService'], 'insertBefore')
+      .mockResolvedValue(undefined);
     component.forceScrollToEnd = false;
     await component.parseNotification({
       operationType: 'insert',
@@ -319,7 +321,66 @@ describe('LogbookItemComponent', () => {
       },
     });
     expect(vi.mocked(log).mock.calls.some((args) => args.includes(children))).toBe(false);
-    expect(component['logbookScrollService'].appendToEOF).toHaveBeenCalled();
+    expect(insert).toHaveBeenCalled();
+  });
+
+  describe('an entry that is announced after a newer one', () => {
+    let insert: MockInstance;
+    let append: MockInstance;
+    let prepend: MockInstance;
+
+    const feedOf = (orders: number[], loaded: { bof: boolean; eof: boolean }) => {
+      const scroll = component['logbookScrollService'];
+      scroll.datasource = { adapter: loaded } as any;
+      insert = vi.spyOn(scroll, 'insertBefore').mockResolvedValue(undefined);
+      append = vi.spyOn(scroll, 'appendToEOF').mockResolvedValue(undefined);
+      prepend = vi.spyOn(scroll, 'prependToBOF').mockResolvedValue(undefined);
+      component.isDescending = orders[0] > orders[orders.length - 1];
+      component.childSnippets.reset(
+        orders.map((defaultOrder, index) => ({ index, snippet: { defaultOrder } })) as any,
+      );
+    };
+    const arrives = (defaultOrder: number) =>
+      component.parseNotification({
+        operationType: 'insert',
+        content: {
+          id: `at ${defaultOrder}`,
+          parentId: '12345parentID',
+          snippetType: 'paragraph',
+          linkType: 'paragraph',
+          defaultOrder,
+        },
+      });
+
+    it.each([
+      { orders: [5, 3, 1], at: 4, next: 3 },
+      { orders: [5, 3, 1], at: 5, next: 3 },
+      { orders: [1, 3, 5], at: 4, next: 5 },
+      { orders: [1, 3, 5], at: 3, next: 5 },
+    ])('goes to its place: $at into $orders', async ({ orders, at, next }) => {
+      feedOf(orders, { bof: true, eof: false });
+      await arrives(at);
+      const [entry, comesNext, decrease] = insert.mock.lastCall;
+      expect(entry.id).toBe(`at ${at}`);
+      expect(orders.find((defaultOrder) => comesNext({ defaultOrder }))).toBe(next);
+      expect(decrease).toBe(component.isDescending);
+      expect(append).not.toHaveBeenCalled();
+      expect(prepend).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { orders: [5, 3, 1], at: 6, added: 'before' },
+      { orders: [5, 3, 1], at: 0, added: 'after' },
+      { orders: [1, 3, 5], at: 0, added: 'before' },
+      { orders: [1, 3, 5], at: 5, added: 'after' },
+      { orders: [1, 3, 5], at: 6, added: 'after' },
+    ])('stays $added the loaded ones when others come in between: $at', async (entry) => {
+      feedOf(entry.orders, { bof: false, eof: false });
+      await arrives(entry.at);
+      expect(prepend).toHaveBeenCalledTimes(entry.added === 'before' ? 1 : 0);
+      expect(append).toHaveBeenCalledTimes(entry.added === 'after' ? 1 : 0);
+      expect(insert).not.toHaveBeenCalled();
+    });
   });
 
   it('should parse new paragraph insert notification', () => {
@@ -1448,6 +1509,56 @@ describe('LogbookItemComponent', () => {
     expect(vi.mocked(dialogOpenMock).mock.lastCall[1].data['defaultTags']).toEqual(undefined);
     expect(vi.mocked(dialogOpenMock).mock.lastCall[1].data['originId']).toEqual(component.originId);
     expect(dialogOpenMock.mock.lastCall[1].closeOnNavigation).toBe(false);
+  });
+
+  it('starts a new entry in the dialog with the tags of the entry that stands last in the feed', () => {
+    const dialogOpenMock = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+    component['logbookScrollService'].datasource = { adapter: { eof: true } } as any;
+    component.childSnippets.reset([
+      { index: 40, snippet: { tags: ['handover'] } },
+      { index: 38, snippet: { tags: ['S3'] } },
+      { index: 39, snippet: { tags: ['analysis', 'report'] } },
+    ] as any);
+    component.openDialog();
+    expect(dialogOpenMock.mock.lastCall[1].data['defaultTags']).toEqual(['handover']);
+  });
+
+  it('starts a new entry in the dialog with the tags of the top entry when the newest stand on top', () => {
+    const dialogOpenMock = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+    component.isDescending = true;
+    component['logbookScrollService'].datasource = { adapter: { bof: true } } as any;
+    component.childSnippets.reset([
+      { index: 2, snippet: { tags: ['S3'] } },
+      { index: 1, snippet: { tags: ['handover'] } },
+      { index: 3, snippet: { tags: ['analysis', 'report'] } },
+    ] as any);
+    component.openDialog();
+    expect(dialogOpenMock.mock.lastCall[1].data['defaultTags']).toEqual(['handover']);
+  });
+
+  it('starts a new entry without tags while the newest entries are not loaded', () => {
+    const dialogOpenMock = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+    component['logbookScrollService'].datasource = { adapter: { eof: false } } as any;
+    component.childSnippets.reset([{ index: 12, snippet: { tags: ['last-year'] } }] as any);
+    component.openDialog();
+    expect(dialogOpenMock.mock.lastCall[1].data['defaultTags']).toBeUndefined();
+  });
+
+  it('sends an entry with the tags under the editor and leaves them as they are', () => {
+    component.editorContentRef = {
+      editorInstance: {
+        getData: () => '<p>Beam is back</p>',
+        setData: () => undefined,
+        fileAttachments: [],
+      },
+    } as any;
+    component.tagEditorRef = { tag: [{ name: 'series-b' }], addTyped: () => undefined } as any;
+    component.childSnippets.reset([{ index: 1, snippet: { tags: ['block-12'] } }] as any);
+    const submit = vi.spyOn(component, 'submitContent').mockReturnValue(undefined);
+    const tagsBefore = component.tag;
+    component.addContent();
+    expect(submit.mock.lastCall[0].tags).toEqual(['series-b']);
+    expect(component.tag).toBe(tagsBefore);
   });
 
   it('sends only when the shortcut is pressed in the editor or its tags', () => {

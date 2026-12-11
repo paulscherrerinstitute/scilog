@@ -40,6 +40,12 @@ class StartsLater extends ScrollBaseService {
   }
 }
 
+class NeverLoads extends ScrollBaseService {
+  override getDataBuffer() {
+    return Promise.reject(new Error('Service Unavailable')) as never;
+  }
+}
+
 const LIST_START_WAIT = 2000;
 
 const page = (list: ScrollBaseService, index: number) =>
@@ -64,6 +70,7 @@ describe('ScrollBaseService', () => {
       fix: Mock;
       append: Mock;
       prepend: Mock;
+      insert: Mock;
       reset: Mock;
       reload: Mock;
     };
@@ -82,6 +89,10 @@ describe('ScrollBaseService', () => {
         }),
         append: vi.fn().mockImplementation(async () => calls.push('append')),
         prepend: vi.fn().mockImplementation(async () => calls.push('prepend')),
+        insert: vi.fn().mockImplementation(async ({ before }) => {
+          calls.push('insert');
+          held.some((data, $index) => before({ $index, data, element: null }));
+        }),
         reset: vi.fn(),
         reload: vi.fn(),
       };
@@ -104,6 +115,21 @@ describe('ScrollBaseService', () => {
       expect(adapter.prepend).toHaveBeenCalledExactlyOnceWith({ items: [{ id: 'b' }], bof: true });
     });
 
+    it('is put in front of the first one that comes next', async () => {
+      listWith([{ id: 'a' }, { id: 'c' }, { id: 'd' }]);
+      await service.insertBefore({ id: 'b' }, ({ id }) => id > 'b', true);
+      expect(calls).toEqual(['relax', 'fix', 'insert']);
+      const { before, ...rest } = adapter.insert.mock.lastCall[0];
+      expect(held.find((data) => before({ data }))).toEqual({ id: 'c' });
+      expect(rest).toEqual({ items: [{ id: 'b' }], decrease: true });
+    });
+
+    it('is added at the end when the one that comes next is not loaded any more', async () => {
+      listWith([{ id: 'a' }]);
+      await service.insertBefore({ id: 'b' }, ({ id }) => id > 'b', true);
+      expect(adapter.append).toHaveBeenCalledExactlyOnceWith({ items: [{ id: 'b' }], eof: true });
+    });
+
     it('is added to a list that holds nothing', async () => {
       listWith([]);
       await service.appendToEOF({ id: 'b' });
@@ -120,6 +146,13 @@ describe('ScrollBaseService', () => {
       listWith([{ id: 'b' }, { id: 'c' }]);
       await service.prependToBOF({ id: 'b' });
       expect(adapter.prepend).not.toHaveBeenCalled();
+    });
+
+    it('is not put between the others again when the list holds it', async () => {
+      listWith([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+      await service.insertBefore({ id: 'b' }, ({ id }) => id > 'b', true);
+      expect(adapter.insert).not.toHaveBeenCalled();
+      expect(adapter.append).not.toHaveBeenCalled();
     });
 
     it('is not added again when the list read it from the server while it was awaited', async () => {
@@ -149,6 +182,7 @@ describe('ScrollBaseService', () => {
       for (const add of [
         () => service.appendToEOF({ id: 'b' }),
         () => service.prependToBOF({ id: 'b' }),
+        () => service.insertBefore({ id: 'b' }, () => true, false),
       ]) {
         listWith([{ id: 'a' }]);
         adapter.relax.mockImplementation(async () => service.reset());
@@ -156,6 +190,7 @@ describe('ScrollBaseService', () => {
         expect(adapter.fix).not.toHaveBeenCalled();
         expect(adapter.append).not.toHaveBeenCalled();
         expect(adapter.prepend).not.toHaveBeenCalled();
+        expect(adapter.insert).not.toHaveBeenCalled();
       }
     });
 
@@ -164,6 +199,7 @@ describe('ScrollBaseService', () => {
       for (const add of [
         () => service.appendToEOF({ id: 'b' }),
         () => service.prependToBOF({ id: 'b' }),
+        () => service.insertBefore({ id: 'b' }, () => true, false),
       ]) {
         listWith([{ id: 'a' }]);
         adapter.relax.mockImplementationOnce(async () => {
@@ -174,6 +210,7 @@ describe('ScrollBaseService', () => {
         expect(adapter.reload).toHaveBeenCalledWith(40);
         expect(adapter.append).not.toHaveBeenCalled();
         expect(adapter.prepend).not.toHaveBeenCalled();
+        expect(adapter.insert).not.toHaveBeenCalled();
       }
     });
 
@@ -181,12 +218,14 @@ describe('ScrollBaseService', () => {
       for (const add of [
         () => service.appendToEOF({ id: 'b' }),
         () => service.prependToBOF({ id: 'b' }),
+        () => service.insertBefore({ id: 'b' }, () => true, false),
       ]) {
         listWith([{ id: 'a' }]);
         adapter.fix.mockImplementation(async () => service.reset());
         await add();
         expect(adapter.append).not.toHaveBeenCalled();
         expect(adapter.prepend).not.toHaveBeenCalled();
+        expect(adapter.insert).not.toHaveBeenCalled();
       }
     });
 
@@ -221,6 +260,46 @@ describe('ScrollBaseService', () => {
     service.isLoaded = true;
     service.reset();
     expect(service.isLoaded).toEqual(false);
+  });
+
+  it('asks for a page where the server has it, also after items were added on top', async () => {
+    const list = new StartsLater(0);
+    list['setupDatasource']();
+    const bufferInfo = { absMinIndex: 0 };
+    Object.assign(list.datasource, { adapter: { bufferInfo } });
+    await page(list, 50);
+    bufferInfo.absMinIndex = -3;
+    await page(list, 50);
+    await page(list, -3);
+    expect(list.fetched).toEqual([50, 53, 0]);
+  });
+
+  it('asks for a page where the server has it, also when the list begins further down', async () => {
+    const list = new StartsLater(0);
+    list['setupDatasource']();
+    Object.assign(list.datasource, { adapter: { bufferInfo: { absMinIndex: 79 } } });
+    await page(list, 130);
+    expect(list.fetched).toEqual([130]);
+  });
+
+  it('reports a page that did not load, so that a list with items asks for it again', async () => {
+    const logged = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const list = new NeverLoads();
+    list['setupDatasource']();
+    const adapter = { itemsCount: 50 };
+    Object.assign(list.datasource, { adapter });
+    await expect(page(list, 50)).rejects.toThrow('did not load');
+    adapter.itemsCount = 0;
+    await expect(page(list, 0)).resolves.toBeUndefined();
+    expect(logged).toHaveBeenCalledTimes(2);
+    expect(list.isLoaded).toBe(true);
+  });
+
+  it('passes an empty page on, because that is where the list ends', async () => {
+    const list = new StartsAt(0);
+    list['setupDatasource']();
+    Object.assign(list.datasource, { adapter: { itemsCount: 50 } });
+    await expect(page(list, 50)).resolves.toEqual([]);
   });
 
   describe('the place a list starts at', () => {
