@@ -452,18 +452,14 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                   // console.log(pos);
                   console.log(notification.content);
                   let _descending = this.isDescending;
+                  const firstOrder = this.snippetAtFeedEnd('first').snippet.defaultOrder;
+                  const lastOrder = this.snippetAtFeedEnd('last').snippet.defaultOrder;
                   let _bof = _descending
-                    ? notification.content.defaultOrder >
-                      this.childSnippets.toArray()[0].snippet.defaultOrder
-                    : notification.content.defaultOrder <
-                      this.childSnippets.toArray()[0].snippet.defaultOrder;
+                    ? notification.content.defaultOrder > firstOrder
+                    : notification.content.defaultOrder < firstOrder;
                   let _eof = _descending
-                    ? notification.content.defaultOrder <
-                      this.childSnippets.toArray()[this.childSnippets.toArray().length - 1].snippet
-                        .defaultOrder
-                    : notification.content.defaultOrder >
-                      this.childSnippets.toArray()[this.childSnippets.toArray().length - 1].snippet
-                        .defaultOrder;
+                    ? notification.content.defaultOrder < lastOrder
+                    : notification.content.defaultOrder > lastOrder;
                   if (this.logbookScrollService.isBOF && _bof) {
                     console.log('prepending to BOF');
                     await this.logbookScrollService.prependToBOF(notification.content);
@@ -490,11 +486,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                     }
                   } else {
                     if (
-                      notification.content.defaultOrder >
-                        this.childSnippets.toArray()[0].snippet.defaultOrder &&
-                      notification.content.defaultOrder <
-                        this.childSnippets.toArray()[this.childSnippets.toArray().length - 1]
-                          .snippet.defaultOrder
+                      notification.content.defaultOrder > firstOrder &&
+                      notification.content.defaultOrder < lastOrder
                     ) {
                       console.log('inserting between rendered items');
                     }
@@ -792,12 +785,31 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  private newestTags(): string[] | undefined {
+    const adapter = this.logbookScrollService.datasource?.adapter;
+    if (!(this.isDescending ? adapter?.bof : adapter?.eof)) return undefined;
+    return this.snippetAtFeedEnd(this.isDescending ? 'first' : 'last')?.snippet?.tags;
+  }
+
+  private snippetAtFeedEnd(end: 'first' | 'last'): SnippetComponent | undefined {
+    let found: SnippetComponent | undefined;
+    let foundAt = 0;
+    (this.childSnippets?.toArray() ?? []).forEach((entry, drawn) => {
+      const at = typeof entry.index === 'number' ? entry.index : drawn;
+      if (found === undefined || (end === 'last' ? at >= foundAt : at < foundAt)) {
+        found = entry;
+        foundAt = at;
+      }
+    });
+    return found;
+  }
+
   openDialog() {
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.disableClose = true;
     dialogConfig.data = {
-      defaultTags: this.childSnippets?.last?.snippet?.tags,
+      defaultTags: this.newestTags(),
       config: this.config,
       originId: this.originId,
     };
@@ -991,13 +1003,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       const notification: ChangeStreamNotification = { ...content, linkType: LinkType.PARAGRAPH };
       notification.parentId = this.targetId;
       notification.isMessage = isMessage;
-      if (
-        !this.modifiedMetadata &&
-        this.childSnippets.last &&
-        this.childSnippets.last.snippet.tags
-      ) {
-        this.tag = this.childSnippets.last.snippet.tags;
-      }
       notification.tags = this.tagEditorRef.tag.map((tag) => tag.name);
 
       this.submitContent(notification);
