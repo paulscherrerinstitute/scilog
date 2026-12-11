@@ -1,6 +1,6 @@
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MatDialogModule } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { RouterTestingModule } from '@angular/router/testing';
 import { MatMenuModule } from '@angular/material/menu';
 
@@ -13,7 +13,7 @@ import { SearchWindowComponent } from '../../logbook/core/search-window/search-w
 import { SearchRequestService } from '../search-request.service';
 import { DashboardEditService } from '../dashboard-edit.service';
 
-const getConfig = () => ({});
+const getConfig = () => ({ lbBaseURL: 'https://api.example/api/v1/' });
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -94,6 +94,34 @@ describe('ToolbarComponent', () => {
     expect(token).toHaveBeenCalledExactlyOnceWith('oauth-token');
     expect(logout).toHaveBeenCalledTimes(1);
     expect(location.href).toBe('https://api.example/v1/auth/oidc/logout');
+  });
+
+  it('opens About from the account menu, shows the release, and returns focus on close', async () => {
+    const account: HTMLButtonElement =
+      fixture.nativeElement.querySelector('[aria-label="Account"]');
+    account.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const item = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (button) => button.textContent.includes('About SciLog'),
+    );
+    expect(item).toBeDefined();
+    item.click();
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('https://api.example/api/v1/health/live').flush({ releaseId: '9.8.7' });
+    await fixture.whenStable();
+    expect(document.querySelector('app-about .about__version').textContent.trim()).toBe(
+      'Version 9.8.7',
+    );
+
+    component.openAbout();
+    expect(TestBed.inject(MatDialog).openDialogs).toHaveLength(1);
+    http.expectNone('https://api.example/api/v1/health/live');
+    document.querySelector<HTMLButtonElement>('app-about button').click();
+    await fixture.whenStable();
+    expect(document.querySelector('app-about')).toBeNull();
+    expect(document.activeElement).toBe(account);
   });
 
   it('should setSearch', () => {

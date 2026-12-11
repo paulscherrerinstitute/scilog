@@ -131,6 +131,7 @@
 
     <button
       type="button"
+      #accountButton
       class="bar__account sl-reach"
       [matMenuTriggerFor]="menu"
       matTooltip="Account"
@@ -154,6 +155,10 @@
       <button mat-menu-item (click)="openSettings('profileSettings')" data-shot="settings">
         <mat-icon>settings</mat-icon>
         <span>Settings</span>
+      </button>
+      <button mat-menu-item (click)="openAbout()">
+        <mat-icon>info</mat-icon>
+        <span>About SciLog</span>
       </button>
       <button mat-menu-item (click)="logout()">
         <mat-icon>logout</mat-icon>
