@@ -76,6 +76,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   @Output() overviewSearch = new EventEmitter<string>();
 
   @ViewChild('overviewInput') private overviewInput?: ElementRef<HTMLInputElement>;
+  private overviewSearchTimer?: ReturnType<typeof setTimeout>;
 
   views: Views[] = [];
   appConfig: AppConfig = this.appConfigService.getConfig();
@@ -166,7 +167,13 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     this.showSearch = true;
   }
 
+  onOverviewSearch(value: string) {
+    clearTimeout(this.overviewSearchTimer);
+    this.overviewSearchTimer = setTimeout(() => this.setSearch(value.trim()), 250);
+  }
+
   resetSearch() {
+    clearTimeout(this.overviewSearchTimer);
     if (this.overviewInput) this.overviewInput.nativeElement.value = '';
     if (this.searched) this.setSearch('');
   }
@@ -195,6 +202,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     //Called once, before the instance is destroyed.
     //Add 'implements OnDestroy' to the class.
+    clearTimeout(this.overviewSearchTimer);
     this.subscriptions.forEach((sub) => {
       sub.unsubscribe();
     });

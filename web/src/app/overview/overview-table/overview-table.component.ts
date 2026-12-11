@@ -27,7 +27,7 @@ import { CdkDragDrop, moveItemInArray, CdkDropList, CdkDrag } from '@angular/cdk
 import { Logbooks } from '../../core/model/logbooks';
 import { WidgetItemConfig } from '../../core/model/config';
 import { LogbookDataService } from '../../core/remote-data.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ActionsMenuComponent } from '../actions-menu/actions-menu.component';
 import { MatTooltip } from '@angular/material/tooltip';
 import { BrandMarkComponent } from 'src/app/core/brand/brand-mark.component';
@@ -58,6 +58,7 @@ import { toneOf } from 'src/app/core/format/people';
     MatRow,
     MatPaginator,
     MatTooltip,
+    RouterLink,
     BrandMarkComponent,
     TimeAgoPipe,
     CalendarDatePipe,
@@ -113,17 +114,21 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     this.getLogbooks();
   }
 
+  private requests = 0;
+
   private async itemsCount() {
     this.totalItems = (await this.dataService.getCount(this._config)).count;
   }
 
   async getLogbooks() {
+    const request = ++this.requests;
     this.isLoaded = false;
     const data = await this.dataService.getDataBuffer(
       this.paginator.pageIndex * this.paginator.pageSize,
       this.paginator.pageSize,
       this._config,
     );
+    if (request !== this.requests) return;
     this.isLoaded = true;
     this.dataSource = new MatTableDataSource<Logbooks>(data);
   }
@@ -141,6 +146,7 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   }
 
   openLogbook(row: string) {
+    this.logbookSelected(row);
     this.router.navigateByUrl(`/logbooks/${encodeURIComponent(row)}/dashboard`);
   }
 

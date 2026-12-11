@@ -69,6 +69,21 @@ describe('OverviewTableComponent', () => {
     expect(component.isLoaded).toEqual(true);
   });
 
+  it('shows the logbooks of the latest search when an older one answers last', async () => {
+    const answers: ((rows: unknown[]) => void)[] = [];
+    logbookDataSpy.getDataBuffer.mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const older = component.reloadLogbooks(false, 'bea');
+    const latest = component.reloadLogbooks(false, 'beam');
+    answers[1]([{ name: 'beam' }]);
+    await latest;
+    answers[0]([{ name: 'bea' }]);
+    await older;
+    expect(component.dataSource.data).toEqual([{ name: 'beam' }]);
+    logbookDataSpy.getDataBuffer.mockReset().mockReturnValue([{ abc: 1 }]);
+  });
+
   it('should test openLogbook', () => {
     const routerSpy = vi.spyOn(component['router'], 'navigateByUrl').mockReturnValue(undefined);
     component.openLogbook('123');
