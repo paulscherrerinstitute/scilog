@@ -534,6 +534,25 @@ describe('AddContentComponent', () => {
     expect(localStorageSpy).toHaveBeenCalledWith('123_message', 'edit');
   });
 
+  it('counts typing in a new entry as unsent', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const editor = { getData: () => '<p>Beam is back</p>' } as ChangeEvent['editor'];
+    expect(component.hasUnsent()).toBe(false);
+    component.onChange({ editor, event: {} as ChangeEvent['event'] });
+    expect(component.hasUnsent()).toBe(true);
+    expect(setItem).not.toHaveBeenCalled();
+    setItem.mockRestore();
+  });
+
+  it('counts tags alone in a new entry as unsent', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    expect(component.hasUnsent()).toBe(false);
+    component.updateTags(['shift']);
+    expect(component.hasUnsent()).toBe(true);
+    expect(setItem).not.toHaveBeenCalled();
+    setItem.mockRestore();
+  });
+
   it('should include edited tags when saving an entry', () => {
     component.notification = notificationMock;
     component.data = 'abc';

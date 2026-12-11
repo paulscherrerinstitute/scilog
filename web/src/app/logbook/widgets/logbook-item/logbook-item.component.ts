@@ -32,7 +32,7 @@ import { entryContentFromEditorHtml } from '../../../entries/entry-content';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { debounceTime } from 'rxjs/operators';
 import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
-import { LogbookItemDataService } from '@shared/remote-data.service';
+import { LogbookItemDataService, QuoteNotSavedError } from '@shared/remote-data.service';
 import { Hotkeys } from '@shared/hotkeys.service';
 import { WidgetItemConfig } from '@model/config';
 import { TagService } from '@shared/tag.service';
@@ -98,6 +98,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   dataService: Subscription = null;
   changeStreamSubscriptions: Subscription[] = [];
   private destroyed = false;
+  private sending = 0;
+  failedEntries: ChangeStreamNotification[] = [];
+  private savedWithoutQuote = new WeakMap<ChangeStreamNotification, string>();
   private readonly pendingSubsnippets = new Map<
     string,
     { snippet: Basesnippets; timer: ReturnType<typeof setTimeout> }
@@ -593,16 +596,33 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       isPrivate: this.logbookInfo.logbookInfo.isPrivate,
     };
 
+    let upload: Promise<unknown>;
     if (msg.snippetType === 'edit') {
       const payload = this._prepareEditPostPayload(referenceEntry, msg);
-      this.logbookItemDataService.uploadParagraph(payload);
+      upload = this.logbookItemDataService.uploadParagraph(payload);
     } else if (typeof msg.id !== 'undefined' && msg.id !== '') {
       const payload = this._preparePatchPayload(referenceEntry, msg);
-      this.logbookItemDataService.uploadParagraph(payload, msg.id);
+      upload = this.logbookItemDataService.uploadParagraph(payload, msg.id);
     } else {
       const payload = this._preparePostPayload(referenceEntry, msg);
-      this.logbookItemDataService.uploadParagraph(payload);
+      const savedId = this.savedWithoutQuote.get(msg);
+      upload = savedId
+        ? this.logbookItemDataService.uploadQuote(payload, savedId)
+        : this.logbookItemDataService.uploadParagraph(payload);
     }
+    this.sending++;
+    Promise.resolve(upload).then(
+      () => {
+        this.sending--;
+        this.savedWithoutQuote.delete(msg);
+      },
+      (error) => {
+        this.sending--;
+        console.error('The entry could not be sent', error);
+        if (error instanceof QuoteNotSavedError) this.savedWithoutQuote.set(msg, error.entryId);
+        if (msg.snippetType !== 'edit') this.failedEntries = [...this.failedEntries, msg];
+      },
+    );
 
     this.modifiedMetadata = false;
   }
@@ -861,6 +881,30 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     const readers = (info?.accessGroups ?? []).join(', ');
     const owner = `New entries belong to ${info?.ownerGroup}`;
     return readers ? `${owner} and can be read by ${readers}.` : `${owner}.`;
+  }
+
+  hasDraft(): boolean {
+    return !!this.editorContentRef?.editorInstance?.getData?.()?.trim();
+  }
+
+  retryFailedEntries() {
+    const entries = this.failedEntries;
+    this.failedEntries = [];
+    entries.forEach((entry) => this.submitContent(entry));
+  }
+
+  discardFailedEntries() {
+    this.failedEntries = [];
+  }
+
+  hasUnsent(): boolean {
+    if (this.hasDraft() || this.sending > 0 || this.failedEntries.length > 0) return true;
+    return this.dialog.openDialogs.some(
+      (dialogRef) =>
+        dialogRef.componentInstance instanceof AddContentComponent &&
+        dialogRef.componentInstance.originId === this.originId &&
+        dialogRef.componentInstance.hasUnsent(),
+    );
   }
 
   get isEmpty() {

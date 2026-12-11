@@ -6,6 +6,7 @@ import { AppConfigService } from '../app-config.service';
 import {
   LogbookDataService,
   LogbookItemDataService,
+  QuoteNotSavedError,
   SearchDataService,
 } from './remote-data.service';
 import { of } from 'rxjs';
@@ -86,6 +87,49 @@ describe('LogbookItemDataService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('says which reply was saved when its quote was not', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const posts = () => http.match((r) => r.url.endsWith('/basesnippets'));
+    const sent = service
+      .uploadParagraph({
+        textcontent: '<p>Agreed</p>',
+        subsnippets: [{ textcontent: '<p>Beam is back</p>' }],
+      } as any)
+      .catch((error) => error);
+    let reply: any;
+    await vi.waitFor(() => {
+      [reply] = posts();
+      expect(reply).toBeTruthy();
+    });
+    reply.flush({ id: 'reply-1' });
+    let quote: any;
+    await vi.waitFor(() => {
+      [quote] = posts();
+      expect(quote).toBeTruthy();
+    });
+    expect(JSON.parse(quote.request.body)).toMatchObject({
+      parentId: 'reply-1',
+      linkType: 'quote',
+    });
+    quote.flush('down', { status: 500, statusText: 'Server Error' });
+    const error = await sent;
+    expect(error).toBeInstanceOf(QuoteNotSavedError);
+    expect(error.entryId).toBe('reply-1');
+
+    service.uploadQuote(
+      { subsnippets: [{ textcontent: '<p>Beam is back</p>' }] } as any,
+      'reply-1',
+    );
+    const [again] = posts();
+    expect(JSON.parse(again.request.body)).toMatchObject({
+      parentId: 'reply-1',
+      linkType: 'quote',
+      textcontent: '<p>Beam is back</p>',
+    });
+    again.flush({});
+    http.verify();
   });
 
   it('should include paragraph filter', () => {

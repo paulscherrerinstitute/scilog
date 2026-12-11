@@ -5,6 +5,7 @@ import { Logbooks } from '@model/logbooks';
 import { Views } from '@model/views';
 import { UserPreferencesService } from './user-preferences.service';
 import { ViewDataService } from '@shared/remote-data.service';
+import { SnackbarService } from './snackbar.service';
 
 @Injectable({
   providedIn: 'root',
@@ -18,12 +19,17 @@ export class ViewsService implements OnDestroy {
   subscriptions: Subscription[] = [];
   personalViewIndex: number = null;
   private currentLogbook: Logbooks = null;
+  private layoutSaves = 0;
+  private layoutSaveFailed = false;
+  private layoutScope = 0;
+  private layoutQueue: Promise<void> = Promise.resolve();
 
   defaultConfig: WidgetConfig[];
 
   constructor(
     private dataService: ViewDataService,
     private userPreferences: UserPreferencesService,
+    private snackbar: SnackbarService,
   ) {
     // default config
     this.defaultConfig = [
@@ -69,6 +75,9 @@ export class ViewsService implements OnDestroy {
   // get all views for a specific logbook
   async getLogbookViews(logbook: Logbooks) {
     this.currentLogbook = logbook;
+    this.layoutScope++;
+    this.layoutSaves = 0;
+    this.layoutSaveFailed = false;
 
     if (logbook != null) {
       // get user views
@@ -164,7 +173,32 @@ export class ViewsService implements OnDestroy {
     this._currentView.configuration.widgetConfig = config;
   }
 
-  private async saveView(viewIndex: number = null) {
+  public get layoutUnsaved(): boolean {
+    return this.layoutSaves > 0 || this.layoutSaveFailed;
+  }
+
+  private saveView(viewIndex: number = null): Promise<void> {
+    const scope = this.layoutScope;
+    this.layoutSaves++;
+    const save = this.layoutQueue.then(async () => {
+      if (scope !== this.layoutScope) return;
+      try {
+        await this.storeView(viewIndex);
+        if (scope === this.layoutScope) this.layoutSaveFailed = false;
+      } catch (error) {
+        console.error('The dashboard layout could not be saved', error);
+        if (scope !== this.layoutScope) return;
+        this.layoutSaveFailed = true;
+        this.snackbar.showSnackbarMessage('The dashboard layout was not saved.', 'warning', null);
+      } finally {
+        if (scope === this.layoutScope) this.layoutSaves--;
+      }
+    });
+    this.layoutQueue = save;
+    return save;
+  }
+
+  private async storeView(viewIndex: number) {
     if (viewIndex == null) {
       this.getPersonalView();
       if (

@@ -32,6 +32,14 @@ describe('DashboardItemComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('warns on leaving the page of one widget while the layout is not saved yet', () => {
+    const views = TestBed.inject(ViewsService) as unknown as { layoutUnsaved: boolean };
+    views.layoutUnsaved = true;
+    expect(component.canDeactivate()).toBe(false);
+    views.layoutUnsaved = false;
+    expect(component.canDeactivate()).toBe(true);
+  });
 });
 
 describe('DashboardItemComponent and a widget with nothing to show', () => {
