@@ -152,6 +152,10 @@ td {
   color: var(--sl-link);
 }
 
+.title:hover {
+  text-decoration: underline;
+}
+
 .clamp {
   font-size: var(--sl-fs-sm);
   line-height: 1.4;
