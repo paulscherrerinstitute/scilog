@@ -1342,6 +1342,40 @@ describe('LogbookItemComponent', () => {
     expect(component.mobile).toEqual(true);
   });
 
+  describe('what would be lost on leaving', () => {
+    const dialogWith = (originId: string, unsent: boolean) => {
+      const content = Object.create(AddContentComponent.prototype);
+      content.originId = originId;
+      content.hasUnsent = () => unsent;
+      return { componentInstance: content } as any;
+    };
+
+    it('counts an entry that is still being sent', async () => {
+      let sent: () => void;
+      vi.spyOn(component['logbookItemDataService'], 'uploadParagraph').mockReturnValue(
+        new Promise<void>((resolve) => (sent = resolve)) as any,
+      );
+      component['logbookInfo'].logbookInfo = { ownerGroup: 'p1', accessGroups: [] };
+      component.submitContent({ textcontent: '<p>Beam is back</p>' } as any);
+      expect(component.hasUnsent()).toBe(true);
+      sent();
+      await Promise.resolve();
+      expect(component.hasUnsent()).toBe(false);
+    });
+
+    it('counts an unsent entry in a dialog of this feed only', () => {
+      const dialogs = vi.spyOn(component.dialog, 'openDialogs', 'get');
+      dialogs.mockReturnValue([
+        dialogWith('another feed', true),
+        dialogWith(component.originId, false),
+      ]);
+      expect(component.hasUnsent()).toBe(false);
+      dialogs.mockReturnValue([dialogWith(component.originId, true)]);
+      expect(component.hasUnsent()).toBe(true);
+      dialogs.mockRestore();
+    });
+  });
+
   it('should open dialog with or without last', () => {
     const dialogOpenMock = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
     component.openDialog();
