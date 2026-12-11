@@ -87,6 +87,24 @@
   }
 }
 
+.unsent {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px var(--gutter);
+  border-top: 1px solid var(--sl-border-strong);
+  background: var(--sl-danger-tint);
+  color: var(--sl-danger);
+}
+
+.unsent__text {
+  flex: 1;
+  min-width: 12em;
+  color: var(--sl-text);
+}
+
 .dock {
   flex: none;
   padding: 12px calc(var(--gutter) + var(--feed-scrollbar, 0px)) 14px var(--gutter);

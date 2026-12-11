@@ -11,6 +11,7 @@ import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
 import { DashboardEditService } from '../dashboard-edit.service';
+import { ViewsService } from '../views.service';
 
 const getConfig = () => ({});
 
@@ -125,6 +126,31 @@ describe('ToolbarComponent', () => {
       fixture.detectChanges();
       expect(document.activeElement).toBe(button);
     });
+  });
+
+  it('asks the open page before it changes the view', () => {
+    const views = TestBed.inject(ViewsService);
+    const view = (id: string) => ({
+      id,
+      name: id,
+      configuration: { widgetConfig: [], isTemplate: false },
+    });
+    views.views = [view('one'), view('two')];
+    views.setView(0);
+    component.isLogbookOpen = true;
+    const page = views.guardViewChange(() => false);
+    const choose = (name: string) => {
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[aria-label="Views"]').click();
+      fixture.detectChanges();
+      const options = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+      options.find((option) => option.textContent.trim() === name).click();
+    };
+    choose('two');
+    expect(views.view.id).toBe('one');
+    page.unsubscribe();
+    choose('two');
+    expect(views.view.id).toBe('two');
   });
 
   describe('the button that edits the dashboard', () => {

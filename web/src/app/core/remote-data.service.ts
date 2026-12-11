@@ -19,6 +19,15 @@ interface Count {
   count: number;
 }
 
+export class QuoteNotSavedError extends Error {
+  constructor(
+    readonly entryId: string,
+    readonly reason: unknown,
+  ) {
+    super('The entry was saved without the entry it quotes');
+  }
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -332,15 +341,24 @@ export class LogbookItemDataService extends RemoteDataService {
         headers,
       ).toPromise();
       if (subsnippet != null) {
-        subsnippet.parentId = data.id;
-        subsnippet.linkType = LinkType.QUOTE;
-        await this.postSnippet<Basesnippets>(
-          'basesnippets',
-          JSON.stringify(subsnippet),
-          headers,
-        ).toPromise();
+        await this.postQuote(subsnippet, data.id).catch((reason) => {
+          throw new QuoteNotSavedError(data.id, reason);
+        });
       }
     }
+  }
+
+  async uploadQuote(payload: ChangeStreamNotification, entryId: string) {
+    await this.postQuote(JSON.parse(JSON.stringify(payload.subsnippets[0])), entryId);
+  }
+
+  private postQuote(quote: ChangeStreamNotification, entryId: string) {
+    quote.parentId = entryId;
+    quote.linkType = LinkType.QUOTE;
+    const headers = new HttpHeaders().set('Content-Type', 'application/json; charset=utf-8');
+    return firstValueFrom(
+      this.postSnippet<Basesnippets>('basesnippets', JSON.stringify(quote), headers),
+    );
   }
 
   deleteAllInProgressEditing(editId: string): void {

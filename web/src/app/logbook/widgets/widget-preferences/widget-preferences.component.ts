@@ -95,6 +95,7 @@ import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
 })
 export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDestroy {
   data: WidgetItemConfig;
+  private hasUnsent?: () => boolean;
   filters = new UntypedFormArray([]);
   options: UntypedFormGroup;
   filterBasics: UntypedFormGroup;
@@ -145,6 +146,7 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     private appConfigService: AppConfigService,
   ) {
     this.data = data.config;
+    this.hasUnsent = data.hasUnsent;
     this.options = fb.group({
       hideRequired: this.hideRequiredControl,
       floatLabel: this.floatLabelControl,
@@ -439,6 +441,14 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   }
 
   applyChanges($event) {
+    const losesEntryBox = this.widgetType.value !== 'logbook' || this.readOnlyLogbook.value;
+    if (
+      losesEntryBox &&
+      this.hasUnsent?.() &&
+      !confirm('Save these preferences? What you have not sent yet will be lost.')
+    ) {
+      return;
+    }
     this.data.general.title = this.title.value;
     this.data.general.type = this.widgetType.value;
 

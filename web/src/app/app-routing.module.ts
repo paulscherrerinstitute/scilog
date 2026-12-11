@@ -48,6 +48,7 @@ export const routes: Routes = [
             path: 'dashboard-item',
             component: DashboardItemComponent,
             canDeactivate: mapToCanDeactivate([NavigationGuardService]),
+            runGuardsAndResolvers: 'paramsOrQueryParamsChange',
           },
           { path: '**', redirectTo: '/overview', pathMatch: 'full' },
         ],

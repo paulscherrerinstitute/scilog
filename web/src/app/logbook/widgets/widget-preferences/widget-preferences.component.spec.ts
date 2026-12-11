@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -98,6 +99,46 @@ describe('WidgetPreferencesComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  describe('when something in the feed is not sent yet', () => {
+    const saved = vi.fn();
+    let ask: MockInstance;
+
+    beforeEach(() => {
+      saved.mockClear();
+      component['dialogRef'] = { close: saved } as any;
+      component['hasUnsent'] = () => true;
+      component.filterBasics.get('logbook').setValue({ id: 'book', name: 'Book' });
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    });
+
+    it.each([
+      ['another widget type', () => component.widgetType.setValue('tasks')],
+      ['a read-only feed', () => component.readOnlyLogbook.setValue(true)],
+    ])('asks before %s takes the entry box away', (_, change) => {
+      component.title.setValue('New title');
+      change();
+      component.applyChanges(null);
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(saved).not.toHaveBeenCalled();
+      expect(component.data.general.title).not.toBe('New title');
+
+      ask.mockReturnValue(true);
+      component.applyChanges(null);
+      expect(saved).toHaveBeenCalledTimes(1);
+      expect(component.data.general.title).toBe('New title');
+    });
+
+    it('asks nothing while the entry box stays, or with nothing unsent', () => {
+      component.title.setValue('New title');
+      component.applyChanges(null);
+      component['hasUnsent'] = () => false;
+      component.widgetType.setValue('tasks');
+      component.applyChanges(null);
+      expect(ask).not.toHaveBeenCalled();
+      expect(saved).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('the settings of a logbook widget', () => {

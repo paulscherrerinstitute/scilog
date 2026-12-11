@@ -255,6 +255,10 @@ export class AddContentComponent implements OnInit, OnDestroy {
     this.sendButton.nativeElement.click();
   }
 
+  hasUnsent(): boolean {
+    return this.contentChanged && !this.sent;
+  }
+
   addContent($event: any) {
     this.tagEditor?.addTyped();
     if (this.liveFeedback || this.sent) {
@@ -290,8 +294,8 @@ export class AddContentComponent implements OnInit, OnDestroy {
 
   onChange({ editor }: ChangeEvent) {
     if (!editor) return;
-    localStorage.setItem(`${this.message.id}_message`, editor.getData());
     this.contentChanged = true;
+    if (this.message?.id) localStorage.setItem(`${this.message.id}_message`, editor.getData());
   }
 
   editorChange(editor: any): any {
@@ -372,7 +376,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
   updateTags(tags: string[]) {
     this.tag = tags;
     this.contentChanged = true;
-    localStorage.setItem(`${this.message.id}_tags`, JSON.stringify(tags));
+    if (this.message?.id) localStorage.setItem(`${this.message.id}_tags`, JSON.stringify(tags));
     this.changeChain();
   }
 

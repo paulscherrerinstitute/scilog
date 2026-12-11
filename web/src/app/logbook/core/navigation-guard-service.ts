@@ -1,16 +1,24 @@
 import { Injectable } from '@angular/core';
+import { ActivatedRouteSnapshot, ParamMap, RouterStateSnapshot } from '@angular/router';
 import { Observable } from 'rxjs';
 
 export interface ComponentCanDeactivate {
-  canDeactivate: () => boolean | Observable<boolean>;
+  canDeactivate: (onlyNewQuery?: ParamMap) => boolean | Observable<boolean>;
 }
+
+const pathOf = ({ url }: RouterStateSnapshot) => url.split(/[(?#]/)[0];
 
 @Injectable()
 export class NavigationGuardService {
-  canDeactivate(component: ComponentCanDeactivate): boolean | Observable<boolean> {
+  canDeactivate(
+    component: ComponentCanDeactivate,
+    _route: ActivatedRouteSnapshot,
+    from: RouterStateSnapshot,
+    to: RouterStateSnapshot,
+  ): boolean | Observable<boolean> {
     return (
-      component.canDeactivate() ||
-      confirm('You are about to leave the page. Do you want to continue?')
+      component.canDeactivate(pathOf(from) === pathOf(to) ? to.root.queryParamMap : undefined) ||
+      confirm('Leave this page? What you have not sent or saved yet will be lost.')
     );
   }
 }

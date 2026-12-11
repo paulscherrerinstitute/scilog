@@ -184,7 +184,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   }
 
   loadView(index: number) {
-    this.viewService.setView(index);
+    this.viewService.openView(index);
   }
 
   openHelp() {

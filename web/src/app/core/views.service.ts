@@ -5,6 +5,16 @@ import { Logbooks } from '@model/logbooks';
 import { Views } from '@model/views';
 import { UserPreferencesService } from './user-preferences.service';
 import { ViewDataService } from '@shared/remote-data.service';
+import { SnackbarService } from './snackbar.service';
+
+class LayoutSaves {
+  queue: Promise<void> = Promise.resolve();
+  waiting = 0;
+  failed = false;
+  personalId?: string;
+
+  constructor(readonly logbookId?: string) {}
+}
 
 @Injectable({
   providedIn: 'root',
@@ -16,15 +26,17 @@ export class ViewsService implements OnDestroy {
   public views: Views[] = [];
   private _currentView: Views = null;
   subscriptions: Subscription[] = [];
-  personalViewIndex: number = null;
   private currentLogbook: Logbooks = null;
-  private viewsLoad = 0;
+  private layoutSaves = new LayoutSaves();
+  private readonly unfinishedSaves = new Map<string, Promise<void>>();
+  private readonly viewGuards = new Set<(next: Views) => boolean>();
 
   defaultConfig: WidgetConfig[];
 
   constructor(
     private dataService: ViewDataService,
     private userPreferences: UserPreferencesService,
+    private snackbar: SnackbarService,
   ) {
     // default config
     this.defaultConfig = [
@@ -70,12 +82,15 @@ export class ViewsService implements OnDestroy {
   // get all views for a specific logbook
   async getLogbookViews(logbook: Logbooks) {
     this.currentLogbook = logbook;
-    const load = ++this.viewsLoad;
+    const saves = new LayoutSaves(logbook?.id);
+    this.layoutSaves = saves;
 
     if (logbook != null) {
+      const unfinished = this.unfinishedSaves.get(logbook.id);
+      if (unfinished) await unfinished;
       const logbookViews = await this.dataService.getViews(logbook.id);
       const locationViews = await this.dataService.getViews(logbook.location);
-      if (load !== this.viewsLoad) return;
+      if (saves !== this.layoutSaves) return;
       this.views = [...logbookViews, ...locationViews];
 
       // create default view if all of the above are not defined
@@ -91,14 +106,13 @@ export class ViewsService implements OnDestroy {
           },
         });
       }
+      saves.personalId = this.ownPersonalView()?.id;
       this.setView();
-      this.getPersonalView();
     } else {
       // unset views
       this.views = [];
       this._currentView = null;
       this.widgetConfigSource.next(null);
-      this.personalViewIndex = null;
     }
   }
 
@@ -111,12 +125,26 @@ export class ViewsService implements OnDestroy {
     this.widgetConfigSource.next(this.widgetConfigs);
     console.log('new config: ', this.widgetConfigs);
     this.updateView(this.widgetConfigs);
-    this.saveView();
+    this.saveLayout(this.widgetConfigs);
   }
 
   public updateAllWidgets(config: WidgetConfig[]) {
+    this.widgetConfigs = config;
+    this.widgetConfigSource.next(config);
     this.updateView(config);
-    this.saveView();
+    this.saveLayout(config);
+  }
+
+  public guardViewChange(allows: (next: Views) => boolean): Subscription {
+    this.viewGuards.add(allows);
+    return new Subscription(() => this.viewGuards.delete(allows));
+  }
+
+  public openView(index: number) {
+    const next = this.views[index];
+    if (next === this._currentView || [...this.viewGuards].every((allows) => allows(next))) {
+      this.setView(index);
+    }
   }
 
   public setView(index: number = null) {
@@ -159,55 +187,56 @@ export class ViewsService implements OnDestroy {
     this._currentView.configuration.widgetConfig = config;
   }
 
-  private async saveView(viewIndex: number = null) {
-    if (viewIndex == null) {
-      this.getPersonalView();
-      if (
-        this.personalViewIndex == null ||
-        typeof this.views[this.personalViewIndex].id == 'undefined'
-      ) {
-        // create new personal view entry
-        let payload: Views = {
-          name: this.userPreferences.userInfo.username + '_personal',
-          ownerGroup: this.userPreferences.userInfo.username,
-          snippetType: 'view',
-          parentId: this.currentLogbook.id,
-          configuration: {
-            widgetConfig: this.widgetConfigs,
-            isTemplate: false,
-          },
-        };
-        console.log(JSON.stringify(payload));
-        let view_db = await this.dataService.postView(payload);
-        if (view_db?.id) {
-          this.views[this.personalViewIndex] = view_db;
+  public get layoutUnsaved(): boolean {
+    return this.layoutSaves.waiting > 0 || this.layoutSaves.failed;
+  }
+
+  private saveLayout(config: WidgetConfig[]) {
+    const saves = this.layoutSaves;
+    const layout = structuredClone(config);
+    saves.waiting++;
+    saves.queue = saves.queue.then(async () => {
+      try {
+        await this.storeLayout(saves, layout);
+        saves.failed = false;
+      } catch (error) {
+        console.error('The dashboard layout could not be saved', error);
+        saves.failed = true;
+        if (saves === this.layoutSaves) {
+          this.snackbar.showSnackbarMessage('The dashboard layout was not saved.', 'warning', null);
         }
-        console.log(view_db);
-        this.getPersonalView();
-        console.log('Added view to DB');
-
-        // TODO here, we should apped the new view to the list
-      } else {
-        // update personal view
-        console.log('Personal view:', this.personalViewIndex);
-        let payload: Views = {
-          name: this.userPreferences.userInfo.username + '_personal',
-          snippetType: 'view',
-          configuration: {
-            widgetConfig: this.widgetConfigs,
-            isTemplate: false,
-          },
-        };
-        console.log(this.views);
-
-        await this.dataService.patchView(payload, this.views[this.personalViewIndex].id);
-        this.getPersonalView();
-        console.log('Updated view in DB');
+      } finally {
+        if (--saves.waiting === 0) this.unfinishedSaves.delete(saves.logbookId);
       }
+    });
+    this.unfinishedSaves.set(saves.logbookId, saves.queue);
+  }
+
+  private async storeLayout(saves: LayoutSaves, widgetConfig: WidgetConfig[]) {
+    const { username } = this.userPreferences.userInfo;
+    const payload: Views = {
+      name: username + '_personal',
+      snippetType: 'view',
+      configuration: { widgetConfig, isTemplate: false },
+    };
+    if (saves.personalId) {
+      await this.dataService.patchView(payload, saves.personalId);
+      return;
+    }
+    const created = await this.dataService.postView({
+      ...payload,
+      ownerGroup: username,
+      parentId: saves.logbookId,
+    });
+    saves.personalId = created.id;
+    if (saves !== this.layoutSaves) return;
+    const template = this.views.find((view) => !view.id);
+    if (template) {
+      const { configuration, ...rest } = created;
+      Object.assign(template, rest);
+      template.configuration.isTemplate = false;
     } else {
-      if (viewIndex < this.views.length) {
-        // update view
-      }
+      this.views.push(created);
     }
   }
 
@@ -219,16 +248,11 @@ export class ViewsService implements OnDestroy {
     });
   }
 
-  private getPersonalView() {
-    if (this.views.length == 0) {
-      this.personalViewIndex = null;
-    } else {
-      for (let index = 0; index < this.views.length; index++) {
-        if (this.views[index].name == this.views[index].ownerGroup + '_personal') {
-          this.personalViewIndex = index;
-        }
-      }
-    }
+  private ownPersonalView(): Views | undefined {
+    const { username } = this.userPreferences.userInfo;
+    return this.views
+      .filter((view) => view.ownerGroup === username && view.name === username + '_personal')
+      .at(-1);
   }
 
   ngOnDestroy(): void {

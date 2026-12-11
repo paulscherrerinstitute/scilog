@@ -30,30 +30,32 @@
     <mat-icon>tune</mat-icon>
   </button>
 </header>
-@switch (config?.general.type) {
-  @case ('logbook') {
-    <app-logbook-item [config]="config" [configIndex]="configIndex"></app-logbook-item>
-  }
-  @case ('chat') {
-    <app-chat [configIndex]="configIndex"></app-chat>
-  }
-  @case ('tasks') {
-    <app-todos [configIndex]="configIndex"></app-todos>
-  }
-  @case ('snippetViewer') {
-    <app-snippet-viewer [configIndex]="configIndex"></app-snippet-viewer>
-  }
-  @case ('scicatViewer') {
-    <app-scicat-viewer></app-scicat-viewer>
-  }
-  @default {
-    @if (config) {
-      <div class="sl-empty">
-        <mat-icon>widgets</mat-icon>
-        <p class="sl-empty__title">This widget is not set up yet</p>
-        <p>Choose what it shows in its preferences.</p>
-        <button mat-stroked-button (click)="openPreferences()">Set up widget</button>
-      </div>
+@for (index of [configIndex]; track index) {
+  @switch (config?.general.type) {
+    @case ('logbook') {
+      <app-logbook-item [config]="config" [configIndex]="index"></app-logbook-item>
+    }
+    @case ('chat') {
+      <app-chat [configIndex]="index"></app-chat>
+    }
+    @case ('tasks') {
+      <app-todos [configIndex]="index"></app-todos>
+    }
+    @case ('snippetViewer') {
+      <app-snippet-viewer [configIndex]="index"></app-snippet-viewer>
+    }
+    @case ('scicatViewer') {
+      <app-scicat-viewer></app-scicat-viewer>
+    }
+    @default {
+      @if (config) {
+        <div class="sl-empty">
+          <mat-icon>widgets</mat-icon>
+          <p class="sl-empty__title">This widget is not set up yet</p>
+          <p>Choose what it shows in its preferences.</p>
+          <button mat-stroked-button (click)="openPreferences()">Set up widget</button>
+        </div>
+      }
     }
   }
 }

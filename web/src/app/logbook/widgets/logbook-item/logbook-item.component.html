@@ -61,6 +61,19 @@
     }
   </div>
 
+  @if (failedEntries.length) {
+    <div class="unsent" role="alert">
+      <mat-icon>error</mat-icon>
+      <span class="unsent__text">{{
+        failedEntries.length === 1
+          ? 'An entry was not sent.'
+          : failedEntries.length + ' entries were not sent.'
+      }}</span>
+      <button mat-button type="button" (click)="discardFailedEntries()">Discard</button>
+      <button mat-flat-button type="button" (click)="retryFailedEntries()">Try again</button>
+    </div>
+  }
+
   @if (!isReadOnly) {
     <div class="dock" [hidden]="mobile">
       <div

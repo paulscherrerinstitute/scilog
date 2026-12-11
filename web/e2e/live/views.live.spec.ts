@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test';
 import { test, expect, apiURL, submitEntry, type LiveBook } from './fixtures';
+import { richTextEditor } from './rich-text-editor';
 
 async function testLocation(book: LiveBook) {
   const locations = await book.api.get('locations', {
@@ -251,3 +252,310 @@ test('two steps back in the history show the logbook of that address, nothing of
     await expect(await book.api.delete(`logbooks/${other}`)).toBeOK();
   }
 });
+
+const feedOf = (parentId: string, title = 'Logbook view', tags: string[] = []) => ({
+  cols: 2,
+  rows: 4,
+  x: 1,
+  y: 0,
+  config: {
+    general: { type: 'logbook', title },
+    filter: { targetId: parentId, additionalLogbooks: [], tags, excludeTags: [] },
+    view: { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false },
+  },
+});
+const tasksOf = (parentId: string) => ({
+  cols: 1,
+  rows: 4,
+  x: 0,
+  y: 0,
+  config: { general: { type: 'tasks', title: 'Tasks' }, filter: { targetId: parentId }, view: {} },
+});
+const showing = (...widgetConfig: unknown[]) => ({
+  configuration: { isTemplate: false, widgetConfig },
+});
+
+type StoredView = { id: string; name: string; configuration: { widgetConfig: unknown[] } };
+
+async function viewsOf(book: LiveBook, parentId = book.id) {
+  const views = await book.api.get('views', {
+    params: { filter: JSON.stringify({ where: { parentId } }) },
+  });
+  return (await views.json()) as StoredView[];
+}
+
+async function chooseView(page: Page, name: string | RegExp) {
+  await page.getByRole('button', { name: 'Views', exact: true }).click();
+  await page.getByRole('menuitemradio', { name }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
+function answerQuestions(page: Page) {
+  const answers = { asked: [] as string[], leave: false };
+  page.on('dialog', (dialog) => {
+    answers.asked.push(dialog.message());
+    void (answers.leave ? dialog.accept() : dialog.dismiss());
+  });
+  return answers;
+}
+
+test('another view does not take away an entry that was not sent', async ({ page, book }) => {
+  await addView(book, {
+    name: 'Night shift',
+    parentId: book.id,
+    ...showing(feedOf(book.id), tasksOf(book.id)),
+  });
+  const questions = answerQuestions(page);
+  const feed = page.locator('app-logbook-item');
+  const editor = richTextEditor(feed);
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await expect(editor.editable).toBeVisible();
+  const text = `Ion pump restarted ${Date.now()}`;
+  await page.route(`${apiURL}basesnippets`, (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 503 }) : route.fallback(),
+  );
+  await editor.replaceText(text);
+  await feed.getByRole('button', { name: 'Send', exact: true }).click();
+  const notSent = feed.getByText('An entry was not sent.');
+  await expect(notSent).toBeVisible();
+  await page.unroute(`${apiURL}basesnippets`);
+
+  await chooseView(page, 'Night shift');
+  const question = 'Change the view? What you have not sent or saved yet will be lost.';
+  expect(questions.asked).toEqual([question]);
+  await feed.getByRole('button', { name: 'Try again' }).click();
+  await expect(notSent).toHaveCount(0);
+  await expect(feed.getByText(text, { exact: true })).toBeVisible();
+  const stored = await book.api.get('basesnippets', {
+    params: { filter: JSON.stringify({ where: { textcontent: `<p>${text}</p>` } }) },
+  });
+  expect((await stored.json()).map(({ parentId }: { parentId: string }) => parentId)).toEqual([
+    book.id,
+  ]);
+  await chooseView(page, 'Night shift');
+  expect(questions.asked).toEqual([question]);
+
+  await expect(editor.editable).toBeVisible();
+  await editor.replaceText('Tell the next shift');
+  await chooseView(page, /_personal$/);
+  expect(questions.asked).toEqual([question, question]);
+  await expect(editor.editable).toHaveText('Tell the next shift');
+  questions.leave = true;
+  await chooseView(page, /_personal$/);
+  await expect(editor.editable).not.toContainText('Tell the next shift');
+});
+
+test('the page of one feed asks before another widget takes its place', async ({ page, book }) => {
+  const [personal] = await viewsOf(book);
+  const changed = await book.api.patch(`views/${personal.id}`, {
+    data: showing(
+      feedOf(book.id, 'Everything'),
+      tasksOf(book.id),
+      feedOf(book.id, 'Beam only', ['beam']),
+    ),
+  });
+  expect(changed.ok(), await changed.text()).toBeTruthy();
+  for (const tag of ['cryo', 'beam']) {
+    await addSnippet(book, book.id, {
+      snippetType: 'paragraph',
+      linkType: 'paragraph',
+      textcontent: `<p>About the ${tag}</p>`,
+      tags: [tag],
+    });
+  }
+  const questions = answerQuestions(page);
+  const feed = page.locator('app-logbook-item');
+  const editor = richTextEditor(feed);
+  const menu = page.getByRole('navigation', { name: 'Logbook sections' });
+  await page.goto(`/logbooks/${book.id}/dashboard-item?id=0`);
+  await expect(feed.getByText('About the cryo')).toBeVisible();
+  await editor.replaceText('Tell the next shift');
+
+  const openTasks = () => menu.getByRole('button', { name: 'Tasks' }).click();
+  const openBeam = async () => {
+    await menu.getByRole('button', { name: 'Logbook' }).click();
+    await page.getByRole('menuitem', { name: 'Beam only' }).click();
+  };
+  const question = 'Leave this page? What you have not sent or saved yet will be lost.';
+  for (const [index, openAnother] of [openTasks, openBeam].entries()) {
+    await openAnother();
+    await expect.poll(() => questions.asked).toEqual(Array(index + 1).fill(question));
+    await expect(page).toHaveURL(/dashboard-item\?id=0$/);
+    await expect(editor.editable).toHaveText('Tell the next shift');
+  }
+
+  questions.leave = true;
+  await openBeam();
+  await expect(page).toHaveURL(/dashboard-item\?id=2$/);
+  await expect(feed.getByText('About the beam')).toBeVisible();
+  await expect(feed.getByText('About the cryo')).toHaveCount(0);
+  await expect(editor.editable).not.toContainText('Tell the next shift');
+  await openTasks();
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  expect(questions.asked).toHaveLength(3);
+});
+
+test('the page of one feed keeps a draft in a view that has a feed in this place', async ({
+  page,
+  book,
+}) => {
+  const [feed, tasks] = [feedOf(book.id), tasksOf(book.id)];
+  await addView(book, { name: 'Feed here', parentId: book.id, ...showing(feed, tasks) });
+  await addView(book, { name: 'Tasks here', parentId: book.id, ...showing(tasks, feed) });
+  const questions = answerQuestions(page);
+  const editor = richTextEditor(page.locator('app-logbook-item'));
+  await page.goto(`/logbooks/${book.id}/dashboard-item?id=0`);
+  await expect(editor.editable).toBeVisible();
+  await editor.replaceText('Tell the next shift');
+  await chooseView(page, 'Feed here');
+  expect(questions.asked).toEqual([]);
+  await expect(editor.editable).toHaveText('Tell the next shift');
+
+  await chooseView(page, 'Tasks here');
+  const question = 'Change the view? What you have not sent yet will be lost.';
+  expect(questions.asked).toEqual([question]);
+  await expect(editor.editable).toHaveText('Tell the next shift');
+  questions.leave = true;
+  await chooseView(page, 'Tasks here');
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+});
+
+async function addWidget(page: Page) {
+  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+}
+
+test('a layout is saved as it was made, whatever view is opened meanwhile', async ({
+  page,
+  book,
+}) => {
+  await addView(book, { name: 'Night shift', parentId: book.id, ...showing(feedOf(book.id)) });
+  const questions = answerQuestions(page);
+  const sent: number[] = [];
+  let answer: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`${apiURL}views/*`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      sent.push(route.request().postDataJSON().configuration.widgetConfig.length);
+      await held;
+    }
+    await route.continue();
+  });
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await addWidget(page);
+  await addWidget(page);
+  await expect.poll(() => sent).toEqual([3]);
+  await chooseView(page, 'Night shift');
+  answer!();
+  await expect.poll(() => sent).toEqual([3, 4]);
+  await expect
+    .poll(async () => {
+      const personal = (await viewsOf(book)).find(({ name }) => name.endsWith('_personal'));
+      return personal?.configuration.widgetConfig.length;
+    })
+    .toBe(4);
+  expect(questions.asked).toEqual([]);
+});
+
+test('an unfinished change of the dashboard is dropped with the view', async ({ page, book }) => {
+  await addView(book, { name: 'Night shift', parentId: book.id, ...showing(feedOf(book.id)) });
+  const questions = answerQuestions(page);
+  const tiles = page.locator('gridster-item');
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  await page.getByRole('button', { name: 'Remove widget' }).last().click();
+  await expect(tiles).toHaveCount(1);
+  await chooseView(page, 'Night shift');
+  expect(questions.asked).toHaveLength(1);
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+  questions.leave = true;
+  await chooseView(page, 'Night shift');
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0);
+  await expect(page.locator('app-logbook-item')).toBeVisible();
+  await expect(page.getByPlaceholder('Add task')).toHaveCount(0);
+  await chooseView(page, /_personal$/);
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+});
+
+test('a first layout that is saved late stays in its own logbook', async ({ page, book }) => {
+  const stamp = Date.now();
+  const names = [`First ${stamp}`, `Second ${stamp}`];
+  const [first, second] = [
+    await anotherLogbook(book, names[0]),
+    await anotherLogbook(book, names[1]),
+  ];
+  const questions = answerQuestions(page);
+  questions.leave = true;
+  let answer: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`${apiURL}views`, async (route) => {
+    if (route.request().postData()?.includes(first)) await held;
+    await route.continue();
+  });
+  const layoutsOf = async (parentId: string) =>
+    (await viewsOf(book, parentId)).map(({ configuration }) => configuration.widgetConfig.length);
+  try {
+    await page.goto('/overview');
+    for (const name of names) {
+      await openLogbook(page, name);
+      await expect(page.getByPlaceholder('Add task')).toBeVisible();
+      await addWidget(page);
+      if (name === names[0]) {
+        await page.getByRole('link', { name: 'Logbooks', exact: true }).click();
+      }
+    }
+    await expect.poll(() => layoutsOf(second)).toEqual([3]);
+    expect(await layoutsOf(first)).toEqual([]);
+    answer!();
+    await expect.poll(() => layoutsOf(first)).toEqual([3]);
+    await addWidget(page);
+    await expect.poll(() => layoutsOf(second)).toEqual([4]);
+    expect(await layoutsOf(first)).toEqual([3]);
+  } finally {
+    for (const id of [first, second])
+      await expect(await book.api.delete(`logbooks/${id}`)).toBeOK();
+  }
+});
+
+for (const { what, size } of [
+  { what: 'a reply' },
+  { what: 'a new entry on a phone', size: { width: 390, height: 844 } },
+]) {
+  test(`Back asks before it closes ${what} that was not sent`, async ({ page, book }) => {
+    if (size) await page.setViewportSize(size);
+    await addSnippet(book, book.id, {
+      snippetType: 'paragraph',
+      linkType: 'paragraph',
+      textcontent: '<p>Beam is back</p>',
+    });
+    const questions = answerQuestions(page);
+    const feed = page.locator('app-logbook-item');
+    await page.goto('/overview');
+    await openLogbook(page, await nameOf(book));
+    await expect(feed.getByText('Beam is back')).toBeVisible();
+    if (size) {
+      await feed.getByRole('button', { name: 'Write an entry' }).click();
+    } else {
+      await feed.locator('app-snippet').getByRole('button', { name: 'Entry actions' }).click();
+      await page.getByRole('menuitem', { name: 'Reply' }).click();
+    }
+    const dialog = page.locator('mat-dialog-container');
+    const editor = richTextEditor(dialog);
+    await editor.replaceText('Pump is running again');
+
+    await page.evaluate(() => history.back());
+    await expect
+      .poll(() => questions.asked)
+      .toEqual(['Leave this page? What you have not sent or saved yet will be lost.']);
+    await expect(page).toHaveURL(new RegExp(`/logbooks/${book.id}/`));
+    await expect(editor.editable).toHaveText('Pump is running again');
+
+    questions.leave = true;
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/\/overview$/);
+    await expect(dialog).toHaveCount(0);
+  });
+}

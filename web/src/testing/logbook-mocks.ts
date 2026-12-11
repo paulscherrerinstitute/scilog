@@ -1,4 +1,4 @@
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import { BehaviorSubject, Observable, Subscription, of } from 'rxjs';
 import { ParamMap } from '@angular/router';
 import { WidgetConfig } from '@model/config';
 import { Views } from '@model/views';
@@ -10,7 +10,6 @@ export class ViewsServiceMock {
   public currentWidgetConfigs: Observable<WidgetConfig[]>;
   public views: Views[] = [];
   private _currentView: Views = null;
-  personalViewIndex: number = null;
   private currentLogbook: Logbooks = null;
 
   defaultConfig: WidgetConfig[];
@@ -57,6 +56,10 @@ export class ViewsServiceMock {
     ];
     this.currentWidgetConfigs = of(this.defaultConfig);
     this.widgetConfigSource.next(this.defaultConfig);
+  }
+
+  guardViewChange() {
+    return new Subscription();
   }
 }
 

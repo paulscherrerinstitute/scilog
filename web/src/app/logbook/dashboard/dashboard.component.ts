@@ -1,4 +1,12 @@
-import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  HostListener,
+  OnInit,
+  OnDestroy,
+  ChangeDetectionStrategy,
+  QueryList,
+  ViewChildren,
+} from '@angular/core';
 import {
   CompactType,
   DisplayGrid,
@@ -45,6 +53,8 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   renderContent = true;
   editMode = false;
   mobile = false;
+
+  @ViewChildren(DashboardItemComponent) private tiles: QueryList<DashboardItemComponent>;
 
   options: GridsterConfig = {
     gridType: GridType.Fit,
@@ -136,8 +146,17 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
       this.views.currentWidgetConfigs.subscribe((config) => {
         if (config != null) {
           this.dashboard = config;
+          this.setEditMode(false);
         }
       }),
+    );
+
+    this.subscriptions.push(
+      this.views.guardViewChange(
+        () =>
+          (!this.editMode && !this.hasUnsent()) ||
+          confirm('Change the view? What you have not sent or saved yet will be lost.'),
+      ),
     );
 
     if (this.route.parent != null) {
@@ -150,14 +169,25 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   }
 
   editGrid() {
-    this.editMode = !this.editMode;
-    this.dashboardEdit.editing.set(this.editMode);
+    if (
+      !this.editMode &&
+      this.hasUnsent() &&
+      !confirm('Rearrange the dashboard? What you have not sent yet will be lost.')
+    ) {
+      return;
+    }
+    this.setEditMode(!this.editMode);
     if (this.editMode) {
-      this.renderContent = false;
+      this.dashboard = structuredClone(this.dashboard);
     } else {
-      this.renderContent = true;
       this.views.updateAllWidgets(this.dashboard);
     }
+  }
+
+  private setEditMode(editMode: boolean) {
+    this.editMode = editMode;
+    this.renderContent = !editMode;
+    this.dashboardEdit.editing.set(editMode);
   }
 
   removeItem($event: MouseEvent | TouchEvent, item): void {
@@ -260,9 +290,12 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
     this.dashboardEdit.editing.set(false);
   }
 
+  private hasUnsent(): boolean {
+    return !!this.tiles?.some((tile) => tile.hasDraft());
+  }
+
   @HostListener('window:beforeunload')
   canDeactivate(): boolean {
-    if (false) return true;
-    return false;
+    return !this.editMode && !this.views.layoutUnsaved && !this.hasUnsent();
   }
 }

@@ -12,7 +12,7 @@ import {
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
 import { WidgetPreferencesComponent } from '../../widgets/widget-preferences/widget-preferences.component';
 import { LogbookItemComponent } from '../../widgets/logbook-item/logbook-item.component';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, ParamMap } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
 import { Subscription } from 'rxjs';
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
@@ -25,6 +25,9 @@ import { ChatComponent } from '../../widgets/chat/chat.component';
 import { TodosComponent } from '../../widgets/todos/todos.component';
 import { SnippetViewerComponent } from '../../widgets/snippet-viewer/snippet-viewer.component';
 import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer.component';
+
+const hasEntryBox = (config?: WidgetItemConfig) =>
+  config?.general.type === 'logbook' && !config.general.readonly;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -68,11 +71,10 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
 
   ngOnInit(): void {
     this.subscriptions.push(
-      this.route.queryParamMap.subscribe((data) => {
-        const id = data.get('id');
-        // only digits (0-9), at least one: rejects empty, negative, decimal or hex ids
-        if (id !== null && /^\d+$/.test(id)) {
-          this.configIndex = Number(id);
+      this.route.queryParamMap.subscribe((params) => {
+        const index = this.widgetIndex(params);
+        if (index !== null) {
+          this.configIndex = index;
           this.dashboardView = false;
         }
         if (this.viewSubscription != null) {
@@ -85,6 +87,21 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
         });
       }),
     );
+    this.subscriptions.push(
+      this.views.guardViewChange(
+        (next) =>
+          this.dashboardView ||
+          !this.hasDraft() ||
+          hasEntryBox(next.configuration.widgetConfig[this.configIndex]?.config) ||
+          confirm('Change the view? What you have not sent yet will be lost.'),
+      ),
+    );
+  }
+
+  private widgetIndex(params: ParamMap): number | null {
+    const id = params.get('id');
+    // only digits (0-9), at least one: rejects empty, negative, decimal or hex ids
+    return id !== null && /^\d+$/.test(id) ? Number(id) : null;
   }
 
   requestFullscreen() {
@@ -103,7 +120,7 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = false;
     dialogConfig.disableClose = true;
-    dialogConfig.data = { config: this.config };
+    dialogConfig.data = { config: this.config, hasUnsent: () => this.hasDraft() };
     const dialogRef = this.dialog.open(WidgetPreferencesComponent, dialogConfig);
     let data = await dialogRef.afterClosed().toPromise();
     if (data) {
@@ -122,9 +139,14 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     this.subscriptions.forEach((subscription) => subscription.unsubscribe());
   }
 
+  hasDraft(): boolean {
+    return !!this.logbookChild?.hasUnsent();
+  }
+
   @HostListener('window:beforeunload')
-  canDeactivate(): boolean {
-    if (false) return true;
-    return false;
+  canDeactivate(onlyNewQuery?: ParamMap): boolean {
+    if (!onlyNewQuery) return !this.hasDraft() && !this.views.layoutUnsaved;
+    const index = this.widgetIndex(onlyNewQuery);
+    return index === null || index === this.configIndex || !this.hasDraft();
   }
 }

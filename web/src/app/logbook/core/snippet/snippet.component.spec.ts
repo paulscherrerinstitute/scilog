@@ -293,6 +293,7 @@ describe('SnippetComponent', () => {
       const config = call[1] as MatDialogConfig<any>;
 
       expect(config.data.originId).toBeUndefined();
+      expect(config.closeOnNavigation).toBe(true);
       expect(config.data.referenceEntry).toEqual({
         ownerGroup: 'source-group',
         accessGroups: ['source-access'],
@@ -300,6 +301,21 @@ describe('SnippetComponent', () => {
       });
     }
   });
+
+  it('leaves it to its feed to close its editors when the page goes', async () => {
+    component.originId = 'widget-1';
+    component.snippet = { id: 'entry', parentId: 'book', linkType: LinkType.PARAGRAPH, tags: [] };
+    const open = vi.spyOn(component.dialog, 'open').mockReturnValue({} as any);
+    component.editSnippet();
+    component.addComment();
+    await component.addCitation();
+    expect(open.mock.calls.map(([, config]) => config.closeOnNavigation)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it('should release the lock', async () => {
     component._enableEdit = { update: false, delete: false };
     component.snippetIsAccessedByAnotherUser = true;

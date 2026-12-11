@@ -1,11 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 
 import { RemoteDataService } from '@shared/remote-data.service';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { AppConfigService } from '../app-config.service';
 import {
   LogbookDataService,
   LogbookItemDataService,
+  QuoteNotSavedError,
   SearchDataService,
 } from './remote-data.service';
 import { of } from 'rxjs';
@@ -86,6 +91,40 @@ describe('LogbookItemDataService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('says which reply was saved when its quote was not', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const nextPost = async () => {
+      let posts: TestRequest[] = [];
+      await vi.waitFor(() => {
+        posts = http.match(() => true);
+        expect(posts.map(({ request }) => [request.method, request.url])).toEqual([
+          ['POST', expect.stringMatching(/\/basesnippets$/)],
+        ]);
+      });
+      return { answer: posts[0], entry: JSON.parse(posts[0].request.body) };
+    };
+    const quoted = { textcontent: '<p>Beam is back</p>' };
+    const sent = service
+      .uploadParagraph({ textcontent: '<p>Agreed</p>', subsnippets: [quoted] } as any)
+      .catch((error) => error);
+    const reply = await nextPost();
+    expect(reply.entry.textcontent).toBe('<p>Agreed</p>');
+    reply.answer.flush({ id: 'reply-1' });
+    const quote = await nextPost();
+    expect(quote.entry).toEqual({ ...quoted, parentId: 'reply-1', linkType: 'quote' });
+    quote.answer.flush('down', { status: 500, statusText: 'Server Error' });
+    const error = await sent;
+    expect(error).toBeInstanceOf(QuoteNotSavedError);
+    expect(error.entryId).toBe('reply-1');
+
+    const again = service.uploadQuote({ subsnippets: [quoted] } as any, 'reply-1');
+    const retry = await nextPost();
+    expect(retry.entry).toEqual({ ...quoted, parentId: 'reply-1', linkType: 'quote' });
+    retry.answer.flush({});
+    await again;
+    http.verify();
   });
 
   it('should include paragraph filter', () => {
