@@ -12,7 +12,7 @@ import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, forkJoin, map, of } from 'rxjs';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Logbooks } from '@model/logbooks';
-import { reservedViewName, Views } from '@model/views';
+import { reservedViewName, Views, viewConfig } from '@model/views';
 import { SnackbarService } from './snackbar.service';
 import { UserPreferencesService } from './user-preferences.service';
 import { ViewDataService } from '@shared/remote-data.service';
@@ -89,7 +89,7 @@ export class ViewsService {
     return views.map((v, i) => (i === index ? personal : v));
   });
 
-  // Gridster owns this mutable copy until the user changes view or logbook.
+  // Dockview owns this mutable copy until the user changes view or logbook.
   private readonly active = linkedSignal(() => {
     const layout = this.layout();
     if (!layout) return null;
@@ -107,7 +107,7 @@ export class ViewsService {
     this.views().filter((v) => v.id && v.name !== v.ownerGroup + '_personal'),
   );
 
-  /** Current Gridster working items, available synchronously even between edits. */
+  /** Current Dockview working items, available synchronously even between edits. */
   readonly widgetConfigs = computed<WidgetConfig[]>(() => [
     ...(this.active()?.configuration.widgetConfig ?? []),
   ]);
@@ -219,7 +219,7 @@ export class ViewsService {
 
   private workingCopy(selected?: Views): Views | null {
     if (!selected) return null;
-    // Gridster mutates its input. Keep the working dashboard separate from saved layouts.
+    // Dockview mutates its input. Keep the working dashboard separate from saved layouts.
     const working = structuredClone(selected);
     const config = working.configuration;
     for (const { config: widget } of config.widgetConfig) {
@@ -240,7 +240,7 @@ export class ViewsService {
   updateWidgetConfig(config: WidgetItemConfig, index: number): void {
     const widgets = this.widgetConfigs();
     if (!widgets[index]) return;
-    // Gridster tracks each tile by reference, including its mounted editor.
+    // Dockview tracks each tile by reference, including its mounted editor.
     widgets[index].config = config === widgets[index].config ? { ...config } : config;
     this.updateAllWidgets(widgets);
   }
@@ -254,10 +254,23 @@ export class ViewsService {
   }
 
   /** Queue the complete dashboard for the personal view only. */
-  updateAllWidgets(widgets: WidgetConfig[]): void {
-    if (!this.view()) return;
-    this.stageWidgets(widgets);
-    this.layout().writer.save(widgets);
+  updateLayout(layout: viewConfig['dockviewLayout']): void {
+    const current = this.active();
+    if (!current) return;
+    current.configuration.dockviewLayout = layout;
+    this.layout().writer.save({ ...current.configuration, isTemplate: false });
+  }
+
+  updateAllWidgets(
+    widgets: WidgetConfig[],
+    layout = this.active()?.configuration.dockviewLayout,
+  ): void {
+    const current = this.view();
+    if (!current) return;
+    const configuration = { ...current.configuration, widgetConfig: widgets };
+    if (layout) configuration.dockviewLayout = layout;
+    this.active.set({ ...current, configuration });
+    this.layout().writer.save({ ...configuration, isTemplate: false });
   }
 
   /** Retry the last failed personal layout save. */

@@ -621,6 +621,18 @@ describe('ViewsService', () => {
     expect(service.view().id).toBe('personal-B');
   });
 
+  it('saves panel placement without replacing mounted widgets', async () => {
+    await open(book('A'));
+    const widgets = service.widgetConfigs();
+    const layout = { activeGroup: 'tasks' };
+    service.updateLayout(layout as Parameters<ViewsService['updateLayout']>[0]);
+    expect(service.widgetConfigs()).toBe(widgets);
+    expect(api.patchView).toHaveBeenCalledWith(
+      { configuration: { widgetConfig: widgets, isTemplate: false, dockviewLayout: layout } },
+      service.view().id,
+    );
+  });
+
   it('overlays the latest snapshot without reloading or replacing the selected dashboard', async () => {
     await open(book('A'));
     service.setView(1);
