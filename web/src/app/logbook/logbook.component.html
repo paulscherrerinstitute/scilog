@@ -27,40 +27,49 @@
       <span class="sl-rail-item__label">Logbooks</span>
     </a>
     <span class="rail__rule" aria-hidden="true"></span>
-    <a
-      class="sl-rail-item"
-      [routerLink]="['/logbooks', logbookId(), 'dashboard']"
-      routerLinkActive="is-active"
-      ariaCurrentWhenActive="page"
-    >
-      <span class="sl-rail-item__icon"><mat-icon>space_dashboard</mat-icon></span>
-      <span class="sl-rail-item__label">Dashboard</span>
-    </a>
-    <app-navigation-button
-      [widgetConfigs]="widgetConfigs()"
-      [container]="logbookContainer()"
-      [logbookId]="logbookId()"
-      [type]="'logbook'"
-    ></app-navigation-button>
-    <app-navigation-button
-      [widgetConfigs]="widgetConfigs()"
-      [container]="tasksContainer()"
-      [logbookId]="logbookId()"
-      [type]="'task'"
-      [badgeNumber]="numTasks()"
-    ></app-navigation-button>
-    <app-navigation-button
-      [widgetConfigs]="widgetConfigs()"
-      [container]="chatContainer()"
-      [logbookId]="logbookId()"
-      [type]="'chat'"
-    ></app-navigation-button>
-    <app-navigation-button
-      [widgetConfigs]="widgetConfigs()"
-      [container]="snippetViewerContainer()"
-      [logbookId]="logbookId()"
-      [type]="'snippetViewer'"
-    ></app-navigation-button>
+    @for (section of sections; track section.type) {
+      @if (mobile() || section.type !== 'logbook') {
+        @if (widgetIndices().get(section.type); as indices) {
+          <app-navigation-button
+            [widgetConfigs]="widgetConfigs()"
+            [container]="indices"
+            [section]="section"
+            [badgeNumber]="section.type === 'tasks' ? numTasks() : null"
+            (selected)="openDashboardItem($event)"
+          />
+        }
+      }
+    }
+    @if (dashboard.available()) {
+      <span class="rail__rule" aria-hidden="true"></span>
+      <button
+        type="button"
+        class="sl-rail-item rail__add"
+        [matMenuTriggerFor]="addMenu"
+        #addTrigger="matMenuTrigger"
+      >
+        <span class="sl-rail-item__icon"><mat-icon>add</mat-icon></span>
+        <span class="sl-rail-item__label">Add widget</span>
+      </button>
+      <mat-menu #addMenu="matMenu" xPosition="after">
+        <button mat-menu-item (click)="dashboard.addWidget.next('logbook')">
+          <mat-icon>menu_book</mat-icon>Logbook
+        </button>
+        <button mat-menu-item (click)="dashboard.addWidget.next('snippetViewer')">
+          <mat-icon>pageview</mat-icon>Single entry
+        </button>
+        @if (!widgetIndices().has('tasks')) {
+          <button mat-menu-item (click)="dashboard.addWidget.next('tasks')">
+            <mat-icon>checklist</mat-icon>Tasks
+          </button>
+        }
+        @if (scicatEnabled) {
+          <button mat-menu-item (click)="dashboard.addWidget.next('scicatViewer')">
+            <mat-icon>dataset</mat-icon>SciCat datasets
+          </button>
+        }
+      </mat-menu>
+    }
   </nav>
   <main class="shell__main">
     <router-outlet></router-outlet>

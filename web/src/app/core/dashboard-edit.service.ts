@@ -1,14 +1,13 @@
 import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 
+export type WidgetType = 'logbook' | 'tasks' | 'snippetViewer' | 'scicatViewer';
+
 @Injectable({ providedIn: 'root' })
 export class DashboardEditService {
-  private readonly asked = new Subject<void>();
-  readonly toggles = this.asked.asObservable();
+  readonly addWidget = new Subject<WidgetType>();
+  readonly selectWidget = new Subject<number>();
+  readonly activeTask = signal<number | null>(null);
+  readonly mobileWidget = signal<number | null>(null);
   readonly available = signal(false);
-  readonly editing = signal(false);
-
-  toggle() {
-    this.asked.next();
-  }
 }

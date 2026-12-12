@@ -1,6 +1,11 @@
-<header class="frame__head">
-  <h2 class="frame__title">{{ config?.general.title }}</h2>
-  <span class="frame__grow"></span>
+@if (!dashboardView || config?.general.type === 'tasks') {
+  <header class="frame__head">
+    <h2 class="frame__title">{{ config?.general.title }}</h2>
+    <span class="frame__grow"></span>
+    <ng-container [ngTemplateOutlet]="actions" />
+  </header>
+}
+<ng-template #actions>
   @if (config?.general.type === 'logbook') {
     <button
       mat-icon-button
@@ -11,28 +16,39 @@
       <mat-icon>download</mat-icon>
     </button>
   }
-  @if (dashboardView) {
+  @if (config?.general.type !== 'tasks') {
     <button
       mat-icon-button
-      aria-label="Open full page"
-      (click)="requestFullscreen()"
-      matTooltip="Open full page"
+      aria-label="Widget preferences"
+      (click)="openPreferences()"
+      matTooltip="Widget preferences"
     >
-      <mat-icon>open_in_full</mat-icon>
+      <mat-icon>tune</mat-icon>
     </button>
   }
-  <button
-    mat-icon-button
-    aria-label="Widget preferences"
-    (click)="openPreferences()"
-    matTooltip="Widget preferences"
-  >
-    <mat-icon>tune</mat-icon>
-  </button>
-</header>
+  @if (dashboardView && config?.general.type === 'tasks') {
+    <button
+      mat-icon-button
+      aria-label="Collapse Tasks"
+      matTooltip="Collapse Tasks"
+      (click)="collapse.emit()"
+    >
+      <mat-icon>left_panel_close</mat-icon>
+    </button>
+  } @else if (dashboardView) {
+    <button
+      mat-icon-button
+      aria-label="Remove widget"
+      matTooltip="Remove widget"
+      (click)="remove.emit()"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  }
+</ng-template>
 @switch (config?.general.type) {
   @case ('logbook') {
-    @for (destination of [configIndex + ':' + config.filter?.targetId]; track destination) {
+    @for (destination of [config.filter?.targetId]; track destination) {
       <app-logbook-item #composer [config]="config"></app-logbook-item>
     }
   }

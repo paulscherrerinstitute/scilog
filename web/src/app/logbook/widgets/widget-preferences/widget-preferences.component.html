@@ -1,4 +1,4 @@
-<h2 mat-dialog-title>Widget preferences</h2>
+<h2 mat-dialog-title>{{ addingEntry ? 'Add single entry' : 'Widget preferences' }}</h2>
 
 <mat-dialog-content class="prefs">
   <form class="prefs__form" [formGroup]="options" (submit)="$event.preventDefault()">
@@ -7,17 +7,18 @@
         <mat-label>Title</mat-label>
         <input matInput autocomplete="off" [formControl]="title" />
       </mat-form-field>
-      <mat-form-field appearance="outline">
-        <mat-label>Widget type</mat-label>
-        <mat-select (selectionChange)="selectedWidgetType($event)" [formControl]="widgetType">
-          <mat-option value="logbook">Logbook</mat-option>
-          <mat-option value="tasks">Tasks</mat-option>
-          <mat-option value="snippetViewer">Single entry</mat-option>
-          @if (scicatWidgetEnabled) {
-            <mat-option value="scicatViewer">SciCat datasets</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+      @if (!addingEntry) {
+        <mat-form-field appearance="outline">
+          <mat-label>Widget type</mat-label>
+          <mat-select (selectionChange)="selectedWidgetType($event)" [formControl]="widgetType">
+            <mat-option value="logbook">Logbook</mat-option>
+            <mat-option value="snippetViewer">Single entry</mat-option>
+            @if (scicatWidgetEnabled) {
+              <mat-option value="scicatViewer">SciCat datasets</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
     </div>
 
     @switch (widgetType.value) {
@@ -209,9 +210,6 @@
           </mat-tab>
         </mat-tab-group>
       }
-      @case ('tasks') {
-        <p class="prefs__note">A task list shows the tasks of this logbook. It needs no setup.</p>
-      }
       @case ('snippetViewer') {
         <section class="prefs__section">
           <h3 class="sl-eyebrow prefs__heading">Entry</h3>
@@ -257,8 +255,8 @@
     mat-flat-button
     type="button"
     (click)="applyChanges()"
-    [disabled]="filterBasics.get('logbook').invalid"
+    [disabled]="addingEntry ? !canSave : filterBasics.get('logbook').invalid"
   >
-    Save
+    {{ addingEntry ? 'Add widget' : 'Save' }}
   </button>
 </mat-dialog-actions>

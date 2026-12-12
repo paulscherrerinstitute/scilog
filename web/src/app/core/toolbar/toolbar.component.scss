@@ -194,12 +194,6 @@
   --mat-icon-button-state-layer-color: var(--sl-bar-text);
 }
 
-.bar__edit[aria-pressed='true'] {
-  --mat-icon-button-icon-color: var(--sl-bar-text);
-
-  background: var(--sl-bar-hover);
-}
-
 .bar__account {
   display: grid;
   place-items: center;

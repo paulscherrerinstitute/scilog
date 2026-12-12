@@ -341,7 +341,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   }
 
   isMobile() {
-    this.mobile = window.innerWidth < 959;
+    this.mobile = window.innerWidth < 960;
   }
 
   @HostListener('window:resize')
@@ -417,7 +417,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       .getEditableElement()
       .parentElement.insertBefore($event.ui.view.toolbar.element, $event.ui.getEditableElement());
     configureImageUploads($event, this.uploading);
-    $event.editing.view.focus();
+    if (!this.dashboardView) $event.editing.view.focus();
     this.editorClassRef = $event;
   }
 

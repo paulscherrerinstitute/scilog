@@ -1,30 +1,24 @@
 import { TestBed } from '@angular/core/testing';
-import { NavigationEnd, Router } from '@angular/router';
-import { Subject } from 'rxjs';
+import { DashboardEditService } from '@shared/dashboard-edit.service';
 import { NavigationButtonComponent } from './navigation-button.component';
 
 describe('NavigationButtonComponent', () => {
-  it('follows deep links and redirects without another interaction', async () => {
-    const events = new Subject<NavigationEnd>();
-    const router = { events, url: '/logbooks/A/dashboard-item?id=1#note', navigate: vi.fn() };
-    TestBed.configureTestingModule({
-      imports: [NavigationButtonComponent],
-      providers: [{ provide: Router, useValue: router }],
-    });
+  it('toggles the original task index even when it is zero', () => {
     const fixture = TestBed.createComponent(NavigationButtonComponent);
-    fixture.componentRef.setInput('container', [1]);
-    fixture.componentRef.setInput('logbookId', 'A');
-    fixture.componentRef.setInput('type', 'logbook');
-    fixture.autoDetectChanges();
-    await fixture.whenStable();
-    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    expect(button.getAttribute('aria-current')).toBe('page');
-    events.next(new NavigationEnd(1, router.url, '/logbooks/A/dashboard'));
-    await fixture.whenStable();
-    expect(button.hasAttribute('aria-current')).toBe(false);
+    const dashboard = TestBed.inject(DashboardEditService);
+    dashboard.available.set(true);
+    fixture.componentRef.setInput('container', [0]);
+    fixture.componentRef.setInput('section', { type: 'tasks', icon: 'checklist', label: 'Tasks' });
+    fixture.componentRef.setInput('widgetConfigs', [{ config: { general: { type: 'tasks' } } }]);
+    const selected = vi.fn();
+    fixture.componentInstance.selected.subscribe(selected);
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('button');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
     button.click();
-    expect(router.navigate).toHaveBeenCalledWith(['/logbooks', 'A', 'dashboard-item'], {
-      queryParams: { id: 1 },
-    });
+    expect(selected).toHaveBeenCalledWith(0);
+    dashboard.activeTask.set(0);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
   });
 });

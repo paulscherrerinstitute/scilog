@@ -23,7 +23,7 @@ describe('LogbookComponent', () => {
     await TestBed.configureTestingModule({
       imports: [RouterTestingModule, LogbookComponent],
       providers: [
-        { provide: AppConfigService, useValue: { getConfig } },
+        { provide: AppConfigService, useValue: { getConfig, getScicatSettings: getConfig } },
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
@@ -50,7 +50,6 @@ describe('LogbookComponent', () => {
     component['setMobileDependentOptions']();
     expect(component.mobile()).toEqual(true);
     expect(component.sidenavOpened()).toEqual(false);
-    expect(component.sidenavOver).toEqual('over');
   });
 
   it('uses the phone menu from the same width as the layout', () => {
@@ -67,7 +66,6 @@ describe('LogbookComponent', () => {
     component['setMobileDependentOptions']();
     expect(component.mobile()).toEqual(false);
     expect(component.sidenavOpened()).toEqual(true);
-    expect(component.sidenavOver).toEqual('side');
   });
 
   describe('on a phone', () => {

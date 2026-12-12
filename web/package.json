@@ -36,7 +36,6 @@
     "@fontsource-variable/spline-sans-mono": "^5.3.1",
     "@fontsource/noto-sans-math": "^5.3.1",
     "@material-symbols/font-400": "^0.50.0",
-    "angular-gridster2": "22.0.0",
     "ckeditor5": "48.5.3",
     "dockview": "8.11.1",
     "dompurify": "3.5.1",

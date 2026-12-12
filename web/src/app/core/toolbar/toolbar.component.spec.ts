@@ -10,7 +10,6 @@ import { By } from '@angular/platform-browser';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
-import { DashboardEditService } from '../dashboard-edit.service';
 
 const getConfig = () => ({});
 
@@ -157,52 +156,6 @@ describe('ToolbarComponent', () => {
       component.closeSearch();
       fixture.detectChanges();
       expect(document.activeElement).toBe(button);
-    });
-  });
-
-  describe('the button that edits the dashboard', () => {
-    const button = (): HTMLButtonElement | null =>
-      fixture.nativeElement.querySelector('[aria-label="Edit dashboard"]');
-    let edit: DashboardEditService;
-
-    beforeEach(() => (edit = TestBed.inject(DashboardEditService)));
-
-    it('keeps views available while editing the dashboard', () => {
-      component['logbookService'].logbookInfo = { name: 'Book' };
-      const select = vi
-        .spyOn(component['viewService'], 'setView')
-        .mockImplementation(() => undefined);
-      edit.editing.set(true);
-      fixture.detectChanges();
-      const views: HTMLButtonElement = fixture.nativeElement.querySelector('[aria-label="Views"]');
-      expect(views.disabled).toBe(false);
-      component.loadView(0);
-      expect(select).toHaveBeenCalledExactlyOnceWith(0);
-    });
-
-    it('is there only with a dashboard that can be rearranged', () => {
-      expect(button()).toBeNull();
-      edit.available.set(true);
-      fixture.detectChanges();
-      expect(button()).not.toBeNull();
-    });
-
-    it('asks the dashboard and shows whether it is being edited', () => {
-      const asked = vi.fn();
-      edit.toggles.subscribe(asked);
-      Object.assign(component['viewService'], {
-        view: () => ({ configuration: { widgetConfig: [] } }),
-      });
-      edit.available.set(true);
-      fixture.detectChanges();
-      expect(button().getAttribute('aria-pressed')).toBe('false');
-
-      button().click();
-      edit.editing.set(true);
-      fixture.detectChanges();
-
-      expect(asked).toHaveBeenCalledTimes(1);
-      expect(button().getAttribute('aria-pressed')).toBe('true');
     });
   });
 });

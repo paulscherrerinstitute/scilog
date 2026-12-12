@@ -1,0 +1,137 @@
+// Dockview's geometry with the same surfaces, type and focus colors as CleanDesign.
+.dash__dock .dv-shell.dockview-theme-light {
+  --dv-background-color: var(--sl-canvas);
+  --dv-group-view-background-color: var(--sl-surface);
+  --dv-tabs-and-actions-container-background-color: var(--sl-surface-2);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--sl-surface);
+  --dv-activegroup-visiblepanel-tab-color: var(--sl-primary);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--sl-surface-2);
+  --dv-activegroup-hiddenpanel-tab-color: var(--sl-text-2);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--sl-surface);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--sl-text);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--sl-surface-2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--sl-text-3);
+  --dv-tab-divider-color: var(--sl-border);
+  --dv-separator-border: transparent;
+  --dv-active-sash-color: var(--sl-primary);
+  --dv-drag-over-background-color: var(--sl-primary-tint);
+  --dv-drag-over-border-color: var(--sl-primary);
+  --dv-icon-hover-background-color: var(--sl-primary-tint);
+  --dv-tab-font-size: var(--sl-fs-md);
+  --dv-tabs-and-actions-container-font-size: var(--sl-fs-md);
+  --dv-tabs-and-actions-container-height: 44px;
+  --dv-border-radius: var(--sl-r-card);
+  font-family: var(--sl-font-ui);
+
+  // The grid fills the rectangular area behind each rounded card.
+  .dv-dockview {
+    background: transparent;
+  }
+
+  .dv-groupview {
+    border: 1px solid var(--sl-border);
+    border-radius: var(--sl-r-card);
+    overflow: hidden;
+    box-shadow: var(--sl-shadow-1);
+  }
+
+  // Extend only the open edge panel through the dashboard's outer gutter.
+  // Keep the inner split views clipped so scrolling stays inside the widgets.
+  > .dv-split-view-container,
+  .dv-view.visible:has(> .dv-groupview-edge) {
+    overflow: visible;
+  }
+
+  .dv-groupview-edge {
+    border: 0;
+    border-radius: 0;
+    border-right: 1px solid var(--sl-rail-border);
+    box-shadow: none;
+  }
+
+  .dv-view.visible:has(> .dv-groupview-edge)::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--dash-gutter)) 0;
+    border-right: 1px solid var(--sl-rail-border);
+    background: var(--sl-surface);
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .dv-view.visible:has(> .dv-groupview-edge) {
+    isolation: isolate;
+  }
+
+  // Dockview renders live widget content in a portal outside the rounded group.
+  .dv-render-overlay {
+    border-radius: calc(var(--sl-r-card) - 1px);
+    overflow: hidden;
+  }
+
+  .dv-tabs-and-actions-container.dv-single-tab {
+    background: var(--sl-surface);
+  }
+  .dv-void-container,
+  .dv-tab {
+    cursor: default;
+  }
+  .dv-tab {
+    width: max-content;
+    min-width: 128px;
+    padding: 0 8px 0 12px;
+  }
+  .dv-default-tab-content {
+    line-height: 20px;
+  }
+  .dv-right-actions-container {
+    align-items: center;
+  }
+
+  // Keep each grip inside its own tab and reserve its space while hidden.
+  .dash__grip {
+    visibility: hidden;
+    display: grid;
+    place-items: center;
+    flex: 0 0 24px;
+    height: 28px;
+    border-radius: 6px;
+    color: var(--sl-text-3);
+    cursor: grab;
+
+    &::before {
+      content: '';
+      width: 10px;
+      height: 15px;
+      background: radial-gradient(circle, currentColor 1.4px, transparent 1.6px) 0 0 / 5px 5px;
+    }
+
+    &:hover {
+      background: var(--sl-primary-tint);
+      color: var(--sl-primary);
+    }
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+  .dv-tab:hover .dash__grip {
+    visibility: visible;
+    transition: visibility 0s 400ms;
+  }
+  .dv-active-tab {
+    font-weight: var(--sl-fw-semibold);
+  }
+  .dv-single-tab .dv-active-tab {
+    color: var(--sl-text);
+  }
+
+  // Use the widget header action so removal asks for confirmation.
+  .dv-tab .dv-default-tab-action {
+    display: none;
+  }
+  .dv-tab:focus-visible {
+    outline: 2px solid var(--sl-focus);
+    outline-offset: -2px;
+  }
+}

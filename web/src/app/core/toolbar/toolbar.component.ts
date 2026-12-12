@@ -18,7 +18,6 @@ import { ViewsService } from '../views.service';
 import { SettingsComponent } from '@shared/settings/settings.component';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
-import { DashboardEditService } from '../dashboard-edit.service';
 import { RouterLink } from '@angular/router';
 import { BrandMarkComponent } from '../brand/brand-mark.component';
 import { initialsOf, toneOf } from '../format/people';
@@ -54,8 +53,6 @@ export class ToolbarComponent {
   @Input()
   showMenuIcon: boolean;
   @Input() menuOpen = false;
-
-  protected readonly dashboardEdit = inject(DashboardEditService);
 
   searched: string;
   get logbookName(): string {

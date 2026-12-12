@@ -3,13 +3,13 @@
     type="button"
     class="sl-rail-item"
     [class.is-active]="isActive"
-    [attr.aria-current]="isActive ? 'page' : null"
+    [attr.aria-current]="isActive && !dashboard.available() ? 'page' : null"
     [matMenuTriggerFor]="menuItem"
   >
     <span class="sl-rail-item__icon"
-      ><mat-icon>{{ iconName }}</mat-icon></span
+      ><mat-icon>{{ section.icon }}</mat-icon></span
     >
-    <span class="sl-rail-item__label">{{ iconTip }}</span>
+    <span class="sl-rail-item__label">{{ section.label }}</span>
     @if (badgeNumber > 0) {
       <span class="sl-rail-item__badge"
         >{{ badgeNumber }}<span class="sl-sr-only"> open</span></span
@@ -20,8 +20,8 @@
     @for (entry of container; track entry) {
       <button
         mat-menu-item
-        [class.is-current]="entry === activeIndex()"
-        (click)="navigateToItem(entry)"
+        [class.is-current]="entry === activeIndex"
+        (click)="selected.emit(entry)"
       >
         <span>{{ widgetConfigs[entry].config.general.title }}</span>
       </button>
@@ -32,13 +32,14 @@
     type="button"
     class="sl-rail-item"
     [class.is-active]="isActive"
-    [attr.aria-current]="isActive ? 'page' : null"
-    (click)="navigateToItem(container[0])"
+    [attr.aria-current]="isActive && !dashboard.available() ? 'page' : null"
+    [attr.aria-expanded]="section.type === 'tasks' && dashboard.available() ? isActive : null"
+    (click)="selected.emit(container[0])"
   >
     <span class="sl-rail-item__icon"
-      ><mat-icon>{{ iconName }}</mat-icon></span
+      ><mat-icon>{{ section.icon }}</mat-icon></span
     >
-    <span class="sl-rail-item__label">{{ iconTip }}</span>
+    <span class="sl-rail-item__label">{{ section.label }}</span>
     @if (badgeNumber > 0) {
       <span class="sl-rail-item__badge"
         >{{ badgeNumber }}<span class="sl-sr-only"> open</span></span

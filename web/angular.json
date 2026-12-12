@@ -24,6 +24,7 @@
               "./node_modules/@fontsource-variable/spline-sans-mono/wght.css",
               "./node_modules/@material-symbols/font-400/rounded.css",
               "./node_modules/ckeditor5/dist/ckeditor5.css",
+              "./node_modules/dockview/dist/styles/dockview.css",
               "src/styles.scss"
             ],
             "scripts": [],

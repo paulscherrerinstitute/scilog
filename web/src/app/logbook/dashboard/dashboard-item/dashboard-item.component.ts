@@ -1,5 +1,8 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
+  TemplateRef,
+  ViewChild,
   input,
   viewChild,
   computed,
@@ -32,6 +35,7 @@ import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer
   styleUrls: ['./dashboard-item.component.scss'],
   host: { '[class.is-page]': '!dashboardView' },
   imports: [
+    NgTemplateOutlet,
     MatButton,
     MatIconButton,
     MatTooltip,
@@ -55,20 +59,21 @@ export class DashboardItemComponent implements ComponentCanDeactivate {
   });
 
   get dashboardView(): boolean {
-    return this.pageIndex() === undefined;
+    return !this.mobilePage() && this.itemIndex() !== undefined;
   }
 
   get configIndex(): number | undefined {
-    return this.pageIndex() ?? this.itemIndex();
+    return this.itemIndex() ?? this.pageIndex();
   }
 
   get config(): WidgetItemConfig | undefined {
     return this.views.widgetConfigs()[this.configIndex]?.config;
   }
 
-  /** Request fullscreen navigation for the selected widget. */
-  readonly openFullscreen = output<number>();
-
+  readonly mobilePage = input(false);
+  @ViewChild('actions', { static: true }) actions: TemplateRef<unknown>;
+  readonly collapse = output<void>();
+  readonly remove = output<void>();
   private readonly destroyRef = inject(DestroyRef);
 
   constructor(
@@ -76,11 +81,6 @@ export class DashboardItemComponent implements ComponentCanDeactivate {
     private route: ActivatedRoute,
     private views: ViewsService,
   ) {}
-
-  requestFullscreen(): void {
-    const index = this.configIndex;
-    if (index !== undefined) this.openFullscreen.emit(index);
-  }
 
   exportLogbook(): void {
     const dialogConfig = new MatDialogConfig();

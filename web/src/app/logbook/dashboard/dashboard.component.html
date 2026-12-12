@@ -1,47 +1,38 @@
-<div class="dash" (appResized)="onResized()">
-  @if (editMode()) {
-    <div class="dash__bar">
-      <span class="dash__hint">Drag a tile to move it, pull its edge to resize it.</span>
-      <span class="dash__grow"></span>
-      <button mat-button (click)="addItemToDashboard()">
-        <mat-icon>add</mat-icon>
-        Add widget
+@if (!mobile) {
+  @for (item of dashboard; track item) {
+    @if (item.config.general.type === 'graph') {
+      <button mat-button (click)="confirmRemoval(item)">
+        Remove {{ item.config.general.title || 'graph' }}
       </button>
-      <button mat-flat-button (click)="editGrid()">Done</button>
-    </div>
-  }
-  <gridster
-    class="dash__grid"
-    [options]="editMode() ? optionsEdit : options"
-    [class.gridster-edit]="editMode()"
-  >
-    @for (item of dashboard(); track item; let i = $index) {
-      @if (editMode() || item.config.general.type !== 'graph') {
-        <gridster-item [item]="item" class="tile" [class.tile--edit]="editMode()">
-          @if (!editMode()) {
-            <app-dashboard-item
-              [itemIndex]="i"
-              (openFullscreen)="openFullscreen($event)"
-            ></app-dashboard-item>
-          }
-          @if (editMode()) {
-            <div class="tile__ghost">
-              <mat-icon class="tile__grip">drag_indicator</mat-icon>
-              <span class="tile__name">{{ item.config.general.title || 'New widget' }}</span>
-              <button
-                mat-icon-button
-                class="sl-danger"
-                (mousedown)="removeItem($event, item)"
-                (touchstart)="removeItem($event, item)"
-                matTooltip="Remove widget"
-                aria-label="Remove widget"
-              >
-                <mat-icon>delete</mat-icon>
-              </button>
-            </div>
-          }
-        </gridster-item>
-      }
     }
-  </gridster>
-</div>
+  }
+}
+<ng-template #header let-group>
+  <div class="dash__actions">
+    <ng-container [ngTemplateOutlet]="actionsFor(group)" />
+  </div>
+</ng-template>
+<div #dock class="dash__dock" [hidden]="mobile"></div>
+@if (mobile) {
+  @for (item of dashboard; track item; let i = $index) {
+    @if (visited.has(i)) {
+      <app-dashboard-item
+        [itemIndex]="i"
+        [mobilePage]="true"
+        [hidden]="i !== dashboardEdit.mobileWidget()"
+      />
+    }
+  }
+}
+<ng-template #widget let-item>
+  <div
+    class="dash__widget"
+    [hidden]="item.config.general.type === 'tasks' && dashboardEdit.activeTask() === null"
+  >
+    <app-dashboard-item
+      [itemIndex]="dashboard.indexOf(item)"
+      (collapse)="selectWidget(dashboard.indexOf(item))"
+      (remove)="confirmRemoval(item)"
+    />
+  </div>
+</ng-template>

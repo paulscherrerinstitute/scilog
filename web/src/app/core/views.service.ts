@@ -245,14 +245,6 @@ export class ViewsService {
     this.updateAllWidgets(widgets);
   }
 
-  /** Make unsaved widgets available to their settings dialogs. */
-  stageWidgets(widgets: WidgetConfig[]): void {
-    const current = this.view();
-    if (!current) return;
-    const configuration = { ...current.configuration, widgetConfig: widgets };
-    this.active.set({ ...current, configuration });
-  }
-
   /** Queue the complete dashboard for the personal view only. */
   updateLayout(layout: viewConfig['dockviewLayout']): void {
     const current = this.active();
