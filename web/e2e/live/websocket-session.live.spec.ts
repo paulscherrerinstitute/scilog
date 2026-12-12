@@ -1,6 +1,10 @@
 import { test, expect, apiURL, frontendURL, principal, password, openTimeline } from './fixtures';
 import type { Browser, WebSocket } from '@playwright/test';
 
+// The Angular development server also opens a live-reload socket.
+const socketURL = new URL(apiURL);
+socketURL.protocol = socketURL.protocol === 'https:' ? 'wss:' : 'ws:';
+
 async function sessionContext(browser: Browser, token: string) {
   const context = await browser.newContext({ baseURL: frontendURL });
   await context.addInitScript(
@@ -15,7 +19,7 @@ async function sessionContext(browser: Browser, token: string) {
   return context;
 }
 
-test('one admin session socket isolates restricted entries and survives widget replacement', async ({
+test('one admin session socket isolates restricted entries and survives widget rearrangement', async ({
   page,
   book,
 }) => {
@@ -42,8 +46,6 @@ test('one admin session socket isolates restricted entries and survives widget r
   const sockets: WebSocket[] = [];
   const active = new Map<string, string>();
   const acknowledged = new Set<string>();
-  const socketURL = new URL(apiURL);
-  socketURL.protocol = 'ws:';
   page.on('websocket', (socket) => {
     if (socket.url() !== socketURL.href) return;
     sockets.push(socket);
@@ -109,20 +111,23 @@ test('one admin session socket isolates restricted entries and survives widget r
     timelines.nth(1).getByText('Only preparation widget receives this', { exact: true }),
   ).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Edit dashboard', exact: true }).click();
-  await expect.poll(() => [...active.values()].sort()).toEqual(['tags', 'tasks']);
-  expect(sockets[0].isClosed()).toBe(false);
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  const analysis = page.getByRole('tab', { name: 'analysis entries' });
+  await analysis.hover();
+  await analysis
+    .locator('.dash__grip')
+    .dragTo(page.getByRole('tab', { name: 'preparation entries' }));
+  await page.getByRole('tab', { name: 'analysis entries' }).click();
   await expect
     .poll(() => [...acknowledged].map((id) => active.get(id)).sort())
     .toEqual(['analysis', 'preparation', 'tags', 'tasks']);
+  expect(sockets[0].isClosed()).toBe(false);
   await expect(timelines).toHaveCount(2);
-  await insert('analysis', 'Delivery survives widget replacement');
+  await insert('analysis', 'Delivery survives widget rearrangement');
   await expect(
-    timelines.nth(1).getByText('Delivery survives widget replacement', { exact: true }),
+    timelines.nth(1).getByText('Delivery survives widget rearrangement', { exact: true }),
   ).toBeVisible();
   await expect(
-    timelines.nth(0).getByText('Delivery survives widget replacement', { exact: true }),
+    timelines.nth(0).getByText('Delivery survives widget rearrangement', { exact: true }),
   ).toHaveCount(0);
   page.once('dialog', (dialog) => dialog.accept());
   await page
@@ -139,7 +144,9 @@ test('one admin session socket isolates restricted entries and survives widget r
     .toEqual(['analysis', 'preparation', 'tags', 'tasks']);
   await insert('analysis', 'Delivery survives route replacement');
   await expect(
-    timelines.nth(1).getByText('Delivery survives route replacement', { exact: true }),
+    timelines
+      .filter({ hasText: 'Only analysis widget receives this' })
+      .getByText('Delivery survives route replacement', { exact: true }),
   ).toBeVisible();
   expect(sockets.length).toBe(1);
   expect(sockets[0].isClosed()).toBe(false);
@@ -151,7 +158,9 @@ test('logout closes the session connection', async ({ browser, book }) => {
     await context.addCookies([{ name: 'id_token', value: book.token, url: frontendURL }]);
     const page = await context.newPage();
     const sockets: WebSocket[] = [];
-    page.on('websocket', (socket) => sockets.push(socket));
+    page.on('websocket', (socket) => {
+      if (socket.url() === socketURL.href) sockets.push(socket);
+    });
     await openTimeline(page, book);
     expect(sockets.length).toBe(1);
     // Observe transport closure before navigation destroys the old document.
@@ -184,6 +193,7 @@ test('a login in another tab rebuilds the mounted session and its live subscript
     const sockets: WebSocket[] = [];
     const ready = new Set<WebSocket>();
     page.on('websocket', (socket) => {
+      if (socket.url() !== socketURL.href) return;
       sockets.push(socket);
       let timeline: string | undefined;
       socket.on('framesent', ({ payload }) => {

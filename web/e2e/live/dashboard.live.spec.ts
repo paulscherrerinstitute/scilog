@@ -23,20 +23,30 @@ test('real tasks synchronize and dashboard settings survive reload', async ({
   ).toBeChecked();
   await page.locator('app-task').filter({ hasText: title }).getByRole('button').click();
   await expect(remoteTask).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
-  await page
-    .locator('gridster-item')
-    .last()
-    .locator('button')
-    .filter({ has: page.locator('mat-icon', { hasText: /^delete$/ }) })
-    .click();
+  const tasks = page.getByRole('button', { name: /^Tasks/ });
+  const input = page.getByPlaceholder('Add task');
+  await input.fill('Keep this draft');
+  await tasks.click();
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false');
+  await expect(input).toBeHidden();
+  await tasks.click();
+  await expect(input).toHaveValue('Keep this draft');
+  const side = page.locator('.dv-groupview-edge');
+  await expect(side.getByRole('button', { name: 'Widget preferences' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Widget preferences' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit dashboard' })).toHaveCount(0);
+  await expect(side.getByRole('button', { name: 'Remove widget' })).toHaveCount(0);
+  await expect(input).toHaveValue('Keep this draft');
   const saved = page.waitForResponse(
     (response) => response.request().method() === 'PATCH' && response.url().includes('/views/'),
   );
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await side.getByRole('button', { name: 'Collapse Tasks' }).click();
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false');
   expect((await saved).ok()).toBeTruthy();
   await reloadTimeline(page);
-  await expect(page.locator('gridster-item')).toHaveCount(1);
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false');
+  await tasks.click();
+  await expect(input).toBeVisible();
 });
 
 test('editor remains usable after dashboard resizing', async ({ page, book }) => {
@@ -105,4 +115,213 @@ test('the last checkbox intent survives a delayed save and a reload', async ({ p
   await reloadTimeline(page);
   await expect(toggle).toBeVisible();
   await expect(toggle).not.toBeChecked();
+});
+
+test('phone menu switches single widgets without loading Dockview', async ({ page, book }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await expect(page.locator('app-logbook-item')).toBeVisible();
+  await expect(page.locator('.dv-shell')).toHaveCount(0);
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.click();
+  const nav = page.getByRole('navigation', { name: 'Logbook sections' });
+  await expect(nav.getByText('Dashboard')).toHaveCount(0);
+  await nav.getByRole('button', { name: /^Tasks/ }).click();
+  await expect(nav).toBeHidden();
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Widget preferences' })).toHaveCount(0);
+  await page.getByPlaceholder('Add task').fill('Notes before switching');
+  await expect(page.locator('app-logbook-item')).toBeHidden();
+  await menu.click();
+  await nav.getByRole('button', { name: 'Logbook', exact: true }).click();
+  await expect(page.locator('app-logbook-item')).toBeVisible();
+  await expect(page.getByPlaceholder('Add task')).toBeHidden();
+  await menu.click();
+  await nav.getByRole('button', { name: /^Tasks/ }).click();
+  await expect(page.getByPlaceholder('Add task')).toHaveValue('Notes before switching');
+});
+
+test('resizing and switching tabs keeps focus out of the editor', async ({ page, book }) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('menuitem', { name: 'Logbook' }).click();
+  const first = page.getByRole('tab', { name: 'Logbook view' });
+  const second = page.getByRole('tab', { name: 'Logbook 2' });
+  const editors = page.locator('app-logbook-item .ck-editor__editable');
+  await expect(editors).toHaveCount(2);
+  await editors.first().fill('First draft');
+  await editors.last().fill('Second draft');
+
+  const divider = page.locator('.dv-dockview .dv-sash.dv-enabled:visible').first();
+  const rect = await divider.boundingBox();
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 50, y, { steps: 8 });
+  await expect(divider).toBeFocused();
+  await page.mouse.up();
+  await expect.poll(async () => (await divider.boundingBox()).x).toBeGreaterThan(rect.x + 40);
+  await expect(page.locator('.composer:focus-within')).toHaveCount(0);
+
+  await second.hover();
+  await second.locator('.dash__grip').dragTo(first);
+  await expect(page.locator('.dv-groupview:not(.dv-groupview-edge)')).toHaveCount(1);
+  const visible = page.locator('app-logbook-item .ck-editor__editable:visible');
+  const firstActive = (await first.getAttribute('aria-selected')) === 'true';
+  for (const selectFirst of [!firstActive, firstActive]) {
+    await visible.click();
+    const tab = selectFirst ? first : second;
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(visible).toHaveText(selectFirst ? 'First draft' : 'Second draft');
+    await expect(visible).not.toBeFocused();
+  }
+});
+
+test('grouped widgets and the collapsed task panel survive reload', async ({ page, book }) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const tasks = page.getByRole('button', { name: /^Tasks/ });
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await tasks.click();
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('menuitem', { name: 'Logbook' }).click();
+  await expect(page.getByRole('tab', { name: 'Logbook 2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit dashboard' })).toHaveCount(0);
+  const groups = page.locator('.dv-groupview:not(.dv-groupview-edge)');
+  await expect(groups).toHaveCount(2);
+  const newTab = page.getByRole('tab', { name: 'Logbook 2' });
+  const target = page.getByRole('tab', { name: 'Logbook view' });
+  const source = groups.filter({ has: newTab });
+  const draft = richTextEditor(page.locator('app-logbook-item').last());
+  await draft.replaceText('Keep this draft when moving');
+  await source.locator('.dv-void-container').dragTo(target);
+  await source.getByRole('button', { name: 'Widget preferences' }).dragTo(target);
+  const title = newTab.locator('.dv-default-tab-content');
+  const grip = newTab.locator('.dash__grip');
+  await expect(grip).toBeHidden();
+  const before = await title.boundingBox();
+  await title.hover();
+  await expect(grip).toBeHidden();
+  await expect(grip).toBeVisible();
+  const handle = await grip.boundingBox();
+  const tab = await newTab.boundingBox();
+  expect(handle.x).toBeGreaterThanOrEqual(before.x + before.width);
+  expect(handle.x + handle.width).toBeLessThanOrEqual(tab.x + tab.width);
+  await expect(
+    grip.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + 2, rect.top + rect.height / 2) === element;
+    }),
+  ).resolves.toBe(true);
+  expect(await title.boundingBox()).toEqual(before);
+  await title.dragTo(target);
+  await newTab.dragTo(target, { sourcePosition: { x: 6, y: 20 } });
+  await expect(groups).toHaveCount(2);
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === 'PATCH' && response.url().includes('/views/'),
+  );
+  await title.hover();
+  await expect(grip).toBeVisible();
+  await grip.dragTo(target);
+  await newTab.click();
+  await expect(draft.editable).toContainText('Keep this draft when moving');
+  await expect(groups).toHaveCount(1);
+  expect((await saved).ok()).toBeTruthy();
+  await page.reload();
+  await expect(newTab).toBeVisible();
+  await expect(groups).toHaveCount(1);
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByPlaceholder('Add task')).toBeHidden();
+  await page.getByRole('tab', { name: 'Logbook view' }).click();
+  await expect(target).toHaveAttribute('aria-selected', 'true');
+  await groups.getByRole('button', { name: 'Remove widget' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Remove Logbook view?');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await tasks.click();
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+});
+
+test('sidebar adds widgets directly and header removal protects existing content', async ({
+  page,
+  book,
+}) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const add = page.getByRole('button', { name: 'Add widget', exact: true });
+  const taskPanel = page.locator('.dv-groupview-edge');
+  const rail = page.getByRole('navigation', { name: 'Logbook sections' });
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(rail.getByText('Dashboard', { exact: true })).toHaveCount(0);
+  await expect(rail.getByText('Logbook', { exact: true })).toHaveCount(0);
+  const edge = await taskPanel.boundingBox();
+  const sidebar = await rail.boundingBox();
+  expect(edge.x).toBeCloseTo(sidebar.x + sidebar.width, 0);
+  await expect(page.locator('.dv-dockview')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await add.click();
+  await expect(page.getByRole('menuitem', { name: 'Tasks' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Single entry' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Add widget' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('app-dashboard-item')).toHaveCount(2);
+  await expect(taskPanel.getByRole('button', { name: 'Remove widget' })).toHaveCount(0);
+  await taskPanel.getByRole('button', { name: 'Collapse Tasks' }).click();
+  await expect(page.getByPlaceholder('Add task')).toBeHidden();
+  await rail.getByRole('button', { name: /^Tasks/ }).click();
+  await add.click();
+  await page.getByRole('menuitem', { name: 'Logbook' }).click();
+  const extra = page
+    .locator('.dv-groupview')
+    .filter({ has: page.getByRole('tab', { name: 'Logbook 2' }) });
+  const remove = extra.getByRole('button', { name: 'Remove widget' });
+  await remove.click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await dialog.getByRole('button', { name: 'Remove widget' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('app-logbook-item')).toHaveCount(1);
+  await expect(extra).toHaveCount(0);
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-logbook-item')).toBeVisible();
+});
+
+test('renaming a tab updates its title and keeps its draft', async ({ page, book }) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const editor = richTextEditor(page.locator('app-logbook-item'));
+  await editor.replaceText('Unsent entry');
+  for (const title of ['Day shift', 'Night shift']) {
+    await page.getByRole('button', { name: 'Widget preferences' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Title', { exact: true }).fill(title);
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH' && r.url().includes('/views/'),
+    );
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('tab', { name: title })).toBeVisible();
+    expect((await saved).ok()).toBeTruthy();
+    await expect(editor.editable).toContainText('Unsent entry');
+  }
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Night shift' })).toBeVisible();
+});
+
+test('first save keeps the personal view selected and remembers collapsed Tasks', async ({
+  page,
+  book,
+}) => {
+  await expect(await book.api.delete(`views/${book.viewId}`)).toBeOK();
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && response.url().includes('/views'),
+  );
+  const tasks = page.getByRole('button', { name: /^Tasks/ });
+  await tasks.click();
+  expect((await saved).ok()).toBeTruthy();
+  await page.getByRole('button', { name: 'Views', exact: true }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await reloadTimeline(page);
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false');
 });

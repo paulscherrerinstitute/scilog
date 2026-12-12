@@ -9,17 +9,15 @@ test('a later layout save recovers from a failed write and survives a reload', a
   await expect(page.getByPlaceholder('Add task')).toBeVisible();
   const failed = page.waitForResponse((response) => response.status() === 503);
   await page.route(`${apiURL}views/*`, (route) => route.fulfill({ status: 503 }), { times: 1 });
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
-  await page.getByRole('button', { name: 'Remove widget' }).last().click();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await editDashboard(page);
   await failed;
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByText('Layout not saved.', { exact: true })).toBeVisible();
+  await editDashboard(page);
   await expect
     .poll(async () => (await storedViews(book))[0].configuration.widgetConfig.length)
-    .toBe(1);
+    .toBe(4);
   await reloadTimeline(page);
-  await expect(page.locator('gridster-item')).toHaveCount(1);
+  await expect(page.locator('app-dashboard-item')).toHaveCount(4);
 });
 
 test('creating and renaming a saved view updates the menu without changing the open view', async ({
@@ -80,10 +78,8 @@ test('rapid dashboard edits persist the last layout without sending intermediate
   });
   try {
     for (const count of [3, 4, 5]) {
-      await page.getByRole('button', { name: 'Edit dashboard' }).click();
-      await page.getByRole('button', { name: 'Add widget' }).click();
-      await page.getByRole('button', { name: 'Done', exact: true }).click();
-      await expect(page.locator('gridster-item')).toHaveCount(count);
+      await editDashboard(page);
+      await expect(page.locator('app-dashboard-item')).toHaveCount(count);
       if (count === 3) await expect.poll(() => sizes).toEqual([3]);
     }
     expect(sizes).toEqual([3]);
@@ -110,10 +106,13 @@ async function storedViews(book: LiveBook) {
 }
 
 async function editDashboard(page: Page, remove = false) {
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
-  if (remove) await page.getByRole('button', { name: 'Remove widget' }).last().click();
-  else await page.getByRole('button', { name: 'Add widget' }).click();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  if (remove) {
+    await page.getByRole('button', { name: 'Remove widget' }).last().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove widget' }).click();
+  } else {
+    await page.getByRole('button', { name: 'Add widget' }).click();
+    await page.getByRole('menuitem', { name: 'Logbook' }).click();
+  }
 }
 
 test('a layout changed before the profile arrives goes to the existing personal view', async ({
@@ -136,7 +135,7 @@ test('a layout changed before the profile arrives goes to the existing personal 
     await page.goto('/logbooks/' + book.id + '/dashboard');
     await expect(page.getByPlaceholder('Add task')).toBeVisible();
     await editDashboard(page);
-    await expect(page.locator('gridster-item')).toHaveCount(3);
+    await expect(page.locator('app-dashboard-item')).toHaveCount(3);
     expect(writes).toEqual([]);
     await page.getByRole('button', { name: 'Views', exact: true }).click();
     await expect(page.getByRole('menuitemradio')).toHaveCount(1);
@@ -243,12 +242,14 @@ test('removing a feed leaves no tag editor reading a missing widget', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('dashboard editing opens directly with a task draft', async ({ page, book }) => {
+test('adding a widget keeps a task draft mounted', async ({ page, book }) => {
   await page.goto('/logbooks/' + book.id + '/dashboard');
   const input = page.getByPlaceholder('Add task');
   await input.fill('Unsent task');
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
-  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+  await editDashboard(page);
+  await expect(page.getByRole('tab', { name: 'Logbook 2' })).toBeVisible();
+  await expect(input).toHaveValue('Unsent task');
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0);
 });
 
 test('a failed view load recovers on reload', async ({ page, book }) => {
@@ -263,15 +264,15 @@ test('a failed view load recovers on reload', async ({ page, book }) => {
   );
   await page.goto('/logbooks/' + book.id + '/dashboard');
   await failure;
-  const edit = page.getByRole('button', { name: 'Edit dashboard' });
-  await expect(edit).toBeVisible();
+  const edit = page.getByRole('button', { name: 'Add widget' });
+  await expect(edit).toHaveCount(0);
   await page.keyboard.press('Control+Shift+d');
-  await expect(page.locator('gridster-item')).toHaveCount(0);
+  await expect(page.locator('app-dashboard-item')).toHaveCount(0);
   await page.unroute(apiURL + 'views?*');
   await page.reload();
   await expect(page.getByPlaceholder('Add task')).toBeVisible();
   await expect(edit).toBeVisible();
-  await expect(page.locator('gridster-item')).toHaveCount(2);
+  await expect(page.locator('app-dashboard-item')).toHaveCount(2);
 });
 
 test('reopening settings and changing the dashboard cannot alter a pending named save', async ({
@@ -293,7 +294,7 @@ test('reopening settings and changing the dashboard cannot alter a pending named
   expect(response.ok()).toBeTruthy();
   const { id } = await response.json();
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  await expect(page.locator('gridster-item')).toHaveCount(2);
+  await expect(page.locator('app-dashboard-item')).toHaveCount(2);
   const menu = page.getByRole('button', { name: 'Views', exact: true });
   const dialog = page.getByRole('dialog');
   const close = dialog.getByRole('button', { name: 'Close settings' });
@@ -329,13 +330,13 @@ test('reopening settings and changing the dashboard cannot alter a pending named
     await page.keyboard.press('Escape');
     await close.click();
     await editDashboard(page, true);
-    await expect(page.locator('gridster-item')).toHaveCount(1);
+    await expect(page.locator('app-dashboard-item')).toHaveCount(1);
   } finally {
     release();
   }
   await menu.click();
   await page.getByRole('menuitemradio', { name: 'Night' }).click();
-  await expect(page.locator('gridster-item')).toHaveCount(2);
+  await expect(page.locator('app-dashboard-item')).toHaveCount(2);
   expect(
     (await storedViews(book)).find((v) => v.id === id).configuration.widgetConfig,
   ).toHaveLength(2);

@@ -26,6 +26,7 @@ const { username, email: principal, password } = functionalAccounts[0];
 export { principal, password };
 
 export type LiveBook = {
+  viewId: string;
   id: string;
   api: APIRequestContext;
   token: string;
@@ -151,7 +152,7 @@ export const test = base.extend<{ book: LiveBook }>({
       expect(view.ok(), await view.text()).toBeTruthy();
       await signInAsAdmin(context, token);
       observeErrors(context);
-      await use({ id, api, token, newContext });
+      await use({ id, viewId: (await view.json()).id, api, token, newContext });
       expect(errors, 'No uncaught browser errors').toEqual([]);
     } finally {
       if (resizeNotifications.length) {
