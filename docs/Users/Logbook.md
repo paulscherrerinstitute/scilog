@@ -1,11 +1,15 @@
 # Adding, Displaying and Searching Content
 
 ## Display View Options
-The following screenshot illustrates the standard *dashboard* view for an electronic logbook ![logbook](img/logbook-enhanced.png) which consists of a logbook widget on the right and a task/todo widget on the left.
+On desktop, the logbook opens alongside the task list. Select **Tasks** in the left sidebar to hide the list or show it again. You can also select **Collapse Tasks** in the panel header. The task list stays in the sidebar and your personal view remembers whether it is open.
 
-You can switch to a view where a single widget takes all the screen space by using the navigation buttons to the left. For example, the resulting view for a logbook widget would be ![logbook](img/fulllogbookview-enhanced.png)
+![Logbook with Tasks open](img/logbook-enhanced.png)
 
-You can always switch back to the *dashboard*-like view with the second button from the top in the navigation bar to the left.
+Select **Add widget** in the sidebar and choose a widget type. For **Single entry**, choose a named entry and confirm. Each logbook has one task list, so **Tasks** is available here only if the widget is missing.
+
+To remove a widget from the main area, select **×** in its header and confirm. Saved entries and tasks stay in the logbook. Send any drafts in that widget first.
+
+Hover briefly over a widget title to reveal its six-dot handle. Drag the handle onto another title to group the widgets into tabs. Drag the dots to the edge of a panel to split the space. Drag a divider to resize panels. Your layout saves automatically.
 
 Via the configuration dialog of the logbook (top right corner) you can also configure whether you want to see the logbook entries in normal or reverse chronological order and whether timestamps should be shown.
 
