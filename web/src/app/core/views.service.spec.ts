@@ -67,6 +67,31 @@ describe('ViewsService', () => {
     service = TestBed.inject(ViewsService);
   });
 
+  it('makes legacy widgets without a primary source read-only in the working copy', async () => {
+    const view = personal('A');
+    const tile = view.configuration.widgetConfig[0];
+    view.configuration.widgetConfig = [[], ['B', 'C']].map((additionalLogbooks) => ({
+      ...tile,
+      config: {
+        general: { type: 'logbook', readonly: false },
+        filter: { additionalLogbooks },
+        view: {},
+      },
+    }));
+    const original = structuredClone(view);
+    api.getViews$.mockImplementation((id: string) => of(id === 'A' ? [view] : []));
+    await open(book('A'));
+    expect(service.widgetConfigs().map((widget) => widget.config.general.readonly)).toEqual([
+      true,
+      true,
+    ]);
+    expect(service.widgetConfigs().map((widget) => widget.config.filter)).toEqual([
+      { targetId: 'A', additionalLogbooks: [] },
+      { additionalLogbooks: ['B', 'C'] },
+    ]);
+    expect(view).toEqual(original);
+  });
+
   it('clears a failed layout cached on departure even when Alice signs back in', async () => {
     const error = new Error('offline');
     api.patchView.mockRejectedValueOnce(error);
@@ -629,6 +654,10 @@ describe('ViewsService', () => {
     grid[1].cols++;
     grid[0].config.general.type = 'snippetViewer';
     grid[0].config.filter.targetId = 'pin';
+    const external = structuredClone(grid[1]);
+    external.config.general.readonly = true;
+    external.config.filter = { additionalLogbooks: ['C'] };
+    grid.push(external);
     api.postView.mockImplementation(async (payload) => ({ ...payload, id: payload.name }));
     service.updateAllWidgets(grid);
     await service.createView({
@@ -642,6 +671,8 @@ describe('ViewsService', () => {
     await open(book('B'));
     expect(service.view().configuration.widgetConfig[1].config.filter.targetId).toBe('B');
     expect(service.view().configuration.widgetConfig[0].config.filter.targetId).toBe('pin');
+    expect(service.widgetConfigs()[2].config.filter).toEqual({ additionalLogbooks: ['C'] });
+    expect(service.widgetConfigs()[2].config.general.readonly).toBe(true);
     expect(saved.configuration.widgetConfig[1].config.filter.targetId).toBe('A');
   });
 

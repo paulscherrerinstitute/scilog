@@ -222,10 +222,15 @@ export class ViewsService {
     // Gridster mutates its input. Keep the working dashboard separate from saved layouts.
     const working = structuredClone(selected);
     const config = working.configuration;
-    if (config.isTemplate) {
-      for (const widget of config.widgetConfig) {
-        if (widget.config?.filter && widget.config.general?.type !== 'snippetViewer')
-          widget.config.filter.targetId = this.layout().parentId;
+    for (const { config: widget } of config.widgetConfig) {
+      if (!widget?.filter || widget.general?.type === 'snippetViewer') continue;
+      const missingPrimary = widget.general?.type === 'logbook' && !widget.filter.targetId;
+      if (missingPrimary && widget.filter.additionalLogbooks?.length) {
+        widget.general.readonly = true;
+      } else if (config.isTemplate || missingPrimary) {
+        widget.filter.targetId = this.layout().parentId;
+        // Recover a legacy read source without enabling writes.
+        if (!config.isTemplate) widget.general.readonly = true;
       }
     }
     return working;

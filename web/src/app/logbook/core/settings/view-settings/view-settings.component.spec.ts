@@ -41,9 +41,36 @@ describe('ViewSettingsComponent', () => {
     });
   });
 
+  it('waits for a logbook and preserves edits during same-book refreshes', async () => {
+    const book = signal<{ id: string; location: string } | null>(null);
+    TestBed.overrideProvider(LogbookInfoService, {
+      useValue: {
+        get logbookInfo() {
+          return book();
+        },
+      },
+    });
+    const fixture = TestBed.createComponent(ViewSettingsComponent);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.views__form input').value).toBe('');
+    book.set({ id: 'one', location: 'beam' });
+    await fixture.whenStable();
+    const name = fixture.componentInstance.viewFormGroup.get('name');
+    expect(name.value).toBe('alice');
+    name.setValue('draft');
+    book.set({ id: 'one', location: 'beam' });
+    await fixture.whenStable();
+    expect(name.value).toBe('draft');
+    book.set({ id: 'other', location: 'unknown' });
+    await fixture.whenStable();
+    expect(name.value).toBe('alice');
+    expect(fixture.componentInstance.viewFormGroup.get('shareWithLocation').disabled).toBe(true);
+  });
+
   it('uses the profile and matching location to initialize sharing', async () => {
     const fixture = TestBed.createComponent(ViewSettingsComponent);
-    fixture.detectChanges();
+    fixture.autoDetectChanges();
     await fixture.whenStable();
     expect(fixture.componentInstance.availLocations.map((location) => location.id)).toEqual([
       'other',

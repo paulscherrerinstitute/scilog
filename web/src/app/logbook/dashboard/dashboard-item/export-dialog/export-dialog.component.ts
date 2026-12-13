@@ -1,6 +1,16 @@
-import { Component, ElementRef, Inject, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  inject,
+  DestroyRef,
+  signal,
+  ElementRef,
+  Inject,
+  ViewChild,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import {
   MatDialogRef,
+  MatDialogState,
   MAT_DIALOG_DATA,
   MatDialogActions,
   MatDialogContent,
@@ -36,8 +46,9 @@ import { ScicatExportComponent } from './scicat-export/scicat-export.component';
 })
 export class ExportDialogComponent {
   config: any;
-  inProgress = false;
-  errMessage?: string = undefined;
+  private readonly destroyRef = inject(DestroyRef);
+  readonly inProgress = signal(false);
+  readonly errMessage = signal<string | undefined>(undefined);
   showScicatExport = false;
 
   @ViewChild('downloadLink') private downloadLink: ElementRef;
@@ -57,33 +68,39 @@ export class ExportDialogComponent {
     return !!scicat?.rocrateBaseURL && !!scicat?.lbBaseURL && !!scicat?.frontendBaseURL;
   }
 
-  close() {
+  close(): void {
     this.dialogRef.close();
   }
 
-  async exportData(option: 'pdf' | 'eln') {
-    this.inProgress = true;
-    this.errMessage = undefined;
+  /** Download one archive at a time while the dialog is open. */
+  async exportData(option: 'pdf' | 'eln'): Promise<void> {
+    if (this.inProgress() || (option === 'eln' && !this.config.filter.targetId)) return;
+    this.inProgress.set(true);
+    this.errMessage.set(undefined);
     try {
       const blob =
         option === 'pdf'
           ? await this.logbookItemDataService.exportLogbook(option, this.config, 0, Infinity)
           : await this.logbookItemDataService.exportELN(this.config.filter.targetId);
+      if (this.destroyRef.destroyed || this.dialogRef.getState() !== MatDialogState.OPEN) return;
       const url = window.URL.createObjectURL(blob);
-      const link = this.downloadLink.nativeElement;
-      link.href = url;
-      link.download = `export - ${this.datePipe.transform(
-        Date.now(),
-        'yyyy-MM-dd hh:mm:ss z',
-      )}${option === 'eln' ? '.eln' : ''}`;
-      link.click();
-      window.URL.revokeObjectURL(url);
+      try {
+        const link = this.downloadLink.nativeElement;
+        link.href = url;
+        link.download = `export - ${this.datePipe.transform(
+          Date.now(),
+          'yyyy-MM-dd hh:mm:ss z',
+        )}${option === 'eln' ? '.eln' : ''}`;
+        link.click();
+      } finally {
+        window.URL.revokeObjectURL(url);
+      }
       this.close();
     } catch (err) {
       console.error('Export failed', err);
-      this.errMessage = await this.describeError(err);
+      this.errMessage.set(await this.describeError(err));
     } finally {
-      this.inProgress = false;
+      this.inProgress.set(false);
     }
   }
 

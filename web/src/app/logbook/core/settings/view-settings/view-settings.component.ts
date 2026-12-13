@@ -3,6 +3,8 @@ import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import {
   Component,
   effect,
+  computed,
+  untracked,
   ElementRef,
   OnInit,
   ViewChild,
@@ -28,7 +30,8 @@ import {
   MatChipRemove,
   MatChipInput,
 } from '@angular/material/chips';
-import { firstValueFrom, Observable } from 'rxjs';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { Observable, defer, of, switchMap } from 'rxjs';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { ViewsService } from '@shared/views.service';
@@ -93,9 +96,28 @@ export class ViewSettingsComponent implements OnInit {
   filteredAccessGroups: Observable<string[]>;
   accessGroupsSelected: string[] = [];
   accessGroupsAvail: string[] = [];
-  logbook: Logbooks;
+  get logbook(): Logbooks | null {
+    return this.logbookService.logbookInfo;
+  }
+  private readonly selection = computed(() => this.logbook, {
+    equal: (a, b) => a?.id === b?.id && a?.location === b?.location,
+  });
   currentLocation: Basesnippets = {};
   readonly feedback = new SaveFeedback();
+  protected readonly locations = rxResource({
+    stream: () =>
+      defer(() =>
+        this.userPreferences.userInfo?.username
+          ? of(undefined)
+          : this.userPreferences.ensureUserInfo(),
+      ).pipe(
+        switchMap(() => this.logbookDataService.getLocations$()),
+        map((data) => {
+          if (!data[0]?.subsnippets) throw new Error('Locations unavailable');
+          return data[0].subsnippets;
+        }),
+      ),
+  });
   formBuilder: UntypedFormBuilder;
 
   @ViewChild('accessGroupsInput') accessGroupsInput: ElementRef<HTMLInputElement>;
@@ -116,8 +138,6 @@ export class ViewSettingsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.logbook = this.logbookService.logbookInfo;
-
     this.viewFormGroup = this.formBuilder.group({
       name: new UntypedFormControl('', [Validators.required]),
       location: new UntypedFormControl('', Validators.required),
@@ -127,26 +147,29 @@ export class ViewSettingsComponent implements OnInit {
       shareWithLocation: new UntypedFormControl({ value: false, disabled: true }),
       shareWithLogbook: new UntypedFormControl(false),
     });
-    void this.getData();
   }
 
-  async getData(): Promise<void> {
-    try {
-      if (!this.userPreferences.userInfo.username) await this.userPreferences.ensureUserInfo();
-      const data = await firstValueFrom(this.logbookDataService.getLocations$());
-      if (!data[0]?.subsnippets) throw new Error('Locations unavailable');
-      this.availLocations = data[0].subsnippets;
-      this.currentLocation =
-        this.availLocations.find((loc) => loc.id === this.logbook.location) ?? {};
+  private readonly initializeForm = effect(() => {
+    const book = this.selection();
+    this.feedback.clear();
+    if (!book || !this.locations.hasValue()) return;
+    this.availLocations = this.locations.value();
+    untracked(() => {
+      this.viewFormGroup.reset({
+        enableAdvanced: false,
+        shareWithLogbook: false,
+        shareWithLocation: false,
+        accessGroupsCtrl: '',
+      });
+      this.viewFormGroup.get('shareWithLocation').disable();
+      this.currentLocation = this.availLocations.find((loc) => loc.id === book.location) ?? {};
       this.accessGroupsAvail = this.userPreferences.userInfo.roles ?? [];
       if (this.accessGroupsAvail.includes(this.currentLocation.ownerGroup)) {
         this.viewFormGroup.get('shareWithLocation').enable();
       }
       this.setDefaults();
-    } catch {
-      // Keep the form available when location data cannot be loaded.
-    }
-  }
+    });
+  });
 
   setDefaults(): void {
     this.viewFormGroup.get('name').setValue(this.userPreferences.userInfo.username);
@@ -251,7 +274,8 @@ export class ViewSettingsComponent implements OnInit {
     name.markAsTouched();
     name.updateValueAndValidity();
     const current = this.viewService.view();
-    if (!current || name.invalid || this.viewService.savingView()) return;
+    const selected = this.selection();
+    if (!selected || !current || name.invalid || this.viewService.savingView()) return;
     const form = this.viewFormGroup.getRawValue();
     const atLocation = form.enableAdvanced
       ? form.ownerGroup === this.currentLocation.ownerGroup
@@ -273,6 +297,7 @@ export class ViewSettingsComponent implements OnInit {
     this.feedback.clear();
     try {
       if (!(await this.viewService.createView(payload))) return;
+      if (selected !== this.selection()) return;
       if (name.value === payload.name) name.reset('');
       else name.updateValueAndValidity();
       this.feedback.show('View saved');

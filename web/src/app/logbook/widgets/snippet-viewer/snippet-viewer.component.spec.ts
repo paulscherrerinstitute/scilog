@@ -63,6 +63,16 @@ describe('SnippetViewerComponent', () => {
     fixture.detectChanges();
   }
 
+  it('drops feed filters when subscribing to a pinned entry', () => {
+    fixture.componentRef.setInput('config', {
+      general: { type: 'snippetViewer' },
+      filter: { targetId: 'two', tags: ['old'], excludeTags: ['beam'] },
+      view: {},
+    });
+    fixture.detectChanges();
+    expect(changestreamSpy.getNotification.mock.lastCall[1].filter).toEqual({ targetId: 'two' });
+  });
+
   it('should get data from dataService', () => {
     expect(snippetViewerDataSpy.getSnippetViewerData$).toHaveBeenCalledWith('one');
   });

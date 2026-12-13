@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import {
   UntypedFormBuilder,
@@ -35,6 +35,7 @@ import { initialsOf, toneOf } from '@shared/format/people';
 export class ProfileSettingsComponent implements OnInit {
   formBuilder: UntypedFormBuilder;
   profileFormGroup: UntypedFormGroup;
+  private readonly destroyRef = inject(DestroyRef);
   tokenVisible = false;
 
   constructor(
@@ -91,24 +92,18 @@ export class ProfileSettingsComponent implements OnInit {
     return this.user?.roles ?? [];
   }
 
-  copyToClipboard() {
+  /** Copy the API token and report the result while the dialog is open. */
+  async copyToClipboard(): Promise<void> {
     const token = this.profileFormGroup.get('token')?.value;
-    if (token) {
-      navigator.clipboard
-        .writeText(token)
-        .then(() => {
-          this.snackBar.open('Token copied', 'Dismiss', {
-            duration: 3000,
-            verticalPosition: 'top',
-          });
-        })
-        .catch((err) => {
-          console.error('Failed to copy token: ', err);
-          this.snackBar.open('The token could not be copied', 'Dismiss', {
-            duration: 3000,
-            verticalPosition: 'top',
-          });
-        });
+    if (!token) return;
+    let message = 'Token copied';
+    try {
+      await navigator.clipboard.writeText(token);
+    } catch {
+      message = 'The token could not be copied';
+    }
+    if (!this.destroyRef.destroyed) {
+      this.snackBar.open(message, 'Dismiss', { duration: 3000, verticalPosition: 'top' });
     }
   }
 }

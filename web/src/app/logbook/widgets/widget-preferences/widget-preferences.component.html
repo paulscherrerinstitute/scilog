@@ -197,7 +197,7 @@
                       </mat-option>
                     }
                   </mat-autocomplete>
-                  @if (filterBasics.get('description').value; as description) {
+                  @if (filterBasics.get('logbook').value?.description; as description) {
                     <mat-hint>{{ description }}</mat-hint>
                   }
                   @if (filterBasics.get('logbook').hasError('required')) {
@@ -256,7 +256,7 @@
   <button
     mat-flat-button
     type="button"
-    (click)="applyChanges($event)"
+    (click)="applyChanges()"
     [disabled]="filterBasics.get('logbook').invalid"
   >
     Save

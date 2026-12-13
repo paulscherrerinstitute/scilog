@@ -52,7 +52,7 @@ describe('ProfileSettingsComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('copies token to clipboard', () => {
+  it('copies the token without showing a late message after close', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -60,7 +60,11 @@ describe('ProfileSettingsComponent', () => {
     });
     try {
       const clipboardSpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
-      component.copyToClipboard();
+      const message = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+      const pending = component.copyToClipboard();
+      fixture.destroy();
+      await pending;
+      expect(message).not.toHaveBeenCalled();
       expect(clipboardSpy).toHaveBeenCalledWith('mock-token-123');
     } finally {
       if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);

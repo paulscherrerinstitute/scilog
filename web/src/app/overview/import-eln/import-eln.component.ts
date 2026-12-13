@@ -1,5 +1,12 @@
-import { firstValueFrom } from 'rxjs';
-import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  signal,
+  inject,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import {
   MatDialogRef,
   MatDialogTitle,
@@ -13,7 +20,7 @@ import { MatButton } from '@angular/material/button';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { Basesnippets } from '@model/basesnippets';
+
 import { LogbookDataService } from '@shared/remote-data.service';
 import { SnackbarService } from '@shared/snackbar.service';
 
@@ -49,35 +56,30 @@ const ACCEPTED_EXTENSIONS = ['.eln', '.zip'];
     MatButton,
   ],
 })
-export class ImportElnComponent implements OnInit {
+export class ImportElnComponent {
   private logbookDataService = inject(LogbookDataService);
   private snackBar = inject(SnackbarService);
   private dialogRef = inject<MatDialogRef<ImportElnComponent>>(MatDialogRef);
   private router = inject(Router);
 
-  availLocations: Basesnippets[] = [];
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly locations = rxResource({
+    stream: () => this.logbookDataService.getLocations$(),
+  });
+  readonly availLocations = computed(() =>
+    this.locations.hasValue() ? (this.locations.value()[0]?.subsnippets ?? []) : [],
+  );
   locationId: string | null = null;
   file: File | null = null;
-  inProgress = false;
+  readonly inProgress = signal(false);
   isDragging = false;
   errors: ElnError[] = [];
 
   readonly maxFileSizeMb = MAX_FILE_SIZE_MB;
   readonly accept = ACCEPTED_EXTENSIONS.join(',');
 
-  locationsFailed = false;
-
-  async ngOnInit(): Promise<void> {
-    try {
-      const locations = await firstValueFrom(this.logbookDataService.getLocations$());
-      this.availLocations = locations?.[0]?.subsnippets ?? [];
-    } catch {
-      this.locationsFailed = true;
-    }
-  }
-
   get canImport(): boolean {
-    return !!this.file && !!this.locationId && !this.inProgress;
+    return !!this.file && !!this.locationId && !this.inProgress();
   }
 
   onFileSelected(event: Event): void {
@@ -102,7 +104,7 @@ export class ImportElnComponent implements OnInit {
   }
 
   private setFile(file: File | null): void {
-    if (!file) return;
+    if (!file || this.inProgress()) return;
     const name = file.name.toLowerCase();
     if (!ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext))) {
       this.snackBar.showSnackbarMessage('Choose an .eln or .zip file.', 'warning');
@@ -121,15 +123,17 @@ export class ImportElnComponent implements OnInit {
 
   async importEln(): Promise<void> {
     const { file, locationId } = this;
-    if (!file || !locationId || this.inProgress) return;
-    this.inProgress = true;
+    if (!file || !locationId || this.inProgress()) return;
+    this.inProgress.set(true);
     this.errors = [];
     try {
       const logbook = await this.logbookDataService.importELN(file, locationId);
+      if (this.destroyRef.destroyed) return;
       this.snackBar.showSnackbarMessage('Import successful', 'resolved');
       this.dialogRef.close();
       this.router.navigateByUrl(`/logbooks/${logbook.id}/dashboard`);
     } catch (err) {
+      if (this.destroyRef.destroyed) return;
       const details = (err as { error?: { error?: { details?: ElnError[] } } })?.error?.error
         ?.details;
       if (details?.length) {
@@ -142,7 +146,7 @@ export class ImportElnComponent implements OnInit {
         );
       }
     } finally {
-      this.inProgress = false;
+      this.inProgress.set(false);
     }
   }
 }

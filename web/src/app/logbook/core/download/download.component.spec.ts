@@ -1,78 +1,79 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-
-import { DownloadComponent } from './download.component';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
-import { QueryParams } from 'src/testing/logbook-mocks';
 import { LogbookItemDataService } from '@shared/remote-data.service';
-
-class NativeElementMock {
-  href: string = '';
-  download: string = '';
-  click() {}
-}
+import { DownloadComponent } from './download.component';
 
 describe('DownloadComponent', () => {
-  let component: DownloadComponent;
-  let fixture: ComponentFixture<DownloadComponent>;
-  const queryParams = new QueryParams();
-  queryParams.set('type', '?');
-  let logbookItemDataServiceSpy: any;
-
-  const activatedRouteMock = {
-    parent: { url: of(queryParams) },
-    snapshot: { params: { fileId: '1234' } },
+  let params: BehaviorSubject<{ fileId: string }>;
+  const service = {
+    getFilesnippet$: vi.fn(),
+    getImage$: vi.fn(),
   };
-
-  logbookItemDataServiceSpy = {
-    getFilesnippet: vi.fn().mockName('LogbookItemDataService.getFilesnippet'),
-    getImage: vi.fn().mockName('LogbookItemDataService.getImage'),
-  };
-  logbookItemDataServiceSpy.getFilesnippet.mockReturnValue(of({}));
-  logbookItemDataServiceSpy.getImage.mockReturnValue(
-    of(new Blob(['data:image/png;base64,iVBORw0KGgoAAAANSUhE'], { type: 'image/png' })).toPromise(),
-  );
-
-  beforeEach(async () => {
+  beforeEach(() => {
+    params = new BehaviorSubject({ fileId: '1234' });
+    service.getFilesnippet$.mockReset().mockReturnValue(of({ id: '1234', fileExtension: 'png' }));
+    service.getImage$.mockReset().mockReturnValue(of(new Blob()));
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-download');
     vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue(undefined);
-    await TestBed.configureTestingModule({
+    TestBed.configureTestingModule({
       imports: [DownloadComponent],
       providers: [
-        { provide: ActivatedRoute, useValue: activatedRouteMock },
-        { provide: LogbookItemDataService, useValue: logbookItemDataServiceSpy },
+        { provide: ActivatedRoute, useValue: { params } },
+        { provide: LogbookItemDataService, useValue: service },
       ],
-    }).compileComponents();
+    });
   });
 
-  beforeEach(() => {
-    fixture = TestBed.createComponent(DownloadComponent);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
+  it('downloads the requested file and releases its object URL', async () => {
+    const blob = new Blob(['measurement']);
+    service.getImage$.mockReturnValueOnce(of(blob));
+    const clicked = vi.fn();
+    vi.mocked(HTMLAnchorElement.prototype.click).mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked(this, this.href, this.download);
+    });
+    const fixture = TestBed.createComponent(DownloadComponent);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    expect(service.getFilesnippet$).toHaveBeenCalledExactlyOnceWith('1234');
+    expect(service.getImage$).toHaveBeenCalledWith('1234');
+    expect(fixture.nativeElement.querySelector('.download-link').download).toBe('1234.png');
+    expect(clicked).toHaveBeenCalledExactlyOnceWith(
+      fixture.nativeElement.querySelector('.download-link'),
+      'blob:test-download',
+      '1234.png',
+    );
+    expect(clicked.mock.calls[0][0]).toBe(fixture.nativeElement.querySelector('.download-link'));
+    expect(vi.mocked(URL.createObjectURL).mock.calls[0][0]).toBe(blob);
+    expect(clicked).toHaveBeenCalledBefore(vi.mocked(URL.revokeObjectURL));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test-download');
   });
 
-  afterEach(() => {
-    logbookItemDataServiceSpy.getFilesnippet.mockClear();
-    logbookItemDataServiceSpy.getImage.mockClear();
+  it('records download failures without clicking the link', async () => {
+    service.getFilesnippet$.mockReturnValueOnce(throwError(() => new Error('offline')));
+    const fixture = TestBed.createComponent(DownloadComponent);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance['download'].error()).toBeTruthy();
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });
 
-  it('should create', () => {
-    const asyncFunc: () => Promise<void> = async () => {
-      await new Promise((resolve) => resolve(undefined));
-    };
-    component.exportData = asyncFunc;
-    component['downloadLink'].nativeElement = new NativeElementMock();
-    expect(component).toBeTruthy();
-  });
-
-  it('should export data', async () => {
-    component['downloadLink'].nativeElement = new NativeElementMock();
-    logbookItemDataServiceSpy.getFilesnippet.mockClear();
-    logbookItemDataServiceSpy.getImage.mockClear();
-
-    await component.exportData();
-    expect(component['logbookItemDataService'].getFilesnippet).toHaveBeenCalled();
-    expect(component['logbookItemDataService'].getImage).toHaveBeenCalled();
+  it('cancels stale metadata reads on route changes and teardown', () => {
+    const previous = new Subject<{ id: string }>();
+    const next = new Subject<{ id: string }>();
+    service.getFilesnippet$.mockReturnValueOnce(previous).mockReturnValueOnce(next);
+    const fixture = TestBed.createComponent(DownloadComponent);
+    fixture.autoDetectChanges();
+    expect(previous.observed).toBe(true);
+    params.next({ fileId: 'second' });
+    TestBed.tick();
+    expect(previous.observed).toBe(false);
+    expect(next.observed).toBe(true);
+    fixture.destroy();
+    expect(next.observed).toBe(false);
+    expect(service.getImage$).not.toHaveBeenCalled();
   });
 });

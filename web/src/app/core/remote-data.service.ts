@@ -260,19 +260,9 @@ export class LogbookItemDataService extends BufferedDataService {
     return this.getFile$('images/' + id);
   }
 
-  /** Download the image as a blob. */
-  getImage(id: string): Promise<Blob> {
-    return firstValueFrom(this.getImage$(id));
-  }
-
   /** Read attachment metadata without downloading the file. */
   getFilesnippet$(id: string): Observable<Filesnippet> {
     return this.getJson<Filesnippet>('filesnippet/' + id);
-  }
-
-  /** Load file metadata for a download. */
-  getFilesnippet(id: string): Promise<Filesnippet> {
-    return firstValueFrom(this.getFilesnippet$(id));
   }
 
   /** Delete an entry by ID. */
@@ -477,17 +467,6 @@ export class LogbookDataService extends BufferedDataService<Logbooks> {
   /** Read the metadata for one logbook. */
   getLogbookInfo$(id: string): Observable<Logbooks> {
     return this.getJson<Logbooks>('logbooks/' + id);
-  }
-
-  /** Resolve metadata for the specified logbook. */
-  getLogbookInfo(id: string): Promise<Logbooks> {
-    return firstValueFrom(this.getLogbookInfo$(id));
-  }
-
-  /** Load metadata for the selected logbooks only. */
-  getLogbooksInfo(ids: readonly string[]): Promise<Logbooks[]> {
-    if (!ids.length) return Promise.resolve([]);
-    return firstValueFrom(this.getJson<Logbooks[]>('logbooks', { where: { id: { inq: ids } } }));
   }
 
   /** List all logbooks visible to the current user. */
