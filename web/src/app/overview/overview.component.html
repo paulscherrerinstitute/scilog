@@ -60,6 +60,7 @@
     @if (matCardType === 'logbook-headline') {
       <app-overview-table
         [config]="config"
+        [initialSearch]="search"
         (logbookEdit)="editLogbook($event)"
         (logbookSelection)="logbookSelected($event)"
       ></app-overview-table>
@@ -67,6 +68,7 @@
     @if (matCardType === 'logbook-module') {
       <app-overview-scroll
         [config]="config"
+        [initialSearch]="search"
         (logbookEdit)="editLogbook($event)"
         (logbookSelection)="logbookSelected($event)"
       ></app-overview-scroll>

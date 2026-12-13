@@ -1,3 +1,6 @@
+import { rxResource } from '@angular/core/rxjs-interop';
+import { BufferQuery } from '@shared/remote-data.service';
+import { signal, computed } from '@angular/core';
 import {
   Component,
   EventEmitter,
@@ -66,6 +69,7 @@ import { toneOf } from 'src/app/core/format/people';
 })
 export class OverviewTableComponent implements OnInit, AfterViewInit {
   @Input() config: WidgetItemConfig;
+  @Input() initialSearch = '';
 
   @Output() logbookEdit = new EventEmitter<Logbooks>();
   @Output() logbookSelection = new EventEmitter<string>();
@@ -73,8 +77,32 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   @ViewChild(MatPaginator) paginator!: MatPaginator;
   @ViewChild(MatSort) sort!: MatSort;
 
-  dataSource: MatTableDataSource<Logbooks>;
-  totalItems: number;
+  private readonly query = signal<BufferQuery | undefined>(undefined);
+  private readonly page = rxResource({
+    params: this.query,
+    // Search merges independently paged branches and sorts the combined rows.
+    stream: ({ params }) => this.dataService.getDataBuffer$(params),
+  });
+  private readonly population = signal<WidgetItemConfig | undefined>(undefined);
+  private readonly count = rxResource({
+    params: this.population,
+    stream: ({ params }) => this.dataService.getCount$(params),
+  });
+  private readonly rows = computed(
+    () => new MatTableDataSource<Logbooks>(this.page.hasValue() ? this.page.value() : []),
+  );
+  get dataSource(): MatTableDataSource<Logbooks> {
+    return this.rows();
+  }
+  get isLoaded(): boolean {
+    return this.page.hasValue();
+  }
+  get totalItems(): number {
+    // Nested matches can occur after an empty range. The unsearched count bounds
+    // the offsets we can visit, so it must never be displayed as a match count.
+    if (this.count.hasValue()) return this.count.value().count;
+    return (this.query()?.index ?? 0) + this.dataSource.data.length;
+  }
   displayedColumns = [
     'thumbnail',
     'name',
@@ -85,20 +113,21 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     'actions',
   ];
   private _config: WidgetItemConfig;
-  isLoaded: boolean;
+  protected search = '';
 
   constructor(
     private dataService: LogbookDataService,
     private router: Router,
   ) {}
 
-  ngOnInit() {
+  ngOnInit(): void {
+    this.search = this.initialSearch.trim();
     this._config = JSON.parse(JSON.stringify(this.config));
   }
 
-  ngAfterViewInit() {
+  ngAfterViewInit(): void {
     this.getLogbooks();
-    this.itemsCount();
+    this.population.set(this._config);
   }
 
   onSortChange(): void {
@@ -113,23 +142,20 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
     this.getLogbooks();
   }
 
-  private async itemsCount() {
-    this.totalItems = (await this.dataService.getCount(this._config)).count;
+  /** Replace the active page and cancel a superseded request. */
+  getLogbooks(): void {
+    const { pageIndex, pageSize } = this.paginator;
+    this.query.set({
+      index: pageIndex * pageSize,
+      count: pageSize,
+      config: structuredClone(this._config),
+      search: this.search,
+    });
   }
 
-  async getLogbooks() {
-    this.isLoaded = false;
-    const data = await this.dataService.getDataBuffer(
-      this.paginator.pageIndex * this.paginator.pageSize,
-      this.paginator.pageSize,
-      this._config,
-    );
-    this.isLoaded = true;
-    this.dataSource = new MatTableDataSource<Logbooks>(data);
-  }
-
-  async reloadLogbooks(resetSort = true, search?: string) {
-    if (search !== null && search !== undefined) this.dataService.searchString = search;
+  /** Refresh rows and totals after a search or a logbook mutation. */
+  reloadLogbooks(resetSort = true, search?: string): void {
+    if (search != null) this.search = search.trim();
     if (resetSort) {
       this.sort.active = '';
       this.sort.direction = '';
@@ -137,15 +163,21 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
       this.paginator.pageIndex = 0;
       this._config = JSON.parse(JSON.stringify(this.config));
     }
-    await this.getLogbooks();
+    this.getLogbooks();
+    this.population.set(structuredClone(this._config));
   }
 
   openLogbook(row: string) {
     this.router.navigateByUrl(`/logbooks/${encodeURIComponent(row)}/dashboard`);
   }
 
-  get isEmpty() {
-    return !!this.isLoaded && !this.dataSource?.data?.length;
+  get isEmpty(): boolean {
+    return (
+      this.isLoaded &&
+      !this.dataSource.data.length &&
+      !this.paginator.pageIndex &&
+      (!this.search || (this.count.hasValue() && this.totalItems <= this.paginator.pageSize))
+    );
   }
 
   toneFor(logbook: Logbooks) {
@@ -166,12 +198,12 @@ export class OverviewTableComponent implements OnInit, AfterViewInit {
   }
 
   async afterLogbookEdit() {
-    await this.reloadLogbooks(false);
+    this.reloadLogbooks(false);
   }
 
   async deleteLogbook(logbookId: string) {
     await this.dataService.deleteLogbook(logbookId);
-    await this.reloadLogbooks(false);
+    this.reloadLogbooks(false);
   }
 
   logbookSelected(logbookId: string) {

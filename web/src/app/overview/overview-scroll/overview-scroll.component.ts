@@ -47,6 +47,7 @@ type Sizes = {
 })
 export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   @Input() config: WidgetItemConfig;
+  @Input() initialSearch = '';
 
   @Output() logbookEdit = new EventEmitter<Logbooks>();
   @Output() logbookSelection = new EventEmitter<string>();
@@ -87,6 +88,7 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   }
 
   async ngAfterViewInit() {
+    this.dataService.searchString = this.initialSearch.trim();
     this.setGroupSize(this.elementSize(this.viewPort.elementRef));
     await this.startOver();
     this.renderedRangeSubscription = this.viewPort.renderedRangeStream.subscribe(

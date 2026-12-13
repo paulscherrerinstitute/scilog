@@ -40,6 +40,7 @@ class ToolbarStubComponent {}
 class OverviewScrollStubComponent {
   @Input()
   config: WidgetItemConfig;
+  @Input() initialSearch = '';
   isLoaded = false;
   isAddingMore = false;
 }

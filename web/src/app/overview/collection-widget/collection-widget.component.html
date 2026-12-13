@@ -4,8 +4,8 @@
       <mat-card-title>{{ collection.name }}</mat-card-title>
     }
   </mat-card-header>
-  @if (!isImageLoading) {
-    <img mat-card-image [src]="imageToShow" alt="" />
+  @if (image.url()) {
+    <img mat-card-image [src]="image.url()" alt="" />
   }
   <mat-card-content>
     <p>

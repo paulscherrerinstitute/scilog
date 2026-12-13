@@ -1,6 +1,7 @@
+import { thumbnail } from '../thumbnail';
 import {
   Component,
-  OnInit,
+  OnChanges,
   EventEmitter,
   Output,
   Input,
@@ -34,44 +35,18 @@ import { MatButton } from '@angular/material/button';
     MatButton,
   ],
 })
-export class CollectionWidgetComponent implements OnInit {
+export class CollectionWidgetComponent implements OnChanges {
   @Output() collectionSelection = new EventEmitter<CollectionConfig>();
 
   @Input()
   collection: CollectionConfig;
 
-  imageToShow: string | ArrayBuffer;
-  isImageLoading: boolean;
+  protected readonly image = thumbnail((key) => this.logbookItemDataService.getFile$(key));
 
   constructor(private logbookItemDataService: LogbookItemDataService) {}
 
-  ngOnInit(): void {
-    if (this.collection?.thumbnail) {
-      this.getImageFromService();
-    }
-  }
-
-  createImageFromBlob(image: Blob) {
-    let reader = new FileReader();
-    reader.addEventListener(
-      'load',
-      () => {
-        this.imageToShow = reader.result;
-      },
-      false,
-    );
-
-    if (image) {
-      reader.readAsDataURL(image);
-    }
-  }
-
-  async getImageFromService() {
-    this.isImageLoading = true;
-    console.log(this.collection.thumbnail);
-    let data = await this.logbookItemDataService.getFile(this.collection.thumbnail);
-    this.createImageFromBlob(data);
-    this.isImageLoading = false;
+  ngOnChanges(): void {
+    this.image.key.set(this.collection?.thumbnail);
   }
 
   selection($event) {

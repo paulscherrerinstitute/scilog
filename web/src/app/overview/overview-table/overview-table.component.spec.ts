@@ -1,3 +1,4 @@
+import { of, Subject } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverviewTableComponent } from './overview-table.component';
 import { LogbookDataService } from 'src/app/core/remote-data.service';
@@ -15,19 +16,17 @@ describe('OverviewTableComponent', () => {
   let component: OverviewTableComponent;
   let fixture: ComponentFixture<OverviewTableComponent>;
   const logbookDataSpy = {
-    getDataBuffer: vi.fn().mockName('LogbookDataService.getDataBuffer'),
-    getCount: vi.fn().mockName('LogbookDataService.getCount'),
+    getDataBuffer$: vi.fn().mockName('LogbookDataService.getDataBuffer$'),
+    getCount$: vi.fn().mockName('LogbookDataService.getCount$'),
     deleteLogbook: vi.fn().mockName('LogbookDataService.deleteLogbook'),
     imagesLocation: 'server/images',
   };
-  logbookDataSpy.getCount.mockReturnValue({ count: 1 });
-  logbookDataSpy.getDataBuffer.mockReturnValue([{ abc: 1 }]);
+  logbookDataSpy.getCount$.mockReturnValue(of({ count: 23 }));
+  logbookDataSpy.getDataBuffer$.mockReturnValue(of([{ abc: 1 }]));
   const paginatorSpy = {
     pageIndex: 0,
     pageSize: 5,
-  };
-  const sortSpy = {
-    sort: vi.fn().mockName('MatSort.sort'),
+    hasNextPage: () => false,
   };
 
   beforeEach(async () => {
@@ -45,26 +44,31 @@ describe('OverviewTableComponent', () => {
     component = fixture.componentInstance;
     component.config = { general: {}, filter: {}, view: {} };
     fixture.detectChanges();
-    component.sort = sortSpy as unknown as OverviewTableComponent['sort'];
     component.sort.active = 'name';
     component.sort.direction = 'asc';
-    component.paginator = paginatorSpy as OverviewTableComponent['paginator'];
+    component.paginator = { ...paginatorSpy } as OverviewTableComponent['paginator'];
   });
 
   it('should create', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should test itemsCount', async () => {
-    await component['itemsCount']();
-    expect(component.totalItems).toEqual(1);
+  it('uses the server count even when the page contains one row', () => {
+    TestBed.tick();
+    expect(component.totalItems).toEqual(23);
   });
 
   it('should test getLogbooks', async () => {
-    logbookDataSpy.getDataBuffer.mockClear();
-    await component.getLogbooks();
-    expect(logbookDataSpy.getDataBuffer).toHaveBeenCalledTimes(1);
-    expect(logbookDataSpy.getDataBuffer).toHaveBeenCalledWith(0, 5, component.config);
+    logbookDataSpy.getDataBuffer$.mockClear();
+    component.getLogbooks();
+    TestBed.tick();
+    expect(logbookDataSpy.getDataBuffer$).toHaveBeenCalledTimes(1);
+    expect(logbookDataSpy.getDataBuffer$).toHaveBeenCalledWith({
+      index: 0,
+      count: 5,
+      config: component.config,
+      search: '',
+    });
     expect(component.dataSource.data).toEqual([{ abc: 1 } as Logbooks]);
     expect(component.isLoaded).toEqual(true);
   });
@@ -117,18 +121,75 @@ describe('OverviewTableComponent', () => {
     expect(getDatasetsSpy).toHaveBeenCalledTimes(1);
   });
 
-  [true, false, 'abc'].forEach((t, i) => {
-    it(`should test reloadLogbooks ${i}`, async () => {
-      const getLogbooksSpy = vi.spyOn(component, 'getLogbooks').mockReturnValue(undefined);
-      await component.reloadLogbooks();
-      expect(getLogbooksSpy).toHaveBeenCalledTimes(1);
-      if (typeof t === 'string') component['dataService'].searchString === 'abc';
-      else if (t) {
-        expect(component.sort.active).toEqual('');
-        expect(component.sort.direction).toEqual('');
-        expect(component['_config']).toEqual({ general: {}, filter: {}, view: {} });
-      }
-    });
+  it('cancels the old page and keeps the new result when responses reverse', async () => {
+    const first = new Subject<Logbooks[]>();
+    const second = new Subject<Logbooks[]>();
+    logbookDataSpy.getDataBuffer$.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    component.paginator.pageIndex = 0;
+    component.paginator.pageSize = 10;
+    component.getLogbooks();
+    TestBed.tick();
+    expect(first.observed).toBe(true);
+    component.paginator.pageIndex = 1;
+    component.onPageChange();
+    TestBed.tick();
+    expect(first.observed).toBe(false);
+    second.next([{ id: 'new' }]);
+    first.next([{ id: 'old' }]);
+    await fixture.whenStable();
+    expect(component.dataSource.data[0].id).toBe('new');
+    expect(component.isLoaded).toBe(true);
+    expect(component.paginator.pageIndex).toBe(1);
+    component.paginator.pageIndex = 0;
+    component.paginator.pageSize = 5;
+  });
+
+  it('requests the active search when switching to the table', () => {
+    const table = TestBed.createComponent(OverviewTableComponent);
+    table.componentRef.setInput('config', component.config);
+    table.componentRef.setInput('initialSearch', ' active ');
+    table.detectChanges();
+    TestBed.tick();
+    expect(logbookDataSpy.getDataBuffer$).toHaveBeenLastCalledWith(
+      expect.objectContaining({ index: 0, count: 10, search: 'active' }),
+    );
+  });
+
+  it('resets the sort when a search starts', () => {
+    component.reloadLogbooks(true, ' abc ');
+    expect(component.sort.active).toBe('');
+    TestBed.tick();
+    expect(logbookDataSpy.getDataBuffer$).toHaveBeenLastCalledWith(
+      expect.objectContaining({ config: component.config, search: 'abc', index: 0 }),
+    );
+  });
+
+  it('keeps merged matches and advances past empty search pages', async () => {
+    const table = TestBed.createComponent(OverviewTableComponent);
+    table.componentRef.setInput('config', component.config);
+    table.componentRef.setInput('initialSearch', ' abc ');
+    const merged = Array.from({ length: 11 }, (_, i) => ({ id: String(i) }));
+    logbookDataSpy.getDataBuffer$.mockReturnValueOnce(of(merged)).mockReturnValueOnce(of([]));
+    table.detectChanges();
+    await table.whenStable();
+    table.detectChanges();
+    expect(logbookDataSpy.getDataBuffer$).toHaveBeenLastCalledWith(
+      expect.objectContaining({ index: 0, count: 10, search: 'abc' }),
+    );
+    expect(table.componentInstance.dataSource.data).toEqual(merged);
+    expect(table.nativeElement.textContent).not.toContain('No matches on this page.');
+    const pager = table.componentInstance.paginator;
+    expect(pager.hasNextPage()).toBe(true);
+    pager.nextPage();
+    await table.whenStable();
+    table.detectChanges();
+    expect(logbookDataSpy.getDataBuffer$).toHaveBeenLastCalledWith(
+      expect.objectContaining({ index: 10, count: 10, search: 'abc' }),
+    );
+    expect(table.componentInstance.totalItems).toBe(23);
+    expect(table.componentInstance.isEmpty).toBe(false);
+    expect(table.nativeElement.textContent).toContain('No matches on this page.');
+    expect(pager.hasNextPage()).toBe(true);
   });
 
   it('should test deleteLogbook', async () => {

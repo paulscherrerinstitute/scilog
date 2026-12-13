@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -39,9 +40,9 @@ describe('WidgetPreferencesComponent', () => {
   logbookDataSpy.getLogbookInfo.mockResolvedValue({ id: '12345parentID', name: 'Test logbook' });
 
   widgetPreferencesSpy = {
-    getSnippetsForLogbook: vi.fn().mockName('WidgetPreferencesDataService.getSnippetsForLogbook'),
+    getSnippetsForLogbook$: vi.fn().mockName('WidgetPreferencesDataService.getSnippetsForLogbook'),
   };
-  widgetPreferencesSpy.getSnippetsForLogbook.mockResolvedValue([]);
+  widgetPreferencesSpy.getSnippetsForLogbook$.mockReturnValue(of([]));
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({

@@ -1,4 +1,4 @@
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import type { MockedObject } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -70,6 +70,15 @@ describe('ImportElnComponent', () => {
   it('loads the selectable locations on init', async () => {
     await fixture.whenStable();
     expect(component.availLocations).toEqual([{ id: 'loc1', location: 'Beamline 1' }] as any);
+  });
+
+  it('keeps import unavailable if locations fail to load', async () => {
+    logbookDataSpy.getLocations$.mockReturnValueOnce(throwError(() => new Error('offline')));
+    const dialog = TestBed.createComponent(ImportElnComponent);
+    dialog.detectChanges();
+    await dialog.whenStable();
+    dialog.detectChanges();
+    expect(dialog.componentInstance.canImport).toBe(false);
   });
 
   it('accepts a valid .eln file', () => {
