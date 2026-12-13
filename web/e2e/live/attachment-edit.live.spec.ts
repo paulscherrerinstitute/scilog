@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect, openTimeline } from './fixtures';
+import { test, expect, openTimeline, reloadTimeline, reloadTimelineForEdit } from './fixtures';
 import { richTextEditor, entryCard } from './rich-text-editor';
 
 const attachments = [
@@ -48,7 +48,7 @@ for (const resize of [false, true]) {
 
     let imageWidth: string | undefined;
     for (let editNumber = 0; editNumber < 2; editNumber++) {
-      await page.reload();
+      await reloadTimelineForEdit(page);
       await card.getByRole('button', { name: 'Entry actions' }).click();
       await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
       const dialog = page.getByRole('dialog');
@@ -73,13 +73,7 @@ for (const resize of [false, true]) {
           response.request().method() === 'PATCH' &&
           response.url().endsWith(`/basesnippets/${entry.id}`),
       );
-      const unlocked = page.waitForResponse((response) => {
-        if (response.request().method() !== 'POST' || !response.url().endsWith('/basesnippets'))
-          return false;
-        const payload = response.request().postDataJSON();
-        return payload.snippetType === 'edit' && payload.toDelete && payload.parentId === entry.id;
-      });
-      const lockDeleted = page.waitForResponse(
+      const unlocked = page.waitForResponse(
         (response) =>
           response.request().method() === 'DELETE' &&
           response.url().endsWith(`/edits/paragraphs-to-delete/${entry.id}`),
@@ -88,12 +82,13 @@ for (const resize of [false, true]) {
       const response = await updated;
       expect(response.ok(), `Saving the entry returned HTTP ${response.status()}`).toBeTruthy();
       await expect(dialog).toHaveCount(0);
-      // Let the dialog release its edit lock before the next reload cancels
-      // those requests. WebKit reports cancelled cross-origin writes as errors.
-      for (const cleanup of [await unlocked, await lockDeleted]) {
-        expect(cleanup.ok(), `Edit-lock cleanup returned HTTP ${cleanup.status()}`).toBeTruthy();
-        await cleanup.finished();
-      }
+      const release = await unlocked;
+      expect(release.ok()).toBeTruthy();
+      const locks = await book.api.get('basesnippets', {
+        params: { filter: JSON.stringify({ where: { parentId: entry.id, snippetType: 'edit' } }) },
+      });
+      expect(locks.ok()).toBeTruthy();
+      expect(await locks.json()).toEqual([]);
       const persistedResponse = await book.api.get(`basesnippets/${entry.id}`);
       expect(persistedResponse.ok()).toBeTruthy();
       const after = await persistedResponse.json();
@@ -105,7 +100,7 @@ for (const resize of [false, true]) {
       }
     }
 
-    await page.reload();
+    await reloadTimeline(page);
     for (const { name, content } of [...attachments, addedAttachment]) {
       const download = context.waitForEvent('page').then((popup) => popup.waitForEvent('download'));
       await card.getByRole('link', { name }).click();

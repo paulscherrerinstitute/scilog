@@ -2,6 +2,7 @@ import {
   Component,
   OnInit,
   Inject,
+  inject,
   ElementRef,
   HostListener,
   OnDestroy,
@@ -10,6 +11,7 @@ import {
 } from '@angular/core';
 import {
   MAT_DIALOG_DATA,
+  MatDialogRef,
   MatDialogTitle,
   MatDialogContent,
   MatDialogActions,
@@ -92,6 +94,8 @@ export class AddContentComponent implements OnInit, OnDestroy {
   private referenceEntry: ChangeStreamNotification;
   editor: any;
   lastEdit: { message?: string; tags?: string } = {};
+  private readonly dialog = inject(MatDialogRef<AddContentComponent>);
+  private expiry?: ReturnType<typeof setTimeout>;
   private editCleanupPublished = false;
   private hasStoredEdit = false;
   quoted: { author: string; text: string } | null = null;
@@ -187,7 +191,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
     }
 
     if (this.message.id) {
-      this.notification = this.message;
+      this.notification = { ...this.message };
       this.setFromLocalStorage();
       this.notification.snippetType = 'edit';
       this.notification.toDelete = false;
@@ -305,7 +309,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
 
   changeChain(data: any = null) {
     if (data) this.data = data;
-    if (this.notification.snippetType === 'edit') this.sendMessage();
+    if (this.notification.snippetType === 'edit' && !this.editCleanupPublished) this.sendMessage();
   }
 
   prepareSubsnippetsQuoteContainer() {
@@ -349,6 +353,12 @@ export class AddContentComponent implements OnInit, OnDestroy {
 
   sendMessage(message: ChangeStreamNotification = undefined) {
     const notification = message ?? this.notification;
+    // The dialog can outlive a virtual row during a feed refresh.
+    if (notification.snippetType === 'edit') {
+      clearTimeout(this.expiry);
+      if (!notification.toDelete && !this.editCleanupPublished)
+        this.expiry = setTimeout(() => this.dialog.close(), 300_000);
+    }
 
     if (this.originId) {
       this.dataService.changeMessage(notification, this.originId);

@@ -193,23 +193,11 @@ export class RemoteDataService {
       params: new HttpParams().set('where', JSON.stringify(where)),
     });
   }
-
-  async getCount(config: WidgetItemConfig): Promise<Count> {
-    return firstValueFrom(this.getCount$(config));
-  }
 }
 
 abstract class BufferedDataService<
   T extends Basesnippets = Basesnippets,
 > extends RemoteDataService {
-  private _searchString = '';
-  get searchString(): string {
-    return this._searchString;
-  }
-  set searchString(value: string) {
-    this._searchString = value ?? '';
-  }
-
   /** Read one range without changing the search term of other callers. */
   getDataBuffer$({ index, count, config, search }: BufferQuery): Observable<T[]> {
     const term = search?.trim() ?? '';
@@ -219,21 +207,20 @@ abstract class BufferedDataService<
       params: this._prepareParams(config, index, count, term),
     });
   }
-
-  getDataBuffer(index: number, count: number, config: WidgetItemConfig): Promise<T[]> {
-    this.searchString = this.searchString.trim();
-    return firstValueFrom(this.getDataBuffer$({ index, count, config, search: this.searchString }));
-  }
 }
 
 @Injectable({ providedIn: 'root' })
 export class LogbookItemDataService extends BufferedDataService {
-  protected addIncludeScope(configFilter: { tags?: string[]; excludeTags?: string[] }): Object {
-    const scope = super.addIncludeScope() as { scope: { where?: {} } };
+  protected addIncludeScope(configFilter: { tags?: string[]; excludeTags?: string[] }): object {
+    const { scope } = super.addIncludeScope() as { scope: object };
     const tags = this.tagsFilter(configFilter);
-    if (tags.length === 0) return scope;
-    scope.scope.where = { or: [{ snippetType: 'edit' }, { and: tags }] };
-    return scope;
+    // The API flags replies as deleted before moving them to history.
+    const where = {
+      deleted: { neq: true },
+      snippetType: { nin: ['history', 'updated'] },
+      ...(tags.length ? { or: [{ snippetType: 'edit' }, { and: tags }] } : {}),
+    };
+    return { scope: { ...scope, where } };
   }
 
   /** Download binary content from an API-relative path. */
@@ -266,15 +253,11 @@ export class LogbookItemDataService extends BufferedDataService {
     return this.deleteSnippet('basesnippets', snippetId);
   }
 
-  /** Fetch one snippet with its immediate children. */
-  getBasesnippet$(id: string): Observable<Basesnippets> {
+  /** Read a snippet, optionally applying the feed’s child filters and edit locks. */
+  getBasesnippet$(id: string, filter?: WidgetItemConfig['filter']): Observable<Basesnippets> {
     return this.getJson<Basesnippets>('basesnippets/' + id, {
-      include: [{ relation: 'subsnippets' }],
+      include: [{ relation: 'subsnippets', ...(filter ? this.addIncludeScope(filter) : {}) }],
     });
-  }
-
-  getBasesnippet(id: string): Promise<Basesnippets> {
-    return firstValueFrom(this.getBasesnippet$(id));
   }
 
   /** Find the snippet position in the filtered and ordered feed. */
@@ -282,10 +265,6 @@ export class LogbookItemDataService extends BufferedDataService {
     return this.getSnippets<number>('basesnippets/index=' + id, {
       params: this._prepareParams(config),
     });
-  }
-
-  async getIndex(id: string, config: WidgetItemConfig): Promise<number> {
-    return firstValueFrom(this.getIndex$(id, config));
   }
 
   private async uploadAttachments({
@@ -329,11 +308,9 @@ export class LogbookItemDataService extends BufferedDataService {
       );
   }
 
-  /** Remove expired locks without blocking the renderer. */
-  deleteAllInProgressEditing(editId: string): void {
-    void this.deleteSnippet('edits/paragraphs-to-delete', editId).catch((error: unknown) =>
-      console.error('Failed to remove expired edit locks', error),
-    );
+  /** Remove the entry's edit markers after the live feed receives its release. */
+  deleteAllInProgressEditing(entryId: string): Promise<void> {
+    return this.deleteSnippet('edits/paragraphs-to-delete', entryId);
   }
 
   /** Export a filtered range as a document. */
@@ -450,7 +427,7 @@ export class LogbookDataService extends BufferedDataService<Logbooks> {
     config: WidgetItemConfig,
     index: number = 0,
     count: number = Infinity,
-    search = this.searchString,
+    search = '',
   ): SnippetFilter {
     return {
       order: [...(config.view.order ?? ['defaultOrder DESC']), 'id DESC'],
@@ -478,10 +455,6 @@ export class SnippetViewerDataService extends RemoteDataService {
   /** Look up a pinned snippet, returning an empty list if absent. */
   getSnippetViewerData$(id: string): Observable<Basesnippets[]> {
     return this.getJson<Basesnippets[]>('basesnippets', { where: { id } });
-  }
-
-  getSnippetViewerData(id: string): Promise<Basesnippets[]> {
-    return firstValueFrom(this.getSnippetViewerData$(id));
   }
 }
 

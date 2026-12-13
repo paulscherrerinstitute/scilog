@@ -21,7 +21,6 @@
           [config]="config"
           [originId]="originId"
           [indexOrdered]="_indexOrder(i)"
-          (isLoading)="logbookScrollService.setItemStatus(snippet.id, $event)"
         >
         </app-snippet>
       </div>
@@ -37,7 +36,7 @@
       </div>
     }
 
-    @if (!isAt('end') && !isDescending) {
+    @if (feed.count() > 0 && !isAt('end') && !isDescending) {
       <button
         type="button"
         class="float"
@@ -48,7 +47,7 @@
         <span>Newest</span>
       </button>
     }
-    @if (!isAt('start') && isDescending) {
+    @if (feed.count() > 0 && !isAt('start') && isDescending) {
       <button
         type="button"
         class="float float--top"
@@ -113,7 +112,7 @@
 
     @if (mobile) {
       <div class="quick">
-        <button type="button" class="quick__write" (click)="addSnippet($event)">
+        <button type="button" class="quick__write" (click)="openDialog()">
           <mat-icon>edit</mat-icon>
           <span>Write an entry</span>
         </button>

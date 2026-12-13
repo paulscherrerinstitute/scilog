@@ -1,42 +1,41 @@
+import { LogbookFeed, matchesFeed } from '../../core/logbook-feed';
 import {
-  ChangeDetectorRef,
   Component,
   ElementRef,
   HostListener,
   Input,
   OnInit,
   QueryList,
-  Renderer2,
   ViewChild,
   ViewChildren,
   AfterViewInit,
   OnDestroy,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { ChangeStreamService } from '@shared/change-stream.service';
+
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { HttpClient } from '@angular/common/http';
 import { AddContentComponent } from '@shared/add-content/add-content.component';
 import { AddContentService } from '@shared/add-content.service';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
 import { v4 as uuid } from 'uuid';
-import { Basesnippets, Filecontainer } from '@model/basesnippets';
+import { Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { Subject, Subscription, BehaviorSubject, concatMap, merge, catchError, EMPTY } from 'rxjs';
+import { firstValueFrom, takeUntil, Subject, Subscription, catchError, EMPTY } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
 import { ClassicEditor } from '@shared/ckeditor/editor';
 import { CK5ImageUploadAdapter } from '@shared/ckeditor/ck5-image-upload-adapter';
 import { entryContentFromEditorHtml } from '../../../entries/entry-content';
 import { UserPreferencesService } from '@shared/user-preferences.service';
-import { debounceTime } from 'rxjs/operators';
+
 import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { Hotkeys } from '@shared/hotkeys.service';
 import { WidgetItemConfig } from '@model/config';
 import { CKeditorConfig } from '@shared/ckeditor/ckeditor-config';
-import { LogbookScrollService } from '@shared/logbook-scroll.service';
+import { isDescending, LogbookScrollService } from '@shared/logbook-scroll.service';
 import { ScrollToElementService } from '@shared/scroll-to-element.service';
 import { LinkType } from 'src/app/core/model/paragraphs';
 import { ResizedDirective } from '../../../core/directives/resized.directive';
@@ -58,7 +57,7 @@ import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-edito
   selector: 'app-logbook-item',
   templateUrl: './logbook-item.component.html',
   styleUrls: ['./logbook-item.component.scss'],
-  providers: [LogbookScrollService],
+  providers: [LogbookScrollService, LogbookFeed],
   imports: [
     ResizedDirective,
     SendShortcutDirective,
@@ -81,67 +80,46 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   readonly originId = uuid();
 
-  showLoadingCircle = true;
-  viewOption = 'widgets';
-  notifications: ChangeStreamNotification[] = [];
-  array: ChangeStreamNotification[];
-  key = 'defaultOrder';
-  isOpen = false;
-  selectedFile: File;
   subscriptions: Subscription[] = [];
 
-  private _searchString: string = '';
-  searchStringSubject: Subject<void> = new Subject();
-  searchSnippetIndex: string = '';
+  private readonly cancelIndex = new Subject<void>();
 
   dataService: Subscription = null;
-  changeStreamSubscriptions: Subscription[] = [];
+
   private destroyed = false;
-  private readonly pendingSubsnippets = new Map<
-    string,
-    { snippet: Basesnippets; timer: ReturnType<typeof setTimeout> }
-  >();
-  postEntrySubscription: Subscription = null;
   currentViewSubscription: Subscription = null;
-  targetId: string;
   mobile: boolean = false;
 
-  lastFunc: any;
-  lastRan: any;
   dashboardView: boolean = true;
 
-  modifiedMetadata = false;
-  metadataPanelExpanded = false;
   tag: string[] = [];
 
-  renderedHeights: number[] = [];
   editorClassRef: any = null;
 
   autoScrollFraction = 0.4; // fraction of viewport height (==clientHeight) in which auto scrolling is enabled
   messagesEnabled = false;
-  searchObservable: BehaviorSubject<number> = null;
-  isLightMode = false;
-  isReadOnly = false;
 
   _snippetHeightRef = 0;
   _editorHeightRef = 0;
-  showSearch = false;
-  showSearchExpanded = false;
 
   forceScrollToEnd = false;
 
-  logbookCount = 0;
-  isDescending: boolean;
+  get isDescending(): boolean {
+    return isDescending(this.config);
+  }
+
+  get isReadOnly(): boolean {
+    return !!this.config?.general?.readonly;
+  }
 
   readonly sendHint = `Send · ${sendKeysLabel()}`;
 
   @ViewChildren(SnippetComponent) childSnippets: QueryList<SnippetComponent>;
 
-  @ViewChild('snippetContainer') snippetContainerRef: ElementRef;
+  @ViewChild('snippetContainer', { static: true }) snippetContainerRef: ElementRef;
   @ViewChild('editor') editorRef: ElementRef;
   @ViewChild('contentEditor') editorContentRef: CKEditorComponent;
   @ViewChild('tagEditor') tagEditorRef: TagEditorComponent;
-  @ViewChild('searchSnippets') searchSnippetsRef: ElementRef;
 
   public Editor = ClassicEditor;
   public editorConfig = CKeditorConfig;
@@ -149,19 +127,17 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   constructor(
     private data: AddContentService,
-    private notificationService: ChangeStreamService,
+    readonly feed: LogbookFeed,
     public dialog: MatDialog,
     public logbookInfo: LogbookInfoService,
     private route: ActivatedRoute,
     private views: ViewsService,
-    private renderer: Renderer2,
     private httpClient: HttpClient,
     private userPreferences: UserPreferencesService,
     private logbookItemDataService: LogbookItemDataService,
     private hotkeys: Hotkeys,
     public logbookScrollService: LogbookScrollService,
     private scrollToElementService: ScrollToElementService,
-    private cdr: ChangeDetectorRef,
   ) {
     this.subscriptions.push(
       this.hotkeys
@@ -189,22 +165,38 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.isLightMode = localStorage.getItem('light-mode') == 'true';
+    this.logbookScrollService.containerRef = this.snippetContainerRef;
     if (this.route.snapshot.queryParams.id) {
       this.dashboardView = false;
     }
-
-    this.subscriptions.push(
-      this.searchStringSubject.pipe(debounceTime(500)).subscribe(() => {
-        this.logbookScrollService.reset();
-      }),
-    );
 
     this.dataService?.unsubscribe();
     this.dataService = this.data.handleMessages(this.originId, (message) =>
       this.submitContent(message),
     );
 
+    this.subscriptions.push(
+      this.feed.inserted.subscribe((position) => {
+        if (position === 'outside') {
+          if (this.forceScrollToEnd) {
+            this.cancelSearchJump();
+            void this.scrollTo(this.isDescending ? 'start' : 'end');
+          }
+          return;
+        }
+        if (
+          position === 'end' &&
+          !this.forceScrollToEnd &&
+          !this.isAt('end', this.autoScrollFraction)
+        )
+          return;
+        const request = this.searchJumpRequest;
+        this.forceScrollToEnd = false;
+        requestAnimationFrame(() => {
+          if (!this.destroyed && request === this.searchJumpRequest) this.scrollWindowTo(position);
+        });
+      }),
+    );
     this.updateViewSubscription();
 
     this.scrollToElement();
@@ -217,15 +209,23 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.subscriptions.push(
       this.scrollToElementService.$selectedItem.subscribe(async (selection) => {
         const request = ++this.searchJumpRequest;
+        this.cancelIndex.next();
         const config = this.config;
         const id = selection?.event?.id;
         if (typeof id !== 'string' || config?.general?.title !== selection.config?.general?.title) {
           return;
         }
 
+        this.forceScrollToEnd = false;
         this.staysAtEnd = false;
         this.logbookScrollService.clearSearchAnchor();
-        const index = await this.logbookItemDataService.getIndex(id, config);
+        const index = await firstValueFrom(
+          this.logbookItemDataService.getIndex$(id, config).pipe(
+            takeUntil(this.cancelIndex),
+            catchError(() => EMPTY),
+          ),
+          { defaultValue: -1 },
+        );
         if (request !== this.searchJumpRequest || !(index >= 0)) return;
         await this.goToSnippetIndex(index, () => request === this.searchJumpRequest);
         if (request === this.searchJumpRequest) {
@@ -235,302 +235,25 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
-  private viewInitialization = 0;
-
-  updateViewSubscription() {
-    ++this.viewInitialization;
-    // console.log("Config: ", this.config);
-    if (this.currentViewSubscription != null) {
-      this.currentViewSubscription.unsubscribe();
-    }
-    this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe(async (config) => {
-      const initialization = ++this.viewInitialization;
-      if (config?.[this.configIndex]?.config) {
-        this.clearPendingSubsnippets();
-        ++this.searchJumpRequest;
-        this.logbookScrollService.clearSearchAnchor();
-        this.config = config[this.configIndex].config;
-        this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
-        this.staysAtEnd = !this.isDescending;
-        this.targetId = this.config.filter.targetId;
-        this.isReadOnly = this.config.general.readonly;
-        const currentConfig = this.config;
-        const isCurrent = (): boolean =>
-          !this.destroyed && initialization === this.viewInitialization;
-        await this.logbookScrollService.initialize(currentConfig, isCurrent);
-        if (!isCurrent()) return;
-        const { count } = await this.logbookItemDataService.getCount(currentConfig);
-        if (!isCurrent()) return;
-        this.logbookCount = count;
-        this.logbookScrollService.containerRef = this.snippetContainerRef;
-        // console.log(res)
-        this.startNotificationManager();
-      }
+  /** Bind the current widget to its feed and viewport. */
+  updateViewSubscription(): void {
+    this.currentViewSubscription?.unsubscribe();
+    this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe((widgets) => {
+      this.config = widgets?.[this.configIndex]?.config;
+      this.initializeView(this.config);
     });
   }
 
-  startNotificationManager() {
-    if (this.destroyed) return;
-    if (typeof this.config != 'undefined') {
-      if (this.changeStreamSubscriptions.length > 0) {
-        this.changeStreamSubscriptions.forEach((sub) => sub.unsubscribe());
-      }
-      let logbooks = [this.config.filter.targetId, ...this.config.filter?.additionalLogbooks];
-      this.changeStreamSubscriptions.push(
-        merge(
-          ...logbooks.map((log) =>
-            this.notificationService.getNotification(log, this.config).pipe(
-              catchError((error) => {
-                console.error('Logbook notification stream failed', log, error);
-                return EMPTY;
-              }),
-            ),
-          ),
-        )
-          .pipe(
-            // Finish each scroller mutation before processing the next notification.
-            concatMap(async (notification) => {
-              this.notifications.push(notification);
-              try {
-                await this.parseNotification(notification);
-              } catch (error) {
-                console.error('Failed to apply logbook update', error);
-              }
-            }),
-          )
-          .subscribe(),
-      );
-    }
+  private initializeView(config: WidgetItemConfig): void {
+    this.cancelSearchJump();
+    this.staysAtEnd = !!config && !this.isDescending;
+    void this.feed.initialize(config);
   }
 
-  async parseNotification(notification: ChangeStreamNotification) {
-    switch (notification.operationType) {
-      case 'replace': {
-        const config = this.config;
-        const { count } = await this.logbookItemDataService.getCount(config);
-        if (this.destroyed || this.config !== config) return;
-        this.clearPendingSubsnippets();
-        this.logbookCount = count;
-        await this.logbookScrollService.reload();
-        break;
-      }
-      case 'update':
-        const pending = this.pendingSubsnippets.get(notification.id);
-        if (
-          pending &&
-          (this.findPos(notification, 'id', 'id', true).length === 2 ||
-            (notification.content?.parentId && !notification.content.deleted))
-        ) {
-          // Rendered copies and parent changes must use the normal update path.
-          this.removePendingSubsnippet(notification.id);
-        } else if (pending && notification.content) {
-          if (notification.content.deleted) this.removePendingSubsnippet(notification.id);
-          else this.updateSnippetValues(notification.content, pending.snippet);
-          return;
-        }
-        console.log('notification: ', notification);
-        if (notification.content) {
-          let updatePos = this.findPos(notification)[0];
-          let isSubsnippet = false;
-          let subPos: number[];
-          if (updatePos == this.childSnippets.toArray().length) {
-            subPos = this.findPos(notification, 'id', 'id', true);
-            isSubsnippet = true;
-            console.log(subPos);
-          }
-          // deleting elements is communicated by special tags. If they are present, delete the element
-          if (
-            notification.content.deleted ||
-            (this.config.filter?.tags?.length > 0 &&
-              !this.config.filter.tags.some((tag: string) =>
-                notification.content.tags?.includes(tag),
-              )) ||
-            this.config.filter.excludeTags?.some((tag: string) =>
-              notification.content.tags?.includes(tag),
-            )
-          ) {
-            if (isSubsnippet && subPos.length == 2) {
-              // subsnippets don't have a viewport index so we can / have to update the childSnippet directly.
-              // However, afterwards we need to make sure that viewport's height is updated
-              console.log('delete subsnippet:', subPos);
-              this.childSnippets.toArray()[subPos[0]].snippet.subsnippets.splice(subPos[1], 1);
-              this.logbookScrollService.updateViewportEstimate(); // update current viewport's buffer size estimate
-            } else {
-              // first-level snippets can be removed directly by using the datasource adapter
-              console.log('deleting snippet:', updatePos);
-              this.logbookScrollService.remove(notification.id);
-              this.logbookCount -= 1;
-            }
-          } else if (notification.content.parentId) {
-            // if the parentID changed, we have to get the snippet from the DB
-            let snippetTmp = await this.logbookItemDataService.getBasesnippet(notification.id);
-            console.log('restored snippet: ', snippetTmp);
-            notification.operationType = 'insert';
-            notification.content = snippetTmp;
-            await this.parseNotification(notification);
-          } else {
-            // true update
-            // we only need to update already rendered elements. The data is anyway already up to date in the backend
-            if (subPos?.length === 2) {
-              const snippetPos = this.childSnippets.toArray()[subPos[0]].snippet;
-              const subSnippet = snippetPos.subsnippets[subPos[1]];
-              this.updateSnippetValues(notification.content, subSnippet);
-              snippetPos.subsnippets = [subSnippet];
-            }
-            if (updatePos < this.childSnippets.toArray().length) {
-              let updateEntry = this.childSnippets.toArray()[updatePos];
-              console.log(updatePos);
-              this.updateSnippetValues(notification.content, updateEntry.snippet);
-              console.log('updated array at pos ', updatePos);
-              updateEntry.updateContent();
-            }
-            this.logbookScrollService.updateViewportEstimate();
-          }
-        }
-
-        break;
-      case 'insert':
-        if (notification.content.snippetType === 'edit') {
-          return await this.fireEditCondition(notification);
-        }
-        if (
-          notification.content.snippetType == 'paragraph' ||
-          notification.content.snippetType == 'image'
-        ) {
-          // first check if the incoming message satisfies the current filters
-          let snippetsFiltered = this.applyFilters([notification.content]);
-          console.log('SnippetsFiltered:', snippetsFiltered);
-          if (snippetsFiltered.length > 0) {
-            if (!['quote', 'comment'].includes(notification.content.linkType)) {
-              for (const [id, pending] of this.pendingSubsnippets) {
-                if (pending.snippet.parentId !== notification.content.id) continue;
-                this.attachSubsnippet(notification.content, pending.snippet);
-                this.removePendingSubsnippet(id);
-              }
-            }
-            if (
-              this.childSnippets.toArray().length == 0 &&
-              !['quote', 'comment'].includes(notification.content.linkType)
-            ) {
-              await this.logbookScrollService.appendToEOF(notification.content);
-            } else {
-              let pos: number;
-              switch (notification.content?.linkType) {
-                case 'quote':
-                case 'comment':
-                  const config = this.config;
-                  await this.logbookScrollService.relax();
-                  if (this.destroyed || this.config !== config) return;
-                  pos = this.findPos(notification.content, 'id', 'parentId')[0];
-                  if (pos < this.childSnippets.toArray().length) {
-                    this.removePendingSubsnippet(notification.content.id);
-                    this.attachSubsnippet(
-                      this.childSnippets.toArray()[pos].snippet,
-                      notification.content,
-                    );
-                  } else {
-                    this.bufferSubsnippet(notification.content);
-                  }
-                  break;
-                case 'paragraph':
-                  // pos = this.insertIntoSortedArray(notification.content);
-                  // console.log(pos);
-                  console.log(notification.content);
-                  let _descending = this.isDescending;
-                  let _bof = _descending
-                    ? notification.content.defaultOrder >
-                      this.childSnippets.toArray()[0].snippet.defaultOrder
-                    : notification.content.defaultOrder <
-                      this.childSnippets.toArray()[0].snippet.defaultOrder;
-                  let _eof = _descending
-                    ? notification.content.defaultOrder <
-                      this.childSnippets.toArray()[this.childSnippets.toArray().length - 1].snippet
-                        .defaultOrder
-                    : notification.content.defaultOrder >
-                      this.childSnippets.toArray()[this.childSnippets.toArray().length - 1].snippet
-                        .defaultOrder;
-                  if (this.logbookScrollService.isBOF && _bof) {
-                    console.log('prepending to BOF');
-                    await this.logbookScrollService.prependToBOF(notification.content);
-                    // let autoScrollEnabled = ((this.snippetContainerRef.nativeElement.scrollHeight - this.snippetContainerRef.nativeElement.scrollTop - this.snippetContainerRef.nativeElement.clientHeight < this.autoScrollFraction*this.snippetContainerRef.nativeElement.clientHeight))? true: false;
-                    if (true) {
-                      setTimeout(() => {
-                        this.snippetContainerRef.nativeElement.scrollTop = 0;
-                      }, 50);
-                    }
-                  } else if (this.logbookScrollService.isEOF && _eof) {
-                    console.log('appending to EOF');
-                    console.log(notification.content);
-                    await this.logbookScrollService.appendToEOF(notification.content);
-                    let autoScrollEnabled = this.isAt('end', this.autoScrollFraction, 0);
-                    console.log('autoscroll: ', autoScrollEnabled);
-                    if (autoScrollEnabled || this.forceScrollToEnd) {
-                      console.log('scheduling scrolling to EOF');
-                      this.logbookScrollService.scrollToEnd = true;
-                      // await this.logbookScrollService.isLoaded$;
-                      setTimeout(() => {
-                        console.log('scrolling to EOF');
-                        this.scrollWindowTo('end');
-                      }, 50);
-                    }
-                  } else {
-                    if (
-                      notification.content.defaultOrder >
-                        this.childSnippets.toArray()[0].snippet.defaultOrder &&
-                      notification.content.defaultOrder <
-                        this.childSnippets.toArray()[this.childSnippets.toArray().length - 1]
-                          .snippet.defaultOrder
-                    ) {
-                      console.log('inserting between rendered items');
-                    }
-                    if (this.forceScrollToEnd) {
-                      console.log('scrolling to new item');
-                      await this.scrollTo('end');
-                    } else {
-                      await this.logbookScrollService.appendToEOF(notification.content);
-                    }
-                  }
-                  break;
-
-                default:
-                  break;
-              }
-            }
-          }
-        }
-        break;
-      case 'delete':
-        console.log('delete');
-        break;
-      default:
-        break;
-    }
-  }
-
-  private bufferSubsnippet(snippet: Basesnippets) {
-    if (!snippet.id || !snippet.parentId || this.pendingSubsnippets.has(snippet.id)) return;
-    if (this.pendingSubsnippets.size >= 50) {
-      this.removePendingSubsnippet(this.pendingSubsnippets.keys().next().value);
-    }
-    const id = snippet.id;
-    const timer = setTimeout(() => this.removePendingSubsnippet(id), 5000);
-    this.pendingSubsnippets.set(id, { snippet, timer });
-  }
-
-  private removePendingSubsnippet(id: string) {
-    const pending = this.pendingSubsnippets.get(id);
-    if (pending) clearTimeout(pending.timer);
-    this.pendingSubsnippets.delete(id);
-  }
-
-  private clearPendingSubsnippets() {
-    for (const id of this.pendingSubsnippets.keys()) this.removePendingSubsnippet(id);
-  }
-
-  private attachSubsnippet(parent: Basesnippets, child: Basesnippets) {
-    if (!parent.subsnippets?.some(({ id }) => id === child.id)) {
-      parent.subsnippets = [...(parent.subsnippets ?? []), child];
-    }
+  /** Reinitialize the viewport only when setup failed before live updates started. */
+  retryFeed(): void {
+    if (this.feed.live) this.feed.retry();
+    else this.initializeView(this.config);
   }
 
   private async scrollTo(position: 'end' | 'start') {
@@ -538,16 +261,16 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     let positionIndex = 0;
     if (position === 'end') {
       this.forceScrollToEnd = false;
-      positionIndex = (await this.logbookItemDataService.getCount(this.config)).count - 1;
+      positionIndex =
+        (await firstValueFrom(this.logbookItemDataService.getCount$(this.config))).count - 1;
     }
     if (request !== this.searchJumpRequest) return;
-    await this.logbookScrollService.goToSnippetIndex(positionIndex, () => {
-      if (request !== this.searchJumpRequest) return;
-      this.logbookScrollService.datasource.adapter.relax(() => {
-        setTimeout(() => {
-          if (request === this.searchJumpRequest) this.scrollWindowTo(position);
-        }, 50);
-      });
+    await this.logbookScrollService.goToSnippetIndex(positionIndex);
+    if (request !== this.searchJumpRequest) return;
+    this.logbookScrollService.datasource.adapter.relax(() => {
+      setTimeout(() => {
+        if (request === this.searchJumpRequest) this.scrollWindowTo(position);
+      }, 50);
     });
   }
 
@@ -555,18 +278,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.snippetContainerRef.nativeElement.scrollTop =
       position === 'end' ? this.snippetContainerRef.nativeElement.scrollHeight : 0;
   }
-
-  private updateSnippetValues(content: Basesnippets, snippet: Basesnippets) {
-    for (const key in content) {
-      snippet[key] = content[key];
-    }
-  }
-
-  // private updateSnippetValues(notification: ChangeStreamNotification, subSnippet: any) {
-  //   for (const key in notification.content) {
-  //     subSnippet[key] = notification.content[key];
-  //   }
-  // }
 
   submitContent(msg: ChangeStreamNotification) {
     const referenceEntry: ChangeStreamNotification = {
@@ -585,8 +296,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       const payload = this._preparePostPayload(referenceEntry, msg);
       this.logbookItemDataService.uploadParagraph(payload);
     }
-
-    this.modifiedMetadata = false;
   }
 
   _prepareEditPostPayload(
@@ -652,150 +361,39 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     return payload;
   }
 
-  async fireEditCondition(notification: ChangeStreamNotification) {
-    const pos = this.findPos(
-      notification.content,
-      'id',
-      'parentId',
-      notification.content.linkType === LinkType.COMMENT,
-    );
-    let posChild: SnippetComponent | Basesnippets = this.childSnippets.toArray()[pos[0]];
-    if (pos.length === 2) {
-      posChild = (posChild as SnippetComponent).snippet.subsnippets[pos[1]] as Basesnippets;
-      posChild.snippetType = 'paragraph';
-    }
-    posChild.subsnippets = [
-      ...(posChild.subsnippets ?? []).filter((s) => s.snippetType !== 'edit'),
-      notification.content,
-    ];
-  }
-
-  applyFilters(snippets: Basesnippets[]) {
-    return snippets.filter((snippet) => {
-      let includeSnippet = true;
-      if (snippet.linkType && (snippet.linkType == 'comment' || snippet.linkType == 'quote')) {
-        return includeSnippet;
-      }
-      if (this.config.filter.tags?.length > 0) {
-        this.config.filter.tags.forEach((tag) => {
-          if (!snippet.tags.includes(tag)) {
-            includeSnippet = false;
-          }
-        });
-      }
-      if (!includeSnippet) {
-        return includeSnippet;
-      }
-      if (this.config.filter.excludeTags?.length > 0) {
-        this.config.filter.excludeTags.forEach((tag) => {
-          if (snippet.tags.includes(tag)) {
-            includeSnippet = false;
-          }
-        });
-      }
-      if (!includeSnippet) {
-        return includeSnippet;
-      }
-      if (typeof this.config.filter.targetId != 'undefined') {
-        let logbookIds = [this.config.filter.targetId, ...this.config.filter.additionalLogbooks];
-        return logbookIds.includes(snippet.parentId);
-      }
-      return includeSnippet;
-    });
-  }
-
-  findPos(
-    newInput: ChangeStreamNotification,
-    tagOld: string = 'id',
-    tagNew: string = 'id',
-    subsnippets: boolean = false,
-  ) {
-    // console.log(newInput);
-    if (subsnippets) {
-      for (let index = 0; index < this.childSnippets.toArray().length; index++) {
-        if (this.childSnippets.toArray()[index].snippet.subsnippets) {
-          for (
-            let indexSub = 0;
-            indexSub < this.childSnippets.toArray()[index].snippet.subsnippets.length;
-            indexSub++
-          ) {
-            if (
-              this.childSnippets.toArray()[index].snippet.subsnippets[indexSub][tagOld] ==
-              newInput[tagNew]
-            ) {
-              return [index, indexSub];
-            }
-          }
-        }
-      }
-    } else {
-      console.log('no subsnippets');
-      for (let index = 0; index < this.childSnippets.toArray().length; index++) {
-        if (this.childSnippets.toArray()[index].snippet[tagOld] == newInput[tagNew]) {
-          // console.log("found index", index);
-          return [index];
-        }
-      }
-    }
-
-    console.log('could not find entry');
-    return [this.childSnippets.toArray().length];
-  }
-
-  changeView(viewType: string) {
-    this.viewOption = viewType;
-  }
-
-  closeToolSelection() {
-    this.isOpen = false;
-  }
-  toggle() {
-    this.isOpen = !this.isOpen;
-  }
-
-  toggleSearch() {
-    this.showSearchExpanded = !this.showSearchExpanded;
-    if (!this.showSearchExpanded) {
-      setTimeout(() => {
-        this.showSearch = false;
-      }, 200);
-    } else {
-      this.showSearch = true;
-    }
-  }
-
-  openDialog() {
+  /** Inherit tags only when the newest entry is in this widget’s buffer. */
+  async openDialog(): Promise<void> {
+    const current = this.feed.captureVisit();
+    const scroll = this.logbookScrollService;
+    const rows = await scroll.bufferedRows();
+    if (this.destroyed || !current() || this.dialog.openDialogs.length) return;
+    const atNewest = rows.length && (this.isDescending ? scroll.isBOF : scroll.isEOF);
+    const newest = atNewest ? rows.at(this.isDescending ? 0 : -1) : undefined;
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.disableClose = true;
     dialogConfig.data = {
-      defaultTags: this.childSnippets?.last?.snippet?.tags,
+      defaultTags: newest?.tags,
       config: this.config,
       originId: this.originId,
     };
-    const dialogRef = this.dialog.open(AddContentComponent, dialogConfig);
+    this.dialog.open(AddContentComponent, dialogConfig);
   }
 
-  addSnippet(event) {
-    this.openDialog();
-
-    this.isOpen = false;
-  }
-
-  onFileChanged($event) {
-    console.log($event.target);
-    console.log((this.selectedFile = $event.target.files[0]));
+  onFileChanged(event: Event): void {
+    const selectedFile = (event.target as HTMLInputElement).files?.[0];
+    if (!selectedFile) return;
     let fileHash = uuid();
     let snippetFiles: Filecontainer[] = [];
     let file: Filecontainer = {
-      fileExtension: 'image/' + this.selectedFile.name.split('.')[1],
-      file: this.selectedFile,
+      fileExtension: 'image/' + selectedFile.name.split('.')[1],
+      file: selectedFile,
       fileHash: fileHash,
     };
     snippetFiles.push(file);
 
     var notification: ChangeStreamNotification = {
-      parentId: this.targetId,
+      parentId: this.config.filter.targetId,
       linkType: 'paragraph',
       textcontent: '<figure class="image"><img src="" title="' + fileHash + '"></figure>',
       files: snippetFiles,
@@ -860,7 +458,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     //Called after ngAfterContentInit when the component's view has been initialized. Applies to components only.
     //Add 'implements AfterViewInit' to the class.
     this.updateViewHeights();
-    this.cdr.detectChanges();
   }
 
   onEditorReady($event: any) {
@@ -888,19 +485,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  setFocusToSearch() {
-    this.searchSnippetsRef.nativeElement.focus();
-  }
-
-  async goToSnippetIndex(index: number, isCurrent = () => true) {
-    await this.logbookScrollService.goToSnippetIndex(index, (index: number) => {
-      if (!isCurrent()) return;
-      this.childSnippets.toArray().forEach((element) => {
-        if (element.index == index) {
-          element.highlightSnippetBorder();
-        }
-      });
-    });
+  /** Highlight the requested snippet only while its search is current. */
+  async goToSnippetIndex(index: number, isCurrent = () => true): Promise<void> {
+    await this.logbookScrollService.goToSnippetIndex(index);
+    if (isCurrent())
+      this.childSnippets.find((item) => item.index === index + 1)?.highlightSnippetBorder();
   }
 
   isAt(position: 'end' | 'start', scrollPortion = 0, offset = 1) {
@@ -918,7 +507,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   cancelSearchJump() {
+    this.forceScrollToEnd = false;
     ++this.searchJumpRequest;
+    this.cancelIndex.next();
     this.staysAtEnd = false;
     this.logbookScrollService.clearSearchAnchor();
   }
@@ -937,7 +528,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   addContent(isMessage = false) {
-    this.forceScrollToEnd = true;
     this.tagEditorRef?.addTyped();
     const content = entryContentFromEditorHtml(
       this.editorContentRef.editorInstance.getData(),
@@ -947,59 +537,26 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
     if (content != null) {
       const notification: ChangeStreamNotification = { ...content, linkType: LinkType.PARAGRAPH };
-      notification.parentId = this.targetId;
+      notification.parentId = this.config.filter.targetId;
       notification.isMessage = isMessage;
-      if (
-        !this.modifiedMetadata &&
-        this.childSnippets.last &&
-        this.childSnippets.last.snippet.tags
-      ) {
-        this.tag = this.childSnippets.last.snippet.tags;
-      }
       notification.tags = this.tagEditorRef.tag.map((tag) => tag.name);
 
+      this.forceScrollToEnd = matchesFeed(this.config.filter, notification);
       this.submitContent(notification);
       this.editorContentRef.editorInstance.setData('');
     }
   }
 
-  snippetIsLoading(status: boolean, id: string) {
-    console.log(status, id);
-    this.logbookScrollService.setItemStatus(id, status);
-  }
-  // updateTags(tags: string[]) {
-  //   this.tag = tags;
-  //   this.modifiedMetadata = true;
-  // }
-
-  // updateEditorTags() {
-  //   console.log(this.childSnippets.last.snippet.tags)
-  //   if (this.childSnippets.last.snippet.tags) {
-  //     this.tag = this.childSnippets.last.snippet.tags;
-  //     this.tagEditorRef.tagIn = this.tag;
-  //     this.tagEditorRef.loadData();
-  //   }
-  // }
-
-  public get searchString(): string {
-    return this._searchString;
-  }
-  public set searchString(value: string) {
-    this.logbookItemDataService.searchString = value;
-    this._searchString = value;
-    this.searchStringSubject.next();
-  }
-
   _indexOrder(i: number) {
     if (this.isDescending) {
-      return this.logbookCount - i;
+      return this.feed.count() - i;
     }
     return i + 1;
   }
 
   ngOnDestroy() {
-    this.clearPendingSubsnippets();
     ++this.searchJumpRequest;
+    this.cancelIndex.next();
     this.destroyed = true;
 
     this.dialog.openDialogs
@@ -1015,14 +572,11 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.currentViewSubscription != null) {
       this.currentViewSubscription.unsubscribe();
     }
-    if (this.changeStreamSubscriptions.length > 0) {
-      this.changeStreamSubscriptions.forEach((sub) => sub.unsubscribe());
-    }
+
     if (this.dataService != null) {
       this.dataService.unsubscribe();
     }
 
-    console.log('unsubscribe: ', this.subscriptions.length);
     this.subscriptions.forEach((element) => {
       element.unsubscribe();
     });

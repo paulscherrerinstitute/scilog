@@ -1,123 +1,119 @@
-import { Injectable } from '@angular/core';
+import { paginatedResource } from './paginated-resource';
+import { Basesnippets } from '@model/basesnippets';
+import { Injectable, OnDestroy } from '@angular/core';
 import { IDatasource, Datasource, SizeStrategy } from 'ngx-ui-scroll';
 import { WidgetItemConfig } from '@model/config';
-import { Subject, filter, firstValueFrom, map, race, takeUntil, timer } from 'rxjs';
+import { Observable, Subject, filter, firstValueFrom, takeUntil, timer } from 'rxjs';
 
 const LIST_START_WAIT_MS = 2000;
+
+interface InitialPosition {
+  index: number;
+  count?: number;
+}
 
 type Announced = { id?: string; subsnippets?: { id?: string }[] };
 
 @Injectable()
-export class ScrollBaseService {
+export class ScrollBaseService implements OnDestroy {
   datasource: IDatasource = null;
   startIndex = 0;
   config: WidgetItemConfig = null;
-  isLoaded = false;
-  private startKnown: Promise<void> = Promise.resolve();
-  private letPagesGo: () => void = () => {};
+  private readonly ranges = paginatedResource((index, count) =>
+    this.loadRange(index, count, this.config),
+  );
+  readonly pageError = this.ranges.error;
+  get isLoaded(): boolean {
+    return this.ranges.loaded();
+  }
+  private startKnown?: Promise<boolean>;
+  private letPagesGo?: (ready: boolean) => void;
   private runs = 0;
   private readonly superseded = new Subject<void>();
-  private resetIgnored = false;
   private shown: { config: WidgetItemConfig; startIndex: number } = null;
-  private pages = { givenUp: false };
+  private jumpingTo?: { index: number };
   private listVersion = 0;
 
-  constructor() {
-    this.getDataBuffer = this.isLoadedDecorator(this.getDataBuffer.bind(this));
-  }
-
-  /**
-   * Configure the datasource and initial scroll position for a view.
-   *
-   * Checks freshness before setup and after asynchronous reload and position
-   * calculation. A stale run returns without starting further work or publishing
-   * its calculated position. Requests already in flight are allowed to finish.
-   *
-   * @param config - Configuration used for datasource requests and positioning.
-   * @param isCurrent - Whether the owning view is still active and unchanged;
-   * callers must return false when it is superseded or destroyed. Defaults to true.
-   * @returns Resolves after initialization finishes or a freshness check stops it.
-   */
+  /** Position the viewport and return its placement snapshot unless superseded. */
   public async initialize(
     config: WidgetItemConfig,
     isCurrent: () => boolean = () => true,
-  ): Promise<void> {
+  ): Promise<InitialPosition | undefined> {
     if (!isCurrent()) return;
 
     const run = this.supersede();
+    const current = (): boolean => run === this.runs && isCurrent();
     this.config = config;
     this.setupDatasource();
-    this.letPagesGo();
     await this.datasource.adapter.reload();
 
-    if (!isCurrent()) return;
+    if (!current()) return;
 
-    const letPagesGo = this.holdPages();
+    this.startKnown = new Promise<boolean>((resolve) => (this.letPagesGo = resolve));
+    let position: InitialPosition;
     try {
-      const startIndex = await this.calculateStartIndex(config);
+      position = await this.initialPosition(config);
+      const { index: startIndex } = position;
 
-      if (!isCurrent()) return;
+      if (!current()) return;
 
       // ngx-ui-scroll ignores a reset until it has started.
-      if (startIndex !== this.startIndex) await this.listStarted();
+      if (startIndex !== this.startIndex) await this.waitForStart(LIST_START_WAIT_MS);
 
-      if (!isCurrent()) return;
+      if (!current()) return;
 
       this.startIndex = startIndex;
-      this.setupDatasource();
-      if (this.resetIgnored)
-        this.placeOnceStarted(run, isCurrent).catch((error) =>
+      if (!this.setupDatasource())
+        this.placeOnceStarted(current).catch((error) =>
           console.error('Failed to place the list once it started', error),
         );
     } finally {
-      letPagesGo();
+      // A cancelled count must not start a queued page read during navigation.
+      if (run === this.runs) this.releasePages(!!position && isCurrent());
     }
     await this.datasource.adapter.reload();
+    if (current()) return position;
   }
 
   private supersede(): number {
+    this.jumpingTo = undefined;
+    this.ranges.reset();
+    this.releasePages(false);
     this.superseded.next();
     return ++this.runs;
   }
 
-  private listStarted(): Promise<unknown> {
-    const adapter = this.datasource?.adapter;
-    if (!adapter || adapter.init || !adapter.init$) return Promise.resolve();
-    const running = adapter.init$.pipe(filter((started) => started));
-    return firstValueFrom(race(running, timer(LIST_START_WAIT_MS)), { defaultValue: undefined });
+  private waitForStart(limit?: number): Promise<boolean> {
+    const adapter = this.datasource.adapter;
+    if (adapter.init) return Promise.resolve(true);
+    if (!adapter.init$) return Promise.resolve(false);
+    const started = adapter.init$.pipe(filter(Boolean), takeUntil(this.superseded));
+    return firstValueFrom(limit === undefined ? started : started.pipe(takeUntil(timer(limit))), {
+      defaultValue: false,
+    });
   }
 
-  private async placeOnceStarted(run: number, isCurrent: () => boolean) {
-    const started = await firstValueFrom(
-      this.datasource.adapter.init$.pipe(
-        filter((started) => started),
-        map(() => true),
-        takeUntil(this.superseded),
-      ),
-      { defaultValue: false },
-    );
-    if (!started || run !== this.runs || !isCurrent()) return;
+  private async placeOnceStarted(current: () => boolean): Promise<void> {
+    if (!(await this.waitForStart()) || !current()) return;
     this.setupDatasource();
     await this.datasource.adapter.reload();
   }
 
-  private holdPages(): () => void {
-    let letPagesGo: () => void;
-    this.startKnown = new Promise<void>((resolve) => (letPagesGo = resolve));
-    this.letPagesGo = letPagesGo;
-    return letPagesGo;
+  private releasePages(ready: boolean): void {
+    this.letPagesGo?.(ready);
+    this.startKnown = undefined;
+    this.letPagesGo = undefined;
   }
 
   protected readonly preserveItemSizesOnJump: boolean = false;
 
-  protected setupDatasource() {
-    const config: WidgetItemConfig = this.config;
-    const pages = { givenUp: false };
+  /** False when the adapter has not started and still needs the requested position. */
+  private setupDatasource(): boolean {
+    const wanted = { config: this.config, startIndex: this.startIndex };
     const datasource = new Datasource({
       get: async (index: number, count: number) => {
-        await this.startKnown;
-        if (pages.givenUp) return [];
-        return this.getDataBuffer(index, count, config);
+        if ((await this.startKnown) === false || this.shown !== wanted) return [];
+        return this.ranges.read(index, count);
       },
       settings: {
         minIndex: 0,
@@ -129,49 +125,37 @@ export class ScrollBaseService {
       devSettings: { cacheOnReload: this.preserveItemSizesOnJump },
     });
     ++this.listVersion;
-    const wanted = { config, startIndex: this.startIndex };
-    this.resetIgnored = false;
     if (this.datasource) {
       const asked = this.datasource.get;
       this.datasource.adapter.reset(datasource);
       if (this.datasource.get === asked) {
-        this.resetIgnored =
-          this.shown?.config !== wanted.config || this.shown?.startIndex !== wanted.startIndex;
-        return;
+        return this.shown?.config === wanted.config && this.shown?.startIndex === wanted.startIndex;
       }
-      this.pages.givenUp = true;
+      this.ranges.reset();
     } else {
       this.datasource = datasource;
     }
-    this.pages = pages;
     this.shown = wanted;
+    return true;
   }
 
-  protected async calculateStartIndex(_config: WidgetItemConfig): Promise<number> {
-    return 0;
+  protected async initialPosition(_config: WidgetItemConfig): Promise<InitialPosition> {
+    return { index: 0 };
   }
 
-  getDataBuffer(index: number, count: number, config: any) {
-    throw new Error('Abstract method needs to be implemented in derived class.');
+  protected loadRange(
+    index: number,
+    count: number,
+    config: WidgetItemConfig,
+  ): Observable<Basesnippets[]> {
+    throw new Error('Provide a page loader for this viewport');
   }
 
-  isLoadedDecorator(func: Function) {
-    const decorated = async (index: number, count: number, config: any) => {
-      this.isLoaded = false;
-      let data;
-      try {
-        data = await func(index, count, config);
-      } catch (error) {
-        console.error(
-          'Failed to load scroll data',
-          error instanceof Error ? error.stack : (error?.message ?? String(error)),
-        );
-      } finally {
-        this.isLoaded = true;
-        return data;
-      }
-    };
-    return decorated;
+  ngOnDestroy(): void {
+    ++this.listVersion;
+    this.shown = null;
+    this.supersede();
+    this.superseded.complete();
   }
 
   async updateViewportEstimate() {
@@ -179,70 +163,61 @@ export class ScrollBaseService {
     this.datasource.adapter.check();
   }
 
-  remove(id: string) {
-    this.datasource.adapter.remove({ predicate: ({ data }) => (data as { id: string }).id === id });
-  }
-
-  reset() {
+  /** Abandon the current query and reset its viewport. */
+  reset(): void {
     if (this.datasource != null) {
-      this.isLoaded = false;
       ++this.listVersion;
       this.supersede();
       this.datasource.adapter.reset();
     }
   }
 
-  async appendToEOF(content: any) {
-    let resArray: any = [];
-    resArray.push(content);
-    const version = this.listVersion;
-    await this.datasource.adapter.relax();
-    if (!(await this.stillMissing(content, version))) return;
-    await this.datasource.adapter.append({ items: resArray, eof: true });
+  /** Append a live entry only if pagination has not already included it. */
+  async appendToEOF(content: Announced): Promise<void> {
+    if (await this.stillMissing(content))
+      await this.datasource.adapter.append({ items: [content], eof: true });
   }
 
-  async prependToBOF(content: any) {
-    let resArray: any = [];
-    resArray.push(content);
-    console.log(resArray);
-    const version = this.listVersion;
-    await this.datasource.adapter.relax();
-    if (!(await this.stillMissing(content, version))) return;
-    await this.datasource.adapter.prepend({ items: resArray, bof: true });
+  /** Prepend a live entry to a descending feed. */
+  async prependToBOF(content: Announced): Promise<void> {
+    if (await this.stillMissing(content))
+      await this.datasource.adapter.prepend({ items: [content], bof: true, increase: true });
   }
 
-  private async stillMissing(content: Announced, version: number): Promise<boolean> {
+  private async stillMissing(content: Announced): Promise<boolean> {
+    const version = this.listVersion;
+    const adapter = this.datasource.adapter;
+    await adapter.relax();
     if (version !== this.listVersion) return false;
-    const held = await this.holds(content);
-    return !held && version === this.listVersion;
-  }
-
-  private async holds(content: Announced): Promise<boolean> {
-    const id = content?.id;
-    if (!id) return false;
-    let held = false;
-    await this.datasource.adapter.fix({
+    if (!content.id) return true;
+    let held: Announced | undefined;
+    await adapter.fix({
       updater: ({ data }) => {
-        const item = data as Announced;
-        if (item?.id !== id) return;
-        held = true;
-        // Replies that arrived before their entry travel with the announcement only.
-        const replies = (content.subsnippets ?? []).filter(
-          (reply) => !item.subsnippets?.some(({ id }) => id === reply.id),
-        );
-        if (replies.length) item.subsnippets = [...(item.subsnippets ?? []), ...replies];
+        if ((data as Announced)?.id === content.id) held = data as Announced;
       },
     });
-    return held;
+    if (version !== this.listVersion) return false;
+    if (!held) return true;
+    const children = held.subsnippets ?? [];
+    const replies = (content.subsnippets ?? []).filter(
+      (reply) => !children.some((child) => child.id === reply.id),
+    );
+    if (replies.length)
+      await adapter.replace({
+        predicate: ({ data }) => (data as Announced).id === content.id,
+        items: [{ ...held, subsnippets: [...children, ...replies] }],
+      });
+    return false;
   }
 
-  async relax() {
-    await this.datasource.adapter.relax();
-  }
-
-  async reload() {
+  /** Retry the active window after invalidation or a failed read. */
+  async reload(): Promise<void> {
+    this.ranges.reset();
     ++this.listVersion;
-    await this.datasource.adapter.reload();
+    const adapter = this.datasource.adapter;
+    // Until a jump settles, firstVisible can still describe the previous page.
+    const index = this.jumpingTo?.index ?? adapter.firstVisible?.$index;
+    await adapter.reload(Number.isFinite(index) && index >= 0 ? index : undefined);
   }
 
   get isBOF() {
@@ -252,17 +227,23 @@ export class ScrollBaseService {
   get isEOF() {
     return this.datasource.adapter.eof;
   }
-  async goToSnippetIndex(index: number, _cb_after_relax: (...args: any[]) => void = () => {}) {
-    // jump to index in viewport, starting with index 0
-    this.startIndex = index;
-    if (this.preserveItemSizesOnJump) {
-      ++this.listVersion;
-      await this.datasource.adapter.reload(index);
-    } else {
-      this.setupDatasource();
-      await this.datasource.adapter.reload();
+  /** Move to a zero-based index and wait for the viewport to settle. */
+  async goToSnippetIndex(index: number): Promise<void> {
+    const jump = { index };
+    this.jumpingTo = jump;
+    try {
+      this.ranges.reset();
+      this.startIndex = index;
+      if (this.preserveItemSizesOnJump) {
+        ++this.listVersion;
+        await this.datasource.adapter.reload(index);
+      } else {
+        this.setupDatasource();
+        await this.datasource.adapter.reload();
+      }
+      await this.datasource.adapter.relax();
+    } finally {
+      if (this.jumpingTo === jump) this.jumpingTo = undefined;
     }
-    await this.datasource.adapter.relax();
-    _cb_after_relax(this.startIndex + 1, ...arguments);
   }
 }

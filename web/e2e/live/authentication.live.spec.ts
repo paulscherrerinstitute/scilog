@@ -49,6 +49,7 @@ test('real login, invalid credentials, protected deep link and logbook creation'
 
 const pendingReads = [
   { name: 'tasks and tags', waitForFeed: true, requests: ['**/tasks?*', '**/basesnippets/?*'] },
+  { name: 'feed count', waitForFeed: false, requests: ['**/basesnippets/count?*'] },
 ];
 
 for (const { name, requests, waitForFeed } of pendingReads) {

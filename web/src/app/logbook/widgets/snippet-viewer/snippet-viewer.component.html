@@ -1,5 +1,5 @@
 <div class="pinned">
-  @for (snippet of snippetData; track snippet) {
+  @for (snippet of rows(); track snippet) {
     <app-snippet
       [snippet]="snippet"
       [updatedAt]="snippet.updatedAt"
