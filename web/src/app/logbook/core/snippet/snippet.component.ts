@@ -1,33 +1,31 @@
+import { firstValueFrom } from 'rxjs';
 import {
   Component,
-  OnInit,
+  input,
+  computed,
   OnChanges,
   Input,
-  ElementRef,
-  ViewChild,
+  signal,
+  DestroyRef,
+  inject,
   Output,
   EventEmitter,
-  ChangeDetectorRef,
-  SimpleChange,
   SimpleChanges,
-  AfterContentInit,
-  AfterViewChecked,
   OnDestroy,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { LogbookFeed } from '../logbook-feed';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
-import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
+import { MatDialog } from '@angular/material/dialog';
 import { AddContentComponent } from '../add-content/add-content.component';
-import { Paragraphs, LinkType } from '@model/paragraphs';
-import { BehaviorSubject, Subscription, firstValueFrom } from 'rxjs';
+import { LinkType } from '@model/paragraphs';
 import { SnippetContentComponent } from './snippet-content/snippet-content.component';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { SnippetDashboardNameComponent } from './snippet-dashboard-name/snippet-dashboard-name.component';
 import { SnippetInfoComponent } from './snippet-info/snippet-info.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { WidgetItemConfig } from '@model/config';
-import { Edits, latestEdit } from 'src/app/core/model/edits';
-import { Basesnippets } from 'src/app/core/model/basesnippets';
+import { Edits, latestEdit } from '@model/edits';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -55,14 +53,15 @@ import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
     SnippetContentComponent,
   ],
 })
-export class SnippetComponent
-  implements OnChanges, OnInit, AfterContentInit, AfterViewChecked, OnDestroy
-{
-  @Input()
-  snippet: ChangeStreamNotification;
+export class SnippetComponent implements OnChanges, OnDestroy {
+  private readonly feed = inject(LogbookFeed, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
 
-  @Input()
-  updatedAt: string;
+  /** Immutable entry snapshot, including comments, quotes and edit locks. */
+  readonly entry = input.required<ChangeStreamNotification>();
+  get snippet(): ChangeStreamNotification {
+    return this.entry();
+  }
 
   @Input()
   index: number;
@@ -95,41 +94,30 @@ export class SnippetComponent
   @Output()
   selected = new EventEmitter<ChangeStreamNotification>();
 
-  @Output()
-  isLoading = new EventEmitter<boolean>();
-
-  isSelected = false;
-  highlightState = 'default';
-  styleClass = 'snippet';
   isHighlighted = false;
+  readonly highlighted = signal(false);
+  private highlightTimer: ReturnType<typeof setTimeout>;
+  readonly styleClass = computed(() => {
+    const entry = this.entry();
+    if (entry.linkType === LinkType.COMMENT) return 'snippetComment';
+    if (!entry.isMessage) return 'snippet';
+    return entry.updatedBy === this.userPreferences.userInfo.email ? 'messages' : 'messagesReply';
+  });
   content: string;
-  imageToShow: string | ArrayBuffer;
-  showImage: boolean;
 
-  timerId = null;
-  _enableEdit = { update: false, delete: false };
-  snippetIsAccessedByAnotherUser = false;
-  editingBy = '';
+  protected readonly activeEdit = signal<Edits | null>(null);
+  protected permissions = { update: false, delete: false };
+  private editTimer: ReturnType<typeof setTimeout>;
 
-  enableComments = true;
-  showEditButtons = true;
-  showInfoButton = true;
-  renderedHeight: number = 0;
-  _hideMetadata: boolean = false;
+  readonly enableComments = computed(
+    () => !this.entry().isMessage && this.entry().linkType !== LinkType.COMMENT,
+  );
+  readonly showEditButtons = computed(() => !this.entry().isMessage);
 
-  figures: any;
-  subscriptions: Subscription[] = [];
-  _timeoutMilliseconds = 300000;
-
-  @ViewChild('snippetContainer', { read: ElementRef }) snippetContainerRef: ElementRef;
-  @ViewChild('snippetContent') snippetContentRef: SnippetContentComponent;
-
-  _subsnippets: BehaviorSubject<Basesnippets[]>;
-
-  authorName = '';
-  authorDomain = '';
-  authorInitials = '';
-  authorTone = 1;
+  readonly authorName = computed(() => localPart(this.entry().createdBy));
+  readonly authorDomain = computed(() => domainPart(this.entry().createdBy));
+  readonly authorInitials = computed(() => initialsOf(this.entry().createdBy));
+  readonly authorTone = computed(() => toneOf(this.entry().createdBy));
   private _when = { key: '', clock: '', day: '', full: '' };
 
   constructor(
@@ -139,56 +127,36 @@ export class SnippetComponent
     protected isActionAllowed: IsAllowedService,
   ) {}
 
-  ngOnChanges(): void {
-    if (this._subsnippets) this.subsnippets = this.snippet?.subsnippets;
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes.entry) return;
+    this.refreshPermissions();
+    const previous: ChangeStreamNotification | undefined = changes.entry.previousValue;
+    const entry = this.entry();
+    const lock = latestEdit(entry.subsnippets);
+    if (previous?.id === entry.id && previous && lock === latestEdit(previous.subsnippets)) return;
+
+    clearTimeout(this.editTimer);
+    this.activeEdit.set(null);
+    if (!lock || lock.toDelete) return;
+    const remaining = Date.parse(lock.createdAt) + 300_000 - Date.now();
+    if (!(remaining > 0)) return;
+    this.activeEdit.set(lock);
+    this.editTimer = setTimeout(() => {
+      this.activeEdit.set(null);
+      this.refreshPermissions();
+    }, remaining);
   }
 
-  ngOnInit(): void {
-    this.authorName = localPart(this.snippet.createdBy);
-    this.authorDomain = domainPart(this.snippet.createdBy);
-    this.authorInitials = initialsOf(this.snippet.createdBy);
-    this.authorTone = toneOf(this.snippet.createdBy);
-    if (this.snippet.isMessage) {
-      this.enableComments = false;
-      this.showEditButtons = false;
-
-      if (this.snippet.updatedBy != this.userPreferences.userInfo.email) {
-        this.styleClass = 'messagesReply'; // just for testing
-      } else {
-        this.styleClass = 'messages';
-      }
-    }
-    if (this.snippet.linkType == LinkType.COMMENT) {
-      this.styleClass = 'snippetComment';
-      this.enableComments = false;
-    }
-    // console.log(this.snippet);
-
-    if (!this.config.view.hideMetadata) {
-      if (typeof this.snippet?.tags == 'undefined' || this.snippet.tags.length == 0) {
-        this._hideMetadata = true;
-      } else {
-        this._hideMetadata = false;
-      }
-    } else {
-      this._hideMetadata = true;
-    }
-    // enable edit for snippet
-    this.isActionAllowed.snippet = this.snippet;
-    this.enableEdit = true;
-    this._subsnippets = new BehaviorSubject(this.snippet.subsnippets);
+  protected refreshPermissions(): void {
+    this.isActionAllowed.snippet = this.entry();
+    this.isActionAllowed.tooltips = {};
+    this.permissions = {
+      update: this.isActionAllowed.canUpdate(),
+      delete: this.isActionAllowed.canDelete(),
+    };
   }
 
-  @Input()
-  set subsnippets(subsnippets: Basesnippets[]) {
-    this._subsnippets?.next(subsnippets ?? []);
-  }
-
-  get subsnippets() {
-    return this._subsnippets.value;
-  }
-
-  get when() {
+  get when(): { clock: string; day: string; full: string } {
     const key = `${this.snippet?.createdAt}|${new Date().toDateString()}`;
     if (this._when.key !== key) {
       this._when = {
@@ -204,238 +172,116 @@ export class SnippetComponent
   // The API sets `createdAt` and `updatedAt` with two separate clock reads,
   // so a new entry can have two different times. The web app sends
   // `id_session` only when it saves an edited entry, so check that too.
-  get isEdited() {
+  get isEdited(): boolean {
     return this.snippet?.updatedAt !== this.snippet?.createdAt && !!this.snippet?.id_session;
   }
 
-  // The entries this entry replies to, shown before its text.
-  get quotes() {
-    return this.snippet?.subsnippets?.filter((child) => child.linkType === LinkType.QUOTE) ?? [];
-  }
+  readonly quotes = computed(
+    () => this.entry().subsnippets?.filter((child) => child.linkType === LinkType.QUOTE) ?? [],
+  );
 
-  // An entry's children are quotes, comments and 'edit' locks. Keep every
-  // paragraph that isn't a quote, not only `LinkType.COMMENT`: the API
-  // stores a child without a `linkType` as `LinkType.PARAGRAPH`.
-  get comments() {
-    return (
-      this.snippet?.subsnippets?.filter(
-        (snippet) => snippet.linkType !== LinkType.QUOTE && snippet.snippetType === 'paragraph',
-      ) ?? []
-    );
-  }
-
-  ngAfterContentInit() {
-    this._subsnippets.subscribe(() => {
-      this.setLocked();
-    });
-  }
-
-  public get enableEdit(): any {
-    return this._enableEdit;
-  }
-
-  public set enableEdit(v: boolean) {
-    this._enableEdit.update = this.isActionAllowed.canUpdate() && v;
-    this._enableEdit.delete = this.isActionAllowed.canDelete() && v;
-  }
-
-  ngAfterViewChecked(): void {
-    //Called after every check of the component's view. Applies to components only.
-    //Add 'implements AfterViewChecked' to the class.
-    if (this.snippetContainerRef.nativeElement.offsetHeight != this.renderedHeight) {
-      this.renderedHeight = this.snippetContainerRef.nativeElement.offsetHeight;
-    }
-  }
+  // Older comments may use the default paragraph link type.
+  readonly comments = computed(
+    () =>
+      this.entry().subsnippets?.filter(
+        (child) => child.linkType !== LinkType.QUOTE && child.snippetType === 'paragraph',
+      ) ?? [],
+  );
 
   highlightSnippetBorder(): void {
-    this.highlightState = 'highlight';
-    setTimeout(() => {
-      this.highlightState = 'default';
-    }, 1000);
+    clearTimeout(this.highlightTimer);
+    this.highlighted.set(true);
+    this.highlightTimer = setTimeout(() => this.highlighted.set(false), 1000);
   }
 
-  updateContent() {
-    this.snippetContentRef.prepareContent();
-    if (!this.config.view.hideMetadata) {
-      if (typeof this.snippet?.tags == 'undefined' || this.snippet.tags.length == 0) {
-        this._hideMetadata = true;
-      } else {
-        this._hideMetadata = false;
-      }
-    } else {
-      this._hideMetadata = true;
-    }
-    // console.log(this.content)
+  editSnippet(): void {
+    this.openEditor(this.entry(), this.content);
   }
 
-  updateHtmlContent(content: string) {
-    this.content = content;
-    // this.snippetContainerRef.nativeElement.
-  }
-
-  editSnippet() {
-    const dialogConfig = new MatDialogConfig();
-    dialogConfig.autoFocus = true;
-    dialogConfig.data = {
-      snippet: this.snippet,
-      content: this.content,
-      defaultTags: this.snippet.tags,
-      config: this.config,
-      originId: this.originId,
-      referenceEntry: {
-        ownerGroup: this.snippet.ownerGroup,
-        accessGroups: this.snippet.accessGroups,
-        isPrivate: this.snippet.isPrivate,
-      },
-    };
-    this.dialog.open(AddContentComponent, dialogConfig);
-  }
-
-  selectSnippet($event) {
-    // console.log($event);
+  selectSnippet(): void {
     this.selected.emit(this.snippet);
-    // this.isSelected = !this.isSelected;
   }
 
-  async deleteSnippet() {
+  async deleteSnippet(): Promise<void> {
+    const id = this.entry().id;
     const confirmed = await confirmWith(this.dialog, {
       title: 'Delete this entry?',
       message: 'It disappears from the logbook for everyone. This cannot be undone.',
       confirmLabel: 'Delete entry',
       danger: true,
     });
-    if (confirmed) this.logbookItemDataService.deleteLogbookItem(this.snippet.id);
+    if (confirmed) this.logbookItemDataService.deleteLogbookItem(id);
   }
 
-  lockEditUntilTimeout(editingBy: string, timeOut?: number) {
-    this.editingBy = editingBy;
-    this.lockEdit();
-    this.setEditTimeout(timeOut ?? this._timeoutMilliseconds);
+  addComment(): void {
+    const parentId = this.linkType === LinkType.COMMENT ? this.snippet.parentId : this.snippet.id;
+    this.openEditor({ parentId, linkType: LinkType.COMMENT });
   }
 
-  setEditTimeout(timeOut: number) {
-    this.timerId = setTimeout(async () => {
-      await this.releaseLock();
-    }, timeOut);
+  setDashboardName(): void {
+    this.dialog.open(SnippetDashboardNameComponent, { autoFocus: true, data: this.entry() });
   }
 
-  async releaseLock() {
-    this.enableEdit = true;
-    this.snippetIsAccessedByAnotherUser = false;
-  }
-
-  lockEdit() {
-    clearTimeout(this.timerId);
-    this.snippetIsAccessedByAnotherUser = true;
-    this.enableEdit = false;
-  }
-
-  addComment() {
-    const dialogConfig = new MatDialogConfig();
-    dialogConfig.autoFocus = true;
-
-    let parentId = this.snippet.id;
-    if (this.linkType == LinkType.COMMENT) {
-      parentId = this.snippet.parentId;
-    }
-    let snippet: Paragraphs = {
-      parentId: parentId,
-      linkType: LinkType.COMMENT,
-    };
-    dialogConfig.data = {
-      snippet: snippet,
-      defaultTags: this.snippet.tags,
-      config: this.config,
-      originId: this.originId,
-      referenceEntry: {
-        ownerGroup: this.snippet.ownerGroup,
-        accessGroups: this.snippet.accessGroups,
-        isPrivate: this.snippet.isPrivate,
-      },
-    };
-    this.openAddContentComponent(dialogConfig);
-  }
-
-  setDashboardName() {
-    const dialogConfig = new MatDialogConfig();
-    dialogConfig.autoFocus = true;
-
-    dialogConfig.data = this.snippet;
-    const dialogRef = this.dialog.open(SnippetDashboardNameComponent, dialogConfig);
-    // this.subscriptions.push(dialogRef.afterClosed().subscribe(result => {
-    //   console.log(`Dialog result: ${result}`);
-    // }));
-  }
-
-  async addCitation() {
-    const dialogConfig = new MatDialogConfig();
-    dialogConfig.autoFocus = true;
-
-    let parentId = this.snippet.parentId;
-    if (this.snippet.linkType == LinkType.COMMENT) {
-      let parent_snippet = await firstValueFrom(
-        this.logbookItemDataService.getBasesnippet$(this.snippet.parentId),
+  async addCitation(): Promise<void> {
+    const entry = this.entry();
+    let source = entry;
+    let parentId = entry.parentId;
+    if (entry.linkType === LinkType.COMMENT) {
+      const current = this.feed?.captureVisit();
+      const parent = await firstValueFrom(
+        this.logbookItemDataService.getBasesnippet$(entry.parentId),
       );
-      parentId = parent_snippet.parentId;
+      // Virtual scrolling can remount an entire thread after a sibling or lock changes.
+      if (this.destroyRef.destroyed) {
+        if (!current?.()) return;
+        source = await this.feed.bufferedComment(entry);
+      } else {
+        source = this.entry();
+      }
+      if (
+        (current && !current()) ||
+        !source ||
+        source.deleted ||
+        source.id !== entry.id ||
+        source.parentId !== entry.parentId ||
+        source.linkType !== LinkType.COMMENT
+      )
+        return;
+      parentId = parent.parentId;
     }
 
-    let snippet: Paragraphs = {
-      parentId: parentId,
-      linkType: LinkType.QUOTE,
-      subsnippets: [this.snippet],
-    };
-    dialogConfig.data = {
-      snippet: snippet,
-      defaultTags: this.snippet.tags,
-      config: this.config,
-      originId: this.originId,
-      referenceEntry: {
-        ownerGroup: this.snippet.ownerGroup,
-        accessGroups: this.snippet.accessGroups,
-        isPrivate: this.snippet.isPrivate,
+    this.openEditor(
+      { parentId, linkType: LinkType.QUOTE, subsnippets: [source] },
+      undefined,
+      source,
+    );
+  }
+
+  private openEditor(
+    snippet: ChangeStreamNotification,
+    content?: string,
+    reference = this.entry(),
+  ): void {
+    const { tags, ownerGroup, accessGroups, isPrivate } = reference;
+    this.dialog.open(AddContentComponent, {
+      autoFocus: true,
+      data: {
+        snippet,
+        content,
+        defaultTags: tags,
+        config: this.config,
+        originId: this.originId,
+        referenceEntry: { ownerGroup, accessGroups, isPrivate },
       },
-    };
-    this.openAddContentComponent(dialogConfig);
+    });
   }
 
-  openAddContentComponent(dialogConfig: MatDialogConfig) {
-    this.dialog.open(AddContentComponent, dialogConfig);
-  }
-
-  setElementLoading($event) {
-    this.isLoading.emit($event);
-  }
-
-  showInfo() {
-    const dialogConfig = new MatDialogConfig();
-    dialogConfig.autoFocus = true;
-
-    dialogConfig.data = this.snippet;
-    const dialogRef = this.dialog.open(SnippetInfoComponent, dialogConfig);
-  }
-
-  getLastEditedSnippet(subSnippets: Edits[]) {
-    return latestEdit(subSnippets);
-  }
-
-  setLocked() {
-    const lastEdited = this.getLastEditedSnippet(this.subsnippets);
-    if (!lastEdited) {
-      clearTimeout(this.timerId);
-      this.enableEdit = true;
-      this.snippetIsAccessedByAnotherUser = false;
-      return;
-    }
-    const timeFromLock = new Date().getTime() - Date.parse(lastEdited.createdAt);
-    if (!lastEdited.toDelete && timeFromLock < this._timeoutMilliseconds) {
-      this.lockEditUntilTimeout(lastEdited.updatedBy, this._timeoutMilliseconds - timeFromLock);
-      return;
-    }
-    this.releaseLock();
+  showInfo(): void {
+    this.dialog.open(SnippetInfoComponent, { autoFocus: true, data: this.entry() });
   }
 
   ngOnDestroy(): void {
-    clearTimeout(this.timerId);
-    this.subscriptions.forEach((subscription) => subscription.unsubscribe());
+    clearTimeout(this.highlightTimer);
+    clearTimeout(this.editTimer);
   }
 }

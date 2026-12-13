@@ -26,7 +26,7 @@ import { MatButton } from '@angular/material/button';
   ],
 })
 export class SnippetInfoComponent {
-  snippet: Basesnippets;
+  readonly snippet: Basesnippets;
 
   infoFieldsGeneral = ['id', 'dashboardName'];
   infoFieldsPermissions = ['ownerGroup', 'accessGroups'];
@@ -41,7 +41,7 @@ export class SnippetInfoComponent {
     this.snippet = data;
   }
 
-  closeInfo() {
+  closeInfo(): void {
     this.dialogRef.close();
   }
 }

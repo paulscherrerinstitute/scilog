@@ -47,6 +47,13 @@ export class LogbookFeed implements OnDestroy {
     return () => generation === this.generation && this.config === config;
   }
 
+  async bufferedComment(entry: Basesnippets): Promise<Basesnippets | undefined> {
+    const rows = await this.scroll.bufferedRows();
+    return rows
+      .find((row) => row.id === entry.parentId)
+      ?.subsnippets?.find((child) => child.id === entry.id);
+  }
+
   /** Bind the viewport before registering live changes for this visit. */
   async initialize(config: WidgetItemConfig): Promise<void> {
     this.reset(config);
@@ -378,12 +385,28 @@ export class LogbookFeed implements OnDestroy {
 
 // REST adds a derived ACL summary. Compare the underlying permissions and locks from both transports.
 function sameBuffer(rows: Basesnippets[], fresh: Basesnippets[]): boolean {
-  const comparable = (row: Basesnippets): Basesnippets & { calculatedACLs?: string } => ({
+  const content = (row: Basesnippets): Basesnippets & { calculatedACLs?: string } => ({
     ...row,
     calculatedACLs: undefined,
-    subsnippets: row.subsnippets?.map(comparable) ?? [],
+    subsnippets: undefined,
   });
-  return isEqual(rows.map(comparable), fresh.map(comparable));
+  const children = (row: Basesnippets): Basesnippets[] =>
+    (row.subsnippets ?? []).filter((child) => child.snippetType !== 'edit');
+  return (
+    rows.length === fresh.length &&
+    rows.every((row, index) => {
+      const snapshot = fresh[index];
+      if (!isEqual(content(row), content(snapshot))) return false;
+      const local = latestEdit(row.subsnippets);
+      const remote = latestEdit(snapshot.subsnippets);
+      // A buffered release can outlive server cleanup. A newer release in REST
+      // must reach the buffer before it can reject a delayed heartbeat.
+      const keepRelease = local?.toDelete && (!remote || latestEdit([local, remote]) === local);
+      if (!keepRelease && !isEqual(local && content(local), remote && content(remote)))
+        return false;
+      return sameBuffer(children(row), children(snapshot));
+    })
+  );
 }
 
 type FeedFilter = WidgetItemConfig['filter'];

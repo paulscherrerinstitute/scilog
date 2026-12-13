@@ -1,3 +1,4 @@
+import { Basesnippets } from '@model/basesnippets';
 import { deferred } from 'src/testing/deferred';
 import type { SnippetComponent } from '../../core/snippet/snippet.component';
 import type { MockInstance } from 'vitest';
@@ -1575,6 +1576,54 @@ describe('LogbookItemComponent', () => {
       toDelete: notificationMock.toDelete,
       linkType: notificationMock.linkType,
     });
+  });
+
+  it.each(['entry', 'comment'])('refreshes a missed %s release on reconnect', async (id) => {
+    const { reload, page } = prepareJoin();
+    const release = { id: 'release', snippetType: 'edit', toDelete: true, createdAt: '2026-01-03' };
+    const rows = (markers: Basesnippets[]) => [
+      {
+        id: 'entry',
+        subsnippets: id === 'entry' ? markers : [{ id: 'comment', subsnippets: markers }],
+      },
+    ];
+    const buffer = vi.mocked(component.logbookScrollService.bufferedRows);
+    page.mockReturnValue(of(rows([release])));
+    buffer.mockResolvedValue(rows([]));
+    await component.feed.apply({ operationType: 'join' });
+    expect(reload).toHaveBeenCalledOnce();
+    buffer.mockResolvedValue(rows([{ ...release, id: 'older', createdAt: '2026-01-01' }]));
+    await component.feed.apply({ operationType: 'join' });
+    expect(reload).toHaveBeenCalledTimes(2);
+    buffer.mockResolvedValue(rows([release]));
+    await component.feed.apply({ operationType: 'join' });
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the menu mounted when REST enriches the active heartbeat', async () => {
+    const { reload, page } = prepareJoin();
+    const lock = { id: 'edit', snippetType: 'edit', createdAt: '2026-01-01' };
+    vi.mocked(component.logbookScrollService.bufferedRows).mockResolvedValue([
+      { id: 'entry', subsnippets: [lock] },
+    ]);
+    const enriched = { ...lock, calculatedACLs: 'U', subsnippets: [] };
+    page.mockReturnValue(of([{ id: 'entry', subsnippets: [enriched] }]));
+    await component.feed.apply({ operationType: 'join' });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('ignores a cleaned-up release on rejoin but reloads for a new active editor', async () => {
+    const { reload, page } = prepareJoin();
+    const release = { id: 'release', snippetType: 'edit', toDelete: true, createdAt: '2026-01-03' };
+    vi.mocked(component.logbookScrollService.bufferedRows).mockResolvedValue([
+      { id: 'entry', subsnippets: [release] },
+    ]);
+    await component.feed.apply({ operationType: 'join' });
+    expect(reload).not.toHaveBeenCalled();
+    const active = { id: 'new', snippetType: 'edit', createdAt: '2026-01-04' };
+    page.mockReturnValue(of([{ id: 'entry', subsnippets: [active] }]));
+    await component.feed.apply({ operationType: 'join' });
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it.each(['parent', 'child'])(

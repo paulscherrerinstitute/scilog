@@ -1,4 +1,4 @@
-<mat-table [dataSource]="snippets">
+<mat-table [dataSource]="snippets()">
   <ng-container matColumnDef="index">
     <mat-header-cell *matHeaderCellDef> Id </mat-header-cell>
     <mat-cell *matCellDef="let element; let i = index">{{ i }}</mat-cell>

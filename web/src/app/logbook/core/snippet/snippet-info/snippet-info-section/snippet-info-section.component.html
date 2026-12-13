@@ -1,5 +1,5 @@
 <dl class="facts">
-  @for (info of infoSnippets; track info) {
+  @for (info of infoSnippets(); track info) {
     <div class="facts__row">
       <dt>{{ labelFor(info) }}</dt>
       <dd [class.sl-id]="isCode(info)" [class.is-empty]="!valueOf(info)">
@@ -10,10 +10,10 @@
             class="facts__copy"
             [cdkCopyToClipboard]="valueOf(info)"
             (cdkCopyToClipboardCopied)="markCopied($event)"
-            [matTooltip]="copied ? 'Copied' : 'Copy the ID'"
-            [attr.aria-label]="copied ? 'ID copied' : 'Copy the ID'"
+            [matTooltip]="copied() ? 'Copied' : 'Copy the ID'"
+            [attr.aria-label]="copied() ? 'ID copied' : 'Copy the ID'"
           >
-            <mat-icon>{{ copied ? 'check' : 'content_copy' }}</mat-icon>
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
           </button>
         }
       </dd>

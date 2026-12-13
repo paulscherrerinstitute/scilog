@@ -2,12 +2,7 @@
   <div class="messages-container">
     @for (snippet of array; track snippet; let i = $index) {
       <div>
-        <app-snippet
-          [snippet]="snippet"
-          [isLogbook]="false"
-          [updatedAt]="snippet.updatedAt"
-          [index]="i + 1"
-        ></app-snippet>
+        <app-snippet [entry]="snippet" [isLogbook]="false" [index]="i + 1"></app-snippet>
       </div>
     }
   </div>

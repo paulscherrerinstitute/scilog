@@ -1,4 +1,4 @@
-import { Component, Input, SecurityContext, ChangeDetectionStrategy } from '@angular/core';
+import { Component, input, SecurityContext, ChangeDetectionStrategy } from '@angular/core';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import {
@@ -41,8 +41,7 @@ import { MatIcon } from '@angular/material/icon';
   ],
 })
 export class SnippetTableComponent {
-  @Input()
-  snippets: ChangeStreamNotification[];
+  readonly snippets = input<ChangeStreamNotification[]>([]);
 
   secContext = SecurityContext;
 
