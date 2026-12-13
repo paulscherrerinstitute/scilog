@@ -1,8 +1,11 @@
 import {
+  computed,
   Component,
   EventEmitter,
   Input,
-  OnInit,
+  input,
+  effect,
+  linkedSignal,
   Output,
   ViewChild,
   ElementRef,
@@ -27,13 +30,12 @@ import {
   MatAutocompleteTrigger,
   MatAutocomplete,
 } from '@angular/material/autocomplete';
-import { Observable, Subscription } from 'rxjs';
-import { startWith, map } from 'rxjs/operators';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { ViewsService } from '@shared/views.service';
 import { WidgetItemConfig } from '@model/config';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
-import { AsyncPipe } from '@angular/common';
+
 import { MatOption } from '@angular/material/select';
 
 @Component({
@@ -52,80 +54,66 @@ import { MatOption } from '@angular/material/select';
     ReactiveFormsModule,
     MatAutocomplete,
     MatOption,
-    AsyncPipe,
   ],
 })
-export class TagEditorComponent implements OnInit, OnChanges {
+export class TagEditorComponent implements OnChanges {
   @Input()
   tagIn: string[] = [];
 
-  @Input()
-  configIndex: number = null;
-
-  @Input()
-  config: WidgetItemConfig;
-
-  @Input()
-  syncAtStart = true;
+  readonly configIndex = input<number | null>(null);
+  readonly config = input<WidgetItemConfig>();
+  readonly syncAtStart = input(true);
 
   tag: Tags[] = [];
-  lastTags: Tags[] = [];
   readonly separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
   tagsCtrl = new UntypedFormControl();
-  filteredTags: Observable<string[] | Tags[]>;
-  tagsAvail: Tags[] = [];
-  currentViewSubscription: Subscription = null;
+  private readonly query = toSignal(this.tagsCtrl.valueChanges);
+  readonly filteredTags = computed(() => {
+    const query = this.query();
+    const prefix = (typeof query === 'string' ? query : (query?.name ?? '')).toLowerCase();
+    return this.stringsToTags(
+      this.tagService.tags().filter((name) => name.toLowerCase().startsWith(prefix)),
+    );
+  });
+  // ViewsService can republish the same array after replacing an individual config.
+  private readonly widgets = toSignal(this.views.currentWidgetConfigs, { equal: () => false });
+  private readonly currentConfig = computed(() => {
+    const index = this.configIndex();
+    return index == null ? this.config() : this.widgets()?.[index]?.config;
+  });
+  private readonly requested = linkedSignal(() => {
+    const config = this.currentConfig();
+    return this.syncAtStart() ? config : undefined;
+  });
+  protected readonly lastTags = rxResource({
+    params: this.requested,
+    stream: ({ params }) => this.tagService.getLastTags$(params),
+  });
 
   @ViewChild('tagInput') tagInput: ElementRef<HTMLInputElement>;
 
   @Output() tagsUpdate = new EventEmitter<string[]>();
 
   constructor(
-    private tagService: TagService,
+    protected readonly tagService: TagService,
     private views: ViewsService,
-  ) {}
-
-  ngOnInit(): void {
-    this.loadData();
-    this.loadLastTags();
+  ) {
+    effect(() => {
+      if (!this.lastTags.hasValue()) return;
+      this.tag = this.stringsToTags(this.lastTags.value());
+      this.publishTags();
+    });
   }
 
-  public async loadData() {
-    this.tag = this.stringsToTags(this.tagIn);
-    // console.log(this.tagService.getTags());
-    this.tagsAvail = this.stringsToTags(await this.tagService.getTags());
-    this.filteredTags = this.tagsCtrl.valueChanges.pipe(
-      startWith(null),
-      map((tag: string) => (tag ? this._filter(tag) : this.tagsAvail.slice())),
-    );
+  private publishTags(): void {
+    // A draft change supersedes a pending suggestion from the last entry.
+    this.requested.set(undefined);
+    this.tagsUpdate.emit(this.tagsToStrings(this.tag));
   }
 
-  private async loadLastTags() {
-    if (this.configIndex != null) {
-      if (this.currentViewSubscription != null) {
-        this.currentViewSubscription.unsubscribe();
-      }
-      this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe(async (config) => {
-        if (config?.[this.configIndex]?.config) {
-          this.config = config[this.configIndex].config;
-          this._syncWithTags();
-        }
-      });
-    } else if (typeof this.config != 'undefined') {
-      this._syncWithTags();
-    }
-  }
-
-  private async _syncWithTags() {
-    await this._getLastTags();
-    if (this.syncAtStart) {
-      this.syncWithLastEntry();
-    }
-  }
-
-  private async _getLastTags() {
-    let _lastTags = await this.tagService.getLastTags(this.config);
-    this.lastTags = this.stringsToTags(_lastTags);
+  syncWithLastEntry(): void {
+    if (this.lastTags.error()) this.lastTags.reload();
+    else this.requested.set(this.currentConfig());
   }
 
   private sanitizeTag(value: string): string {
@@ -137,7 +125,7 @@ export class TagEditorComponent implements OnInit, OnChanges {
 
     if (name && !this.tag.some((tag) => tag.name === name)) {
       this.tag.push({ name });
-      this.tagsUpdate.emit(this.tagsToStrings(this.tag));
+      this.publishTags();
     }
 
     if (event.input) {
@@ -161,7 +149,7 @@ export class TagEditorComponent implements OnInit, OnChanges {
     if (tagItem.name === name) return;
 
     tagItem.name = name;
-    this.tagsUpdate.emit(this.tagsToStrings(this.tag));
+    this.publishTags();
   }
 
   addTyped(): void {
@@ -175,10 +163,10 @@ export class TagEditorComponent implements OnInit, OnChanges {
     if (index >= 0) {
       this.tag.splice(index, 1);
     }
-    this.tagsUpdate.emit(this.tagsToStrings(this.tag));
+    this.publishTags();
   }
 
-  tagsToStrings(tagsIn: Tags[]) {
+  tagsToStrings(tagsIn: Tags[]): string[] {
     let out: string[] = [];
     tagsIn.forEach((data) => {
       out.push(data.name);
@@ -186,7 +174,7 @@ export class TagEditorComponent implements OnInit, OnChanges {
     return out;
   }
 
-  stringsToTags(stringsIn: string[]) {
+  stringsToTags(stringsIn: string[]): Tags[] {
     let tags: Tags[] = [];
     stringsIn.forEach((data) => {
       let newTag: Tags = {
@@ -207,27 +195,12 @@ export class TagEditorComponent implements OnInit, OnChanges {
     }
     this.tagInput.nativeElement.value = '';
     this.tagsCtrl.setValue(null);
-    this.tagsUpdate.emit(this.tagsToStrings(this.tag));
+    this.publishTags();
   }
 
-  private _filter(value: any) {
-    if (typeof value != 'string') {
-      value = value.name;
-    }
-    const filterValue = value.toLowerCase();
-
-    return this.tagsAvail.filter((tag: Tags) => {
-      return tag.name.toLowerCase().indexOf(filterValue) === 0;
-    });
-  }
-
-  async syncWithLastEntry() {
-    await this._getLastTags();
-    this.tag = JSON.parse(JSON.stringify(this.lastTags));
-    this.tagsUpdate.emit(this.tagsToStrings(this.tag));
-  }
-
-  ngOnChanges(changes: { [key: string]: SimpleChange }) {
+  ngOnChanges(changes: { [key: string]: SimpleChange }): void {
+    if (!changes.tagIn) return;
+    if (!changes.tagIn.firstChange) this.requested.set(undefined);
     this.tag = this.stringsToTags(changes.tagIn.currentValue);
   }
 }

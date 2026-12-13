@@ -1,4 +1,5 @@
-import { deferred } from 'src/testing/deferred';
+import { signal } from '@angular/core';
+import { TagService } from '@shared/tag.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -12,6 +13,7 @@ import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 const getConfig = () => ({});
 
 describe('SearchWindowComponent', () => {
+  const names = signal<string[]>([]);
   let component: SearchWindowComponent;
   let fixture: ComponentFixture<SearchWindowComponent>;
 
@@ -20,6 +22,10 @@ describe('SearchWindowComponent', () => {
       imports: [],
       providers: [
         { provide: AppConfigService, useValue: { getConfig } },
+        {
+          provide: TagService,
+          useValue: { tags: names, error: signal<unknown>(undefined), retry: vi.fn() },
+        },
         { provide: MatDialog, useValue: {} },
         { provide: LogbookInfoService, useValue: { logbookInfo: { id: 'id' } } },
         provideHttpClient(withInterceptorsFromDi()),
@@ -29,37 +35,61 @@ describe('SearchWindowComponent', () => {
   });
 
   beforeEach(() => {
+    names.set([]);
     fixture = TestBed.createComponent(SearchWindowComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
-  it('retains the original view exclusions for delayed tag suggestions', async () => {
-    const search = TestBed.createComponent(SearchWindowComponent).componentInstance;
-    const tags = deferred<string[]>();
-    vi.spyOn(search['tagService'], 'getTags').mockReturnValue(tags.promise);
-    search.configsArray = [
-      {
-        cols: 1,
-        rows: 1,
-        x: 0,
-        y: 0,
-        config: {
-          general: { type: 'logbook', title: 'Logbook view' },
-          filter: { targetId: 'id', excludeTags: ['private'] },
-          view: {},
-        },
-      },
-    ];
-    const initialized = search.ngOnInit();
-    expect(search.searchStringFromConfig).toBe('-#private');
-    tags.resolve(['red', 'private']);
-    await initialized;
-    expect(search.tags).toEqual(['red']);
+  it('retries failed suggestions when search reopens', () => {
+    const tags = TestBed.inject(TagService);
+    expect(tags.retry).not.toHaveBeenCalled();
+    Object.assign(tags, { error: signal(new Error('offline')) });
+    fixture.destroy();
+    const reopened = TestBed.createComponent(SearchWindowComponent);
+    reopened.detectChanges();
+    expect(tags.retry).toHaveBeenCalledTimes(1);
   });
 
-  it('prepares the search before the tag suggestions resolve', () => {
-    expect(component.config.filter.targetId).toBe('id');
+  it('keeps the free text term in the combined search example', () => {
+    expect(component.tags()).toEqual(['alignment']);
+    names.set(['alignment']);
+    fixture.detectChanges();
+    const buttons = Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('.suggestion'),
+    );
+    buttons.find((button) => button.textContent.includes('#alignment @')).click();
+    const reset = vi
+      .spyOn(component['searchScrollService'], 'reset')
+      .mockImplementation(() => undefined);
+    component.submitSearch();
+    expect(reset.mock.calls[0][0].split(/\s+/)).toEqual(
+      expect.arrayContaining(['#alignment', 'alignment']),
+    );
+  });
+
+  it('keeps view filters when tag suggestions arrive after search initialization', () => {
+    const view = TestBed.createComponent(SearchWindowComponent);
+    view.componentRef.setInput('configsArray', [
+      {
+        config: {
+          general: { type: 'logbook', title: 'Logbook view' },
+          filter: { targetId: 'id', tags: ['red', 'blue'], excludeTags: ['blue'] },
+        },
+      },
+    ]);
+    view.detectChanges();
+    expect(view.componentInstance.tags()).toEqual([]);
+    names.set(['red', 'blue', 'green']);
+    expect(view.componentInstance.tags()).toEqual(['red']);
+    view.detectChanges();
+    const buttons = Array.from<HTMLButtonElement>(
+      view.nativeElement.querySelectorAll('.suggestion'),
+    );
+    const red = buttons.find((button) => button.textContent.trim() === '#red');
+    expect(buttons.some((button) => button.textContent.includes('#blue'))).toBe(false);
+    red.click();
+    expect(view.componentInstance.searchString).toContain('#red');
   });
 
   it('should create', () => {
@@ -168,10 +198,10 @@ describe('SearchWindowComponent', () => {
         },
       };
       if (t) component.configsArray = [{ cols: 0, rows: 1, y: 2, x: 3, config: t.config }];
-      component.tags = t?.tagsIn ?? [];
+
       expect(component['_prepareConfig']()).toEqual(t ? t.configOut : defaultConfig);
       if (t) expect(component.searchStringFromConfig).toEqual(t.searchStringFromConfig);
-      expect(component.tags).toEqual(t?.tagsOut ?? []);
+      if (t?.tagsIn) expect(component['_prepareTags'](t.config, t.tagsIn)).toEqual(t.tagsOut);
     });
   });
 
@@ -237,9 +267,9 @@ describe('SearchWindowComponent', () => {
     },
   ].forEach((t, i) => {
     it(`should _prepareTags ${i}`, () => {
-      component.tags = t.tags;
-      component['_prepareTags'](t.config as Partial<WidgetItemConfig>);
-      expect(component.tags).toEqual(t.expected);
+      expect(component['_prepareTags'](t.config as Partial<WidgetItemConfig>, t.tags)).toEqual(
+        t.expected,
+      );
     });
   });
 });

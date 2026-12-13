@@ -1,3 +1,4 @@
+@let tags = this.tags();
 <div class="search" role="dialog" aria-label="Search this logbook" data-shot="search">
   <div class="search__bar">
     @if (searchStringFromConfig) {
@@ -80,7 +81,9 @@
           <button
             type="button"
             class="suggestion sl-reach"
-            (click)="addToSearch('#' + tags[0] + ' @' + _sample_user + ' alignment')"
+            (click)="
+              addToSearch((tags[0] ? '#' + tags[0] + ' ' : '') + '@' + _sample_user + ' alignment')
+            "
           >
             {{ tags[0] ? '#' + tags[0] : '' }} &#64;{{ _sample_user }} alignment
           </button>

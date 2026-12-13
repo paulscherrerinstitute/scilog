@@ -42,7 +42,7 @@
     panelWidth="auto"
     (optionSelected)="selectedTags($event)"
   >
-    @for (tag of filteredTags | async; track tag) {
+    @for (tag of filteredTags(); track tag.name) {
       <mat-option [value]="tag">
         {{ tag.name }}
       </mat-option>

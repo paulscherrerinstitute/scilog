@@ -1,101 +1,55 @@
-import { Injectable } from '@angular/core';
-import { TagDataService } from '@shared/remote-data.service';
+import { map, Observable } from 'rxjs';
+import { computed, inject, Injectable } from '@angular/core';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { TagsStat, TagsReport } from '@model/tags';
-import _ from 'lodash';
+import { TagDataService } from '@shared/remote-data.service';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { withLiveUpdates } from './live-resource';
+import { WidgetItemConfig } from '@model/config';
 
-@Injectable({
-  providedIn: 'root',
-})
+const unrelatedFields = new Set([
+  'configuration',
+  'content',
+  'textcontent',
+  'files',
+  'updatedAt',
+  'updatedBy',
+  'isDone',
+]);
+
+@Injectable({ providedIn: 'root' })
 export class TagService {
-  private loadedFor?: string;
-  private pending?: { book: object; result: Promise<void> };
-  private tags: string[] = [];
-  private tagStat: TagsStat[] = [];
-  private tagReport: TagsReport = {
-    recently: [],
-    mostUsed: [],
-    all: [],
-  };
-  private _lastUsedTags: string[] = [];
-  constructor(
-    private tagDataService: TagDataService,
-    private logbookInfoService: LogbookInfoService,
-  ) {}
+  private readonly data = inject(TagDataService);
+  private readonly book = inject(LogbookInfoService);
+  private readonly remote = rxResource({
+    params: () => this.book.logbookInfo?.id || undefined,
+    stream: withLiveUpdates({
+      load: (id) => this.data.getTags$(id),
+      defaultValue: [],
+      refreshOn: ({ operationType, content, removedFields }) => {
+        if (operationType === 'insert') {
+          return !!content.tags?.length && content.parentId === this.book.logbookInfo?.id;
+        }
+        if (operationType !== 'update' || removedFields?.length) return true;
+        // Unknown fields can affect membership or visibility of tagged entries.
+        const fields = Object.keys(content);
+        return !fields.length || fields.some((field) => !unrelatedFields.has(field));
+      },
+    }),
+  });
 
-  private async _getTagsFromDB(): Promise<void> {
-    const book = this.logbookInfoService.logbookInfo;
-    if (book && this.pending?.book === book) return this.pending.result;
-    this.loadedFor = undefined;
-    this.tagStat = [];
-    if (!book) return;
-    const result = this.tagDataService.getTags(book.id).then((tags) => {
-      if (this.logbookInfoService.logbookInfo !== book) return;
-      this.tagStat = tags;
-      this.loadedFor = book.id;
-    });
-    this.pending = { book, result };
-    try {
-      await result;
-    } finally {
-      if (this.pending?.result === result) this.pending = undefined;
-    }
+  readonly error = this.remote.error;
+  readonly loading = this.remote.isLoading;
+  readonly tags = computed(() =>
+    this.remote.hasValue() ? this.remote.value().map((tag) => tag.name) : [],
+  );
+
+  /** Restart the current logbook subscription after a read error. */
+  retry(): void {
+    this.remote.reload();
   }
 
-  async getTags() {
-    console.log(this.tags);
-    if (!this.loadedFor || this.loadedFor !== this.logbookInfoService.logbookInfo?.id) {
-      await this.updateTags();
-    }
-    this.tags = [];
-    this.tagStat.forEach((tag) => {
-      this.tags.push(tag.name);
-    });
-    return this.tags;
-  }
-
-  get lastUsedTags() {
-    // last tags used by the user
-    // note that this might not be the same as getLastTags
-    return this._lastUsedTags;
-  }
-
-  set lastUsedTags(tags: string[]) {
-    this._lastUsedTags = tags;
-    this.addTags(tags);
-    //TODO: add lastUsedTags to userPreferences
-  }
-
-  async getLastTags(config: any): Promise<string[]> {
-    // get tags from last snippet entry in logbook
-    let _lastTags: string[] = [];
-    let snippet = await this.tagDataService.getLastEntry(config);
-    if (snippet.length > 0) {
-      if (snippet[0].tags) {
-        _lastTags = snippet[0].tags;
-      }
-    }
-    return _lastTags;
-  }
-
-  async updateTags() {
-    await this._getTagsFromDB();
-  }
-
-  addTags(tags: string[]) {
-    tags.forEach((tag) => {
-      this.addTag(tag);
-    });
-    this.tagStat = _.orderBy(this.tagStat, ['count'], ['desc']);
-    console.log(this.tagStat);
-  }
-
-  private addTag(tag: string) {
-    let tagStatEntry = this.tagStat.find((e) => {
-      return e.name == tag;
-    });
-    typeof tagStatEntry == 'undefined'
-      ? this.tagStat.push({ name: tag, count: 1 })
-      : (tagStatEntry.count += 1);
+  /** Read a single suggestion for a draft that has not been edited. */
+  getLastTags$(config: WidgetItemConfig): Observable<string[]> {
+    return this.data.getLastEntry$(config).pipe(map((rows) => rows[0]?.tags ?? []));
   }
 }

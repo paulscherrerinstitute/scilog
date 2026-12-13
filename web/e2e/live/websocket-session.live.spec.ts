@@ -40,7 +40,7 @@ test('one admin session socket isolates restricted entries and survives widget r
   ).toBeOK();
 
   const sockets: WebSocket[] = [];
-  const active = new Set<string>();
+  const active = new Map<string, string>();
   const acknowledged = new Set<string>();
   const socketURL = new URL(apiURL);
   socketURL.protocol = 'ws:';
@@ -49,7 +49,13 @@ test('one admin session socket isolates restricted entries and survives widget r
     sockets.push(socket);
     socket.on('framesent', ({ payload }) => {
       const message = JSON.parse(String(payload));
-      if (message?.type === 'subscribe') active.add(message.subscriptionId);
+      if (message?.type === 'subscribe') {
+        const filter = message.config.filter;
+        active.set(
+          message.subscriptionId,
+          filter.tags?.[0] ?? (filter.snippetType?.includes('task') ? 'tasks' : 'tags'),
+        );
+      }
       if (message?.type === 'unsubscribe') {
         active.delete(message.subscriptionId);
         acknowledged.delete(message.subscriptionId);
@@ -63,7 +69,9 @@ test('one admin session socket isolates restricted entries and survives widget r
   });
   await page.goto(`/logbooks/${book.id}/dashboard`);
   await expect(page.locator('app-logbook-item .ck-editor__editable')).toHaveCount(2);
-  await expect.poll(() => acknowledged.size).toBe(2);
+  await expect
+    .poll(() => [...acknowledged].map((id) => active.get(id)).sort())
+    .toEqual(['analysis', 'preparation', 'tags', 'tasks']);
   expect(sockets.length).toBe(1);
 
   const insert = async (tag: string, title: string) => {
@@ -102,10 +110,12 @@ test('one admin session socket isolates restricted entries and survives widget r
   ).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Edit dashboard', exact: true }).click();
-  await expect.poll(() => active.size).toBe(0);
+  await expect.poll(() => [...active.values()].sort()).toEqual(['tags', 'tasks']);
   expect(sockets[0].isClosed()).toBe(false);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect.poll(() => acknowledged.size).toBe(2);
+  await expect
+    .poll(() => [...acknowledged].map((id) => active.get(id)).sort())
+    .toEqual(['analysis', 'preparation', 'tags', 'tasks']);
   await expect(timelines).toHaveCount(2);
   await insert('analysis', 'Delivery survives widget replacement');
   await expect(
@@ -124,7 +134,9 @@ test('one admin session socket isolates restricted entries and survives widget r
   expect(sockets[0].isClosed()).toBe(false);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/logbooks/${book.id}/dashboard$`));
-  await expect.poll(() => acknowledged.size).toBe(2);
+  await expect
+    .poll(() => [...acknowledged].map((id) => active.get(id)).sort())
+    .toEqual(['analysis', 'preparation', 'tags', 'tasks']);
   await insert('analysis', 'Delivery survives route replacement');
   await expect(
     timelines.nth(1).getByText('Delivery survives route replacement', { exact: true }),
@@ -173,11 +185,24 @@ test('a login in another tab rebuilds the mounted session and its live subscript
     const ready = new Set<WebSocket>();
     page.on('websocket', (socket) => {
       sockets.push(socket);
-      socket.on('framereceived', ({ payload }) => {
+      let timeline: string | undefined;
+      socket.on('framesent', ({ payload }) => {
+        const message = JSON.parse(String(payload));
         if (
-          JSON.parse(String(payload)).type === 'joined' &&
-          JSON.parse(String(payload)).logbookId === book.id
-        )
+          message.type === 'subscribe' &&
+          message.logbookId === book.id &&
+          message.config.general?.type === 'logbook'
+        ) {
+          timeline = message.subscriptionId;
+        }
+        if (message.type === 'unsubscribe' && message.subscriptionId === timeline) {
+          timeline = undefined;
+          ready.delete(socket);
+        }
+      });
+      socket.on('framereceived', ({ payload }) => {
+        const message = JSON.parse(String(payload));
+        if (timeline && message.type === 'joined' && message.subscriptionId === timeline)
           ready.add(socket);
       });
     });

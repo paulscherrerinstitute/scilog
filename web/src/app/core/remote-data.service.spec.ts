@@ -316,7 +316,7 @@ describe('Remote requests', () => {
     const rows = [{ id: 'one' }];
     await compare(
       'tasks',
-      () => tasks.getTasksData('A'),
+      undefined,
       () => tasks.getTasks$('A'),
       rows,
       { where: { parentId: 'A', deleted: { neq: true } } },
@@ -394,7 +394,7 @@ describe('Remote requests', () => {
     const tags = TestBed.inject(TagDataService);
     await compare(
       'basesnippets/',
-      () => tags.getTags('A'),
+      undefined,
       () => tags.getTags$('A'),
       [{ tags: ['z', 'red', '_delete_old'] }, {}, { tags: ['red', 'a'] }],
       { where: { parentId: 'A', deleted: { neq: true } }, fields: { tags: true } },
@@ -406,13 +406,11 @@ describe('Remote requests', () => {
       ],
     );
     const filter = tags['_prepareFilters'](config, 0, 1);
-    await compare(
-      'basesnippets',
-      () => tags.getLastEntry(config),
-      () => tags.getLastEntry$(config),
-      [{ id: 'last' }],
-      { ...filter, order: 'createdAt DESC', limit: 1 },
-    );
+    await compare('basesnippets', undefined, () => tags.getLastEntry$(config), [{ id: 'last' }], {
+      ...filter,
+      order: 'createdAt DESC',
+      limit: 1,
+    });
     expect(config.view.order).toEqual(['createdAt ASC']);
   });
 

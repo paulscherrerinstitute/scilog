@@ -13,7 +13,6 @@ import { Logbooks } from '@model/logbooks';
 import { WidgetConfig } from '@model/config';
 import { TasksService } from '@shared/tasks.service';
 import { ViewsService } from '@shared/views.service';
-import { TagService } from '@shared/tag.service';
 import { ToolbarComponent } from '../core/toolbar/toolbar.component';
 import { ResizedDirective } from '../core/directives/resized.directive';
 import { MatDrawerMode } from '@angular/material/sidenav';
@@ -46,7 +45,7 @@ export class LogbookComponent implements OnInit, OnDestroy {
   showLoadingCircle = true;
   array: ChangeStreamNotification[];
 
-  numTasks = 0;
+  readonly numTasks = this.tasks.numTasks;
 
   sidenavOpened = true;
   sidenavOver: MatDrawerMode = 'push';
@@ -73,16 +72,9 @@ export class LogbookComponent implements OnInit, OnDestroy {
     private tasks: TasksService,
     private views: ViewsService,
     private router: Router,
-    private tags: TagService,
   ) {}
 
   ngOnInit() {
-    this.subscriptions.push(
-      this.tasks.currentTasks.subscribe((tasks) => {
-        this.numTasks = this.tasks.numTasks;
-      }),
-    );
-
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((view) => {
         this.widgetConfigs = view ?? [];
@@ -126,7 +118,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
     if (this.logbookId && this.logbookInfo.logbookInfo?.id !== this.logbookId) {
       await this.logbookInfo.getLogbookInfo(this.logbookId);
     }
-    if (this.logbookInfo.logbookInfo?.id === this.logbookId) await this.tags.updateTags();
   }
 
   openMenu() {

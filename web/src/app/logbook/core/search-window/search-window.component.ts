@@ -1,4 +1,5 @@
 import {
+  computed,
   Component,
   OnInit,
   Output,
@@ -46,7 +47,11 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
 
   _searchString: string = '';
   searchSnippetIndex: string = '';
-  tags: string[] = [];
+  readonly tags = computed(() => {
+    if (!this.logbookId) return [];
+    const names = this.tagService.tags();
+    return this._prepareTags(this._extractConfig() ?? {}, names.length ? names : ['alignment']);
+  });
   _sample_user: string = '';
   subscriptions: Subscription[] = [];
   logbookId?: string;
@@ -62,9 +67,11 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     afterNextRender({ read: () => this.searchSnippets.nativeElement.focus() });
   }
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
     this.searchString = this.searched;
     this.logbookId = this.logbookInfo?.logbookInfo?.id;
+    if (this.logbookId && this.tagService.error()) this.tagService.retry();
+    this._initialize_help();
     this.config = this._prepareConfig();
 
     this.subscriptions.push(
@@ -81,8 +88,6 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
           this.submitSearch();
         }),
     );
-    await this._initialize_help();
-    this._prepareTags(this._extractConfig() ?? {});
   }
 
   submitSearch() {
@@ -99,19 +104,10 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     return `${this.searchString} ${this.searchStringFromConfig}`.trim();
   }
 
-  private async _initialize_help() {
+  private _initialize_help(): void {
     this._sample_user = this.userPreferences.userInfo.username;
     if (typeof this._sample_user == 'undefined') {
       this._sample_user = 'p12345';
-    }
-    if (!this.logbookId) return;
-    try {
-      this.tags = (await this.tagService?.getTags()) ?? [];
-    } catch {
-      this.tags = [];
-    }
-    if (this.tags?.length === 0) {
-      this.tags = ['alignment'];
     }
   }
 
@@ -122,7 +118,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   addToSearch(val: string) {
     let _stringParts = val.split(' ');
     _stringParts.forEach((subVal) => {
-      if (!this.searchString?.includes(subVal)) {
+      if (!this.searchString?.split(/\s+/).includes(subVal)) {
         this.searchString = `${subVal} ${this.searchString ?? ''}`;
       }
     });
@@ -162,16 +158,16 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   private _prepareConfig() {
     const config = JSON.parse(JSON.stringify(this._extractConfig() ?? this.defaultConfig));
     if (!config?.filter?.tags && !config?.filter?.excludeTags) return config;
-    this._prepareTags(config);
+
     this.searchStringFromConfig = this.composeSearchString(config.filter);
     return config;
   }
 
-  private _prepareTags(config: Partial<WidgetItemConfig>) {
-    if (config.filter?.tags?.length > 0)
-      this.tags = this.tags.filter((tag) => config.filter.tags.includes(tag));
-    if (config.filter?.excludeTags?.length > 0)
-      this.tags = this.tags.filter((tag) => !config.filter.excludeTags.includes(tag));
+  private _prepareTags(config: Partial<WidgetItemConfig>, names: string[]): string[] {
+    const { tags, excludeTags } = config.filter ?? {};
+    return names.filter(
+      (name) => (!tags?.length || tags.includes(name)) && !excludeTags?.includes(name),
+    );
   }
 
   private _extractConfig() {

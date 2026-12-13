@@ -1,7 +1,7 @@
 <div class="task" [class.is-done]="task.isDone">
   <mat-checkbox
     class="task__check"
-    (change)="toggleTaskIsDone()"
+    (change)="toggleTaskIsDone($event.checked)"
     [checked]="task.isDone"
     [disabled]="!!isActionAllowed.tooltips.update"
     matTooltip="{{ isActionAllowed.tooltips.update }}"

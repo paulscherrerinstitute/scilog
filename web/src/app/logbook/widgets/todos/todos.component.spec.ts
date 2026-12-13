@@ -1,30 +1,20 @@
+import { deferred } from 'src/testing/deferred';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { TodosComponent } from './todos.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TasksService } from '@shared/tasks.service';
 import { of } from 'rxjs';
-import { ChangeStreamService } from '@shared/change-stream.service';
 import { AppConfigService } from 'src/app/app-config.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ViewsService } from '@shared/views.service';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
-class ChangeStreamServiceMock {
-  getNotification(id: string) {
-    return of({});
-  }
-}
-
 class TasksServiceMock {
-  numTasks = 0;
-  currentTasks = of([{}]);
-  taskChange(data: any) {}
+  numTasks = () => 0;
+  tasks = () => [];
+  error = () => undefined;
+  loading = () => false;
   addTask() {}
-}
-
-class ViewsServiceMock {
-  currentWidgetConfigs = of([{ config: { filter: {} } }]);
 }
 
 class LogbookInfoMock {
@@ -32,9 +22,9 @@ class LogbookInfoMock {
     id: '1234',
     ownerGroup: 'some',
     accessGroups: ['someAccess'],
-    isPrivate: false,
+    isPrivate: true,
     snippetType: 'task',
-    content: '2',
+    content: 'different book content',
     isDone: false,
   };
   currentLogbookInfo = of({});
@@ -58,9 +48,7 @@ describe('TodosComponent', () => {
       providers: [
         { provide: LogbookInfoService, useClass: LogbookInfoMock },
         { provide: TasksService, useClass: TasksServiceMock },
-        { provide: ChangeStreamService, useClass: ChangeStreamServiceMock },
         { provide: AppConfigService, useValue: { getConfig } },
-        { provide: ViewsService, useClass: ViewsServiceMock },
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
@@ -70,7 +58,6 @@ describe('TodosComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(TodosComponent);
     component = fixture.componentInstance;
-    component.configIndex = 0;
     fixture.detectChanges();
   });
 
@@ -78,15 +65,67 @@ describe('TodosComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should addTask', () => {
-    component.newTask = '2';
+  it('keeps text typed while the previous task is saving', async () => {
+    const pending = deferred();
+    const add = vi.spyOn(component['tasksService'], 'addTask').mockReturnValue(pending.promise);
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('.new-task');
+    input.value = 'First';
+    input.dispatchEvent(new Event('input'));
+    const submitted = component.addTasks();
+    expect(input.readOnly).toBe(false);
+    input.value = 'Second';
+    input.dispatchEvent(new Event('input'));
+    pending.resolve();
+    await submitted;
+    fixture.detectChanges();
+    expect(input.value).toBe('Second');
+    await component.addTasks();
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ content: 'Second' }));
+  });
+
+  it('waits for composition to finish before Enter submits the completed task', async () => {
+    const pending = deferred();
+    const add = vi.spyOn(component['tasksService'], 'addTask').mockReturnValue(pending.promise);
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('.new-task');
+    input.value = '仮';
+    input.dispatchEvent(new InputEvent('input', { isComposing: true }));
+    for (const shiftKey of [false, true]) {
+      const key = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        isComposing: true,
+        cancelable: true,
+        shiftKey,
+      });
+      input.dispatchEvent(key);
+      expect(key.defaultPrevented).toBe(false);
+    }
+    expect(add).not.toHaveBeenCalled();
+    input.value = '仮説';
+    input.dispatchEvent(new InputEvent('input'));
+    fixture.detectChanges();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    input.dispatchEvent(new InputEvent('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    pending.resolve();
+    await pending.promise;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(add).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: '仮説' }));
+    expect(input.value).toBe('');
+  });
+
+  it('submits the draft with the selected logbook permissions', async () => {
+    await fixture.whenStable();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('.new-task');
+    input.value = '2';
+    input.dispatchEvent(new Event('input'));
     const addTaskSpy = vi.spyOn(component['tasksService'], 'addTask').mockReturnValue(undefined);
-    component.addTasks();
+    await component.addTasks();
     expect(addTaskSpy).toHaveBeenCalledTimes(1);
     expect(addTaskSpy).toHaveBeenCalledWith({
       ownerGroup: 'some',
       accessGroups: ['someAccess'],
-      isPrivate: false,
+      isPrivate: true,
       parentId: '1234',
       snippetType: 'task',
       content: '2',

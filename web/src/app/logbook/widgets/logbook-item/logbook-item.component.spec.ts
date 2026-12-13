@@ -140,7 +140,7 @@ describe('LogbookItemComponent', () => {
   };
   beforeEach(async () => {
     viewsSpy = {
-      getLogbookViews: vi.fn().mockName('ViewsService.getLogbookViews'),
+      setLogbook: vi.fn().mockName('ViewsService.setLogbook'),
     };
 
     logbookItemDataServiceSpy = {
@@ -360,7 +360,6 @@ describe('LogbookItemComponent', () => {
 
   it('should append paragraph with tags', () => {
     vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockReturnValue(undefined);
-    vi.spyOn(component['tagService'], 'addTags').mockReturnValue(undefined);
     let notificationMock: ChangeStreamNotification[] = [
       {
         operationType: 'insert',
@@ -375,7 +374,6 @@ describe('LogbookItemComponent', () => {
       },
     ];
     component.parseNotification(notificationMock[0]);
-    // expect(component["tagService"].addTags).toHaveBeenCalledTimes(1);
     expect(component['logbookScrollService'].appendToEOF).toHaveBeenCalledTimes(1);
   });
 

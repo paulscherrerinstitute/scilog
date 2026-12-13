@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Input, OnChanges, ChangeDetectionStrategy } from '@angular/core';
 import { Tasks } from '@model/tasks';
 import { TasksService } from '@shared/tasks.service';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
@@ -15,32 +15,31 @@ import { MatIcon } from '@angular/material/icon';
   providers: [IsAllowedService],
   imports: [MatCheckbox, MatTooltip, MatIconButton, MatIcon],
 })
-export class TaskComponent implements OnInit {
+export class TaskComponent implements OnChanges {
   @Input()
   task: Tasks;
 
   constructor(
-    private tasksService: TasksService,
+    protected readonly tasksService: TasksService,
     protected isActionAllowed: IsAllowedService,
   ) {}
 
-  ngOnInit(): void {
+  ngOnChanges(): void {
+    this.isActionAllowed.tooltips = {};
     this.isActionAllowed.snippet = this.task;
     this.isAllowed();
   }
 
-  toggleTaskIsDone() {
-    let payload = {
-      isDone: !this.task.isDone,
-    };
-    this.tasksService.updateTask(payload, this.task.id);
+  toggleTaskIsDone(isDone: boolean): void {
+    this.tasksService.updateTask({ isDone }, this.task.id);
   }
 
-  deleteTask() {
-    this.tasksService.deleteTask(this.task.id);
+  /** Request deletion of this row. */
+  deleteTask(): void {
+    void this.tasksService.deleteTask(this.task.id);
   }
 
-  isAllowed() {
+  isAllowed(): void {
     this.isActionAllowed.canDelete(false);
     this.isActionAllowed.canUpdate(false);
   }

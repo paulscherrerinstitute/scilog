@@ -2,12 +2,14 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TagEditorComponent } from './tag-editor.component';
 import { TagService } from '../tag.service';
 import { ViewsService } from '@shared/views.service';
-import { of } from 'rxjs';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatChipEditedEvent, MatChipInputEvent } from '@angular/material/chips';
-import { SimpleChange } from '@angular/core';
+import { SimpleChange, signal } from '@angular/core';
 
 describe('TagEditorComponent', () => {
+  const names = signal<string[]>([]);
+  const widgets = new BehaviorSubject([]);
   let component: TagEditorComponent;
   let fixture: ComponentFixture<TagEditorComponent>;
 
@@ -18,23 +20,95 @@ describe('TagEditorComponent', () => {
         {
           provide: TagService,
           useValue: {
-            getTags: vi.fn().mockResolvedValue([]),
-            getLastTags: vi.fn().mockResolvedValue([]),
+            tags: names,
+            error: () => undefined,
+            getLastTags$: vi.fn().mockReturnValue(of([])),
           },
         },
         {
           provide: ViewsService,
           useValue: {
-            currentWidgetConfigs: of([]),
+            currentWidgetConfigs: widgets,
           },
         },
       ],
     }).compileComponents();
 
+    names.set([]);
+    widgets.next([]);
     fixture = TestBed.createComponent(TagEditorComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
     await fixture.whenStable();
+    fixture.detectChanges();
+  });
+
+  it('recomputes autocomplete for a query typed before tags arrive', () => {
+    component.tagsCtrl.setValue('RE');
+    expect(component.filteredTags()).toEqual([]);
+    names.set(['red', 'green']);
+    expect(component.filteredTags()).toEqual([{ name: 'red' }]);
+  });
+
+  it('loads once on startup and drops a response superseded by a local edit', () => {
+    const source = new Subject<string[]>();
+    const read = vi.mocked(TestBed.inject(TagService).getLastTags$).mockReturnValue(source);
+    const config = { general: {}, filter: { targetId: 'A' }, view: {} };
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+    expect(read).toHaveBeenCalledExactlyOnceWith(config);
+    component.addTag({ value: 'manual' } as MatChipInputEvent);
+    fixture.detectChanges();
+    expect(source.observed).toBe(false);
+    source.next(['late']);
+    fixture.detectChanges();
+    expect(component.tag).toEqual([{ name: 'manual' }]);
+  });
+
+  it('only loads on demand when sync is off and applies the result once', async () => {
+    const source = new Subject<string[]>();
+    const read = vi.mocked(TestBed.inject(TagService).getLastTags$).mockReturnValue(source);
+    const update = vi.fn();
+    component.tagsUpdate.subscribe(update);
+    fixture.componentRef.setInput('syncAtStart', false);
+    fixture.componentRef.setInput('config', { general: {}, filter: { targetId: 'A' }, view: {} });
+    fixture.detectChanges();
+    expect(read).not.toHaveBeenCalled();
+    const button = fixture.nativeElement.querySelector('.tags__reuse');
+    button.click();
+    button.click();
+    fixture.detectChanges();
+    expect(read).toHaveBeenCalledTimes(1);
+    source.next(['saved']);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(update).toHaveBeenCalledExactlyOnceWith(['saved']);
+    expect(fixture.nativeElement.textContent).toContain('saved');
+  });
+
+  it('cancels the old read when a widget is replaced in the same config array', async () => {
+    const first = new Subject<string[]>();
+    const second = new Subject<string[]>();
+    const read = vi
+      .mocked(TestBed.inject(TagService).getLastTags$)
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(second);
+    const configs = [{ config: { general: {}, filter: { targetId: 'A' }, view: {} } }];
+    widgets.next(configs);
+    fixture.componentRef.setInput('configIndex', 0);
+    fixture.detectChanges();
+    expect(first.observed).toBe(true);
+    configs[0].config = { ...configs[0].config, filter: { targetId: 'B' } };
+    widgets.next(configs);
+    fixture.detectChanges();
+    expect(first.observed).toBe(false);
+    expect(read).toHaveBeenLastCalledWith(configs[0].config);
+    second.next(['current']);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.tag).toEqual([{ name: 'current' }]);
   });
 
   it('should create', () => {

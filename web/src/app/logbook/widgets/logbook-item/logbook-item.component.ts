@@ -35,7 +35,6 @@ import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { Hotkeys } from '@shared/hotkeys.service';
 import { WidgetItemConfig } from '@model/config';
-import { TagService } from '@shared/tag.service';
 import { CKeditorConfig } from '@shared/ckeditor/ckeditor-config';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
 import { ScrollToElementService } from '@shared/scroll-to-element.service';
@@ -160,7 +159,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     private userPreferences: UserPreferencesService,
     private logbookItemDataService: LogbookItemDataService,
     private hotkeys: Hotkeys,
-    private tagService: TagService,
     public logbookScrollService: LogbookScrollService,
     private scrollToElementService: ScrollToElementService,
     private cdr: ChangeDetectorRef,
@@ -497,10 +495,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                 default:
                   break;
               }
-            }
-            // add tags
-            if (notification.content?.tags) {
-              this.tagService.addTags(notification.content.tags);
             }
           }
         }

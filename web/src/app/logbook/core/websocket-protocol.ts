@@ -129,9 +129,11 @@ export function parseNotification(event: ChangeEvent): ChangeStreamNotification 
     id: event.documentKey._id,
     operationType: event.operationType,
   };
-  if (event.operationType === 'update')
-    notification.content = event.updateDescription?.updatedFields;
-  else if (
+  if (event.operationType === 'update') {
+    const { updatedFields, removedFields } = event.updateDescription;
+    notification.content = updatedFields;
+    if (removedFields.length) notification.removedFields = removedFields;
+  } else if (
     (event.operationType === 'insert' || event.operationType === 'replace') &&
     event.fullDocument
   ) {
