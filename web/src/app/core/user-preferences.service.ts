@@ -1,5 +1,6 @@
-import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Subscription } from 'rxjs';
+import { Injectable, inject, OnDestroy } from '@angular/core';
+import { AuthSessionService } from './auth-services/auth-session.service';
+import { BehaviorSubject, Subscription, firstValueFrom } from 'rxjs';
 import { CollectionConfig, UserPreferences } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { UserPreferencesDataService } from '@shared/remote-data.service';
@@ -13,6 +14,7 @@ export class UserPreferencesService implements OnDestroy {
   private collectionConfigSource = new BehaviorSubject(this.collectionConfigs);
   public currentCollectionsConfig = this.collectionConfigSource.asObservable();
 
+  private userInfoRequest?: Promise<void>;
   _userInfo: UserInfo = {};
   private userInfoSource = new BehaviorSubject(this._userInfo);
   public currentUserInfo = this.userInfoSource.asObservable();
@@ -23,10 +25,30 @@ export class UserPreferencesService implements OnDestroy {
 
   subscriptions: Subscription[] = [];
 
+  private session = 0;
+
   constructor(private dataService: UserPreferencesDataService) {
+    const auth = inject(AuthSessionService);
+    this.subscriptions.push(
+      auth.changes.subscribe(() => {
+        this.session++;
+        this.userInfoRequest = undefined;
+        this.userInfo = {};
+        this.userPreferences = undefined;
+        this.collectionConfigs = [];
+        this.collectionConfigSource.next([]);
+        if (auth.token) this.load();
+      }),
+    );
+    this.load();
+  }
+
+  private load(): void {
+    const session = this.session;
     this.subscriptions.push(
       this.dataService.getUserPreferences$().subscribe({
         next: (data) => {
+          if (session !== this.session) return;
           if (data.length == 1) {
             console.log('UserPreferences:', data);
             this.userPreferences = data[0];
@@ -61,11 +83,22 @@ export class UserPreferencesService implements OnDestroy {
       }),
     );
 
-    this._getUserInfo();
+    void this.ensureUserInfo().catch(() => console.error('Could not load user information'));
   }
 
-  private async _getUserInfo() {
-    this.userInfo = await this.dataService.getUserInfo();
+  /** Reuse the startup request, but allow a fresh attempt after a failed lookup. */
+  ensureUserInfo(): Promise<void> {
+    if (this.userInfo.username) return Promise.resolve();
+    const session = this.session;
+    return (this.userInfoRequest ??= firstValueFrom(this.dataService.getUserInfo$())
+      .then((info) => {
+        if (session !== this.session) throw new Error('Session changed');
+        if (!info?.username) throw new Error('Missing username');
+        this.userInfo = info;
+      })
+      .finally(() => {
+        if (session === this.session) this.userInfoRequest = undefined;
+      }));
   }
 
   public set userInfo(data: UserInfo) {
@@ -78,9 +111,9 @@ export class UserPreferencesService implements OnDestroy {
   }
 
   private async postUserPreferences() {
-    let data = await this.dataService.postUserPreferences(this.userPreferences);
-    this.userPreferences.id = data.id;
-    console.log(this.userPreferences);
+    const prefs = this.userPreferences;
+    const data = await this.dataService.postUserPreferences(prefs);
+    prefs.id = data.id;
   }
 
   private async deleteUserPreference(id: string) {

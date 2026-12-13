@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import type { MockedObject } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -19,7 +20,7 @@ function selectFile(component: ImportElnComponent, file: File): void {
 
 describe('ImportElnComponent', () => {
   const mockDialogRef = { close: vi.fn().mockName('close') };
-  let logbookDataSpy: MockedObject<Pick<LogbookDataService, 'getLocations' | 'importELN'>>;
+  let logbookDataSpy: MockedObject<Pick<LogbookDataService, 'getLocations$' | 'importELN'>>;
   let snackBarSpy: MockedObject<Pick<SnackbarService, 'showSnackbarMessage'>>;
   let routerSpy: MockedObject<Pick<Router, 'navigateByUrl'>>;
 
@@ -28,11 +29,11 @@ describe('ImportElnComponent', () => {
 
   beforeEach(async () => {
     logbookDataSpy = {
-      getLocations: vi.fn().mockName('LogbookDataService.getLocations'),
+      getLocations$: vi.fn().mockName('LogbookDataService.getLocations$'),
       importELN: vi.fn().mockName('LogbookDataService.importELN'),
     };
-    logbookDataSpy.getLocations.mockReturnValue(
-      Promise.resolve([{ subsnippets: [{ id: 'loc1', location: 'Beamline 1' }] }]) as any,
+    logbookDataSpy.getLocations$.mockReturnValue(
+      of([{ subsnippets: [{ id: 'loc1', location: 'Beamline 1' }] }]),
     );
     snackBarSpy = {
       showSnackbarMessage: vi.fn().mockName('SnackbarService.showSnackbarMessage'),

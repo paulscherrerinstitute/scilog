@@ -3,14 +3,15 @@ import { TestBed } from '@angular/core/testing';
 import { TasksService } from './tasks.service';
 import { TaskDataService } from '@shared/remote-data.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { of } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
+import { deferred } from 'src/testing/deferred';
 
 class LogbookInfoServiceMock {
   getLogbookInfo(id: string) {
     return;
   }
 
-  currentLogbookInfo = of(null);
+  currentLogbookInfo = new BehaviorSubject<{ id: string } | null>(null);
 }
 
 describe('TasksService', () => {
@@ -31,6 +32,24 @@ describe('TasksService', () => {
       ],
     });
     service = TestBed.inject(TasksService);
+  });
+
+  it('discards a task snapshot after switching logbooks', async () => {
+    const previous = deferred<{ id: string }[]>();
+    const books = TestBed.inject(LogbookInfoService) as unknown as LogbookInfoServiceMock;
+    taskDataServiceSpy.getTasksData
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValueOnce([{ id: 'new' }]);
+    books.currentLogbookInfo.next({ id: 'A' });
+    books.currentLogbookInfo.next({ id: 'B' });
+    await Promise.resolve();
+    expect(service.tasks).toEqual([{ id: 'new' }]);
+    expect(taskDataServiceSpy.getTasksData.mock.calls).toEqual([['A'], ['B']]);
+    previous.resolve([{ id: 'old' }]);
+    await previous.promise;
+    expect(service.tasks).toEqual([{ id: 'new' }]);
+    books.currentLogbookInfo.next(null);
+    expect(service.tasks).toEqual([]);
   });
 
   it('should be created', () => {

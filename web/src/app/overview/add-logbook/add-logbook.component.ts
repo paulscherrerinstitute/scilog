@@ -24,7 +24,7 @@ import {
   MatDialogContent,
   MatDialogActions,
 } from '@angular/material/dialog';
-import { Observable, Subscription } from 'rxjs';
+import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import {
   MatAutocompleteSelectedEvent,
@@ -232,7 +232,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
 
   async getLocations() {
     try {
-      const data = await this.logbookDataService.getLocations();
+      const data = await firstValueFrom(this.logbookDataService.getLocations$());
       this.availLocations = data?.[0]?.subsnippets ?? [];
       this.locationsNote = 'No location is set up yet.';
     } catch (error) {

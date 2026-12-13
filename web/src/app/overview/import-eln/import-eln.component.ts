@@ -1,3 +1,4 @@
+import { firstValueFrom } from 'rxjs';
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import {
   MatDialogRef,
@@ -65,8 +66,12 @@ export class ImportElnComponent implements OnInit {
   readonly accept = ACCEPTED_EXTENSIONS.join(',');
 
   async ngOnInit(): Promise<void> {
-    const locations = await this.logbookDataService.getLocations();
-    this.availLocations = locations?.[0]?.subsnippets ?? [];
+    try {
+      const locations = await firstValueFrom(this.logbookDataService.getLocations$());
+      this.availLocations = locations?.[0]?.subsnippets ?? [];
+    } catch (error) {
+      console.error('Could not load import locations', error);
+    }
   }
 
   get canImport(): boolean {

@@ -85,31 +85,29 @@ export class LogbookComponent implements OnInit, OnDestroy {
 
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((view) => {
-        if (view != null && view.length > 0) {
-          this.widgetConfigs = view;
-          this.logbookContainer = [];
-          this.chatContainer = [];
-          this.tasksContainer = [];
-          this.snippetViewerContainer = [];
-          view.forEach((view, index) => {
-            switch (view.config.general.type) {
-              case 'logbook':
-                this.logbookContainer.push(index);
-                break;
-              case 'chat':
-                this.chatContainer.push(index);
-                break;
-              case 'tasks':
-                this.tasksContainer.push(index);
-                break;
-              case 'snippetViewer':
-                this.snippetViewerContainer.push(index);
-                break;
-              default:
-                break;
-            }
-          });
-        }
+        this.widgetConfigs = view ?? [];
+        this.logbookContainer = [];
+        this.chatContainer = [];
+        this.tasksContainer = [];
+        this.snippetViewerContainer = [];
+        this.widgetConfigs.forEach((view, index) => {
+          switch (view.config.general.type) {
+            case 'logbook':
+              this.logbookContainer.push(index);
+              break;
+            case 'chat':
+              this.chatContainer.push(index);
+              break;
+            case 'tasks':
+              this.tasksContainer.push(index);
+              break;
+            case 'snippetViewer':
+              this.snippetViewerContainer.push(index);
+              break;
+            default:
+              break;
+          }
+        });
       }),
     );
 
@@ -124,11 +122,11 @@ export class LogbookComponent implements OnInit, OnDestroy {
     );
   }
 
-  async updateLogbookInfo() {
-    if (this.logbookInfo.logbookInfo == null) {
+  async updateLogbookInfo(): Promise<void> {
+    if (this.logbookId && this.logbookInfo.logbookInfo?.id !== this.logbookId) {
       await this.logbookInfo.getLogbookInfo(this.logbookId);
     }
-    await this.tags.updateTags();
+    if (this.logbookInfo.logbookInfo?.id === this.logbookId) await this.tags.updateTags();
   }
 
   openMenu() {
@@ -141,10 +139,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
     this.sidenavOpened = false;
     if (document.activeElement?.closest('#logbook-menu'))
       document.querySelector<HTMLElement>('.bar__menu')?.focus();
-  }
-
-  deactivateLogbook() {
-    this.logbookInfo.logbookInfo = null;
   }
 
   openDashboardItem(id: number) {}

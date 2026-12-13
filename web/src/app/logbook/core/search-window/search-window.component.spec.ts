@@ -1,3 +1,4 @@
+import { deferred } from 'src/testing/deferred';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -31,6 +32,34 @@ describe('SearchWindowComponent', () => {
     fixture = TestBed.createComponent(SearchWindowComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('retains the original view exclusions for delayed tag suggestions', async () => {
+    const search = TestBed.createComponent(SearchWindowComponent).componentInstance;
+    const tags = deferred<string[]>();
+    vi.spyOn(search['tagService'], 'getTags').mockReturnValue(tags.promise);
+    search.configsArray = [
+      {
+        cols: 1,
+        rows: 1,
+        x: 0,
+        y: 0,
+        config: {
+          general: { type: 'logbook', title: 'Logbook view' },
+          filter: { targetId: 'id', excludeTags: ['private'] },
+          view: {},
+        },
+      },
+    ];
+    const initialized = search.ngOnInit();
+    expect(search.searchStringFromConfig).toBe('-#private');
+    tags.resolve(['red', 'private']);
+    await initialized;
+    expect(search.tags).toEqual(['red']);
+  });
+
+  it('prepares the search before the tag suggestions resolve', () => {
+    expect(component.config.filter.targetId).toBe('id');
   });
 
   it('should create', () => {

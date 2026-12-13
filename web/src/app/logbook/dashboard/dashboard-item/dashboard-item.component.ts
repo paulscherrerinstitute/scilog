@@ -4,7 +4,6 @@ import {
   Input,
   Output,
   EventEmitter,
-  ViewChild,
   HostListener,
   OnDestroy,
   ChangeDetectionStrategy,
@@ -54,8 +53,6 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
 
   @Output() openWidgetPreferences = new EventEmitter<any>();
 
-  @ViewChild(LogbookItemComponent) logbookChild: LogbookItemComponent;
-
   subscriptions: any[] = [];
   dashboardView = true;
   viewSubscription: Subscription = null;
@@ -79,9 +76,7 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
           this.viewSubscription.unsubscribe();
         }
         this.viewSubscription = this.views.currentWidgetConfigs.subscribe((config) => {
-          if (config != null && config.length > 0 && this.configIndex < config.length) {
-            this.config = config[this.configIndex].config;
-          }
+          this.config = config?.[this.configIndex]?.config;
         });
       }),
     );
@@ -100,22 +95,16 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
   }
 
   async openPreferences() {
+    if (!this.config) return;
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = false;
     dialogConfig.disableClose = true;
-    dialogConfig.data = { config: this.config };
+    dialogConfig.data = { config: structuredClone(this.config) };
     const dialogRef = this.dialog.open(WidgetPreferencesComponent, dialogConfig);
     let data = await dialogRef.afterClosed().toPromise();
     if (data) {
       this.views.updateWidgetConfig(data, this.configIndex);
       this.config = data;
-      switch (this.config.general.type) {
-        case 'logbook':
-          this.logbookChild.ngOnInit();
-          break;
-        default:
-          break;
-      }
     }
   }
   ngOnDestroy(): void {

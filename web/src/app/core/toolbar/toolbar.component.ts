@@ -92,8 +92,11 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    let searchBook: string | undefined;
     this.subscriptions.push(
       this.logbookService.currentLogbookInfo.subscribe((logbook) => {
+        if (logbook?.id !== searchBook) this.closeSearch();
+        searchBook = logbook?.id;
         if (logbook != null && logbook.name != '') {
           this.logbookName = logbook.name;
           this.isLogbookOpen = true;

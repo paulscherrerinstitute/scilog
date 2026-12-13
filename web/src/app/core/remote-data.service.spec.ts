@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { AuthSessionService } from './auth-services/auth-session.service';
 
 import {
   HttpTestingController,
@@ -18,7 +19,7 @@ import {
   WidgetPreferencesDataService,
   ViewDataService,
 } from './remote-data.service';
-import { firstValueFrom, Observable, of } from 'rxjs';
+import { firstValueFrom, lastValueFrom, Observable, of } from 'rxjs';
 import { WidgetItemConfig } from './model/config';
 import { AuthInterceptor } from './auth-services/auth.interceptor';
 import {
@@ -161,6 +162,47 @@ describe('Remote requests', () => {
     );
   }
 
+  it('shares only pending location reads and retries after failure', async () => {
+    const books = TestBed.inject(LogbookDataService);
+    const read = () => firstValueFrom(books.getLocations$());
+    const request = () => http.expectOne((req) => req.url === base + 'basesnippets');
+    const first = read();
+    const second = read();
+    request().flush('error', { status: 503, statusText: 'offline' });
+    await expect(first).rejects.toMatchObject({ status: 503 });
+    await expect(second).rejects.toMatchObject({ status: 503 });
+    const retry = lastValueFrom(books.getLocations$());
+    request().flush([{ id: 'root' }]);
+    expect(await retry).toEqual([{ id: 'root' }]);
+    const fresh = read();
+    request().flush([]);
+    expect(await fresh).toEqual([]);
+  });
+
+  it('keeps a shared location read alive only while subscribed in the same session', () => {
+    const books = TestBed.inject(LogbookDataService);
+    const request = () => http.expectOne((req) => req.url === base + 'basesnippets');
+    const first = books.getLocations$().subscribe();
+    const second = books.getLocations$().subscribe();
+    const shared = request();
+    first.unsubscribe();
+    expect(shared.cancelled).toBe(false);
+    second.unsubscribe();
+    expect(shared.cancelled).toBe(true);
+
+    const pending = books.getLocations$().subscribe();
+    const previous = request();
+    const sessionId = localStorage.getItem('id_session');
+    TestBed.inject(AuthSessionService).end();
+    if (sessionId !== null) localStorage.setItem('id_session', sessionId);
+    expect(previous.cancelled).toBe(true);
+    expect(pending.closed).toBe(true);
+    const received = vi.fn();
+    books.getLocations$().subscribe(received);
+    request().flush([{ id: 'new' }]);
+    expect(received).toHaveBeenCalledExactlyOnceWith([{ id: 'new' }]);
+  });
+
   it('uses the same URL, filter and authenticated client as the Promise API', async () => {
     localStorage.setItem('id_token', 'test-token');
     const id = 'book + &/ä';
@@ -205,28 +247,30 @@ describe('Remote requests', () => {
   // Check each transport independently against the endpoint contract as well as each other.
   async function compare(
     path: string,
-    legacy: () => Promise<unknown>,
+    legacy: (() => Promise<unknown>) | undefined,
     reactive: () => Observable<unknown>,
     body: object | number,
     filter?: object,
     contentType: string | null = 'application/json; charset=utf-8',
     result: unknown = body,
   ): Promise<HttpRequest<unknown>> {
-    const original = legacy();
-    const first = http.expectOne((req) => req.url === base + path);
-    first.flush(body);
-    if (body instanceof Blob) expect(await original).toBe(body);
-    else expect(await original).toEqual(result);
+    const original = legacy?.();
+    const first = legacy ? http.expectOne((req) => req.url === base + path) : undefined;
+    if (first) {
+      first.flush(body);
+      if (body instanceof Blob) expect(await original).toBe(body);
+      else expect(await original).toEqual(result);
+    }
     const response = firstValueFrom(reactive());
     const second = http.expectOne((req) => req.url === base + path);
-    for (const { request } of [first, second]) {
+    for (const { request } of first ? [first, second] : [second]) {
       expect(request.method).toBe('GET');
       expect(request.headers.get('Content-Type')).toBe(contentType);
       expect(request.responseType).toBe(body instanceof Blob ? 'blob' : 'json');
       if (filter) expect(JSON.parse(request.params.get('filter'))).toEqual(filter);
       else if (path !== 'basesnippets/count') expect(request.params.keys()).toEqual([]);
     }
-    expect(second.request.urlWithParams).toBe(first.request.urlWithParams);
+    if (first) expect(second.request.urlWithParams).toBe(first.request.urlWithParams);
     second.flush(body);
     if (body instanceof Blob) expect(await response).toBe(body);
     else expect(await response).toEqual(result);
@@ -242,23 +286,12 @@ describe('Remote requests', () => {
       () => books.getLogbookInfo$('A'),
       data[0],
     );
-    await compare(
-      'logbooks',
-      () => books._getAvailLogbooks(),
-      () => books.getAvailableLogbooks$(),
-      data,
-    );
-    await compare(
-      'basesnippets',
-      () => books.getLocations(),
-      () => books.getLocations$(),
-      data,
-      {
-        where: { snippetType: 'location', location: 'root' },
-        order: ['defaultOrder ASC'],
-        include: [{ relation: 'subsnippets' }],
-      },
-    );
+    await compare('logbooks', undefined, () => books.getAvailableLogbooks$(), data);
+    await compare('basesnippets', undefined, () => books.getLocations$(), data, {
+      where: { snippetType: 'location', location: 'root' },
+      order: ['defaultOrder ASC'],
+      include: [{ relation: 'subsnippets' }],
+    });
   });
 
   it('only requests explicitly selected logbooks and skips HTTP for an empty selection', async () => {
@@ -315,7 +348,7 @@ describe('Remote requests', () => {
     expect(await prefsResult).toEqual([{ id: 'p' }]);
     await compare(
       'users/me',
-      () => prefs.getUserInfo(),
+      undefined,
       () => prefs.getUserInfo$(),
       { username: 'alice' },
       undefined,

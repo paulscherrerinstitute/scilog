@@ -66,45 +66,49 @@ export class ViewsService implements OnDestroy {
     ];
   }
 
-  // get all views for a specific logbook
-  async getLogbookViews(logbook: Logbooks) {
+  private visit = 0;
+
+  /** Reset the dashboard before resolving a new logbook and its location. */
+  setLogbook(logbook: Logbooks | null): void {
+    void this.getLogbookViews(logbook).catch((error) =>
+      console.error('Could not load views', error),
+    );
+  }
+
+  async getLogbookViews(logbook: Logbooks | null): Promise<void> {
+    const visit = ++this.visit;
     this.currentLogbook = logbook;
-
-    if (logbook != null) {
-      // get user views
-      let userViews = await this.dataService.getViews(logbook.id);
-      userViews.forEach((view) => {
-        this.views.push(view);
+    this.views = [];
+    this._currentView = null;
+    this.widgetConfigs = [];
+    this.personalViewIndex = null;
+    this.widgetConfigSource.next(null);
+    if (!logbook) return;
+    const [local, shared] = await Promise.all([
+      this.dataService.getViews(logbook.id),
+      logbook.location && logbook.location !== logbook.id
+        ? this.dataService.getViews(logbook.location)
+        : [],
+    ]).catch((error: unknown) => {
+      if (visit === this.visit) this.widgetConfigSource.next([]);
+      throw error;
+    });
+    if (visit !== this.visit) return;
+    this.views = [...local, ...shared];
+    if (this.views.length == 0) {
+      this.views.push({
+        name: this.userPreferences.userInfo.username + '_personal',
+        ownerGroup: this.userPreferences.userInfo.username,
+        snippetType: 'view',
+        parentId: this.currentLogbook.id,
+        configuration: {
+          widgetConfig: JSON.parse(JSON.stringify(this.defaultConfig)),
+          isTemplate: true,
+        },
       });
-
-      // get location views
-      let locationViews = await this.dataService.getViews(logbook.location);
-      locationViews.forEach((view) => {
-        this.views.push(view);
-      });
-
-      // create default view if all of the above are not defined
-      if (this.views.length == 0) {
-        this.views.push({
-          name: this.userPreferences.userInfo.username + '_personal',
-          ownerGroup: this.userPreferences.userInfo.username,
-          snippetType: 'view',
-          parentId: this.currentLogbook.id,
-          configuration: {
-            widgetConfig: JSON.parse(JSON.stringify(this.defaultConfig)),
-            isTemplate: true,
-          },
-        });
-      }
-      this.setView();
-      this.getPersonalView();
-    } else {
-      // unset views
-      this.views = [];
-      this._currentView = null;
-      this.widgetConfigSource.next(null);
-      this.personalViewIndex = null;
     }
+    this.setView();
+    this.getPersonalView();
   }
 
   public get view(): Views {
@@ -149,6 +153,7 @@ export class ViewsService implements OnDestroy {
   }
 
   private async saveView(viewIndex: number = null) {
+    const visit = this.visit;
     if (viewIndex == null) {
       this.getPersonalView();
       if (
@@ -168,6 +173,7 @@ export class ViewsService implements OnDestroy {
         };
         console.log(JSON.stringify(payload));
         let view_db = await this.dataService.postView(payload);
+        if (visit !== this.visit) return;
         if (view_db?.id) {
           this.views[this.personalViewIndex] = view_db;
         }
@@ -190,6 +196,7 @@ export class ViewsService implements OnDestroy {
         console.log(this.views);
 
         await this.dataService.patchView(payload, this.views[this.personalViewIndex].id);
+        if (visit !== this.visit) return;
         this.getPersonalView();
         console.log('Updated view in DB');
       }

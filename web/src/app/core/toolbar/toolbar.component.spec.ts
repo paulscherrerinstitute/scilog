@@ -103,6 +103,18 @@ describe('ToolbarComponent', () => {
     expect(component.searched).toEqual('searched');
   });
 
+  it('closes the old search when navigation reuses the toolbar for a different book', () => {
+    const books = component['logbookService'];
+    books.logbookInfo = { id: 'a', name: 'A' };
+    component.config = [];
+    component.openSearch();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-search-window')).toBeTruthy();
+    books.logbookInfo = { id: 'b', name: 'B' };
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-search-window')).toBeNull();
+  });
+
   describe('the search over the page', () => {
     beforeEach(() => {
       component.isLogbookOpen = true;
@@ -110,6 +122,8 @@ describe('ToolbarComponent', () => {
     });
 
     it('keeps the keyboard inside it and gives the focus back when it closes', () => {
+      component.config = [];
+      fixture.detectChanges();
       const button: HTMLElement = fixture.nativeElement.querySelector('.searchButton');
       button.focus();
 

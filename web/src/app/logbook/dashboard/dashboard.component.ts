@@ -134,9 +134,7 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
     );
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((config) => {
-        if (config != null) {
-          this.dashboard = config;
-        }
+        this.dashboard = config ?? [];
       }),
     );
 

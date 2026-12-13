@@ -34,9 +34,9 @@ describe('ViewSettingsComponent', () => {
   logbookSpy.logbookInfo.mockReturnValue([]);
 
   logbookDataSpy = {
-    getLocations: vi.fn().mockName('LogbookDataService.getLocations'),
+    getLocations$: vi.fn().mockName('LogbookDataService.getLocations$'),
   };
-  logbookDataSpy.getLocations.mockReturnValue([{}]);
+  logbookDataSpy.getLocations$.mockReturnValue(of([{}]));
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -59,23 +59,23 @@ describe('ViewSettingsComponent', () => {
   });
 
   it('should create', () => {
-    logbookDataSpy.getLocations.mockReturnValue(of([{}]).toPromise());
+    logbookDataSpy.getLocations$.mockReturnValue(of([{}]));
     expect(component).toBeTruthy();
   });
 
-  it('should retrieve logbook data', async () => {
-    logbookDataSpy.getLocations.mockReturnValue(of([{ subsnippets: [] }]).toPromise());
-    vi.spyOn(component, 'setDefaults').mockReturnValue(undefined);
+  it('loads the matching location and applies the profile defaults', async () => {
+    const locations = [{ id: 'other' }, { id: 'beam', ownerGroup: 'staff' }, { id: 'third' }];
+    component.logbook = { id: 'book', location: 'beam' };
+    logbookDataSpy.getLocations$.mockClear().mockReturnValueOnce(of([{ subsnippets: locations }]));
+
     await component.getData();
-    expect(component['logbookDataService'].getLocations).toHaveBeenCalled();
-    expect(component.setDefaults).toHaveBeenCalledTimes(1);
+
+    expect(logbookDataSpy.getLocations$).toHaveBeenCalledTimes(1);
+    expect(component.availLocations).toEqual(locations);
+    expect(component.viewFormGroup.value).toMatchObject({
+      name: 'myname',
+      ownerGroup: 'myname',
+      location: 'beam',
+    });
   });
-
-  // it('should set defaults', ()=>{
-  //   component.setDefaults();
-  //   expect(component.viewFormGroup.get('name').value).toEqual(component['userPreferences'].userInfo.username);
-  //   expect(component.viewFormGroup.get('ownerGroup').value).toEqual(component['userPreferences'].userInfo.username);
-  //   expect(component.viewFormGroup.get('location').value).toEqual(component.currentLocation.id);
-
-  // })
 });

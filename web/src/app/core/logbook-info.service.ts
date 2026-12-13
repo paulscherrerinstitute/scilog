@@ -1,74 +1,82 @@
-import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Subscription } from 'rxjs';
-import { shareReplay } from 'rxjs/operators';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { BehaviorSubject, firstValueFrom, Subject, takeUntil, tap } from 'rxjs';
 import { Logbooks } from '@model/logbooks';
+import { AuthSessionService } from './auth-services/auth-session.service';
 import { ViewsService } from './views.service';
 import { LogbookDataService } from '@shared/remote-data.service';
 
 @Injectable({
   providedIn: 'root',
 })
-export class LogbookInfoService implements OnDestroy {
-  subscriptions: Subscription[] = [];
-  private logbook: Logbooks = null;
-  private _availLogbooks: Logbooks[] = [];
-  private oldLogbookId: String = null;
-  private logbookInfoSource = new BehaviorSubject(this.logbook);
+export class LogbookInfoService {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly selectionChanged = new Subject<void>();
+  private readonly available = signal<Logbooks[] | undefined>(undefined);
+  private readonly refresh = new Subject<void>();
+  private logbookInfoSource = new BehaviorSubject<Logbooks>(null);
   public currentLogbookInfo = this.logbookInfoSource.asObservable();
+
+  private readonly selected = toSignal(this.currentLogbookInfo, { requireSync: true });
 
   constructor(
     private dataService: LogbookDataService,
     private views: ViewsService,
   ) {
-    this.logbookInfoSource.pipe(shareReplay());
+    inject(AuthSessionService)
+      .changes.pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        this.refresh.next();
+        this.available.set(undefined);
+        this.logbookInfo = null;
+      });
   }
 
-  async getLogbookInfo(id: string) {
-    this.logbookInfo = await this.dataService._getLogbookInfo(id);
+  /** Resolve a route until a newer route or explicit selection supersedes it. */
+  async getLogbookInfo(id: string): Promise<void> {
+    this.selectionChanged.next();
+    const selected = this.selected();
+    if (selected && selected.id !== id) this.publish(null);
+    await firstValueFrom(
+      this.dataService.getLogbookInfo$(id).pipe(
+        takeUntil(this.selectionChanged),
+        takeUntilDestroyed(this.destroyRef),
+        tap((book) => this.publish(book)),
+      ),
+      { defaultValue: undefined },
+    );
   }
 
-  async getAvailLogbooks() {
-    this.availLogbooks = await this.dataService._getAvailLogbooks();
+  /** Refresh the widget picker. An empty result is a loaded list. */
+  async getAvailLogbooks(): Promise<void> {
+    this.refresh.next();
+    await firstValueFrom(
+      this.dataService.getAvailableLogbooks$().pipe(
+        takeUntil(this.refresh),
+        takeUntilDestroyed(this.destroyRef),
+        tap((books) => this.available.set(books)),
+      ),
+      { defaultValue: undefined },
+    );
   }
 
-  public get availLogbooks(): Logbooks[] {
-    if (this._availLogbooks.length == 0) {
-      this.getAvailLogbooks();
-    }
-    return this._availLogbooks;
-  }
-  public set availLogbooks(value: Logbooks[]) {
-    this._availLogbooks = value;
-    console.log('updating logbook');
+  get availLogbooks(): Logbooks[] {
+    return this.available() ?? [];
   }
 
-  get logbookInfo() {
-    return this.logbook;
+  get logbookInfo(): Logbooks | null {
+    return this.selected();
   }
 
-  set logbookInfo(logbook: Logbooks) {
-    console.log('new logbook');
-    this.logbook = logbook;
-    console.log(this.logbook);
-
-    this.logbookInfoSource.next(this.logbook);
-
-    if (this.logbook == null || this.oldLogbookId != this.logbook.id) {
-      console.log('updating views');
-      this.updateViews();
-    }
-    this.oldLogbookId = this.logbook == null ? null : this.logbook.id;
+  set logbookInfo(logbook: Logbooks | null) {
+    this.selectionChanged.next();
+    this.publish(logbook);
   }
 
-  updateViews() {
-    this.views.getLogbookViews(this.logbook);
-  }
-
-  ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
-    });
+  private publish(logbook: Logbooks | null): void {
+    const previous = this.selected();
+    if (!logbook || previous?.id !== logbook.id || previous?.location !== logbook.location)
+      this.views.setLogbook(logbook);
+    this.logbookInfoSource.next(logbook);
   }
 }

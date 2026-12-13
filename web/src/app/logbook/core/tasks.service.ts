@@ -11,6 +11,7 @@ import { TaskDataService } from '@shared/remote-data.service';
   providedIn: 'root',
 })
 export class TasksService implements OnDestroy {
+  private visit = 0;
   tasks: Tasks[] = [];
   private tasksSource = new BehaviorSubject(this.tasks);
   public currentTasks = this.tasksSource.asObservable();
@@ -25,6 +26,9 @@ export class TasksService implements OnDestroy {
 
     this.subscriptions.push(
       this.logbookInfo.currentLogbookInfo.subscribe((data: Logbooks) => {
+        ++this.visit;
+        this.tasks = [];
+        this.tasksSource.next(this.tasks);
         if (data != null) {
           this.getTasks(data.id);
         }
@@ -33,7 +37,10 @@ export class TasksService implements OnDestroy {
   }
 
   async getTasks(id: string) {
-    this.tasks = await this.dataService.getTasksData(id);
+    const visit = this.visit;
+    const tasks = await this.dataService.getTasksData(id);
+    if (visit !== this.visit) return;
+    this.tasks = tasks;
     this.tasksSource.next(this.tasks);
   }
 

@@ -104,7 +104,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   >();
   postEntrySubscription: Subscription = null;
   currentViewSubscription: Subscription = null;
-  logbookId: string;
   targetId: string;
   mobile: boolean = false;
 
@@ -189,16 +188,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
           this.addMessage();
         }),
     );
-    this.subscriptions.push(
-      this.route.parent.url.subscribe((urlPath) => {
-        if (typeof urlPath[1] != 'undefined') {
-          this.logbookId = urlPath[1].path;
-        }
-      }),
-    );
-    if (this.logbookInfo.logbookInfo == null) {
-      this.logbookInfo.getLogbookInfo(this.logbookId);
-    }
   }
 
   ngOnInit(): void {
@@ -258,8 +247,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe(async (config) => {
       const initialization = ++this.viewInitialization;
-      // console.log(config[this.configIndex].config);
-      if (config != null) {
+      if (config?.[this.configIndex]?.config) {
         this.clearPendingSubsnippets();
         ++this.searchJumpRequest;
         this.logbookScrollService.clearSearchAnchor();
