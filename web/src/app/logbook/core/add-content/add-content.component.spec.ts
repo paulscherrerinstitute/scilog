@@ -1049,6 +1049,22 @@ describe('AddContentComponent', () => {
     expect(component.canRestore).toBe(visible);
   });
 
+  it('updates the restore action when CKEditor autosaves outside Angular', async () => {
+    component.message = { id: 'stored-edit' };
+    component.data = 'same';
+    component.tag = [];
+    localStorage.setItem('stored-edit_message', 'same');
+    localStorage.setItem('stored-edit_tags', '[]');
+    component.setupComponent();
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).not.toContain('Restore it');
+    await component.editorConfig.autosave.save({ getData: () => 'different' });
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Restore it');
+  });
+
   it('should test setFromLocalStorage', () => {
     component.message = { id: '123' };
     const localStorageSpy = vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(undefined);

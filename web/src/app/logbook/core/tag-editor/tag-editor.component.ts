@@ -1,4 +1,6 @@
 import {
+  ChangeDetectorRef,
+  inject,
   computed,
   Component,
   EventEmitter,
@@ -11,7 +13,6 @@ import {
   ElementRef,
   SimpleChange,
   OnChanges,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   MatChipEditedEvent,
@@ -38,7 +39,6 @@ import { MatIcon } from '@angular/material/icon';
 import { MatOption } from '@angular/material/select';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-tag-editor',
   templateUrl: './tag-editor.component.html',
   styleUrls: ['./tag-editor.component.scss'],
@@ -73,6 +73,7 @@ export class TagEditorComponent implements OnChanges {
       this.tagService.tags().filter((name) => name.toLowerCase().startsWith(prefix)),
     );
   });
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly requested = linkedSignal(() => {
     const config = this.config();
     return this.syncAtStart() && !this.tagsCtrl.dirty ? config : undefined;
@@ -90,6 +91,7 @@ export class TagEditorComponent implements OnChanges {
     effect(() => {
       if (!this.lastTags.hasValue()) return;
       this.tag = this.stringsToTags(this.lastTags.value());
+      this.changeDetector.markForCheck();
       this.publishTags(false);
     });
   }

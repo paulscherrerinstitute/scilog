@@ -1,4 +1,12 @@
-import { DestroyRef, Injectable, NgZone, Pipe, PipeTransform, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  Pipe,
+  PipeTransform,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { calendarDate, fullDateTime, timeAgo } from './time';
 
 type DateLike = Date | string | number | null | undefined;
@@ -9,10 +17,11 @@ const CLOCK_STEP_MS = 30_000;
 export class Clock {
   readonly now = signal(new Date());
 
+  /** Local calendar day shared by entry timestamps. */
+  readonly today = computed(() => new Date(this.now()).setHours(0, 0, 0, 0));
+
   constructor() {
-    const ticking = inject(NgZone).runOutsideAngular(() =>
-      setInterval(() => this.now.set(new Date()), CLOCK_STEP_MS),
-    );
+    const ticking = setInterval(() => this.now.set(new Date()), CLOCK_STEP_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(ticking));
   }
 }

@@ -1,3 +1,4 @@
+import { Clock } from 'src/app/core/format/when.pipe';
 import { firstValueFrom } from 'rxjs';
 import {
   Component,
@@ -12,7 +13,6 @@ import {
   EventEmitter,
   SimpleChanges,
   OnDestroy,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { LogbookFeed } from '../logbook-feed';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
@@ -37,7 +37,6 @@ import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
 import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet',
   templateUrl: './snippet.component.html',
   styleUrls: ['./snippet.component.scss'],
@@ -118,7 +117,7 @@ export class SnippetComponent implements OnChanges, OnDestroy {
   readonly authorDomain = computed(() => domainPart(this.entry().createdBy));
   readonly authorInitials = computed(() => initialsOf(this.entry().createdBy));
   readonly authorTone = computed(() => toneOf(this.entry().createdBy));
-  private _when = { key: '', clock: '', day: '', full: '' };
+  private readonly today = inject(Clock).today;
 
   constructor(
     public dialog: MatDialog,
@@ -156,18 +155,14 @@ export class SnippetComponent implements OnChanges, OnDestroy {
     };
   }
 
-  get when(): { clock: string; day: string; full: string } {
-    const key = `${this.snippet?.createdAt}|${new Date().toDateString()}`;
-    if (this._when.key !== key) {
-      this._when = {
-        key,
-        clock: clockTime(this.snippet?.createdAt),
-        day: dayLabel(this.snippet?.createdAt),
-        full: fullDateTime(this.snippet?.createdAt),
-      };
-    }
-    return this._when;
-  }
+  protected readonly when = computed(() => {
+    const created = this.entry().createdAt;
+    return {
+      clock: clockTime(created),
+      day: dayLabel(created, new Date(this.today())),
+      full: fullDateTime(created),
+    };
+  });
 
   // The API sets `createdAt` and `updatedAt` with two separate clock reads,
   // so a new entry can have two different times. The web app sends

@@ -15,8 +15,8 @@
       <span class="entry__author" [matTooltip]="snippet.createdBy" matTooltipShowDelay="700"
         >{{ authorName() }}<span class="entry__domain">{{ authorDomain() }}</span></span
       >
-      <time class="entry__time" [attr.datetime]="snippet.createdAt" [matTooltip]="when.full"
-        >{{ when.clock }} · {{ when.day }}</time
+      <time class="entry__time" [attr.datetime]="snippet.createdAt" [matTooltip]="when().full"
+        >{{ when().clock }} · {{ when().day }}</time
       >
       @if (activeEdit() && !snippet.isMessage) {
         <span class="entry__state entry__state--editing"

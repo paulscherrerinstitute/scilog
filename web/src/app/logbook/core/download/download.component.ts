@@ -1,11 +1,4 @@
-import {
-  Component,
-  inject,
-  effect,
-  ViewChild,
-  ElementRef,
-  ChangeDetectionStrategy,
-} from '@angular/core';
+import { Component, inject, effect, ViewChild, ElementRef } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { map, switchMap } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -14,7 +7,6 @@ import { MatIcon } from '@angular/material/icon';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-download',
   templateUrl: './download.component.html',
   styleUrls: ['./download.component.scss'],

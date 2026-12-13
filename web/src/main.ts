@@ -1,12 +1,5 @@
 import { disableRoutineConsoleOutput } from './production-logging';
-import {
-  enableProdMode,
-  provideAppInitializer,
-  inject,
-  importProvidersFrom,
-  NgZone,
-  provideZoneChangeDetection,
-} from '@angular/core';
+import { enableProdMode, provideAppInitializer, inject, importProvidersFrom } from '@angular/core';
 
 import { environment } from './environments/environment';
 import { AppConfigService } from './app/app-config.service';
@@ -41,10 +34,6 @@ const apiConfigurationFn = (configurationService: AppConfigService) =>
     basePath: configurationService.getScicatSettings().lbBaseURL,
   });
 
-declare const SCILOG_ZONELESS: boolean;
-const zoneless = typeof SCILOG_ZONELESS !== 'undefined' && SCILOG_ZONELESS;
-if (zoneless && 'Zone' in globalThis) throw new Error('Unexpected Zone.js polyfill');
-
 if (environment.production) {
   disableRoutineConsoleOutput();
   enableProdMode();
@@ -52,12 +41,9 @@ if (environment.production) {
 
 bootstrapApplication(AppComponent, {
   providers: [
-    ...(zoneless ? [] : [provideZoneChangeDetection()]),
     importProvidersFrom(BrowserModule, AppRoutingModule, ApiModule),
     AppConfigService,
     provideAppInitializer(() => {
-      if (inject(NgZone).run(() => NgZone.isInAngularZone()) === zoneless)
-        throw new Error('Angular scheduling mode differs from the selected build');
       const initializerFn = appConfigInitializerFn(inject(AppConfigService));
       return initializerFn();
     }),

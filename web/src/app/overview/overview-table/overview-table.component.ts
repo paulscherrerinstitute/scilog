@@ -9,7 +9,6 @@ import {
   Output,
   ViewChild,
   AfterViewInit,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   MatTableDataSource,
@@ -38,7 +37,6 @@ import { CalendarDatePipe, FullDateTimePipe, TimeAgoPipe } from 'src/app/core/fo
 import { toneOf } from 'src/app/core/format/people';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview-table',
   templateUrl: './overview-table.component.html',
   styleUrls: ['./overview-table.component.scss'],

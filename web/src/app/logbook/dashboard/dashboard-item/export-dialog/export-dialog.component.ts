@@ -6,7 +6,6 @@ import {
   ElementRef,
   Inject,
   ViewChild,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   MatDialogRef,
@@ -28,7 +27,6 @@ import { AppConfigService } from 'src/app/app-config.service';
 import { ScicatExportComponent } from './scicat-export/scicat-export.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-export-dialog',
   templateUrl: './export-dialog.component.html',
   styleUrls: ['./export-dialog.component.scss'],

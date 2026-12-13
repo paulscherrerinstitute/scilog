@@ -8,7 +8,6 @@ import {
   ElementRef,
   OnInit,
   ViewChild,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   UntypedFormBuilder,
@@ -57,7 +56,6 @@ import {
 } from './view-validators';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-view-settings',
   templateUrl: './view-settings.component.html',
   styleUrls: ['./view-settings.component.scss'],

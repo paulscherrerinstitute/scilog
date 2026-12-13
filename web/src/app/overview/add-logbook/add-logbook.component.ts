@@ -11,7 +11,6 @@ import {
   OnInit,
   ViewChild,
   OnDestroy,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   AbstractControl,
@@ -80,7 +79,6 @@ function groupCreationValidator(
 }
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-add-logbook',
   templateUrl: './add-logbook.component.html',
   styleUrls: ['./add-logbook.component.css'],
