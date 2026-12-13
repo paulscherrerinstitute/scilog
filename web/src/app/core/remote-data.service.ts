@@ -600,10 +600,6 @@ export class ViewDataService extends RemoteDataService {
     return this.getJson<Views[]>('views', { where: { parentId: id } });
   }
 
-  getViews(id: string): Promise<Views[]> {
-    return firstValueFrom(this.getViews$(id));
-  }
-
   /** Create a dashboard view and return its assigned ID and metadata. */
   postView(payload: Views): Promise<Views> {
     return this.postJson('views', payload);

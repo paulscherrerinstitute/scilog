@@ -9,7 +9,7 @@
 
   <mat-tab-group class="views__tabs" animationDuration="0ms" mat-stretch-tabs="false">
     <mat-tab label="Save current view">
-      <form class="views__form" [formGroup]="viewFormGroup" (submit)="$event.preventDefault()">
+      <div class="views__form" [formGroup]="viewFormGroup">
         <mat-form-field>
           <mat-label>Name</mat-label>
           <input matInput autocomplete="off" [formControl]="viewFormGroup.get('name')" />
@@ -147,7 +147,7 @@
         </div>
 
         <div class="views__actions">
-          @if (showSaveMessage) {
+          @if (feedback.result(); as saveMessage) {
             <span class="views__saved" role="status">
               <mat-icon>check_circle</mat-icon>
               {{ saveMessage }}
@@ -155,16 +155,11 @@
           }
           <button mat-flat-button type="button" (click)="saveLogbook()">Save view</button>
         </div>
-      </form>
+      </div>
     </mat-tab>
 
     <mat-tab label="Edit a view">
-      <app-view-edit
-        [views]="views"
-        [currentView]="viewService.view"
-        [logbook]="logbook"
-        [availLocations]="availLocations"
-      ></app-view-edit>
+      <app-view-edit [logbook]="logbook" [availLocations]="availLocations"></app-view-edit>
     </mat-tab>
   </mat-tab-group>
 </section>

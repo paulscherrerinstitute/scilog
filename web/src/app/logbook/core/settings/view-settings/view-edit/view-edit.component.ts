@@ -1,3 +1,4 @@
+import { SaveFeedback } from '../save-feedback';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import {
   Component,
@@ -11,7 +12,6 @@ import {
   UntypedFormBuilder,
   UntypedFormControl,
   UntypedFormGroup,
-  ValidatorFn,
   Validators,
   FormsModule,
   ReactiveFormsModule,
@@ -32,10 +32,15 @@ import { Observable } from 'rxjs';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { Basesnippets } from '@model/basesnippets';
 import { Logbooks } from '@model/logbooks';
-import { Views } from '@model/views';
+import { reservedViewName, Views } from '@model/views';
 import { map, startWith } from 'rxjs/operators';
-import { accessGroupsMemberValidator, ownerGroupMemberValidator } from '../view-validators';
-import { ViewDataService } from '@shared/remote-data.service';
+import {
+  accessGroupsMemberValidator,
+  existingNameValidator,
+  forbiddenNameValidator,
+  ownerGroupMemberValidator,
+} from '../view-validators';
+import { ViewsService } from '@shared/views.service';
 import { MatFormField, MatLabel, MatError, MatHint } from '@angular/material/form-field';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { AsyncPipe } from '@angular/common';
@@ -73,12 +78,6 @@ import { MatButton } from '@angular/material/button';
 })
 export class ViewEditComponent implements OnInit {
   @Input()
-  views: Views[];
-
-  @Input()
-  currentView: Views;
-
-  @Input()
   logbook: Logbooks;
 
   @Input()
@@ -89,14 +88,11 @@ export class ViewEditComponent implements OnInit {
   visible = true;
   selectable = true;
   removable = true;
-  selectedLocation: any;
   separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
   filteredAccessGroups: Observable<string[]>;
   accessGroupsSelected: string[] = [];
   accessGroupsAvail: string[] = [];
-  currentLocation: Basesnippets = {};
-  showSaveMessage = false;
-  saveMessage: string = '';
+  readonly feedback = new SaveFeedback();
   selectedView: Views = null;
 
   @ViewChild('accessGroupsInput') accessGroupsInput: ElementRef<HTMLInputElement>;
@@ -105,36 +101,29 @@ export class ViewEditComponent implements OnInit {
   constructor(
     fb: UntypedFormBuilder,
     private userPreferences: UserPreferencesService,
-    private viewDataService: ViewDataService,
+    protected readonly viewService: ViewsService,
   ) {
     this.formBuilder = fb;
   }
 
   ngOnInit(): void {
     this.editFormGroup = this.formBuilder.group({
-      name: new UntypedFormControl('', [Validators.required]),
+      name: new UntypedFormControl('', [
+        Validators.required,
+        existingNameValidator(() =>
+          this.viewService.editableViews().filter((view) => view.id !== this.selectedView?.id),
+        ),
+        forbiddenNameValidator(reservedViewName),
+      ]),
       views: new UntypedFormControl('', [Validators.required]),
-      description: new UntypedFormControl(''),
       location: new UntypedFormControl('', Validators.required),
       ownerGroup: new UntypedFormControl('', Validators.required),
       accessGroupsCtrl: new UntypedFormControl({ value: '', disabled: true }),
-      shareWithLocation: new UntypedFormControl({ value: false, disabled: true }),
-      shareWithLogbook: new UntypedFormControl(false),
       applyCurrentView: new UntypedFormControl(false),
     });
     this.toggleEnableForms(false);
 
-    this.availLocations.forEach((loc) => {
-      if (loc.id == this.logbook.location) {
-        this.currentLocation = loc;
-        this.userPreferences.userInfo.roles.forEach((role) => {
-          if (role == this.currentLocation.ownerGroup) {
-            this.editFormGroup.get('shareWithLocation').setValue({ value: false, disabled: false });
-          }
-        });
-      }
-    });
-    this.accessGroupsAvail = this.userPreferences.userInfo?.roles;
+    this.accessGroupsAvail = this.userPreferences.userInfo.roles ?? [];
     this.filteredAccessGroups = this.editFormGroup.get('accessGroupsCtrl').valueChanges.pipe(
       startWith(null),
       map((accessGroup: string | null) =>
@@ -151,13 +140,6 @@ export class ViewEditComponent implements OnInit {
       .setValidators([Validators.required, ownerGroupMemberValidator(this.accessGroupsAvail)]);
   }
 
-  selectLocation(id: any) {
-    this.availLocations.forEach((loc) => {
-      if (loc.id == id.value) {
-        this.selectedLocation = loc;
-      }
-    });
-  }
   addAccessGroup(event: MatChipInputEvent): void {
     const input = event.input;
     const value = event.value;
@@ -198,66 +180,73 @@ export class ViewEditComponent implements OnInit {
     );
   }
 
-  selectView(id: any) {
-    this.views.forEach((view) => {
-      if (view.id == id.value) {
-        this.selectedView = view;
-        this.updateForm();
-      }
-    });
-    this.toggleEnableForms(true);
+  selectView(id: any): void {
+    this.selectedView = this.viewService.editableViews().find((view) => view.id === id.value);
+    this.editFormGroup.get('applyCurrentView').reset(false);
+    this.feedback.clear();
+    this.updateForm();
+    this.toggleEnableForms(!!this.selectedView);
   }
-  toggleEnableForms(enable: boolean) {
-    if (enable) {
-      this.editFormGroup.get('name').enable();
-      this.editFormGroup.get('description').enable();
-      this.editFormGroup.get('location').enable();
-      this.editFormGroup.get('accessGroupsCtrl').enable();
-      this.editFormGroup.get('ownerGroup').enable();
-    } else {
-      this.editFormGroup.get('name').disable();
-      this.editFormGroup.get('description').disable();
-      this.editFormGroup.get('location').disable();
-      // this.editFormGroup.get('accessGroupsCtrl').disable();
-      this.editFormGroup.get('ownerGroup').disable();
+
+  toggleEnableForms(enable: boolean): void {
+    for (const key of ['name', 'location', 'ownerGroup', 'accessGroupsCtrl']) {
+      const control = this.editFormGroup.get(key);
+      if (enable) control.enable();
+      else control.disable();
     }
   }
 
-  updateForm() {
+  updateForm(): void {
     if (this.selectedView != null) {
       this.editFormGroup.get('name').setValue(this.selectedView.name);
-      this.editFormGroup.get('description').setValue(this.selectedView.description);
       this.editFormGroup.get('location').setValue(this.selectedView.location);
-      this.accessGroupsAvail = this.userPreferences.userInfo?.roles;
-      if (this.selectedView.accessGroups.length > 0) {
-        this.editFormGroup.get('accessGroupsCtrl').setValue(this.selectedView.accessGroups);
-      } else {
-        this.editFormGroup.get('accessGroupsCtrl').setValue('');
-      }
+      // The validator captures this array.
+      this.accessGroupsSelected.splice(
+        0,
+        this.accessGroupsSelected.length,
+        ...(this.selectedView.accessGroups ?? []),
+      );
+      this.editFormGroup.get('accessGroupsCtrl').setValue('');
       this.editFormGroup.get('ownerGroup').setValue(this.selectedView.ownerGroup);
     }
   }
 
-  async saveLogbook() {
-    let payload: Views = {
-      name: this.editFormGroup.get('name').value,
+  async saveLogbook(): Promise<void> {
+    const view = this.selectedView;
+    const name = this.editFormGroup.get('name');
+    name.markAsTouched();
+    name.updateValueAndValidity();
+    if (!view?.id || this.viewService.savingView() || name.invalid) return;
+    const payload: Partial<Views> = {
+      name: name.value,
+      parentId: view.parentId,
       location: this.editFormGroup.get('location').value,
       ownerGroup: this.editFormGroup.get('ownerGroup').value,
       accessGroups: this.accessGroupsSelected,
       snippetType: 'view',
-      configuration: this.currentView.configuration,
     };
-    if (payload.ownerGroup == this.currentLocation.ownerGroup) {
-      payload.parentId = this.currentLocation.id;
-    } else {
-      payload.parentId = this.logbook.id;
+    if (this.editFormGroup.get('applyCurrentView').value) {
+      const current = this.viewService.view();
+      if (!current) return;
+      payload.configuration = current.configuration;
     }
-
-    await this.viewDataService.patchView(payload, this.currentView.id);
-    this.showSaveMessage = true;
-    this.saveMessage = 'Changes saved';
-    setTimeout(() => {
-      this.showSaveMessage = false;
-    }, 5000);
+    if (payload.ownerGroup !== view.ownerGroup) {
+      const location = this.availLocations.find((loc) => loc.id === this.logbook.location);
+      payload.parentId =
+        location && payload.ownerGroup === location.ownerGroup ? location.id : this.logbook.id;
+    }
+    this.feedback.clear();
+    try {
+      const saved = await this.viewService.updateView(view.id, payload);
+      if (this.selectedView !== view) return;
+      if (!saved) {
+        name.updateValueAndValidity();
+        return;
+      }
+      this.selectedView = saved;
+      this.feedback.show('Changes saved');
+    } catch {
+      // Preserve the form for another submission.
+    }
   }
 }

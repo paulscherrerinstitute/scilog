@@ -147,7 +147,8 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
     }
   }
 
-  editGrid() {
+  editGrid(): void {
+    if (!this.views.view()) return;
     this.editMode = !this.editMode;
     this.dashboardEdit.editing.set(this.editMode);
     if (this.editMode) {
@@ -165,6 +166,7 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
   }
 
   addItemToDashboard(position = null): void {
+    if (!this.views.view()) return;
     if (position == null) {
       this.dashboard.push({
         x: 0,

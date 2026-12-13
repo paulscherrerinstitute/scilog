@@ -100,15 +100,15 @@
     }
     <mat-menu #menuViews="matMenu" xPosition="before">
       <div class="menu-heading" aria-hidden="true">Views</div>
-      @for (view of views; track view.id; let i = $index) {
+      @for (view of viewService.views(); track view.id; let i = $index) {
         <button
           mat-menu-item
           role="menuitemradio"
-          [attr.aria-checked]="view.id === currentView"
-          [class.is-current]="view.id === currentView"
+          [attr.aria-checked]="view.id === viewService.view()?.id"
+          [class.is-current]="view.id === viewService.view()?.id"
           (click)="loadView(i)"
         >
-          <mat-icon>{{ view.id === currentView ? 'check' : '' }}</mat-icon>
+          <mat-icon>{{ view.id === viewService.view()?.id ? 'check' : '' }}</mat-icon>
           <span>{{ view.name }}</span>
         </button>
       }
@@ -176,7 +176,7 @@
     >
       <app-search-window
         #searchWindow
-        [configsArray]="config"
+        [configsArray]="viewService.view()?.configuration.widgetConfig"
         [searched]="searched"
         (closed)="closeSearch()"
         (overviewSearch)="setSearch($event)"

@@ -203,24 +203,17 @@ describe('Remote requests', () => {
     expect(received).toHaveBeenCalledExactlyOnceWith([{ id: 'new' }]);
   });
 
-  it('uses the same URL, filter and authenticated client as the Promise API', async () => {
+  it('reads views lazily with an authenticated request and the selected parent filter', async () => {
     localStorage.setItem('id_token', 'test-token');
     const id = 'book + &/ä';
     const data = [{ id: 'one', name: 'Day' }];
-    const result = service.getViews(id);
-    const legacy = expectRead(id);
-    legacy.flush(data);
-    expect(await result).toEqual(data);
-
     const views = service.getViews$(id);
     http.expectNone(() => true);
     const response = firstValueFrom(views);
     const read = expectRead(id);
-    expect(read.request.urlWithParams).toBe(legacy.request.urlWithParams);
-    for (const { request } of [legacy, read]) {
-      expect(request.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
-      expect(request.headers.get('Authorization')).toBe('Bearer test-token');
-    }
+    expect(read.request.params.keys()).toEqual(['filter']);
+    expect(read.request.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
+    expect(read.request.headers.get('Authorization')).toBe('Bearer test-token');
     read.flush(data);
     expect(await response).toEqual(data);
   });
