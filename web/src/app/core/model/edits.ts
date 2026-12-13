@@ -1,5 +1,10 @@
 import { Basesnippets } from './basesnippets';
 
+/** Server identity of the heartbeat created by one editor request. */
+export interface EditMarker {
+  markerId: string;
+}
+
 export interface Edits extends Basesnippets {
   toDelete?: boolean;
 }

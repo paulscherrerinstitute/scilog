@@ -1,79 +1,28 @@
-import { HttpClient, HttpHandler, HttpHeaders } from '@angular/common/http';
-import { Inject, Injectable, Injector } from '@angular/core';
+import type { FileLoader, UploadAdapter } from 'ckeditor5';
 
-@Injectable({
-  providedIn: 'root'
-})
-export class CK5ImageUploadAdapter {
+/** Convert a local image to a data URL until the entry is saved. */
+export class CK5ImageUploadAdapter implements UploadAdapter {
+  private reader?: FileReader;
+  private aborted = false;
 
-  loader: any;  // your adapter communicates to CKEditor through this
-  url: string;
-  imageToShow: string | ArrayBuffer;
+  constructor(private readonly loader: Pick<FileLoader, 'file'>) {}
 
-
-  // serverSettings = new ServerSettingsService;
-
-  constructor(loader, private http: HttpClient) {
-    this.loader = loader;
-    // this.url = this.serverSettings.getServerAddress()+"files/";
-  }
-
-  upload() {
-    return this.loader.file
-      .then((data: File) => new Promise((resolve, reject) => {
-        this.createImageFromBlob(data).then(result => {
-          let resolveVal = {
-            default: result
-          };
-          resolve(resolveVal)
-        })
-      }
-      ));
-  }
-
-  // uploadFile(file: File, url?: string) {
-  //   console.log(file);
-  //   const idToken = localStorage.getItem("id_token");
-
-
-  //   const headersFile = new HttpHeaders().append('accept', 'application/json');
-  //   headersFile.append("Content-Type", "multipart/form-data");
-  //   headersFile.append("Authorization", "Bearer " + idToken);
-
-  //   let formData = new FormData();
-  //   formData.append('file', file);
-  //   console.log(formData.getAll('file'));
-  //   console.log(this.serverSettings.getServerAddress() + "files")
-  //   console.log('formData', formData);
-  //   return this.http.post(this.serverSettings.getServerAddress() + "files", formData, { headers: headersFile });
-  // }
-
-  abort() {
-  }
-
-  createImageFromBlob(image: Blob) {
+  /** Read the image or reject so CKEditor can discard a failed preview. */
+  async upload(): Promise<{ default: string }> {
+    const file = await this.loader.file;
+    if (!file || this.aborted) throw new DOMException('Image read cancelled', 'AbortError');
     return new Promise((resolve, reject) => {
-      let reader = new FileReader();
-      reader.onload = () => {
-        resolve(reader.result)
-      };
-      reader.readAsDataURL(image);
-    })
-
+      const reader = (this.reader = new FileReader());
+      reader.onload = () => resolve({ default: reader.result as string });
+      reader.onerror = () => reject(reader.error ?? new Error('Could not read image'));
+      reader.onabort = () => reject(new DOMException('Image read cancelled', 'AbortError'));
+      reader.readAsDataURL(file);
+    });
   }
 
+  /** Cancel even if CKEditor is still resolving the file. */
+  abort(): void {
+    this.aborted = true;
+    this.reader?.abort();
+  }
 }
-
-
-
-
-// export class CK5ImageUploadAdapterPlugin {
-//   constructor(editor, private httpClient: HttpClient) {
-//     console.log('CK5ImageUploadAdapterPlugin called');
-//     editor.plugins.get('FileRepository').createUploadAdapter = (loader) => {
-//       return new CK5ImageUploadAdapter(loader, this.httpClient);
-//     };
-//   }
-// }
-
-

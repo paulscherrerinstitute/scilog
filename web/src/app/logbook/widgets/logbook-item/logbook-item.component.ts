@@ -1,6 +1,8 @@
+import { EditMarker } from '@model/edits';
 import { LogbookFeed, matchesFeed } from '../../core/logbook-feed';
 import {
   Component,
+  signal,
   ElementRef,
   HostListener,
   Input,
@@ -14,7 +16,6 @@ import {
 } from '@angular/core';
 
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
-import { HttpClient } from '@angular/common/http';
 import { AddContentComponent } from '@shared/add-content/add-content.component';
 import { AddContentService } from '@shared/add-content.service';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
@@ -26,9 +27,8 @@ import { firstValueFrom, takeUntil, Subject, Subscription, catchError, EMPTY } f
 import { ActivatedRoute } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
 import { ClassicEditor } from '@shared/ckeditor/editor';
-import { CK5ImageUploadAdapter } from '@shared/ckeditor/ck5-image-upload-adapter';
+import { configureImageUploads } from '@shared/ckeditor/image-uploads';
 import { entryContentFromEditorHtml } from '../../../entries/entry-content';
-import { UserPreferencesService } from '@shared/user-preferences.service';
 
 import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
@@ -132,8 +132,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     public logbookInfo: LogbookInfoService,
     private route: ActivatedRoute,
     private views: ViewsService,
-    private httpClient: HttpClient,
-    private userPreferences: UserPreferencesService,
     private logbookItemDataService: LogbookItemDataService,
     private hotkeys: Hotkeys,
     public logbookScrollService: LogbookScrollService,
@@ -246,6 +244,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private initializeView(config: WidgetItemConfig): void {
     this.cancelSearchJump();
+    this.draftImages.clear();
+    this.sendError.set(null);
     this.staysAtEnd = !!config && !this.isDescending;
     void this.feed.initialize(config);
   }
@@ -279,86 +279,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       position === 'end' ? this.snippetContainerRef.nativeElement.scrollHeight : 0;
   }
 
-  submitContent(msg: ChangeStreamNotification) {
-    const referenceEntry: ChangeStreamNotification = {
-      ownerGroup: this.logbookInfo.logbookInfo.ownerGroup,
-      accessGroups: this.logbookInfo.logbookInfo.accessGroups,
-      isPrivate: this.logbookInfo.logbookInfo.isPrivate,
-    };
-
-    if (msg.snippetType === 'edit') {
-      const payload = this._prepareEditPostPayload(referenceEntry, msg);
-      this.logbookItemDataService.uploadParagraph(payload);
-    } else if (typeof msg.id !== 'undefined' && msg.id !== '') {
-      const payload = this._preparePatchPayload(referenceEntry, msg);
-      this.logbookItemDataService.uploadParagraph(payload, msg.id);
-    } else {
-      const payload = this._preparePostPayload(referenceEntry, msg);
-      this.logbookItemDataService.uploadParagraph(payload);
-    }
-  }
-
-  _prepareEditPostPayload(
-    referenceEntry: ChangeStreamNotification,
-    msg: ChangeStreamNotification,
-  ): ChangeStreamNotification {
-    return {
-      ownerGroup: referenceEntry.ownerGroup,
-      accessGroups: referenceEntry.accessGroups,
-      snippetType: msg.snippetType,
-      parentId: msg.id,
-      toDelete: msg.toDelete,
-      linkType: msg.linkType,
-    };
-  }
-
-  _preparePatchPayload(
-    referenceEntry: ChangeStreamNotification,
-    msg: ChangeStreamNotification,
-  ): ChangeStreamNotification {
-    // I guess it should only take these variables if they are not defined in the msg...
-    console.log('referenceEntry: ', referenceEntry);
-    let payload: ChangeStreamNotification = {
-      isPrivate: referenceEntry.isPrivate,
-      tags: msg.tags,
-      snippetType: 'paragraph',
-      textcontent: msg.textcontent,
-      id_session: localStorage.getItem('id_session'),
-      files: msg.files,
-    };
-    if (msg.isMessage) {
-      payload.isMessage = true;
-    }
-    return payload;
-  }
-
-  _preparePostPayload(
-    referenceEntry: ChangeStreamNotification,
-    msg: ChangeStreamNotification,
-  ): ChangeStreamNotification {
-    // I guess it should only take these variables if they are not defined in the msg...
-    let payload: ChangeStreamNotification = {
-      ownerGroup: referenceEntry.ownerGroup,
-      accessGroups: referenceEntry.accessGroups,
-      isPrivate: referenceEntry.isPrivate,
-      tags: msg.tags,
-      snippetType: 'paragraph',
-      linkType: msg.linkType,
-      textcontent: msg.textcontent,
-      files: msg.files,
-      subsnippets: msg.subsnippets,
-    };
-    if (msg.parentId) {
-      payload.parentId = msg.parentId;
-    }
-    if (msg.isMessage) {
-      payload.isMessage = true;
-      payload.ownerGroup = this.userPreferences.userInfo.username;
-    }
-    console.log('posting data');
-    console.log(payload);
-
-    return payload;
+  /** Resolve only after the widget command has reached the server. */
+  async submitContent(msg: ChangeStreamNotification): Promise<void | EditMarker> {
+    return this.data.submitContent(msg, this.logbookInfo.logbookInfo);
   }
 
   /** Inherit tags only when the newest entry is in this widget’s buffer. */
@@ -374,15 +297,19 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     dialogConfig.disableClose = true;
     dialogConfig.data = {
       defaultTags: newest?.tags,
+      referenceEntry: structuredClone(this.logbookInfo.logbookInfo),
       config: this.config,
       originId: this.originId,
     };
     this.dialog.open(AddContentComponent, dialogConfig);
   }
 
-  onFileChanged(event: Event): void {
-    const selectedFile = (event.target as HTMLInputElement).files?.[0];
-    if (!selectedFile) return;
+  /** Allow selecting the same photo again after an upload failure. */
+  async onFileChanged(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const selectedFile = input.files?.[0];
+    input.value = '';
+    if (!selectedFile || this.sending()) return;
     let fileHash = uuid();
     let snippetFiles: Filecontainer[] = [];
     let file: Filecontainer = {
@@ -398,7 +325,16 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       textcontent: '<figure class="image"><img src="" title="' + fileHash + '"></figure>',
       files: snippetFiles,
     };
-    this.submitContent(notification);
+    const current = this.feed.captureVisit();
+    this.sending.set(true);
+    this.sendError.set(null);
+    try {
+      await this.submitContent(notification);
+    } catch (error) {
+      if (current()) this.sendError.set(error);
+    } finally {
+      this.sending.set(false);
+    }
   }
 
   isMobile() {
@@ -433,6 +369,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get audience(): string[] {
     const info = this.logbookInfo?.logbookInfo;
+    if (info?.id && this.config?.filter.targetId && info.id !== this.config.filter.targetId)
+      return [];
     return [...new Set([info?.ownerGroup, ...(info?.accessGroups ?? [])])].filter(Boolean);
   }
 
@@ -464,9 +402,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     $event.ui
       .getEditableElement()
       .parentElement.insertBefore($event.ui.view.toolbar.element, $event.ui.getEditableElement());
-    $event.plugins.get('FileRepository').createUploadAdapter = (loader) => {
-      return new CK5ImageUploadAdapter(loader, this.httpClient);
-    };
+    configureImageUploads($event, this.uploading);
     $event.editing.view.focus();
     this.editorClassRef = $event;
   }
@@ -527,23 +463,51 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     else this.scrollTo(position);
   }
 
-  addContent(isMessage = false) {
-    this.tagEditorRef?.addTyped();
-    const content = entryContentFromEditorHtml(
-      this.editorContentRef.editorInstance.getData(),
-      this.editorContentRef.editorInstance.fileAttachments,
-      document.baseURI,
-    );
+  protected readonly uploading = signal(false);
+  private readonly draftImages = new Map<string, File>();
+  readonly sending = signal(false);
+  readonly sendError = signal<unknown>(null);
 
-    if (content != null) {
+  /** Clear only the submitted revision of the active composer. */
+  async addContent(isMessage = false): Promise<void> {
+    if (this.sending() || this.uploading()) return;
+    const editor = this.editorContentRef.editorInstance;
+    const version = editor.model.document.version;
+    const html = editor.getData();
+    const target = this.config?.filter.targetId;
+    const current = (): boolean =>
+      !this.destroyed &&
+      this.config?.filter.targetId === target &&
+      this.editorContentRef?.editorInstance === editor;
+    this.tagEditorRef?.addTyped();
+    this.sending.set(true);
+    this.sendError.set(null);
+    try {
+      const content = entryContentFromEditorHtml(
+        html,
+        editor.fileAttachments,
+        document.baseURI,
+        this.draftImages,
+      );
+
+      if (!content) return;
       const notification: ChangeStreamNotification = { ...content, linkType: LinkType.PARAGRAPH };
-      notification.parentId = this.config.filter.targetId;
+      notification.parentId = target;
       notification.isMessage = isMessage;
       notification.tags = this.tagEditorRef.tag.map((tag) => tag.name);
 
       this.forceScrollToEnd = matchesFeed(this.config.filter, notification);
-      this.submitContent(notification);
-      this.editorContentRef.editorInstance.setData('');
+      await this.submitContent(notification);
+      if (current() && editor.model.document.version === version) {
+        this.draftImages.clear();
+        editor.fileAttachments?.splice(0);
+        editor.setData('');
+      }
+    } catch (error) {
+      this.forceScrollToEnd = false;
+      if (current()) this.sendError.set(error);
+    } finally {
+      this.sending.set(false);
     }
   }
 
@@ -566,7 +530,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
           dialogRef.componentInstance.originId === this.originId,
       )
       .forEach((dialogRef) => {
-        dialogRef.componentInstance.sendEditDelitionMessage();
+        dialogRef.componentInstance.releaseEditLock();
         dialogRef.close();
       });
     if (this.currentViewSubscription != null) {

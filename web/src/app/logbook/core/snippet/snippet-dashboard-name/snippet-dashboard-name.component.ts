@@ -1,4 +1,11 @@
-import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
+import {
+  signal,
+  inject,
+  DestroyRef,
+  Component,
+  Inject,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import {
   MatDialogRef,
   MAT_DIALOG_DATA,
@@ -6,8 +13,7 @@ import {
   MatDialogContent,
   MatDialogActions,
 } from '@angular/material/dialog';
-import { Subscription } from 'rxjs';
-import { ChangeStreamNotification } from '../../changestreamnotification.model';
+
 import { Basesnippets } from '@model/basesnippets';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { CdkScrollable } from '@angular/cdk/scrolling';
@@ -34,26 +40,51 @@ import { MatButton } from '@angular/material/button';
   ],
 })
 export class SnippetDashboardNameComponent {
-  snippet: Basesnippets;
-  updateSubscription: Subscription = null;
+  private readonly destroyRef = inject(DestroyRef);
+  readonly saving = signal(false);
+  readonly failed = signal(false);
+  name: string;
 
   constructor(
-    @Inject(MAT_DIALOG_DATA) public data: Basesnippets,
-    private dialogRef: MatDialogRef<SnippetDashboardNameComponent>,
-    private dataService: LogbookItemDataService,
+    @Inject(MAT_DIALOG_DATA) private readonly data: Basesnippets,
+    private readonly dialogRef: MatDialogRef<SnippetDashboardNameComponent>,
+    private readonly dataService: LogbookItemDataService,
   ) {
-    this.snippet = data;
+    this.name = data.dashboardName ?? '';
   }
 
-  cancelClick() {
-    this.dialogRef.close();
+  /** Discard the local draft unless a save is pending. */
+  cancelClick(): void {
+    if (!this.saving()) this.dialogRef.close();
   }
 
-  async saveClick() {
-    let payload: ChangeStreamNotification = {
-      dashboardName: this.snippet.dashboardName,
-    };
-    await this.dataService.uploadParagraph(payload, this.snippet.id);
-    this.dialogRef.close();
+  /** Apply the submitted name to the source only after a successful PATCH. */
+  async saveClick(): Promise<void> {
+    if (this.saving()) return;
+    const { id } = this.data;
+    if (!id) {
+      this.failed.set(true);
+      return;
+    }
+    const dashboardName = this.name;
+    let closing = false;
+    const previous = this.dialogRef.disableClose;
+    this.dialogRef.disableClose = true;
+    this.saving.set(true);
+    this.failed.set(false);
+    try {
+      await this.dataService.uploadParagraph({ dashboardName }, id);
+      if (this.destroyRef.destroyed || this.data.id !== id) return;
+      this.data.dashboardName = dashboardName;
+      closing = true;
+      this.dialogRef.close();
+    } catch {
+      this.failed.set(true);
+    } finally {
+      if (!closing) {
+        this.dialogRef.disableClose = previous;
+        this.saving.set(false);
+      }
+    }
   }
 }

@@ -11,7 +11,9 @@ import {
 import { environment } from './environments/environment';
 import { AppConfigService } from './app/app-config.service';
 import {
+  FetchBackend,
   HTTP_INTERCEPTORS,
+  withInterceptors,
   provideHttpClient,
   withInterceptorsFromDi,
   withXhr,
@@ -70,7 +72,15 @@ bootstrapApplication(AppComponent, {
       multi: true,
     },
     CookieService,
-    provideHttpClient(withXhr(), withInterceptorsFromDi()),
+    provideHttpClient(
+      withXhr(),
+      withInterceptorsFromDi(),
+      // XHR cannot keep a lock release alive across navigation.
+      withInterceptors([
+        (request, next) =>
+          request.keepalive ? inject(FetchBackend).handle(request) : next(request),
+      ]),
+    ),
     provideAnimations(),
     { provide: MAT_ICON_DEFAULT_OPTIONS, useValue: { fontSet: 'material-symbols-rounded' } },
     {

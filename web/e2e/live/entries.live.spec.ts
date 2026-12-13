@@ -267,3 +267,83 @@ test('open logbook views receive only entries matching their filters', async ({ 
   await expect(observer.getByText('Analysis completed', { exact: true })).toBeVisible();
   await expect(observer.getByText('Sample prepared', { exact: true })).toHaveCount(0);
 });
+
+test('a competing heartbeat stops the edit until its owner releases it', async ({ page, book }) => {
+  await openTimeline(page, book);
+  const entry = await submitEntry(page, 'Initial alignment');
+  await reloadTimelineForEdit(page);
+  const mark = async (toDelete: boolean): Promise<void> => {
+    const response = await book.api.post('basesnippets', {
+      data: {
+        parentId: entry.id,
+        snippetType: 'edit',
+        ownerGroup: 'admin',
+        linkType: 'paragraph',
+        toDelete,
+      },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+  };
+  let attempts = 0;
+  let patches = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH' && request.url().endsWith('/basesnippets/' + entry.id))
+      patches++;
+  });
+  await page.route('**/basesnippets', async (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.continue();
+    const body = request.postDataJSON();
+    if (body.snippetType !== 'edit' || body.toDelete || body.parentId !== entry.id)
+      return route.continue();
+    // Force reacquisition on Save, then let another editor acquire before the verification GET.
+    if (++attempts === 1) return route.fulfill({ status: 503, json: {} });
+    if (attempts !== 2) return route.continue();
+    const response = await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    await mark(false);
+    await route.fulfill({ response });
+  });
+  await entryCard(page, entry.id).getByRole('button', { name: 'Entry actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const editor = richTextEditor(dialog);
+  await expect(editor.editable).toHaveText('Initial alignment');
+  await editor.replaceText('Retained draft');
+  const save = dialog.getByRole('button', { name: 'Save changes', exact: true });
+  const saveAndCheckLock = async () => {
+    const recheck = page.waitForResponse(
+      (response) =>
+        attempts === 2 &&
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname.endsWith('/basesnippets/' + entry.id),
+    );
+    await save.click();
+    const response = await recheck;
+    expect(response.ok()).toBeTruthy();
+    await response.finished();
+    await expect(editor.editable).toHaveText('Retained draft');
+  };
+  await saveAndCheckLock();
+  expect(attempts).toBe(2);
+  expect(patches).toBe(0);
+  await saveAndCheckLock();
+  expect(attempts).toBe(2);
+  expect(patches).toBe(0);
+
+  // The legacy API releases in two steps. Cleanup deletes every marker on the entry.
+  const cleanup = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      response.url().endsWith(`/edits/paragraphs-to-delete/${entry.id}`),
+  );
+  await mark(true);
+  expect((await cleanup).status()).toBe(204);
+  expect(patches).toBe(0);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(attempts).toBe(3);
+  expect(patches).toBe(1);
+  const persisted = await book.api.get('basesnippets/' + entry.id);
+  expect((await persisted.json()).textcontent).toContain('Retained draft');
+});

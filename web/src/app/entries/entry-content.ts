@@ -13,7 +13,7 @@ export interface EntryContent {
  * HTML may refer to.
  *
  * - Returns null only for `''`.
- * - A `data:` image becomes a new file with a random `fileHash`.
+ * - A `data:` image gets a random `fileHash`. A draft may retain its immutable File across retries.
  * - An `http` image belongs to the known file whose `accessHash`, or `fileId`
  *   if it has no `accessHash`, is the last segment of the URL path. Throws if
  *   the URL is not valid or no known file matches.
@@ -32,13 +32,18 @@ export function entryContentFromEditorHtml(
   html: string,
   knownFiles: Filecontainer[] = [],
   webBaseUrl?: string,
+  draftImages?: Map<string, File>,
 ): EntryContent | null {
   if (html == '') return null;
 
   const span = parseInertHtml(html);
   const downloadBaseUrl = webBaseUrl ? new URL('download/', webBaseUrl) : undefined;
 
-  let imgCollection = span.getElementsByTagName('img');
+  const imgCollection = span.getElementsByTagName('img');
+  if (draftImages?.size) {
+    const sources = new Set(Array.from(imgCollection, (image) => image.src));
+    for (const key of draftImages.keys()) if (!sources.has(key)) draftImages.delete(key);
+  }
 
   let snippetFiles: Filecontainer[] = [];
 
@@ -47,9 +52,12 @@ export function entryContentFromEditorHtml(
     let container: Filecontainer;
     if (img.src.startsWith('data:')) {
       // new image
-      let blobData = dataURItoBlob(img.src);
-      let type = img.src.split(',')[0].split(':')[1].split(';')[0];
-      let file = new File([blobData], 'subFigure', { type: type });
+      const type = img.src.split(',')[0].split(':')[1].split(';')[0];
+      let file = draftImages?.get(img.src);
+      if (!file) {
+        file = new File([dataURItoBlob(img.src)], 'subFigure', { type });
+        draftImages?.set(img.src, file);
+      }
       container = {
         file: file,
         fileHash: uuid(),

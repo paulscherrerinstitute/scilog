@@ -6,13 +6,7 @@
   <form (ngSubmit)="saveClick()">
     <mat-form-field appearance="outline" class="name__field">
       <mat-label>Dashboard name</mat-label>
-      <input
-        matInput
-        name="dashboardName"
-        autocomplete="off"
-        cdkFocusInitial
-        [(ngModel)]="data.dashboardName"
-      />
+      <input matInput name="dashboardName" autocomplete="off" cdkFocusInitial [(ngModel)]="name" />
     </mat-form-field>
   </form>
 </mat-dialog-content>

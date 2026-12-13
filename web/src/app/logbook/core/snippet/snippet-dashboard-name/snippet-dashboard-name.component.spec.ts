@@ -65,9 +65,39 @@ describe('SnippetDashboardNameComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should not call save', () => {
-    vi.spyOn(component, 'saveClick').mockReturnValue(undefined);
-    expect(component.saveClick).toHaveBeenCalledTimes(0);
+  it('keeps typed changes local on cancel', async () => {
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('input');
+    const before = snippetMock.dashboardName;
+    input.value = 'different';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(component.name).toBe('different');
+    const close = vi.spyOn(component['dialogRef'], 'close');
+    fixture.nativeElement.querySelector('button').click();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(snippetMock.dashboardName).toBe(before);
+    expect(logbookItemDataSpy.uploadParagraph).not.toHaveBeenCalled();
+  });
+
+  it('retains a failed draft and retries only once', async () => {
+    const close = vi.spyOn(component['dialogRef'], 'close');
+    const before = snippetMock.dashboardName;
+    component.name = 'New';
+    logbookItemDataSpy.uploadParagraph.mockRejectedValueOnce(new Error('offline'));
+    await component.saveClick();
+    expect(close).not.toHaveBeenCalled();
+    expect(snippetMock.dashboardName).toBe(before);
+    expect(component.failed()).toBe(true);
+    await Promise.all([component.saveClick(), component.saveClick()]);
+    expect(logbookItemDataSpy.uploadParagraph).toHaveBeenCalledTimes(2);
+    expect(logbookItemDataSpy.uploadParagraph).toHaveBeenLastCalledWith(
+      { dashboardName: 'New' },
+      snippetMock.id,
+    );
+    expect(snippetMock.dashboardName).toBe('New');
+    expect(close).toHaveBeenCalledTimes(1);
+    snippetMock.dashboardName = before;
   });
 
   it('should upload the new paragraph', () => {
@@ -75,19 +105,13 @@ describe('SnippetDashboardNameComponent', () => {
     expect(component['dataService'].uploadParagraph).toHaveBeenCalledTimes(1);
   });
 
-  it('should close the dialog', async () => {
-    let dialogRefSpy = vi.spyOn(component['dialogRef'], 'close').mockReturnValue(undefined);
-
+  it('ignores save and cancel while a successful save is closing', async () => {
+    const close = vi.spyOn(component['dialogRef'], 'close');
     await component.saveClick();
-    expect(component['dialogRef'].close).toHaveBeenCalledTimes(1);
-    dialogRefSpy.mockClear();
+    await component.saveClick();
     component.cancelClick();
-    expect(component['dialogRef'].close).toHaveBeenCalledTimes(1);
+    expect(logbookItemDataSpy.uploadParagraph).toHaveBeenCalledTimes(1);
+    expect(component['dialogRef'].disableClose).toBe(true);
+    expect(close).toHaveBeenCalledTimes(1);
   });
-
-  // it('should close the dialog after cancel', ()=>{
-  //   mockDialogRef.close.calls.reset();
-  //   component.cancelClick();
-  //   expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
-  // })
 });

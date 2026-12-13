@@ -1,6 +1,9 @@
+import { AuthSessionService } from '@shared/auth-services/auth-session.service';
 import { thumbnail } from '../thumbnail';
 import {
   Component,
+  signal,
+  inject,
   ElementRef,
   Inject,
   OnInit,
@@ -25,7 +28,7 @@ import {
   MatDialogContent,
   MatDialogActions,
 } from '@angular/material/dialog';
-import { firstValueFrom, Observable, Subscription } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import {
   MatAutocompleteSelectedEvent,
@@ -121,7 +124,17 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   }
   imageLoaded = false;
   customImageLoaded = false;
-  subscriptions: Subscription[] = [];
+  private readonly session = inject(AuthSessionService);
+  private readonly token = this.session.token;
+  private closed = false;
+  private get active(): boolean {
+    return !this.closed && this.session.token === this.token;
+  }
+  private closing = false;
+  private readonly sessionChange = this.session.changes.subscribe(() => {
+    this.closed = true;
+    this.dialogRef.close();
+  });
   availLocations: any[] = [];
   locationsNote = 'Loading locations…';
   selectedLocation: any;
@@ -208,7 +221,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
         this.setWithEditability(field),
       );
       this.setOwnerGroupWithEditability();
-      this.accessGroups.setValue(this.logbook.accessGroups);
+      this.accessGroups.setValue([...(this.logbook.accessGroups ?? [])]);
       this.fileId = this.logbook.thumbnail;
       if (this.fileId) {
         this.getImageFromService();
@@ -251,11 +264,30 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     this.uploadThumbnailFile = null;
   }
 
-  close() {
-    this.dialogRef.close();
+  /** Keep the dialog open during both steps of the save. */
+  close(): void {
+    if (!this.saving()) this.dialogRef.close();
   }
 
-  async addLogbook($event) {
+  protected readonly saving = signal(false);
+
+  /** Keep the original logbook identity through upload failure and retry. */
+  async addLogbook(_event: unknown): Promise<void> {
+    if (this.saving() || !this.active) return;
+    const previous = this.dialogRef.disableClose;
+    this.dialogRef.disableClose = true;
+    this.saving.set(true);
+    try {
+      await this.saveLogbook();
+    } finally {
+      if (!this.closing) {
+        this.dialogRef.disableClose = previous;
+        this.saving.set(false);
+      }
+    }
+  }
+
+  private async saveLogbook(): Promise<void> {
     if (this.optionsFormGroup.invalid) {
       const invalidKeys = [];
       for (const key in this.optionsFormGroup.controls) {
@@ -272,11 +304,11 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     if (this.logbook != null && this.logbook.id) {
       logbookId = this.logbook.id;
     }
-    this.logbook = {
+    const draft: typeof this.logbook = {
       name: this.getForm('title').value,
       location: this.getForm('location').value,
       ownerGroup: this.getForm('ownerGroup').value,
-      accessGroups: this.accessGroups.value,
+      accessGroups: [...this.accessGroups.value],
       isPrivate: this.getForm('isPrivate').value,
       description: this.getForm('description').value,
     };
@@ -286,44 +318,45 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     if (this.uploadThumbnailFile != null) {
       // upload selected file
       let formData = new FormData();
-      if (this.logbook.ownerGroup)
-        formData.append('fields', JSON.stringify({ accessGroups: [this.logbook.ownerGroup] }));
+      if (draft.ownerGroup)
+        formData.append('fields', JSON.stringify({ accessGroups: [draft.ownerGroup] }));
       formData.append('file', this.uploadThumbnailFile);
-      fileData = await this.logbookDataService.uploadLogbookThumbnail(formData);
-    }
-
-    this.logbook.thumbnail = fileData?.id ?? this.fileId;
-
-    if (logbookId != null) {
-      // update logbook
       try {
-        await this.logbookDataService.patchLogbook(logbookId, this.logbook);
-      } catch (error) {
-        console.error('Failed to update logbook', error?.message ?? String(error));
-        this.snackBar.showSnackbarMessage(
-          'The logbook could not be saved. If this keeps happening, contact an administrator.',
-          'warning',
-        );
-        return;
-      } finally {
-        this.logbook.id = logbookId;
-      }
-      this.snackBar.showSnackbarMessage('Logbook saved', 'resolved');
-    } else {
-      // create new logbook
-      try {
-        let data = await this.logbookDataService.postLogbook(this.logbook);
-        this.logbook.id = data.id;
-      } catch (error) {
-        console.error('Failed to create logbook', error?.message ?? String(error));
-        this.snackBar.showSnackbarMessage(
-          'The logbook could not be created. If this keeps happening, contact an administrator.',
-          'warning',
-        );
+        fileData = await this.logbookDataService.uploadLogbookThumbnail(formData);
+      } catch {
+        if (!this.active) return;
+        console.error('Failed to upload logbook thumbnail');
         return;
       }
-      this.snackBar.showSnackbarMessage('Logbook created', 'resolved');
     }
+
+    if (!this.active) return;
+    draft.thumbnail = fileData?.id ?? this.fileId;
+
+    try {
+      if (logbookId != null) {
+        await this.logbookDataService.patchLogbook(logbookId, draft);
+        draft.id = logbookId;
+      } else {
+        const data = await this.logbookDataService.postLogbook(draft);
+        draft.id = data.id;
+      }
+    } catch (error) {
+      if (!this.active) return;
+      console.error('Failed to save logbook', error?.message ?? String(error));
+      this.snackBar.showSnackbarMessage(
+        `The logbook could not be ${logbookId != null ? 'saved' : 'created'}. If this keeps happening, contact an administrator.`,
+        'warning',
+      );
+      return;
+    }
+    if (!this.active) return;
+    this.snackBar.showSnackbarMessage(
+      logbookId != null ? 'Logbook saved' : 'Logbook created',
+      'resolved',
+    );
+    this.logbook = draft;
+    this.closing = true;
     this.dialogRef.close(this.logbook);
   }
 
@@ -416,8 +449,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
-    });
+    this.closed = true;
+    this.sessionChange.unsubscribe();
   }
 }

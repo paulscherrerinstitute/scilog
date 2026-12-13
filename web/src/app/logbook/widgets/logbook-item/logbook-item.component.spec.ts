@@ -403,7 +403,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should route a message only to the originating widget when targets overlap', () => {
-    const firstSubmitSpy = vi.spyOn(component, 'submitContent').mockImplementation(() => {});
+    const firstSubmitSpy = vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
 
     component.config = structuredClone(component.config);
     component.config.filter.additionalLogbooks = ['shared-logbook'];
@@ -420,7 +420,7 @@ describe('LogbookItemComponent', () => {
 
       const secondSubmitSpy = vi
         .spyOn(secondComponent, 'submitContent')
-        .mockImplementation(() => {});
+        .mockResolvedValue(undefined);
       const message = { textcontent: 'comment' };
 
       expect(secondComponent.originId).not.toEqual(component.originId);
@@ -436,30 +436,34 @@ describe('LogbookItemComponent', () => {
     }
   });
 
-  it('should release and close owned editors before removing the message handler', () => {
-    const cleanupSpy = vi.fn();
-    const editor = Object.create(AddContentComponent.prototype) as AddContentComponent;
-    editor.originId = component.originId;
-    editor.sendEditDelitionMessage = cleanupSpy;
-
-    const closeSpy = vi.fn();
-    const dialogRef = {
-      componentInstance: editor,
-      close: closeSpy,
-    } as unknown as import('@angular/material/dialog').MatDialogRef<any, any>;
-
-    vi.spyOn(component.dialog, 'openDialogs', 'get').mockReturnValue([dialogRef]);
+  it('releases owned locks while the widget still accepts messages', async () => {
+    const service = TestBed.inject(AddContentService);
+    const submit = vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
+    const unlock = { id: 'entry', snippetType: 'edit', toDelete: true };
+    const editorDialog = (originId: string) => {
+      const editor = Object.create(AddContentComponent.prototype) as AddContentComponent;
+      editor.originId = originId;
+      const release = vi.fn(() => service.changeMessage(unlock, originId));
+      editor.releaseEditLock = release;
+      return { componentInstance: editor, release, close: vi.fn() };
+    };
+    const owned = editorDialog(component.originId);
+    const other = editorDialog('another-widget');
+    vi.spyOn(component.dialog, 'openDialogs', 'get').mockReturnValue([
+      owned,
+      other,
+    ] as unknown as MatDialogRef<AddContentComponent>[]);
 
     fixture.destroy();
 
-    expect(cleanupSpy).toHaveBeenCalledTimes(1);
-    expect(closeSpy).toHaveBeenCalledTimes(1);
-
-    const submitContentSpy = vi.spyOn(component, 'submitContent').mockImplementation(() => {});
-
-    TestBed.inject(AddContentService).changeMessage({ textcontent: 'late' }, component.originId);
-
-    expect(submitContentSpy).not.toHaveBeenCalled();
+    expect(owned.release).toHaveBeenCalledTimes(1);
+    expect(owned.release).toHaveBeenCalledBefore(owned.close);
+    expect(owned.close).toHaveBeenCalledTimes(1);
+    expect(await owned.release.mock.results[0].value).toBe(true);
+    expect(other.release).not.toHaveBeenCalled();
+    expect(other.close).not.toHaveBeenCalled();
+    expect(await service.changeMessage({ textcontent: 'late' }, component.originId)).toBe(false);
+    expect(submit).toHaveBeenCalledExactlyOnceWith(unlock);
   });
 
   // PARSENOTIFICATION
@@ -477,10 +481,11 @@ describe('LogbookItemComponent', () => {
   it('does not publish the editor object graph to the console', () => {
     const log = vi.spyOn(console, 'log').mockReturnValue(undefined);
     const editable = { parentElement: { insertBefore: vi.fn().mockName('insertBefore') } };
-    const repository = {};
+    const repository = { loaders: [] };
     const plugins = { get: () => repository };
     const editor = {
       plugins,
+      listenTo: vi.fn(),
       ui: {
         componentFactory: { names: () => [] },
         getEditableElement: () => editable,
@@ -1395,7 +1400,6 @@ describe('LogbookItemComponent', () => {
 
   it('should submit PATCH message', () => {
     vi.spyOn(component['logbookItemDataService'], 'uploadParagraph').mockReturnValue(undefined);
-    vi.spyOn(component, '_preparePatchPayload').mockReturnValue(expect.any(Object));
 
     let notificationMock: ChangeStreamNotification = {
       id: '123',
@@ -1411,19 +1415,15 @@ describe('LogbookItemComponent', () => {
       tags: [],
     };
     component.submitContent(notificationMock);
-    expect(component._preparePatchPayload).toHaveBeenCalledWith(
-      expect.any(Object),
-      expect.any(Object),
-    );
     expect(component['logbookItemDataService'].uploadParagraph).toHaveBeenCalledWith(
-      expect.any(Object),
-      expect.any(String),
+      expect.objectContaining({ snippetType: 'paragraph', isPrivate: false }),
+      '123',
+      undefined,
     );
   });
 
   it('should submit POST message', () => {
     vi.spyOn(component['logbookItemDataService'], 'uploadParagraph').mockReturnValue(undefined);
-    vi.spyOn(component, '_preparePostPayload').mockReturnValue(expect.any(Object));
 
     let notificationMock: ChangeStreamNotification = {
       parentId: '123546',
@@ -1439,61 +1439,9 @@ describe('LogbookItemComponent', () => {
     };
     component.submitContent(notificationMock);
 
-    expect(component._preparePostPayload).toHaveBeenCalledWith(
-      expect.any(Object),
-      expect.any(Object),
-    );
     expect(component['logbookItemDataService'].uploadParagraph).toHaveBeenCalledWith(
       expect.any(Object),
     );
-  });
-
-  it('should prepare payload with correct parameters', () => {
-    let referenceEntry = {
-      ownerGroup: 'p17301',
-      accessGroups: ['slscsaxs', 'any-authenticated-user'],
-      isPrivate: false,
-      tags: ['alignment'],
-    };
-    let msg = {
-      tags: ['alignment'],
-      textcontent: 'my new snippet text',
-      files: [],
-      isMessage: false,
-      linkType: 'paragraph',
-    };
-
-    let res = component._preparePatchPayload(referenceEntry, msg);
-    // I guess it should only take these variables if they are not defined in the msg...
-    expect(res.isPrivate).toEqual(referenceEntry.isPrivate);
-    expect(res.tags).toEqual(msg.tags);
-    expect(res.files).toEqual([]);
-    expect(res.snippetType).toEqual('paragraph');
-    expect(res.textcontent).toEqual(msg.textcontent);
-
-    res = component._preparePostPayload(referenceEntry, msg);
-    // I guess it should only take these variables if they are not defined in the msg...
-    expect(res.accessGroups).toEqual(referenceEntry.accessGroups);
-    expect(res.ownerGroup).toEqual(referenceEntry.ownerGroup);
-    expect(res.isPrivate).toEqual(referenceEntry.isPrivate);
-    expect(res.tags).toEqual(msg.tags);
-    expect(res.files).toEqual([]);
-    expect(res.snippetType).toEqual('paragraph');
-    expect(res.linkType).toEqual(msg.linkType);
-    expect(res.textcontent).toEqual(msg.textcontent);
-    expect(res.parentId).not.toBeDefined();
-
-    let msgWithParentId = {
-      tags: ['alignment'],
-      textcontent: 'my new snippet text',
-      files: [],
-      isMessage: false,
-      linkType: 'paragraph',
-      parentId: '123ParentId',
-    };
-    res = component._preparePostPayload(referenceEntry, msgWithParentId);
-    expect(res.textcontent).toEqual(msgWithParentId.textcontent);
-    expect(res.parentId).toEqual(msgWithParentId.parentId);
   });
 
   it('Should add to index', () => {
@@ -1539,20 +1487,6 @@ describe('LogbookItemComponent', () => {
       expect(component.feed.count()).toBe(t.expected ? 9 : 10);
       component.config.filter = originalFilter;
     });
-  });
-
-  it('should prepare POST edit message', () => {
-    const referenceEntry = {
-      ownerGroup: 'p17301',
-      accessGroups: ['slscsaxs', 'any-authenticated-user'],
-    };
-    const msg = { id: '123', parentId: '456', snippetType: 'edit', toDelete: false };
-    const res = component._prepareEditPostPayload(referenceEntry, msg);
-    expect(res.accessGroups).toEqual(referenceEntry.accessGroups);
-    expect(res.ownerGroup).toEqual(referenceEntry.ownerGroup);
-    expect(res.snippetType).toEqual(msg.snippetType);
-    expect(res.parentId).toEqual(msg.id);
-    expect(res.toDelete).toEqual(msg.toDelete);
   });
 
   it('should submit POST edit message', () => {
@@ -1864,7 +1798,7 @@ describe('LogbookItemComponent', () => {
   );
 
   it('sends only when the shortcut is pressed in the editor or its tags', () => {
-    const add = vi.spyOn(component, 'addContent').mockReturnValue(undefined);
+    const add = vi.spyOn(component, 'addContent').mockResolvedValue(undefined);
     const press = (target: EventTarget) => {
       for (const type of ['keydown', 'keyup']) {
         target.dispatchEvent(
@@ -1878,6 +1812,123 @@ describe('LogbookItemComponent', () => {
     expect(add).toHaveBeenCalledTimes(1);
     press(fixture.nativeElement.querySelector('app-tag-editor'));
     expect(add).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows selecting the same mobile photo again after upload failure', async () => {
+    window.innerWidth = 390;
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input[type=file]');
+    const photo = new File(['picture'], 'camera.png');
+    Object.defineProperty(input, 'files', { value: [photo] });
+    const button = fixture.nativeElement.querySelector('.quick__photo');
+    const clear = vi.spyOn(input, 'value', 'set');
+    const upload = deferred();
+    const submit = vi
+      .spyOn(component, 'submitContent')
+      .mockReturnValueOnce(upload.promise)
+      .mockResolvedValue(undefined);
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
+    upload.reject(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(clear).toHaveBeenCalledWith('');
+    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain(
+      'Send failed',
+    );
+    expect(component.sendError()).toBeInstanceOf(Error);
+    input.dispatchEvent(new Event('change'));
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.lastCall[0].files[0].file).toBe(photo);
+    expect(component.sendError()).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('blocks a direct composer send until image uploads finish', async () => {
+    const submit = vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
+    const editor = {
+      model: { document: { version: 1 } },
+      getData: () => '<p>measurement</p>',
+      fileAttachments: [],
+      setData: vi.fn(),
+    };
+    component.editorContentRef = { editorInstance: editor } as any;
+    component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
+    component['uploading'].set(true);
+    await component.addContent();
+    expect(submit).not.toHaveBeenCalled();
+    expect(editor.setData).not.toHaveBeenCalled();
+    component['uploading'].set(false);
+    await component.addContent();
+    expect(submit).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a newer revision even when the same measurement is entered again', async () => {
+    vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
+    const editor = {
+      model: { document: { version: 1 } },
+      getData: () => '<p>same</p>',
+      fileAttachments: [],
+      setData: vi.fn(),
+    };
+    component.editorContentRef = { editorInstance: editor } as any;
+    component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
+    const pending = component.addContent();
+    editor.model.document.version += 2;
+    await pending;
+    expect(editor.setData).not.toHaveBeenCalled();
+  });
+
+  it('reports conversion errors without losing the editor draft', async () => {
+    const editor = {
+      model: { document: { version: 1 } },
+      getData: () => '<p><img src="https://example.invalid/missing"></p>',
+      fileAttachments: [],
+      setData: vi.fn(),
+    };
+    component.editorContentRef = { editorInstance: editor } as any;
+    await component.addContent();
+    expect(component.sendError()).toBeInstanceOf(Error);
+    expect(component.sending()).toBe(false);
+    expect(editor.setData).not.toHaveBeenCalled();
+  });
+
+  it('preserves drafts and ignores repeated sends after a failure', async () => {
+    const submit = vi
+      .spyOn(component, 'submitContent')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    let html = '<p>draft</p>';
+    const editor = {
+      model: { document: { version: 1 } },
+      getData: () => html,
+      fileAttachments: [new File(['draft'], 'draft.txt')],
+      setData: vi.fn(),
+    };
+    component.editorContentRef = { editorInstance: editor } as any;
+    component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
+    await component.addContent();
+    expect(component.sendError()).toBeInstanceOf(Error);
+    expect(component.forceScrollToEnd).toBe(false);
+    const pending = component.addContent();
+    void component.addContent();
+    html = '<p>next</p>';
+    editor.model.document.version++;
+    await pending;
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(editor.setData).not.toHaveBeenCalled();
+    expect(editor.fileAttachments).toHaveLength(1);
+    const accepted = component.addContent();
+    vi.spyOn(component.logbookScrollService, 'initialize').mockResolvedValue(undefined);
+    const refreshed = component.feed.initialize(component.config);
+    await Promise.all([accepted, refreshed]);
+    expect(editor.fileAttachments).toHaveLength(0);
+    expect(editor.setData).toHaveBeenCalledExactlyOnceWith('');
   });
 
   it('does not jump on a remote insert after an empty send', async () => {
@@ -1896,10 +1947,15 @@ describe('LogbookItemComponent', () => {
   });
 
   it('sends the tag still being typed', () => {
-    const submit = vi.spyOn(component, 'submitContent').mockReturnValue(undefined);
+    const submit = vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
     const tags = [{ name: 'shift' }];
     component.editorContentRef = {
-      editorInstance: { getData: () => '<p>note</p>', fileAttachments: [], setData: vi.fn() },
+      editorInstance: {
+        model: { document: { version: 1 } },
+        getData: () => '<p>note</p>',
+        fileAttachments: [],
+        setData: vi.fn(),
+      },
     } as any;
     component.tagEditorRef = { tag: tags, addTyped: () => tags.push({ name: 'beamtime' }) } as any;
     component.addContent();

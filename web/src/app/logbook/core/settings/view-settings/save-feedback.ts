@@ -10,11 +10,13 @@ export class SaveFeedback {
     this.destroyRef.onDestroy(() => clearTimeout(this.timer));
   }
 
+  /** Dismiss the message and cancel its timeout. */
   clear(): void {
     clearTimeout(this.timer);
     this.result.set(null);
   }
 
+  /** Replace the active message for five seconds while the component is alive. */
   show(message: string): void {
     if (this.destroyRef.destroyed) return;
     this.clear();

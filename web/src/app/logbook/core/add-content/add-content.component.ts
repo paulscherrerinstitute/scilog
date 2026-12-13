@@ -1,8 +1,16 @@
+import { EditMarker } from '@model/edits';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { firstValueFrom, from, takeUntil, timer } from 'rxjs';
+import isEqual from 'lodash/isEqual';
+import { QuoteSaveError } from '@shared/remote-data.service';
 import {
   Component,
+  computed,
+  inject,
+  DestroyRef,
+  signal,
   OnInit,
   Inject,
-  inject,
   ElementRef,
   HostListener,
   OnDestroy,
@@ -12,18 +20,19 @@ import {
 import {
   MAT_DIALOG_DATA,
   MatDialogRef,
+  MatDialogState,
   MatDialogTitle,
   MatDialogContent,
   MatDialogActions,
   MatDialogClose,
 } from '@angular/material/dialog';
 import { ClassicEditor } from '../ckeditor/editor';
-import { AddContentService } from '../add-content.service';
+import { AddContentService, EditLockLostError } from '../add-content.service';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
+import { WidgetItemConfig } from '@model/config';
 import { LinkType } from '@model/paragraphs';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { HttpClient } from '@angular/common/http';
-import { CK5ImageUploadAdapter } from '../ckeditor/ck5-image-upload-adapter';
+import { configureImageUploads } from '../ckeditor/image-uploads';
 import { Basesnippets, Filecontainer } from '@model/basesnippets';
 import { CKeditorConfig } from '../ckeditor/ckeditor-config';
 import { entryContentFromEditorHtml } from '../../../entries/entry-content';
@@ -38,11 +47,23 @@ import { localPart } from '@shared/format/people';
 const QUOTED_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, td, th, div, br';
 const BLOCK_END = '\u001f';
 
-interface editorDataInput {
-  snippet: ChangeStreamNotification;
-  content: string;
-  defaultTags: string[];
-  config: any;
+const EDITOR_LABELS = {
+  create: { heading: 'New entry', action: 'Add entry', placeholder: 'Write a new entry…' },
+  edit: { heading: 'Edit entry', action: 'Save changes', placeholder: 'Write a new entry…' },
+  reply: { heading: 'Reply', action: 'Send reply', placeholder: 'Write a reply…' },
+  comment: { heading: 'Add comment', action: 'Add comment', placeholder: 'Write a comment…' },
+};
+
+type EditorMode = keyof typeof EDITOR_LABELS;
+type SaveState =
+  | { status: 'idle' | 'saving' | 'failed' | 'saved' | 'conflict' }
+  | { status: 'quotePending'; retry: () => Promise<void> };
+
+interface EditorDataInput {
+  snippet?: ChangeStreamNotification;
+  content?: string;
+  defaultTags?: string[];
+  config: WidgetItemConfig;
   originId?: string;
   referenceEntry?: ChangeStreamNotification;
 }
@@ -73,57 +94,53 @@ export class AddContentComponent implements OnInit, OnDestroy {
   @ViewChild('sendButton', { read: ElementRef }) sendButton: ElementRef<HTMLButtonElement>;
   @ViewChild(TagEditorComponent) tagEditor: TagEditorComponent;
 
-  data: any = '';
+  data = '';
   initialData = '';
-  message: any;
+  private originalEditorHtml?: string;
+  message?: ChangeStreamNotification;
   notification: ChangeStreamNotification = {};
-  liveFeedback: boolean;
-  private sent = false;
-  addButtonLabel: string;
-  dialogTitle: string;
+  private readonly dialog = inject(MatDialogRef<AddContentComponent>);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly saveState = signal<SaveState>({ status: 'idle' });
+  protected readonly status = computed(() => this.saveState().status);
+  protected readonly blocked = computed(
+    () => this.status() === 'saving' || this.status() === 'saved',
+  );
+  private mode: EditorMode = 'create';
 
-  modifiedMetadata = false;
-  metadataPanelExpanded = false;
   tag: string[] = [];
-  defaultTags: string[] = [];
-  subsnippets: Basesnippets[] = [];
-  contentChanged: boolean = false;
-  initialized: boolean = false;
-  config: any = [];
+  config: WidgetItemConfig;
   originId: string;
   private referenceEntry: ChangeStreamNotification;
+  protected readonly uploading = signal(false);
+  private readonly draftImages = new Map<string, File>();
   editor: any;
   lastEdit: { message?: string; tags?: string } = {};
-  private readonly dialog = inject(MatDialogRef<AddContentComponent>);
+  private expiresAt = 0;
+  // Suppress heartbeats and releases until the post-renewal read proves ownership.
+  private renewal?: Partial<EditMarker>;
+  private heartbeat?: Promise<void>;
+  private heartbeatDeadline = 0;
   private expiry?: ReturnType<typeof setTimeout>;
-  private editCleanupPublished = false;
+  private editEnded = false;
   private hasStoredEdit = false;
   quoted: { author: string; text: string } | null = null;
 
   constructor(
     private dataService: AddContentService,
-    @Inject(MAT_DIALOG_DATA) data: editorDataInput,
+    @Inject(MAT_DIALOG_DATA) data: EditorDataInput,
     private logbookInfo: LogbookInfoService,
-    private httpClient: HttpClient,
   ) {
     this.editorConfig['autosave'] = {
-      save: (editor) => {
-        return this.editorChange(editor);
-      },
+      save: async (editor: ClassicEditor): Promise<void> => this.changeChain(editor.getData()),
       waitingTime: 5000,
     };
-    if (data != null) {
-      this.message = data.snippet;
-      this.config = data.config;
-      this.originId = data.originId;
-      this.referenceEntry = data.referenceEntry;
-      this.data = typeof data.content == 'undefined' ? '' : data.content;
-      if (typeof data.defaultTags != 'undefined') {
-        this.tag = data.defaultTags;
-      }
-      this.defaultTags = data.defaultTags;
-      this.initialized = true;
-    }
+    this.message = data?.snippet;
+    this.config = data?.config;
+    this.originId = data?.originId;
+    this.referenceEntry = data?.referenceEntry;
+    this.data = data?.content ?? '';
+    this.tag = [...(data?.defaultTags ?? [])];
   }
 
   ngOnInit(): void {
@@ -131,60 +148,30 @@ export class AddContentComponent implements OnInit, OnDestroy {
     // The editor only takes its content once: feeding later changes back into
     // it would reload the whole document, resetting the cursor and any drag.
     this.initialData = this.data;
-    this.editorConfig.placeholder = this.placeholder;
+    this.editorConfig.placeholder = this.labels.placeholder;
   }
 
-  get heading(): string {
-    switch (this.dialogTitle) {
-      case 'Add data snippet':
-        return 'New entry';
-      case 'Modify data snippet':
-        return 'Edit entry';
-      default:
-        return this.dialogTitle;
-    }
-  }
-
-  get actionLabel(): string {
-    switch (this.dialogTitle) {
-      case 'Add data snippet':
-        return 'Add entry';
-      case 'Modify data snippet':
-        return 'Save changes';
-      case 'Reply':
-        return 'Send reply';
-      case 'Add comment':
-        return 'Add comment';
-      default:
-        return this.addButtonLabel;
-    }
-  }
-
-  private get placeholder(): string {
-    switch (this.dialogTitle) {
-      case 'Reply':
-        return 'Write a reply…';
-      case 'Add comment':
-        return 'Write a comment…';
-      default:
-        return 'Write a new entry…';
-    }
+  protected get labels(): (typeof EDITOR_LABELS)[EditorMode] {
+    return EDITOR_LABELS[this.mode];
   }
 
   get canRestore(): boolean {
-    return this.hasStoredEdit && !this.noUnsavedEditTooltip();
+    return (
+      this.hasStoredEdit &&
+      (this.lastEdit.message !== this.data || this.lastEdit.tags !== JSON.stringify(this.tag))
+    );
   }
 
-  setupComponent() {
+  /** Initialize the draft and acquire a lock for existing entries. */
+  setupComponent(): void {
     if (!this.message) {
       this.data = '';
-      this.liveFeedback = false;
-      this.addButtonLabel = 'Add';
-      this.dialogTitle = 'Add data snippet';
+      this.mode = 'create';
       if (this.logbookInfo.logbookInfo == null) {
         console.error('Cannot initialize entry content without a logbook');
       } else {
-        this.notification.parentId = this.logbookInfo.logbookInfo.id;
+        this.notification.parentId =
+          this.config?.filter?.targetId ?? this.logbookInfo.logbookInfo.id;
       }
       this.notification.linkType = LinkType.PARAGRAPH;
       return;
@@ -195,32 +182,30 @@ export class AddContentComponent implements OnInit, OnDestroy {
       this.setFromLocalStorage();
       this.notification.snippetType = 'edit';
       this.notification.toDelete = false;
-      this.liveFeedback = false;
-      this.addButtonLabel = 'Done';
-      this.dialogTitle = 'Modify data snippet';
-      return this.sendMessage();
+      this.mode = 'edit';
+      this.renewLock();
+      return;
     }
     if (this.message.parentId) {
       this.data = '';
-      this.liveFeedback = false;
-      this.addButtonLabel = 'Add';
       this.notification.parentId = this.message.parentId;
 
       if (this.message.linkType == LinkType.QUOTE) {
-        this.dialogTitle = 'Reply';
+        this.mode = 'reply';
         this.notification.linkType = LinkType.QUOTE;
         this.quoted = this.describeQuoted(this.message.subsnippets?.[0]);
-        this.notification.subsnippets = JSON.parse(JSON.stringify(this.message.subsnippets));
+        this.notification.subsnippets = structuredClone(this.message.subsnippets);
         this.prepareSubsnippetsQuoteContainer();
       } else {
-        this.dialogTitle = 'Add comment';
+        this.mode = 'comment';
         this.notification.linkType = LinkType.COMMENT;
       }
     }
-    return;
   }
 
-  private describeQuoted(source?: Basesnippets & { textcontent?: string }) {
+  private describeQuoted(
+    source?: Basesnippets & { textcontent?: string },
+  ): { author: string; text: string } | null {
     if (!source) return null;
     const body = new DOMParser().parseFromString(source.textcontent ?? '', 'text/html').body;
     for (const block of Array.from(body.querySelectorAll(QUOTED_BLOCKS))) block.after(BLOCK_END);
@@ -233,7 +218,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
     return { author: localPart(source.createdBy), text };
   }
 
-  private setFromLocalStorage() {
+  private setFromLocalStorage(): void {
     const messageId = this.message.id;
     const message = localStorage.getItem(`${messageId}_message`);
     const tags = localStorage.getItem(`${messageId}_tags`);
@@ -244,44 +229,92 @@ export class AddContentComponent implements OnInit, OnDestroy {
     };
   }
 
-  onEditorReady(editor: any) {
+  onEditorReady(editor: ClassicEditor): void {
     editor.ui
       .getEditableElement()
       .parentElement.insertBefore(editor.ui.view.toolbar.element, editor.ui.getEditableElement());
-    editor.plugins.get('FileRepository').createUploadAdapter = (loader) => {
-      return new CK5ImageUploadAdapter(loader, this.httpClient);
-    };
+    configureImageUploads(editor, this.uploading);
     editor.editing.view.focus();
     this.editor = editor;
+    if (this.mode === 'edit') this.originalEditorHtml ??= editor.getData();
   }
 
-  send() {
+  send(): void {
     this.sendButton.nativeElement.click();
   }
 
-  addContent($event: any) {
-    this.tagEditor?.addTyped();
-    if (this.liveFeedback || this.sent) {
+  /** Keep the draft open until its originating widget confirms the write. */
+  async addContent(_event: unknown): Promise<void> {
+    if (this.blocked() || this.uploading() || this.destroyRef.destroyed) return;
+    const state = this.saveState();
+    if (state.status === 'conflict') return;
+    this.saveState.set({ status: 'saving' });
+    const previous = this.dialog.disableClose;
+    this.dialog.disableClose = true;
+    const id = this.message?.id;
+    const draftKeys = id ? [id + '_message', id + '_tags'] : [];
+    let stored: (string | null)[];
+    try {
+      if (state.status !== 'quotePending') this.tagEditor?.addTyped();
+      stored = draftKeys.map((key) => localStorage.getItem(key));
+      if (state.status === 'quotePending') {
+        await state.retry();
+      } else {
+        if (this.editor) this.data = this.editor.getData();
+        const editing = this.mode === 'edit';
+        if (editing && Date.now() >= this.expiresAt && !(await this.resumeEdit())) return;
+        if (editing && this.renewal) {
+          const current = await this.dataService.canResumeEdit(this.message, this.renewal);
+          if (this.editEnded) return;
+          if (!current) {
+            clearTimeout(this.expiry);
+            this.saveState.set({ status: 'conflict' });
+            return;
+          }
+          if (Date.now() >= this.expiresAt) throw new Error('Edit lock expired');
+          this.renewal = undefined;
+        }
+        if (!editing) this.prepareMessage(this.data);
+        const saved = await (editing ? this.sendEditMessage() : this.sendMessage());
+        if (saved === false) throw new Error('Editor owner no longer available');
+      }
+      this.saveState.set({ status: 'saved' });
+    } catch (error) {
+      // A failed retry still owns the saved reply, even for a plain HTTP error.
+      if (state.status === 'quotePending') this.saveState.set(state);
+      else if (error instanceof QuoteSaveError)
+        this.saveState.set({ status: 'quotePending', retry: error.retry });
+      else {
+        if (error instanceof EditLockLostError) {
+          clearTimeout(this.expiry);
+          this.expiresAt = 0;
+        }
+        this.saveState.set({ status: 'failed' });
+        this.changeChain();
+      }
       return;
+    } finally {
+      this.dialog.disableClose = previous;
     }
-    // The dialog takes a moment to close and still answers a second press meanwhile.
-    this.sent = true;
-
-    if (this.editor != undefined) {
-      this.data = this.editor.getData();
+    if (this.destroyRef.destroyed) return;
+    try {
+      if (draftKeys.every((key, i) => localStorage.getItem(key) === stored[i])) {
+        for (const key of draftKeys) localStorage.removeItem(key);
+      }
+    } catch (error) {
+      console.warn('Entry saved but the local draft could not be cleared', error);
     }
-    if (this.notification.snippetType === 'edit' && this.contentChanged)
-      this.notification.snippetType = 'paragraph';
-    localStorage.removeItem(`${this.message?.id}_message`);
-    localStorage.removeItem(`${this.message?.id}_tags`);
-    if (this.dialogTitle === 'Modify data snippet') return this.sendEditMessage();
-    this.prepareMessage(this.data);
-    this.sendMessage();
+    this.dialog.close(true);
   }
 
-  private sendEditMessage() {
-    const content = entryContentFromEditorHtml(this.data, this.knownFiles(), document.baseURI);
-    // No null check: for empty editor HTML this throws, and no edit is sent.
+  private sendEditMessage(): Promise<void | boolean | EditMarker> {
+    const content = entryContentFromEditorHtml(
+      this.data,
+      this.knownFiles(),
+      document.baseURI,
+      this.draftImages,
+    );
+    if (!content) throw new Error('Missing editor content');
     const notification: ChangeStreamNotification = {
       linkType: LinkType.PARAGRAPH,
       textcontent: content.textcontent,
@@ -289,30 +322,22 @@ export class AddContentComponent implements OnInit, OnDestroy {
       tags: [...this.tag],
     };
     notification.id = this.notification.id;
-    this.sendMessage(notification);
+    this.scheduleEditTimeout();
+    return this.sendMessage(notification);
   }
 
-  onChange({ editor }: ChangeEvent) {
+  onChange({ editor }: ChangeEvent): void {
     if (!editor) return;
-    localStorage.setItem(`${this.message.id}_message`, editor.getData());
-    this.contentChanged = true;
+    if (this.message?.id) localStorage.setItem(`${this.message.id}_message`, editor.getData());
   }
 
-  editorChange(editor: any): any {
-    if (this.initialized) {
-      if (typeof editor != 'undefined') {
-        const data = editor.getData();
-        this.changeChain(data);
-      }
-    }
+  /** Refresh the edit lock when CKEditor autosaves or tags change. */
+  changeChain(data?: string): void {
+    if (data !== undefined) this.data = data;
+    if (this.mode === 'edit' && !this.renewal && Date.now() < this.expiresAt) this.renewLock();
   }
 
-  changeChain(data: any = null) {
-    if (data) this.data = data;
-    if (this.notification.snippetType === 'edit' && !this.editCleanupPublished) this.sendMessage();
-  }
-
-  prepareSubsnippetsQuoteContainer() {
+  prepareSubsnippetsQuoteContainer(): void {
     delete this.notification.subsnippets[0]?.id;
     delete this.notification.subsnippets[0]?.parentId;
     delete this.notification.subsnippets[0]?.updatedAt;
@@ -325,20 +350,17 @@ export class AddContentComponent implements OnInit, OnDestroy {
     this.notification.subsnippets[0].linkType = LinkType.QUOTE;
   }
 
-  prepareMessage(data: string) {
-    const content = entryContentFromEditorHtml(data, this.knownFiles(), document.baseURI);
-    if (content != null) {
-      this.notification.textcontent = content.textcontent;
-      this.notification.files = content.files;
-      this.notification.tags = this.tag;
-    } else {
-      this.notification.textcontent = '';
-    }
-
-    if (this.notification.linkType == LinkType.QUOTE) {
-      // send paragraph and subsnippet (that is a copy of the reference);
-      this.notification.linkType = LinkType.PARAGRAPH;
-    }
+  prepareMessage(data: string): void {
+    const content = entryContentFromEditorHtml(
+      data,
+      this.knownFiles(),
+      document.baseURI,
+      this.draftImages,
+    );
+    this.notification.textcontent = content?.textcontent ?? '';
+    this.notification.files = content?.files ?? [];
+    this.notification.tags = [...this.tag];
+    if (this.mode === 'reply') this.notification.linkType = LinkType.PARAGRAPH;
   }
 
   /**
@@ -351,26 +373,107 @@ export class AddContentComponent implements OnInit, OnDestroy {
     return [...(this.message?.files ?? []), ...(this.editor?.fileAttachments ?? [])];
   }
 
-  sendMessage(message: ChangeStreamNotification = undefined) {
+  private async resumeEdit(): Promise<boolean> {
+    const pending = this.heartbeat;
+    await pending;
+    if (this.editEnded) return false;
+    if (Date.now() < this.expiresAt) return true;
+    if (pending && Date.now() >= this.heartbeatDeadline) throw new Error('Edit lock timed out');
+    const unchanged = await this.dataService.canResumeEdit(this.message);
+    if (this.editEnded) return false;
+    if (!unchanged) {
+      this.saveState.set({ status: 'conflict' });
+      return false;
+    }
+    this.renewal = {};
+    await this.renewLock();
+    if (this.editEnded) return false;
+    if (Date.now() >= this.expiresAt) throw new Error('Could not renew edit lock');
+    return true;
+  }
+
+  private renewLock(): Promise<void> {
+    if (this.heartbeat) return this.heartbeat;
+    if (this.editEnded) return Promise.resolve();
+    const started = Date.now();
+    this.heartbeatDeadline = started < this.expiresAt ? this.expiresAt : started + 300_000;
+    const response = from(this.sendMessage()).pipe(
+      takeUntil(timer(this.heartbeatDeadline - started)),
+      takeUntilDestroyed(this.destroyRef),
+    );
+    this.heartbeat = firstValueFrom(response, { defaultValue: false })
+      .then((sent) => {
+        if (sent !== false && !this.editEnded) {
+          // A late acknowledgement cannot establish continuous ownership across a gap.
+          if (Date.now() >= this.heartbeatDeadline) return;
+          if (this.renewal) {
+            if (typeof sent !== 'object' || !sent?.markerId) return;
+            this.renewal = sent;
+          }
+          this.expiresAt = started + 300_000;
+          this.scheduleEditTimeout();
+        }
+      })
+      .finally(() => (this.heartbeat = undefined));
+    return this.heartbeat;
+  }
+
+  private hasUnsavedEdit(): boolean {
+    return (
+      this.uploading() ||
+      !!this.editor?.fileAttachments?.length ||
+      !!this.tagEditor?.tagsCtrl?.dirty ||
+      !isEqual(this.tag, this.message?.tags ?? []) ||
+      (this.editor?.getData() ?? this.data) !== (this.originalEditorHtml ?? this.initialData)
+    );
+  }
+
+  private scheduleEditTimeout(): void {
+    clearTimeout(this.expiry);
+    if (this.editEnded) return;
+    const saving = this.status() === 'saving';
+    this.expiry = setTimeout(
+      () => {
+        if (this.status() === 'saving') this.changeChain();
+        else if (this.status() === 'idle' && !this.hasUnsavedEdit()) this.dialog.close();
+      },
+      Math.max(0, this.expiresAt - (saving ? 60_000 : 0) - Date.now()),
+    );
+  }
+
+  /** Route a snapshot to its widget, or use the standalone entry permissions. */
+  async sendMessage(message?: ChangeStreamNotification): Promise<void | boolean | EditMarker> {
     const notification = message ?? this.notification;
-    // The dialog can outlive a virtual row during a feed refresh.
-    if (notification.snippetType === 'edit') {
-      clearTimeout(this.expiry);
-      if (!notification.toDelete && !this.editCleanupPublished)
-        this.expiry = setTimeout(() => this.dialog.close(), 300_000);
-    }
-
-    if (this.originId) {
-      this.dataService.changeMessage(notification, this.originId);
-      return;
-    }
-
-    if (this.referenceEntry) {
-      return this.dataService.submitContent(notification, this.referenceEntry);
+    try {
+      const snapshot = structuredClone(notification);
+      // File bytes are immutable. Keep their identity for retries of this draft.
+      snapshot.files?.forEach((file, index) => {
+        if (file.file) file.file = notification.files[index].file;
+      });
+      let reference =
+        this.mode === 'edit' && message?.id && (this.originId || this.referenceEntry)
+          ? {
+              ...this.referenceEntry,
+              canPatch: () =>
+                !this.editEnded &&
+                this.dialog.getState() === MatDialogState.OPEN &&
+                Date.now() < this.expiresAt,
+            }
+          : this.referenceEntry;
+      if (reference && notification.snippetType === 'edit' && !notification.toDelete)
+        reference = { ...reference, lockExpiresAt: this.heartbeatDeadline };
+      if (this.originId)
+        return await this.dataService.changeMessage(snapshot, this.originId, reference);
+      if (reference) return await this.dataService.submitContent(snapshot, reference);
+      return false;
+    } catch (error) {
+      if (notification.snippetType !== 'edit') throw error;
+      console.error('Could not update the edit lock', error);
+      return false;
     }
   }
 
-  loadLastUnsavedEdit() {
+  loadLastUnsavedEdit(): void {
     if (this.lastEdit.message) {
       this.editor.setData(this.lastEdit.message);
       this.data = this.lastEdit.message;
@@ -379,37 +482,36 @@ export class AddContentComponent implements OnInit, OnDestroy {
     this.hasStoredEdit = false;
   }
 
-  updateTags(tags: string[]) {
+  updateTags(tags: string[]): void {
     this.tag = tags;
-    this.contentChanged = true;
-    localStorage.setItem(`${this.message.id}_tags`, JSON.stringify(tags));
+    if (this.message?.id) localStorage.setItem(`${this.message.id}_tags`, JSON.stringify(tags));
     this.changeChain();
   }
 
-  toggleMetadataPanel() {
-    this.metadataPanelExpanded = !this.metadataPanelExpanded;
-  }
-
-  noUnsavedEditTooltip() {
-    if (this.lastEdit.message === this.data && this.lastEdit.tags === JSON.stringify(this.tag))
-      return 'No unsaved edit in current session';
-  }
-
   ngOnDestroy(): void {
-    this.sendEditDelitionMessage();
+    this.releaseEditLock();
   }
 
-  sendEditDelitionMessage() {
-    if (this.dialogTitle !== 'Modify data snippet' || this.editCleanupPublished) return;
-    this.editCleanupPublished = true;
+  /** Release the edit lock once across widget teardown and window lifecycle events. */
+  releaseEditLock(departing = false): void {
+    if (this.mode !== 'edit' || this.editEnded) return;
+    this.editEnded = true;
+    clearTimeout(this.expiry);
+    // Releasing an unverified lock could clear another editor's marker.
+    if (this.renewal) return;
+    if (Date.now() >= (this.heartbeat ? this.heartbeatDeadline : this.expiresAt)) return;
+    if (departing) this.dataService.detachPendingHeartbeat(this.notification.id);
     this.notification.snippetType = 'edit';
     this.notification.toDelete = true;
     this.sendMessage();
   }
 
-  @HostListener('window:beforeunload')
-  @HostListener('window:unload')
-  onUnload() {
-    this.sendEditDelitionMessage();
+  /** Only release on committed navigation. A cancelled beforeunload keeps the editor active. */
+  @HostListener('window:pagehide', ['$event'])
+  onPageHide(event: PageTransitionEvent): void {
+    if (this.mode !== 'edit' || this.editEnded) return;
+    this.releaseEditLock(true);
+    // A cached page must not restore an editor whose lock was released.
+    if (event.persisted) this.dialog.close();
   }
 }

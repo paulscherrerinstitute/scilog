@@ -1,38 +1,25 @@
+import { deferred } from 'src/testing/deferred';
+import { QuoteSaveError } from '@shared/remote-data.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By, EventManager } from '@angular/platform-browser';
-import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { By } from '@angular/platform-browser';
+import {
+  MatDialogModule,
+  MAT_DIALOG_DATA,
+  MatDialogRef,
+  MatDialogState,
+} from '@angular/material/dialog';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AddContentComponent } from './add-content.component';
-import { AddContentService } from '@shared/add-content.service';
+import { AddContentService, EditLockLostError } from '@shared/add-content.service';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { LinkType, Paragraphs } from '@model/paragraphs';
 import { AppConfigService } from 'src/app/app-config.service';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
-import { Component, input, output, ChangeDetectionStrategy, forwardRef } from '@angular/core';
-import { TagEditorComponent } from '@shared/tag-editor/tag-editor.component';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
+import { TagService } from '../tag.service';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 
 const getConfig = () => ({});
-
-@Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
-  selector: 'app-tag-editor',
-  template: '',
-  providers: [
-    { provide: TagEditorComponent, useExisting: forwardRef(() => TagEditorStubComponent) },
-  ],
-})
-class TagEditorStubComponent {
-  tagIn = input<unknown>();
-  config = input<unknown>();
-  syncAtStart = input<boolean>();
-  tagsUpdate = output<string[]>();
-  typed = '';
-  addTyped() {
-    if (this.typed) this.tagsUpdate.emit(['shift', this.typed]);
-    this.typed = '';
-  }
-}
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -46,15 +33,18 @@ class CKEditorStubComponent {
   data = input<string>();
 }
 class AddContentServiceMock {
+  canResumeEdit = vi.fn();
+  detachPendingHeartbeat = vi.fn();
   changeMessage = vi.fn();
   submitContent = vi.fn().mockResolvedValue(undefined);
 }
 function configureTestingModule(dialogData: object) {
   return TestBed.configureTestingModule({
-    imports: [MatDialogModule, TagEditorStubComponent, AddContentComponent],
+    imports: [MatDialogModule, AddContentComponent],
     providers: [
+      { provide: TagService, useValue: { tags: () => [], error: () => null } },
       { provide: MAT_DIALOG_DATA, useValue: dialogData },
-      { provide: MatDialogRef, useValue: {} },
+      { provide: MatDialogRef, useValue: { getState: () => MatDialogState.OPEN } },
       { provide: AddContentService, useClass: AddContentServiceMock },
       { provide: AppConfigService, useValue: { getConfig } },
       provideHttpClient(withInterceptorsFromDi()),
@@ -62,8 +52,8 @@ function configureTestingModule(dialogData: object) {
     ],
   })
     .overrideComponent(AddContentComponent, {
-      add: { imports: [TagEditorStubComponent, CKEditorStubComponent] },
-      remove: { imports: [TagEditorComponent, CKEditorModule] },
+      add: { imports: [CKEditorStubComponent] },
+      remove: { imports: [CKEditorModule] },
     })
     .compileComponents();
 }
@@ -120,16 +110,480 @@ describe('AddContentComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(AddContentComponent);
     component = fixture.componentInstance;
+    TestBed.inject(MatDialogRef).close = vi.fn();
     fixture.detectChanges();
+  });
+
+  it('retries only the quote even after another failed attachment', async () => {
+    component.message = {
+      parentId: 'book',
+      linkType: LinkType.QUOTE,
+      subsnippets: [{ id: 'source' }],
+    };
+    component.setupComponent();
+    const retry = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+    const send = vi.mocked(TestBed.inject(AddContentService).changeMessage);
+    send.mockRejectedValueOnce(new QuoteSaveError(retry, new Error()));
+    const dialog = TestBed.inject(MatDialogRef);
+    await component.addContent(null);
+    expect(send.mock.lastCall[0]).toMatchObject({
+      parentId: 'book',
+      linkType: LinkType.PARAGRAPH,
+      subsnippets: [{ linkType: LinkType.QUOTE }],
+    });
+    await component.addContent(null);
+    fixture.detectChanges();
+    expect(component['status']()).toBe('quotePending');
+    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain(
+      'Reply saved',
+    );
+    expect(component.sendButton.nativeElement.textContent).toContain('Retry quote');
+    expect(fixture.nativeElement.querySelector('mat-dialog-content').hasAttribute('inert')).toBe(
+      true,
+    );
+    expect(dialog.close).not.toHaveBeenCalled();
+    await component.addContent(null);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(2);
+    expect(dialog.close).toHaveBeenCalledExactlyOnceWith(true);
+  });
+  it('leaves a newer stored edit intact when a save completes', async () => {
+    component.message = { id: 'concurrent' };
+    component.setupComponent();
+    component.data = '<p>original</p>';
+    const save = vi.spyOn(component, 'sendMessage').mockResolvedValue(true);
+    localStorage.setItem('concurrent_message', 'original');
+    const pending = component.addContent(null);
+    localStorage.setItem('concurrent_message', 'newer');
+    await pending;
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'concurrent', textcontent: '<p>original</p>' }),
+    );
+    expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledExactlyOnceWith(true);
+    expect(localStorage.getItem('concurrent_message')).toBe('newer');
+    localStorage.removeItem('concurrent_message');
+  });
+
+  it.each(['getItem', 'removeItem'] as const)(
+    'closes a saved edit once even when draft cleanup fails at %s',
+    async (operation) => {
+      component.message = { id: 'cleanup' };
+      component.setupComponent();
+      await component['heartbeat'];
+      component.data = '<p>saved</p>';
+      const save = vi.mocked(TestBed.inject(AddContentService).changeMessage);
+      save.mockClear().mockResolvedValueOnce(true);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = new DOMException('Access denied', 'SecurityError');
+      const pending = component.addContent(null);
+      const storage = vi.spyOn(Storage.prototype, operation).mockImplementationOnce(() => {
+        throw error;
+      });
+      await pending;
+      await component.addContent(null);
+      expect(storage.mock.contexts[0]).toBe(localStorage);
+      expect(storage.mock.calls[0][0]).toBe('cleanup_message');
+      expect(warn).toHaveBeenCalledWith(expect.any(String), error);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.lastCall[0]).toMatchObject({ id: 'cleanup', textcontent: '<p>saved</p>' });
+      expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledExactlyOnceWith(true);
+    },
+  );
+
+  it.each([true, false])(
+    'checks the entry before resuming an expired edit (unchanged %s)',
+    async (unchanged) => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      try {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const service = TestBed.inject(AddContentService);
+        const send = vi.mocked(service.changeMessage).mockResolvedValue({ markerId: 'mine' });
+        const check = vi.mocked(service.canResumeEdit).mockResolvedValue(unchanged);
+        component.message = { id: 'expired', updatedAt: 'initial' };
+        component.setupComponent();
+        await component['heartbeat'];
+        component.data = '<p>mine</p>';
+        vi.advanceTimersByTime(239000);
+        send
+          .mockRejectedValueOnce(new Error('offline'))
+          .mockRejectedValueOnce(new Error('offline'));
+        await component.addContent(null);
+        await component['heartbeat'];
+        vi.advanceTimersByTime(62000);
+        expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+        send.mockClear();
+        component.changeChain();
+        expect(send).not.toHaveBeenCalled();
+        await component.addContent(null);
+        expect(check.mock.calls).toEqual(
+          unchanged
+            ? [[component.message], [component.message, { markerId: 'mine' }]]
+            : [[component.message]],
+        );
+        if (unchanged) {
+          expect(send.mock.calls.map(([entry]) => entry.snippetType ?? entry.textcontent)).toEqual([
+            'edit',
+            '<p>mine</p>',
+          ]);
+          expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledWith(true);
+        } else {
+          component.releaseEditLock();
+          expect(send).not.toHaveBeenCalled();
+          expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+          expect(component.data).toBe('<p>mine</p>');
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('rechecks an unconfirmed marker after a read failure without refreshing or releasing it', async () => {
+    const service = TestBed.inject(AddContentService);
+    const send = vi
+      .mocked(service.changeMessage)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce({ markerId: 'mine' });
+    const check = vi
+      .mocked(service.canResumeEdit)
+      .mockResolvedValueOnce(true)
+      .mockRejectedValue(new Error('offline'));
+    component.message = { id: 'entry', updatedAt: 'initial' };
+    component.setupComponent();
+    await component['heartbeat'];
+    component.data = '<p>mine</p>';
+    send.mockClear();
+    await component.addContent(null);
+    component.changeChain();
+    await component.addContent(null);
+    component.releaseEditLock();
+    expect(check.mock.calls).toEqual([
+      [component.message],
+      [component.message, { markerId: 'mine' }],
+      [component.message, { markerId: 'mine' }],
+    ]);
+    expect(send.mock.calls.map(([entry]) => [entry.snippetType, entry.toDelete])).toEqual([
+      ['edit', false],
+    ]);
+    expect(component['status']()).toBe('failed');
+    expect(component.data).toBe('<p>mine</p>');
+    expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+  });
+
+  it('reacquires on the next save after another editor supersedes and releases the lock', async () => {
+    const service = TestBed.inject(AddContentService);
+    const send = vi
+      .mocked(service.changeMessage)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce({ markerId: 'old' })
+      .mockResolvedValueOnce({ markerId: 'fresh' })
+      .mockResolvedValueOnce(true);
+    const check = vi
+      .mocked(service.canResumeEdit)
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new EditLockLostError())
+      .mockResolvedValue(true);
+    component.message = { id: 'entry', updatedAt: 'original' };
+    component.setupComponent();
+    await component['heartbeat'];
+    component.data = '<p>mine</p>';
+    send.mockClear();
+    await component.addContent(null);
+    component.changeChain();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(component['status']()).toBe('failed');
+    await component.addContent(null);
+    expect(check.mock.calls.map(([, marker]) => marker?.markerId)).toEqual([
+      undefined,
+      'old',
+      undefined,
+      'fresh',
+    ]);
+    expect(send.mock.calls.map(([entry]) => entry.snippetType ?? entry.textcontent)).toEqual([
+      'edit',
+      'edit',
+      '<p>mine</p>',
+    ]);
+    expect(component['status']()).toBe('saved');
+  });
+
+  it('keeps the draft if the entry changed during lock acquisition', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      const service = TestBed.inject(AddContentService);
+      const send = vi.mocked(service.changeMessage).mockResolvedValue({ markerId: 'mine' });
+      component.message = { id: 'entry', updatedAt: 'initial' };
+      component.setupComponent();
+      await component['heartbeat'];
+      component.data = '<p>mine</p>';
+      vi.advanceTimersByTime(300_000);
+      send.mockClear();
+      const revision = deferred<boolean>();
+      vi.mocked(service.canResumeEdit)
+        .mockResolvedValueOnce(true)
+        .mockReturnValueOnce(revision.promise);
+      const saving = component.addContent(null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(service.canResumeEdit).toHaveBeenLastCalledWith(component.message, {
+        markerId: 'mine',
+      });
+      component.changeChain();
+      revision.resolve(false);
+      await saving;
+      expect(component['status']()).toBe('conflict');
+      fixture.detectChanges();
+      expect(component.sendButton.nativeElement.disabled).toBe(true);
+      expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain(
+        'Copy your draft',
+      );
+      component.changeChain();
+      component.releaseEditLock();
+      expect(send.mock.calls.map(([entry]) => [entry.snippetType, entry.toDelete])).toEqual([
+        ['edit', false],
+      ]);
+      expect(component.data).toBe('<p>mine</p>');
+      expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['initial', 'retry'])(
+    'keeps a draft retryable when the %s lock request stalls',
+    async (phase) => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      });
+      try {
+        const service = TestBed.inject(AddContentService);
+        const send = vi.mocked(service.changeMessage).mockResolvedValue(true);
+        const check = vi.mocked(service.canResumeEdit).mockResolvedValue(true);
+        const stalled = deferred<boolean>();
+        component.message = { id: 'stalled', updatedAt: 'original' };
+        if (phase === 'initial') send.mockReturnValueOnce(stalled.promise);
+        else send.mockResolvedValueOnce(false);
+        component.setupComponent();
+        if (phase === 'retry') {
+          await component['heartbeat'];
+          send.mockReturnValueOnce(stalled.promise);
+        }
+        component.data = '<p>keep me</p>';
+        const saving = component.addContent(null);
+        await vi.advanceTimersByTimeAsync(299_999);
+        expect(component['status']()).toBe('saving');
+        await vi.advanceTimersByTimeAsync(1);
+        expect(component['status']()).toBe('failed');
+        await saving;
+        expect(TestBed.inject(MatDialogRef).disableClose).toBeFalsy();
+        expect(component.data).toBe('<p>keep me</p>');
+        expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+
+        const fresh = deferred<{ markerId: string }>();
+        send.mockClear().mockReturnValueOnce(fresh.promise);
+        check.mockClear();
+        const retry = component.addContent(null);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(check).toHaveBeenCalledExactlyOnceWith(component.message);
+        expect(send).toHaveBeenCalledTimes(1);
+        stalled.resolve(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(component['expiresAt']).toBe(0);
+        expect(send).toHaveBeenCalledTimes(1);
+        fresh.resolve({ markerId: 'mine' });
+        await retry;
+        expect(send.mock.lastCall[0]).toMatchObject({
+          id: 'stalled',
+          textcontent: '<p>keep me</p>',
+        });
+        expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledExactlyOnceWith(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('prevents cancellation during a save and explains a failure before retry', async () => {
+    const pending = deferred<boolean>();
+    vi.mocked(TestBed.inject(AddContentService).changeMessage).mockReturnValueOnce(pending.promise);
+    const cancel = fixture.nativeElement.querySelector('button[mat-dialog-close]');
+    const save = component.addContent(null);
+    fixture.detectChanges();
+    expect(cancel.disabled).toBe(true);
+    expect(component.sendButton.nativeElement.disabled).toBe(true);
+    cancel.click();
+    expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+    pending.reject(new Error('offline'));
+    await save;
+    fixture.detectChanges();
+    expect(cancel.disabled).toBe(false);
+    expect(component.sendButton.nativeElement.disabled).toBe(false);
+    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain(
+      'Save failed',
+    );
+  });
+
+  it('does not submit a draft while an image is loading', async () => {
+    component.data = '<p>preview</p>';
+    component['uploading'].set(true);
+    fixture.detectChanges();
+    expect(component.sendButton.nativeElement.disabled).toBe(true);
+    await component.addContent(null);
+    expect(TestBed.inject(AddContentService).changeMessage).not.toHaveBeenCalled();
+    expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+  });
+
+  it('routes a mobile draft to its configured destination', () => {
+    component.config = { filter: { targetId: 'other' } } as typeof component.config;
+    component['logbookInfo'].logbookInfo = { id: 'current' };
+    component.setupComponent();
+    expect(component.notification.parentId).toBe('other');
+  });
+
+  it.each(['expired', 'released', 'closing', 'late renewal'])(
+    'stops a pending attachment edit when its lock is %s',
+    async (reason) => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      try {
+        const pending = deferred<boolean>();
+        const send = vi
+          .mocked(component['dataService'].changeMessage)
+          .mockResolvedValue({ markerId: 'mine' });
+        component.message = { id: 'slow' };
+        component.setupComponent();
+        await component['heartbeat'];
+        component.data = '<p>draft</p>';
+        send.mockReturnValueOnce(pending.promise);
+        const saving = component.addContent(null);
+        const guard = send.mock.lastCall[2].canPatch;
+        expect(guard()).toBe(true);
+        if (reason === 'released') component.releaseEditLock();
+        else if (reason === 'closing')
+          vi.spyOn(TestBed.inject(MatDialogRef), 'getState').mockReturnValue(
+            MatDialogState.CLOSING,
+          );
+        else if (reason === 'late renewal') {
+          const late = deferred<boolean>();
+          send.mockReturnValueOnce(late.promise);
+          vi.advanceTimersByTime(310000);
+          expect(guard()).toBe(false);
+          late.resolve(true);
+          await component['heartbeat'];
+        } else {
+          send.mockResolvedValueOnce(false);
+          vi.advanceTimersByTime(240000);
+          await component['heartbeat'];
+          vi.advanceTimersByTime(60000);
+        }
+        expect(guard()).toBe(false);
+        pending.reject(new Error('expired'));
+        await saving;
+        if (reason === 'late renewal') {
+          const check = vi.mocked(component['dataService'].canResumeEdit);
+          check.mockRejectedValueOnce(new Error('Entry still locked')).mockResolvedValue(true);
+          await component.addContent(null);
+          expect(component['status']()).toBe('failed');
+          vi.advanceTimersByTime(300000);
+          await component.addContent(null);
+          expect(check).toHaveBeenCalledTimes(3);
+          expect(component['status']()).toBe('saved');
+          return;
+        }
+        expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('keeps the editor available for retry when a save crosses lock expiry', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      const pending = deferred<boolean>();
+      const send = vi.spyOn(component['dataService'], 'changeMessage').mockResolvedValue(true);
+      component.message = { id: 'slow-edit' };
+      component.originId = 'widget';
+      component.setupComponent();
+      await component['heartbeat'];
+      component.data = '<p>draft</p>';
+      vi.advanceTimersByTime(239000);
+      send.mockReturnValueOnce(pending.promise);
+      const saving = component.addContent(null);
+      expect(send.mock.lastCall[0]).toMatchObject({ id: 'slow-edit', textcontent: '<p>draft</p>' });
+      vi.advanceTimersByTime(1000);
+      expect(send.mock.lastCall[0]).toMatchObject({
+        id: 'slow-edit',
+        snippetType: 'edit',
+        toDelete: false,
+      });
+      await component['heartbeat'];
+      vi.advanceTimersByTime(60000);
+      pending.reject(new Error('offline'));
+      await saving;
+      const dialog = TestBed.inject(MatDialogRef);
+      expect(dialog.close).not.toHaveBeenCalled();
+      await component.addContent(null);
+      expect(dialog.close).toHaveBeenCalledExactlyOnceWith(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('continues refreshing the lock after a failed edit until release', async () => {
+    component.message = { id: 'retry-edit' };
+    component.originId = 'widget';
+    const send = vi.spyOn(component['dataService'], 'changeMessage').mockResolvedValue(true);
+    send.mockClear();
+    component.setupComponent();
+    await component['heartbeat'];
+    component.data = '<p>draft</p>';
+    send.mockRejectedValueOnce(new Error('offline'));
+    await component.addContent(null);
+    expect(component['status']()).toBe('failed');
+    expect(send.mock.lastCall[0]).toMatchObject({ snippetType: 'edit', toDelete: false });
+    await component['heartbeat'];
+    component.changeChain('<p>more</p>');
+    expect(send.mock.lastCall[0]).toMatchObject({
+      id: 'retry-edit',
+      snippetType: 'edit',
+      toDelete: false,
+    });
+    await component.addContent(null);
+    component.releaseEditLock();
+    component.changeChain('<p>late</p>');
+    expect(send).toHaveBeenCalledTimes(6);
+    expect(send.mock.lastCall[0]).toMatchObject({ toDelete: true });
+  });
+
+  it('retains the draft until a retry succeeds', async () => {
+    const dialog = TestBed.inject(MatDialogRef);
+    dialog.close = vi.fn();
+    component.message = { id: 'retry' };
+    component.setupComponent();
+    await component['heartbeat'];
+    component.data = '<p>draft</p>';
+    localStorage.setItem('retry_message', 'draft');
+    const save = vi
+      .spyOn(component, 'sendMessage')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(true);
+    await component.addContent(null);
+    expect(dialog.close).not.toHaveBeenCalled();
+    expect(component['status']()).toBe('failed');
+    expect(localStorage.getItem('retry_message')).toBe('draft');
+    await component.addContent(null);
+    const draft = expect.objectContaining({ id: 'retry', textcontent: '<p>draft</p>' });
+    // The argument-free call renews the edit lock between the two writes.
+    expect(save.mock.calls).toEqual([[draft], [], [draft]]);
+    expect(dialog.close).toHaveBeenCalledExactlyOnceWith(true);
+    expect(localStorage.getItem('retry_message')).toBeNull();
   });
 
   it('should create', () => {
     expect(component).toBeTruthy();
   });
 
-  it('saves and closes once when the shortcut is pressed twice in the editor', () => {
+  it('saves and closes once when the shortcut is pressed twice in the editor', async () => {
     const send = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
-    component.message = { id: '123' };
     component.data = '<p>note</p>';
     const dialog = TestBed.inject(MatDialogRef) as any;
     dialog._closeInteractionType = undefined;
@@ -144,24 +598,35 @@ describe('AddContentComponent', () => {
     press();
     expect(send).toHaveBeenCalledTimes(1);
     expect(component.notification.textcontent).toContain('note');
-    expect(dialog.close).toHaveBeenCalledWith(true);
+    await fixture.whenStable();
+    await component.addContent(null);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(dialog.close).toHaveBeenCalledExactlyOnceWith(true);
   });
 
-  it('sends the tag still being typed with the shortcut from the tag field', () => {
-    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
-    component.message = { id: '123' };
+  it('sends the tag still being typed with the shortcut from the tag field', async () => {
+    const send = vi.mocked(TestBed.inject(AddContentService).changeMessage).mockResolvedValue(true);
     component.data = '<p>note</p>';
     const dialog = TestBed.inject(MatDialogRef) as any;
     dialog._closeInteractionType = undefined;
     dialog._containerInstance = {};
     dialog.close = vi.fn();
-    const tagEditor = fixture.debugElement.query(By.directive(TagEditorStubComponent))
-      .componentInstance as TagEditorStubComponent;
-    tagEditor.typed = 'beamtime';
-    fixture.nativeElement
-      .querySelector('app-tag-editor')
-      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
-    expect(component.notification.tags).toEqual(['shift', 'beamtime']);
+    component.tag = ['shift'];
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('.tags__input');
+    input.value = 'beamtime';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tags: ['shift', 'beamtime'], textcontent: '<p>note</p>' }),
+      'widget-1',
+      undefined,
+    );
+    expect(dialog.close).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('should prepare subsnippet paragraph', () => {
@@ -184,7 +649,7 @@ describe('AddContentComponent', () => {
       files: [],
       id: '6061d9a13587f37b851694d6',
     };
-    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
+    vi.spyOn(component, 'sendMessage').mockResolvedValue(true);
     const setFromLocalStorageSpy = vi
       .spyOn<any, any>(component, 'setFromLocalStorage')
       .mockReturnValue(undefined);
@@ -192,22 +657,84 @@ describe('AddContentComponent', () => {
     expect(component.notification.linkType).toEqual(LinkType.PARAGRAPH);
     expect(component.notification.snippetType).toEqual('edit');
     expect(component.notification.toDelete).toEqual(false);
-    expect(component.liveFeedback).toBe(false);
-    expect(component.addButtonLabel).toBe('Done');
+    expect(component['labels'].action).toBe('Save changes');
     expect(component.sendMessage).toHaveBeenCalledTimes(1);
     expect(setFromLocalStorageSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('expires an editor without a mounted row only after the last heartbeat', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  it.each(['offline', 'stalled'])(
+    'keeps new attachment bytes when a late renewal is %s',
+    async (failure) => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      });
+      try {
+        const service = TestBed.inject(AddContentService);
+        const send = vi.mocked(service.changeMessage).mockResolvedValue({ markerId: 'mine' });
+        const check = vi.mocked(service.canResumeEdit).mockResolvedValue(true);
+        component.message = { id: 'with-file', updatedAt: 'original' };
+        component.setupComponent();
+        await component['heartbeat'];
+        await vi.advanceTimersByTimeAsync(290_000);
+        const file = new File(['data'], 'measurement.txt');
+        component.editor = {
+          getData: () => '<p><a href="file:attachment">measurement.txt</a></p>',
+          fileAttachments: [{ fileHash: 'attachment', file }],
+        };
+        const pending = deferred<boolean>();
+        if (failure === 'offline') send.mockResolvedValueOnce(false);
+        else send.mockReturnValueOnce(pending.promise);
+        component.updateTags(['beam']);
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+        expect(component['status']()).toBe('idle');
+        pending.resolve(true);
+        await component.addContent(null);
+        expect(check.mock.calls).toEqual([
+          [component.message],
+          [component.message, { markerId: 'mine' }],
+        ]);
+        expect(send.mock.lastCall[0].files[0].file).toBe(file);
+        expect(send.mock.lastCall[0].tags).toEqual(['beam']);
+        expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledExactlyOnceWith(true);
+      } finally {
+        localStorage.removeItem('with-file_tags');
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each(['text', 'tags', 'upload'])(
+    'does not discard an unsaved %s change at lock expiry',
+    async (kind) => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      try {
+        component.message = { id: 'dirty' };
+        component.setupComponent();
+        await component['heartbeat'];
+        if (kind === 'text') component.editor = { getData: () => '<p>not yet autosaved</p>' };
+        if (kind === 'tags') component.tag = ['new'];
+        if (kind === 'upload') component['uploading'].set(true);
+        vi.advanceTimersByTime(300_000);
+        expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('expires a clean editor without a mounted row only after the last heartbeat', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     try {
       const dialog = TestBed.inject(MatDialogRef);
       dialog.close = vi.fn();
       component.originId = 'editor-origin-73';
       component.message = { id: 'snippet-1' };
       component.setupComponent();
+      await component['heartbeat'];
       vi.advanceTimersByTime(1000);
-      component.changeChain('<p>new</p>');
+      component.changeChain(component.initialData);
+      await component['heartbeat'];
       vi.advanceTimersByTime(299999);
       expect(dialog.close).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
@@ -217,7 +744,7 @@ describe('AddContentComponent', () => {
     }
   });
 
-  it('should route the initial edit lock and autosave using the originating widget ID', () => {
+  it('should route the initial edit lock and autosave using the originating widget ID', async () => {
     component.originId = 'editor-origin-73';
     component.message = { id: 'snippet-1' };
 
@@ -225,47 +752,50 @@ describe('AddContentComponent', () => {
     changeMessageSpy.mockClear();
 
     component.setupComponent();
+    await component['heartbeat'];
 
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-73');
+    expect(changeMessageSpy).toHaveBeenCalledWith(
+      component.notification,
+      'editor-origin-73',
+      undefined,
+    );
 
     changeMessageSpy.mockClear();
     component.changeChain('<p>autosaved</p>');
 
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-73');
+    expect(changeMessageSpy).toHaveBeenCalledWith(
+      component.notification,
+      'editor-origin-73',
+      undefined,
+    );
   });
 
-  it('should get data from editor before sending', () => {
+  it('should get data from editor before sending', async () => {
+    component.message = { id: '123' };
+    component.originId = 'widget';
     component.setupComponent();
     component.editor = {
       getData: vi.fn().mockName('component.editor.getData'),
     };
     const localStorageSpy = vi.spyOn(Storage.prototype, 'removeItem').mockReturnValue(undefined);
-    component.addContent('');
+    await component.addContent('');
     expect(component.editor.getData).toHaveBeenCalled();
-    expect(localStorageSpy).toHaveBeenCalledTimes(2);
+    expect(localStorageSpy.mock.calls).toEqual([['123_message'], ['123_tags']]);
     for (const storage of localStorageSpy.mock.contexts) expect(storage).toBe(localStorage);
   });
 
-  it('should get edit data from editor before sending', () => {
+  it('sends the current editor content with the original entry ID when editing', async () => {
+    component.message = { id: 'entry', textcontent: '<p>original</p>' };
+    component.originId = 'widget';
     component.setupComponent();
-    component.editor = {
-      getData: vi.fn().mockName('component.editor.getData'),
-    };
-    component.notification.snippetType = 'edit';
-    component.contentChanged = true;
-    const sendEditMessageSpy = vi
-      .spyOn<any, any>(component, 'sendEditMessage')
-      .mockReturnValue(undefined);
-    const setFromLocalStorageSpy = vi
-      .spyOn<any, any>(component, 'setFromLocalStorage')
-      .mockReturnValue(undefined);
-    component.addContent('');
-    expect(component.editor.getData).toHaveBeenCalled();
-    expect(component.notification.snippetType).toEqual('paragraph');
-    expect(setFromLocalStorageSpy).toHaveBeenCalledTimes(0);
-    expect(sendEditMessageSpy).toHaveBeenCalledTimes(0);
+    component.editor = { getData: vi.fn().mockReturnValue('<p>edited</p>') };
+    const send = vi.spyOn(component, 'sendMessage').mockResolvedValue(true);
+    await component.addContent('');
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'entry', textcontent: '<p>edited</p>' }),
+    );
   });
 
   it('should prepare quote', () => {
@@ -289,9 +819,7 @@ describe('AddContentComponent', () => {
     component.message = snippet;
     component.setupComponent();
     expect(component.notification.linkType).toEqual(LinkType.QUOTE);
-    expect(component.liveFeedback).toBe(false);
-    expect(component.addButtonLabel).toBe('Add');
-    expect(component.dialogTitle).toBe('Reply');
+    expect(component['labels'].heading).toBe('Reply');
     expect(component.notification.subsnippets).not.toBe(snippet.subsnippets);
     expect(component.notification.subsnippets).toEqual(snippet.subsnippets);
   });
@@ -328,26 +856,15 @@ describe('AddContentComponent', () => {
     component.message = snippet;
     component.setupComponent();
     expect(component.notification.linkType).toEqual(LinkType.COMMENT);
-    expect(component.liveFeedback).toBe(false);
-    expect(component.addButtonLabel).toBe('Add');
-    expect(component.dialogTitle).toBe('Add comment');
-  });
-
-  it('should toggle metadata panel', () => {
-    component.metadataPanelExpanded = true;
-    component.toggleMetadataPanel();
-    expect(component.metadataPanelExpanded).toBe(false);
-    component.toggleMetadataPanel();
-    expect(component.metadataPanelExpanded).toBe(true);
+    expect(component['labels'].heading).toBe('Add comment');
   });
 
   it('should update tags', () => {
-    component.message = { id: 123 };
+    component.message = { id: '123' };
     vi.spyOn(component, 'changeChain').mockReturnValue(undefined);
     let defaultTags = ['tag1', 'tag2'];
     const setStorageSpy = vi.spyOn(Storage.prototype, 'setItem').mockReturnValue(undefined);
     component.updateTags(defaultTags);
-    expect(component.contentChanged).toBe(true);
     expect(component.tag).toEqual(defaultTags);
     expect(component.changeChain).toHaveBeenCalledTimes(1);
     expect(setStorageSpy).toHaveBeenCalledTimes(1);
@@ -366,7 +883,11 @@ describe('AddContentComponent', () => {
     component.sendMessage();
 
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-42');
+    expect(changeMessageSpy).toHaveBeenCalledWith(
+      component.notification,
+      'editor-origin-42',
+      undefined,
+    );
   });
 
   it('should include every attached file, not just the most recent, when preparing a message', () => {
@@ -441,16 +962,19 @@ describe('AddContentComponent', () => {
     expect(component.notification.subsnippets[0].linkType).toBe(LinkType.QUOTE);
   });
 
-  it('should send a message if notification is edit', () => {
-    vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
-    component.notification.snippetType = 'edit';
-    component.changeChain(notificationMock);
+  it('should send a message if notification is edit', async () => {
+    vi.spyOn(component, 'sendMessage').mockResolvedValue(true);
+    component.message = { id: '123' };
+    component.setupComponent();
+    await component['heartbeat'];
+    vi.mocked(component.sendMessage).mockClear();
+    component.changeChain('<p>draft</p>');
     expect(component.sendMessage).toHaveBeenCalledTimes(1);
   });
 
   it('should not send messages if notification is not edit', () => {
     vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
-    component.changeChain(notificationMock);
+    component.changeChain('<p>draft</p>');
     expect(component.sendMessage).toHaveBeenCalledTimes(0);
   });
 
@@ -466,61 +990,70 @@ describe('AddContentComponent', () => {
   });
 
   it('should mark for deletion and send message', () => {
+    component.message = { id: '123' };
+    component.setupComponent();
     vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
-    component.dialogTitle = 'Modify data snippet';
-    component['sendEditDelitionMessage']();
+    component['releaseEditLock']();
     expect(component.sendMessage).toHaveBeenCalledTimes(1);
     expect(component.notification.toDelete).toEqual(true);
   });
 
   it('should publish edit cleanup only once', () => {
-    component.dialogTitle = 'Modify data snippet';
+    component.message = { id: '123' };
+    component.setupComponent();
     component.originId = 'editor-origin-91';
 
     const changeMessageSpy = vi.spyOn(component['dataService'], 'changeMessage');
     changeMessageSpy.mockClear();
 
-    component.sendEditDelitionMessage();
-    component.sendEditDelitionMessage();
+    component.releaseEditLock();
+    component.releaseEditLock();
 
     expect(changeMessageSpy).toHaveBeenCalledTimes(1);
-    expect(changeMessageSpy).toHaveBeenCalledWith(component.notification, 'editor-origin-91');
+    expect(changeMessageSpy).toHaveBeenCalledWith(
+      component.notification,
+      'editor-origin-91',
+      undefined,
+    );
     expect(component.notification.toDelete).toBe(true);
   });
 
   it('should not mark for deletion and send message', () => {
     vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
-    component.sendEditDelitionMessage();
+    component.releaseEditLock();
     expect(component.sendMessage).toHaveBeenCalledTimes(0);
   });
 
   it('should unset the logbook on destroy', () => {
-    vi.spyOn(component, 'sendEditDelitionMessage').mockReturnValue(undefined);
+    vi.spyOn(component, 'releaseEditLock').mockReturnValue(undefined);
     component.ngOnDestroy();
-    expect(component.sendEditDelitionMessage).toHaveBeenCalledTimes(1);
+    expect(component.releaseEditLock).toHaveBeenCalledTimes(1);
   });
 
-  [
-    {
-      input: { message: 'sameData', tags: '["sameData"]' },
-      output: 'No unsaved edit in current session',
-    },
-    { input: { message: 'edit', tags: '["sameData"]' }, output: undefined },
-    { input: { message: 'sameData', tags: '["edit"]' }, output: undefined },
-  ].forEach((t, i) => {
-    it(`should test noUnsavedEditTooltip ${i}`, () => {
-      component.data = 'sameData';
-      component.tag = ['sameData'];
-      component.lastEdit = t.input;
-      expect(component.noUnsavedEditTooltip()).toEqual(t.output);
-    });
+  afterEach(() => {
+    localStorage.removeItem('stored-edit_message');
+    localStorage.removeItem('stored-edit_tags');
+  });
+
+  it.each([
+    ['sameData', '["sameData"]', false],
+    ['edit', '["sameData"]', true],
+    ['sameData', '["edit"]', true],
+  ] as const)('offers restore only for a different draft (%s, %s)', (message, tags, visible) => {
+    component.message = { id: 'stored-edit' };
+    component.data = 'sameData';
+    component.tag = ['sameData'];
+    localStorage.setItem('stored-edit_message', message);
+    localStorage.setItem('stored-edit_tags', tags);
+    component.setupComponent();
+    expect(component.canRestore).toBe(visible);
   });
 
   it('should test setFromLocalStorage', () => {
-    component.message = { id: 123 };
+    component.message = { id: '123' };
     const localStorageSpy = vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(undefined);
     component['setFromLocalStorage']();
-    expect(localStorageSpy).toHaveBeenCalledTimes(2);
+    expect(localStorageSpy.mock.calls).toEqual([['123_message'], ['123_tags']]);
     for (const storage of localStorageSpy.mock.contexts) expect(storage).toBe(localStorage);
   });
 
@@ -543,7 +1076,7 @@ describe('AddContentComponent', () => {
   });
 
   it('should test onChange', () => {
-    component.message = { id: 123 };
+    component.message = { id: '123' };
     const editor = { getData: () => 'edit' } as ChangeEvent['editor'];
     const event = {} as ChangeEvent['event'];
     const localStorageSpy = vi.spyOn(Storage.prototype, 'setItem').mockReturnValue(undefined);
@@ -576,11 +1109,29 @@ describe('AddContentComponent', () => {
 describe('AddContentComponent opened for editing', () => {
   beforeEach(async () =>
     configureTestingModule({
-      snippet: { id: '123' },
+      snippet: { id: '123', tags: ['beam'] },
+      defaultTags: ['beam'],
       content: '<p>message</p>',
       originId: 'widget-1',
     }),
   );
+
+  it('keeps an inline tag rename open before the chip commits on blur', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      const dialog = TestBed.inject(MatDialogRef);
+      dialog.close = vi.fn();
+      const fixture = TestBed.createComponent(AddContentComponent);
+      fixture.detectChanges();
+      await fixture.componentInstance['heartbeat'];
+      const chip = fixture.nativeElement.querySelector('mat-chip-row');
+      chip.dispatchEvent(new Event('input', { bubbles: true }));
+      vi.advanceTimersByTime(300_000);
+      expect(dialog.close).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('should give the editor the message content', () => {
     const fixture = TestBed.createComponent(AddContentComponent);
@@ -591,42 +1142,53 @@ describe('AddContentComponent opened for editing', () => {
 });
 
 describe('AddContentComponent window lifecycle events', () => {
-  beforeEach(async () => configureTestingModule({}));
+  beforeEach(async () => configureTestingModule({ snippet: { id: '123' }, originId: 'widget' }));
 
-  for (const eventName of ['beforeunload', 'unload']) {
-    it(`should release the edit lock through the registered window ${eventName} listener`, () => {
-      const eventManager = TestBed.inject(EventManager);
-      const addEventListener = eventManager.addEventListener.bind(eventManager);
-      const handlers = new Map<string, (event: Event) => unknown>();
-      vi.spyOn(eventManager, 'addEventListener').mockImplementation(
-        (target, name, handler, options) => {
-          if (Object.is(target, window) && ['beforeunload', 'unload'].includes(name)) {
-            // Capture Angular's bindings so each handler can be exercised directly.
-            handlers.set(name, handler as (event: Event) => unknown);
-            return () => {};
-          }
-          return addEventListener(target, name, handler, options);
-        },
-      );
+  it('keeps renewing after cancelled navigation and releases once on pagehide', async () => {
+    const fixture = TestBed.createComponent(AddContentComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const send = vi.mocked(TestBed.inject(AddContentService).changeMessage);
+    send.mockClear();
 
-      const fixture = TestBed.createComponent(AddContentComponent);
-      try {
-        fixture.detectChanges();
-        const component = fixture.componentInstance;
-        component.dialogTitle = 'Modify data snippet';
-        const sendMessage = vi.spyOn(component, 'sendMessage').mockReturnValue(undefined);
+    await component['heartbeat'];
+    const navigation = new Event('beforeunload', { cancelable: true });
+    navigation.preventDefault();
+    window.dispatchEvent(navigation);
+    expect(send).not.toHaveBeenCalled();
+    component.changeChain('<p>Still editing</p>');
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: '123', snippetType: 'edit', toDelete: false }),
+      'widget',
+      undefined,
+    );
 
-        expect(handlers.has(eventName)).toBe(true);
-        handlers.get(eventName)?.(new Event(eventName));
+    const detach = vi.mocked(TestBed.inject(AddContentService).detachPendingHeartbeat);
+    expect(detach).not.toHaveBeenCalled();
+    send.mockClear();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(detach).toHaveBeenCalledExactlyOnceWith('123');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(detach).toHaveBeenCalledBefore(send);
+    expect(send.mock.lastCall[0]).toMatchObject({ id: '123', snippetType: 'edit', toDelete: true });
+    fixture.destroy();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 
-        expect(component.notification.snippetType).toBe('edit');
-        expect(component.notification.toDelete).toBe(true);
-        expect(sendMessage).toHaveBeenCalledTimes(1);
-      } finally {
-        fixture.destroy();
-      }
-    });
-  }
+  it('closes an editor before the browser caches a page with a released lock', () => {
+    TestBed.inject(MatDialogRef).close = vi.fn();
+    const fixture = TestBed.createComponent(AddContentComponent);
+    fixture.detectChanges();
+    const send = vi.mocked(TestBed.inject(AddContentService).changeMessage);
+    send.mockClear();
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: '123', snippetType: 'edit', toDelete: true }),
+      'widget',
+      undefined,
+    );
+    expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('AddContentComponent without a widget origin', () => {
@@ -666,43 +1228,89 @@ describe('AddContentComponent without a widget origin', () => {
     component.sendMessage(message);
 
     expect(submitSpy).toHaveBeenCalledTimes(1);
-    expect(submitSpy).toHaveBeenCalledWith(message, referenceEntry);
+    expect(submitSpy).toHaveBeenCalledWith(message, {
+      ...referenceEntry,
+      canPatch: expect.any(Function),
+    });
     expect(changeMessageSpy).not.toHaveBeenCalled();
   });
 
-  it('should send the edit lock and release it only once', () => {
-    const fixture = TestBed.createComponent(AddContentComponent);
-    fixture.detectChanges();
-
-    const component = fixture.componentInstance;
-    const service = TestBed.inject(AddContentService);
-    const submitSpy = vi.mocked(service.submitContent);
-
-    expect(submitSpy).toHaveBeenCalledTimes(1);
-    expect(submitSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'standalone-entry',
-        snippetType: 'edit',
-        toDelete: false,
-      }),
-      referenceEntry,
-    );
-
-    submitSpy.mockClear();
-
-    component.sendEditDelitionMessage();
-    component.sendEditDelitionMessage();
-    component.changeChain('queued autosave');
-
-    expect(submitSpy).toHaveBeenCalledTimes(1);
-    expect(submitSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'standalone-entry',
-        snippetType: 'edit',
-        toDelete: true,
-      }),
-      referenceEntry,
-    );
-    expect(service.changeMessage).not.toHaveBeenCalled();
+  it('bounds an in-flight renewal by the acknowledged lease', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const fixture = TestBed.createComponent(AddContentComponent);
+      const expiresAt = Date.now() + 300_000;
+      fixture.detectChanges();
+      const component = fixture.componentInstance;
+      await component['heartbeat'];
+      vi.advanceTimersByTime(240_000);
+      component.changeChain('<p>still editing</p>');
+      const submit = vi.mocked(TestBed.inject(AddContentService).submitContent);
+      expect(submit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ snippetType: 'edit', toDelete: false }),
+        { ...referenceEntry, lockExpiresAt: expiresAt },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
+
+  it('does not detach or release a replacement lock after the old request expires', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const fixture = TestBed.createComponent(AddContentComponent);
+      const service = TestBed.inject(AddContentService);
+      const first = deferred<void>();
+      vi.mocked(service.submitContent).mockReturnValueOnce(first.promise);
+      fixture.detectChanges();
+      vi.advanceTimersByTime(300_000);
+      fixture.componentInstance.onPageHide(new PageTransitionEvent('pagehide'));
+      first.resolve();
+      await fixture.componentInstance['heartbeat'];
+      expect(service.detachPendingHeartbeat).not.toHaveBeenCalled();
+      expect(service.submitContent).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([true, false])(
+    'releases only once despite queued autosave (heartbeat settled: %s)',
+    async (settled) => {
+      const fixture = TestBed.createComponent(AddContentComponent);
+      fixture.detectChanges();
+
+      const component = fixture.componentInstance;
+      const service = TestBed.inject(AddContentService);
+      const submitSpy = vi.mocked(service.submitContent);
+
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+      expect(submitSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'standalone-entry',
+          snippetType: 'edit',
+          toDelete: false,
+        }),
+        { ...referenceEntry, lockExpiresAt: expect.any(Number) },
+      );
+
+      if (settled) await component['heartbeat'];
+      submitSpy.mockClear();
+
+      component.releaseEditLock();
+      component.releaseEditLock();
+      component.changeChain('queued autosave');
+
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+      expect(submitSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'standalone-entry',
+          snippetType: 'edit',
+          toDelete: true,
+        }),
+        referenceEntry,
+      );
+      expect(service.changeMessage).not.toHaveBeenCalled();
+    },
+  );
 });
