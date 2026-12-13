@@ -1,9 +1,12 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Page, Response } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import {
   test,
   expect,
+  frontendURL,
   isBufferRequest,
   openTimeline,
+  signInAsAdmin,
   submitEntry,
   type LiveBook,
 } from './fixtures';
@@ -94,6 +97,153 @@ test('on a narrow screen a new entry starts with the tags of the newest entry', 
   };
   await expect.poll(() => bottomOf(text)).toBeGreaterThan(700);
 });
+
+async function addReadingBlocks(book: LiveBook, count: number) {
+  for (let index = 1; index <= count; index++) {
+    await addEntry(
+      book,
+      `<h2>Reading block ${index}</h2><p>${'Counts as expected. '.repeat(8 + (index % 4) * 6)}</p>`,
+    );
+  }
+}
+
+function watchInsertions(page: Page) {
+  const delivered = new Set<string>();
+  page.on('websocket', (socket) =>
+    socket.on('framereceived', ({ payload }) => {
+      const event = JSON.parse(String(payload)).event;
+      if (event?.operationType === 'insert') delivered.add(event.fullDocument?.textcontent);
+    }),
+  );
+  return delivered;
+}
+
+const topIn = async (feed: Locator, entry: Locator) => {
+  const [entryBox, feedBox] = await Promise.all([entry.boundingBox(), feed.boundingBox()]);
+  return entryBox && feedBox ? entryBox.y - feedBox.y : NaN;
+};
+
+async function othersWrite(book: LiveBook, delivered: Set<string>) {
+  const texts = [1, 2, 3].map((index) => `<p>Written elsewhere ${index} ${randomUUID()}</p>`);
+  for (const text of texts) {
+    const response = await book.api.post('basesnippets', {
+      data: {
+        snippetType: 'paragraph',
+        linkType: 'paragraph',
+        parentId: book.id,
+        ownerGroup: 'admin',
+        textcontent: text,
+      },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+  }
+  await expect.poll(() => texts.every((text) => delivered.has(text))).toBe(true);
+}
+
+// vscroll shows a new entry in a timer task and fixes the scroll a frame later: skip reads after a feed change.
+function drawnTop(page: Page, heading: string) {
+  return page.evaluate(
+    (heading) =>
+      new Promise<number>((resolve) => {
+        const feed = document.querySelector('app-logbook-item .logbook-content')!;
+        let changed = false;
+        const changes = new MutationObserver(() => (changed = true));
+        changes.observe(feed, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+        const frame = () => {
+          changed = false;
+          setTimeout(() => {
+            if (changed) return requestAnimationFrame(frame);
+            changes.disconnect();
+            const entry = [...feed.querySelectorAll('h2')].find(
+              (h2) => h2.textContent?.trim() === heading,
+            );
+            resolve(
+              entry ? entry.getBoundingClientRect().top - feed.getBoundingClientRect().top : NaN,
+            );
+          });
+        };
+        requestAnimationFrame(frame);
+      }),
+    heading,
+  );
+}
+
+async function watchShift(page: Page, heading: string) {
+  const top = await drawnTop(page, heading);
+  await page.evaluate(
+    ({ heading, top }) => {
+      const feed = document.querySelector('app-logbook-item .logbook-content')!;
+      const watch = { largest: 0, reads: 0, on: true };
+      (window as unknown as { shiftWatch: typeof watch }).shiftWatch = watch;
+      let changed = false;
+      const changes = new MutationObserver(() => (changed = true));
+      changes.observe(feed, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      const read = () => {
+        if (changed) return;
+        const entry = [...feed.querySelectorAll('h2')].find(
+          (h2) => h2.textContent?.trim() === heading,
+        );
+        const at = entry
+          ? entry.getBoundingClientRect().top - feed.getBoundingClientRect().top
+          : Infinity;
+        watch.largest = Math.max(watch.largest, Math.abs(at - top));
+        watch.reads++;
+      };
+      const frame = () => {
+        changed = false;
+        setTimeout(read);
+        if (watch.on) requestAnimationFrame(frame);
+        else changes.disconnect();
+      };
+      requestAnimationFrame(frame);
+    },
+    { heading, top },
+  );
+  const watched = (on: boolean) =>
+    page.evaluate((on) => {
+      const watch = (
+        window as unknown as { shiftWatch: { largest: number; reads: number; on: boolean } }
+      ).shiftWatch;
+      watch.on = on;
+      return watch;
+    }, on);
+  return async () => {
+    const { reads } = await watched(true);
+    await page.waitForTimeout(1000);
+    await expect
+      .poll(async () => (await watched(true)).reads - reads, {
+        message: 'drawn frames read after others wrote',
+        timeout: 15_000,
+      })
+      .toBeGreaterThanOrEqual(10);
+    return (await watched(false)).largest;
+  };
+}
+
+/** Turn the wheel until the entry starts near the top of the feed, where it can be read. */
+async function scrollToRead(feed: Locator, entry: Locator, towards: 'up' | 'down') {
+  const [from, to] = [40, 200];
+  await feed.hover();
+  await expect(async () => {
+    const at = (await entry.isVisible()) ? await topIn(feed, entry) : NaN;
+    const inPlace = at > from && at < to;
+    if (!inPlace) {
+      const step = Number.isNaN(at) ? (towards === 'down' ? 150 : -150) : at - (from + to) / 2;
+      await feed.page().mouse.wheel(0, step);
+    }
+    expect(inPlace, `the entry starts at ${at}`).toBe(true);
+  }).toPass();
+}
 
 async function showNewestOnTop(book: LiveBook) {
   const views = await book.api.get('views', {
@@ -189,6 +339,8 @@ test('with the newest on top, every entry shows once and in its place, also when
   await expect(feed.getByText('Checked by the next shift.')).toBeInViewport();
   expect((await scansIn(feed)).at(-1)).toBe(1);
   await readTo(feed, 63, -900);
+  await write(64, 66);
+  await expect(feed.getByRole('heading', { name: 'Scan 66', exact: true })).toBeInViewport();
   await readTo(feed, 1, 900);
 });
 
@@ -293,3 +445,308 @@ for (const onTop of ['oldest', 'newest']) {
     await readTo(feed, 130, -older);
   });
 }
+
+test('with the newest on top, an entry that arrives while newer entries load leaves none out', async ({
+  page,
+  book,
+}) => {
+  await showNewestOnTop(book);
+  const add = (scan: number) =>
+    addEntry(book, `<h2>Scan ${scan}</h2><p>${'Counts as expected. '.repeat(16)}</p>`);
+  for (let scan = 1; scan <= 160; scan++) await add(scan);
+  const delivered = watchInsertions(page);
+  await openTimeline(page, book);
+  const feed = page.locator('app-logbook-item .logbook-content');
+  await readTo(feed, 1, 2500);
+  const [newest] = await scansIn(feed);
+
+  // Hold the next page towards the newest entry until another one was announced.
+  let held = 0;
+  let arrived: Promise<Response | null> | undefined;
+  await page.route(/\/basesnippets\?filter=/, async (route) => {
+    if (!isBufferRequest(route.request()) || ++held > 1) return route.fallback();
+    await add(161);
+    await expect
+      .poll(() => [...delivered].some((text) => text?.startsWith('<h2>Scan 161<')))
+      .toBe(true);
+    arrived = route.request().response();
+    await route.fallback();
+  });
+  await feed.hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, -900);
+    expect(held, 'a page was asked for').toBeGreaterThan(0);
+  }).toPass({ intervals: [50] });
+  await expect.poll(() => !!arrived).toBe(true);
+  await (await arrived!)!.finished();
+  await expect
+    .poll(async () => {
+      const all = await scansIn(feed);
+      return all[0] > newest && all.every((scan, at) => scan === all[0] - at);
+    }, 'no entry is left out')
+    .toBe(true);
+  await readTo(feed, 161, -900);
+});
+
+test('a reader who scrolled up after sending stays at what they read while others write', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 16);
+  const delivered = watchInsertions(page);
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+  const sent = await submitEntry(page, 'Sent before reading on');
+  await expect(timeline.locator(`[data-entry-id="${sent.id}"]`)).toBeInViewport();
+
+  const reading = timeline.getByRole('heading', { name: 'Reading block 14', exact: true });
+  await scrollToRead(feed, reading, 'up');
+  await expect(reading).toBeInViewport();
+  const shift = await watchShift(page, 'Reading block 14');
+
+  await othersWrite(book, delivered);
+  expect(await shift()).toBeLessThan(8);
+  await expect(reading).toBeInViewport();
+});
+
+const fromTheEnd = (feed: Locator) =>
+  feed.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+
+async function staysAtWhatIsRead(page: Page, book: LiveBook, delivered: Set<string>) {
+  const feed = page.locator('app-logbook-item .logbook-content');
+  await expect(async () => {
+    const before = await fromTheEnd(feed);
+    await page.waitForTimeout(300);
+    expect(await fromTheEnd(feed), 'the feed has come to rest').toBe(before);
+  }).toPass();
+  expect(await fromTheEnd(feed)).toBeGreaterThan(150);
+  const heading = await feed.evaluate((el) => {
+    const { top } = el.getBoundingClientRect();
+    const inSight = [...el.querySelectorAll('h2')].find(
+      (h2) => h2.getBoundingClientRect().top > top + 40,
+    );
+    return inSight!.textContent!.trim();
+  });
+  const shift = await watchShift(page, heading);
+  await othersWrite(book, delivered);
+  expect(await shift()).toBeLessThan(8);
+}
+
+test('a reader who holds the scroll bar for a moment before dragging it stays at what they read', async ({
+  playwright,
+  browserName,
+  launchOptions,
+  book,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can be started with its scroll bars');
+  await addReadingBlocks(book, 16);
+  const browser = await playwright.chromium.launch({
+    ...launchOptions,
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+  });
+  try {
+    const context = await browser.newContext({ baseURL: frontendURL });
+    await signInAsAdmin(context, book.token);
+    const page = await context.newPage();
+    const delivered = watchInsertions(page);
+    await openTimeline(page, book);
+    const bar = await page.locator('app-logbook-item .logbook-content').evaluate((el) => {
+      const { right, bottom } = el.getBoundingClientRect();
+      const width = (el as HTMLElement).offsetWidth - el.clientWidth;
+      return { x: right - width / 2, y: bottom - 40, width };
+    });
+    expect(bar.width).toBeGreaterThan(0);
+    await page.mouse.move(bar.x, bar.y);
+    await page.mouse.down();
+    await page.waitForTimeout(1200);
+    await page.mouse.move(bar.x, bar.y - 60, { steps: 10 });
+    await page.mouse.up();
+    await staysAtWhatIsRead(page, book, delivered);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a reader who rests a finger on the feed before dragging it stays at what they read', async ({
+  page,
+  browserName,
+  book,
+}) => {
+  test.skip(browserName !== 'chromium', 'Touch input requires Chromium CDP');
+  await addReadingBlocks(book, 16);
+  const delivered = watchInsertions(page);
+  await openTimeline(page, book);
+  const cdp = await page.context().newCDPSession(page);
+  const { x, y } = (await page.locator('app-logbook-item .logbook-content').boundingBox())!;
+  const finger = async (type: 'touchStart' | 'touchMove' | 'touchEnd', down = 0) => {
+    const touchPoints = type === 'touchEnd' ? [] : [{ x: x + 100, y: y + 60 + down }];
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  await finger('touchStart');
+  await page.waitForTimeout(1200);
+  for (let down = 10; down <= 320; down += 10) await finger('touchMove', down);
+  await finger('touchEnd');
+  await staysAtWhatIsRead(page, book, delivered);
+});
+
+test('the feed still follows when an entry is deleted just after the reader came back to the newest one', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 16);
+  const mistake = await addEntry(book, '<p>Written by mistake</p>');
+  await addEntry(book, '<p>Beam is back</p>');
+  await openTimeline(page, book);
+  const feed = page.locator('app-logbook-item .logbook-content');
+  await expect(feed.getByText('Beam is back')).toBeInViewport();
+  const turnTheWheel = async (deltaY: number) => {
+    await page.mouse.wheel(0, deltaY);
+    return fromTheEnd(feed);
+  };
+  await feed.hover();
+  await expect.poll(() => turnTheWheel(-300)).toBeGreaterThan(200);
+  await expect.poll(() => turnTheWheel(300)).toBeLessThan(2);
+
+  await expect(await book.api.delete(`basesnippets/${mistake.id}`)).toBeOK();
+  await expect(feed.getByText('Written by mistake')).toHaveCount(0);
+  for (const text of ['Scan 12 started', 'Scan 12 done']) {
+    await addEntry(book, `<p>${text}</p>`);
+    await expect(feed.getByText(text)).toBeInViewport();
+    await expect.poll(() => fromTheEnd(feed)).toBeLessThan(2);
+  }
+});
+
+/** Turn the wheel until the feed rests a little above its end, where the last entry can be read. */
+async function scrollAlmostToTheEnd(feed: Locator) {
+  await feed.hover();
+  await expect(async () => {
+    await feed.page().mouse.wheel(0, (await fromTheEnd(feed)) - 30);
+    await feed.page().waitForTimeout(200);
+    expect(Math.abs((await fromTheEnd(feed)) - 30)).toBeLessThan(10);
+  }).toPass();
+}
+
+test('a reader who comes back almost to the newest entry stays there until they reach it', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 16);
+  const delivered = watchInsertions(page);
+  await openTimeline(page, book);
+  const feed = page.locator('app-logbook-item .logbook-content');
+  const turnTheWheel = async (deltaY: number) => {
+    await page.mouse.wheel(0, deltaY);
+    return fromTheEnd(feed);
+  };
+  await feed.hover();
+  await expect.poll(() => turnTheWheel(-300)).toBeGreaterThan(200);
+  await scrollAlmostToTheEnd(feed);
+  const shift = await watchShift(page, 'Reading block 16');
+  await othersWrite(book, delivered);
+  expect(await shift()).toBeLessThan(8);
+
+  await expect.poll(() => turnTheWheel(300)).toBeLessThan(2);
+  await addEntry(book, '<p>Beam is back</p>');
+  await expect(feed.getByText('Beam is back')).toBeInViewport();
+  await expect.poll(() => fromTheEnd(feed)).toBeLessThan(2);
+});
+
+test('a reader who picked a search result after sending stays there while others write', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 16);
+  await addEntry(book, '<h2>Calibration note</h2><p>uniqueCalibrationNote</p>');
+  await addReadingBlocks(book, 4);
+  const delivered = watchInsertions(page);
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+  const sent = await submitEntry(page, 'Sent before searching');
+  await expect(timeline.locator(`[data-entry-id="${sent.id}"]`)).toBeInViewport();
+
+  await page.locator('button.searchButton').click();
+  await page.getByPlaceholder('Search', { exact: true }).fill('uniqueCalibrationNote');
+  await page
+    .locator('app-search-window button')
+    .filter({ has: page.locator('mat-icon', { hasText: /^search$/ }) })
+    .click();
+  await page
+    .locator('app-search app-snippet')
+    .filter({ has: page.getByRole('heading', { name: 'Calibration note', exact: true }) })
+    .click();
+  await expect(page.locator('app-search')).toHaveCount(0);
+  const picked = timeline.getByRole('heading', { name: 'Calibration note', exact: true });
+  await expect(picked).toBeInViewport();
+  await expect
+    .poll(async () => {
+      const before = await topIn(feed, picked);
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+      return Math.abs((await topIn(feed, picked)) - before);
+    })
+    .toBeLessThan(1);
+  const shift = await watchShift(page, 'Calibration note');
+
+  await othersWrite(book, delivered);
+  expect(await shift()).toBeLessThan(8);
+  await expect(picked).toBeInViewport();
+});
+
+test('with the newest on top, a reader at the top sees the newest of what others write', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 16);
+  await showNewestOnTop(book);
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+  const heading = (name: string) => timeline.getByRole('heading', { name, exact: true });
+  const top = () => feed.evaluate((el) => el.scrollTop);
+
+  for (let shift = 1; shift <= 5; shift++) {
+    for (const note of [1, 2, 3, 4, 5]) await addEntry(book, `<h2>Shift ${shift}.${note}</h2>`);
+    await expect(heading(`Shift ${shift}.5`)).toBeInViewport();
+    await expect.poll(top).toBe(0);
+  }
+  // Firefox scrolls one page at most for each turn of the wheel.
+  const topAfterWheel = async (deltaY: number) => {
+    await page.mouse.wheel(0, deltaY);
+    return top();
+  };
+  await feed.hover();
+  for (let pause = 0; pause <= 400; pause += 100) {
+    await expect.poll(() => topAfterWheel(900)).toBeGreaterThan(600);
+    await expect.poll(() => topAfterWheel(-900)).toBe(0);
+    await page.waitForTimeout(pause);
+    await addEntry(book, `<h2>Written ${pause} ms after a look at older entries</h2>`);
+    await expect(heading(`Written ${pause} ms after a look at older entries`)).toBeInViewport();
+    await expect.poll(top).toBe(0);
+  }
+});
+
+test('with the newest on top, new entries show at the top but leave a reader further down in place', async ({
+  page,
+  book,
+}) => {
+  await addReadingBlocks(book, 16);
+  await showNewestOnTop(book);
+  const delivered = watchInsertions(page);
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+
+  await othersWrite(book, delivered);
+  await expect(
+    timeline.locator('app-snippet').filter({ hasText: 'Written elsewhere 3' }).first(),
+  ).toBeInViewport();
+
+  const reading = timeline.getByRole('heading', { name: 'Reading block 13', exact: true });
+  await scrollToRead(feed, reading, 'down');
+  const shift = await watchShift(page, 'Reading block 13');
+
+  await othersWrite(book, delivered);
+  expect(await shift()).toBeLessThan(8);
+  await expect(reading).toBeInViewport();
+});

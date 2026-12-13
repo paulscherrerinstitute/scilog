@@ -37,18 +37,7 @@ describe('LogbookScrollService', () => {
     expect(service).toBeTruthy();
   });
 
-  it('cancels following the head when the reader scrolls during prepend', async () => {
-    const viewport = document.createElement('div');
-    service.containerRef = { nativeElement: viewport };
-    service.datasource = { adapter: { bof: true } } as unknown as IDatasource;
-    vi.spyOn(service, 'prependToBOF').mockResolvedValue(undefined);
-    const follow = service.prependEntry({ id: 'new' }, true);
-    service.clearSearchAnchor();
-    viewport.scrollTop = 400;
-    expect(await follow).toBe(false);
-  });
-
-  it.each([false, true])('keeps the reader offset across a prepend (search %s)', async (search) => {
+  it.each([false, true])('keeps the reader offset across a reload (search %s)', async (search) => {
     const viewport = document.createElement('div');
     viewport.scrollTop = 400;
     const element = document.createElement('div');
@@ -71,7 +60,7 @@ describe('LogbookScrollService', () => {
     service.containerRef = { nativeElement: viewport };
     if (search) await service.anchorSearchResult('reading');
     const initial = element.getBoundingClientRect().top;
-    expect(await service.prependEntry({ id: 'new' }, true)).toBe(false);
+    await service.reloadInPlace();
     expect(adapter.reload).toHaveBeenCalledOnce();
     expect(element.getBoundingClientRect().top).toBe(initial);
     service.clearSearchAnchor();
