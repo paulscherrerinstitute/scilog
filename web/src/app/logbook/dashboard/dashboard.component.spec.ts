@@ -101,6 +101,37 @@ describe('DashboardComponent', () => {
     fixture.destroy();
     expect(edit.available()).toBe(false);
   });
+
+  it('asks before a draft goes with its view, and asks nothing once it is closed', () => {
+    const state = TestBed.inject(DashboardState);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(state.mayChangeView()).toBe(true);
+    expect(component.canDeactivate()).toBe(true);
+    Object.assign(component, { items: () => [{ hasDraft: () => true }] });
+    expect(component.canDeactivate()).toBe(false);
+    expect(state.mayChangeView()).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+    expect(state.mayChangeView()).toBe(true);
+  });
+
+  it('asks before the page is closed with a draft or while a view is being saved', () => {
+    const views = TestBed.inject(ViewsService);
+    const close = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(close()).toBe(false);
+    Object.assign(component, { items: () => [{ hasDraft: () => true }] });
+    expect(close()).toBe(true);
+    Object.assign(component, { items: () => [] });
+    Object.assign(views, { savingView: () => true });
+    expect(close()).toBe(true);
+    // Another page does not stop that save.
+    expect(component.canDeactivate()).toBe(true);
+  });
+
   it('removes previous tiles before the next logbook resolves', async () => {
     vi.spyOn(TestBed.inject(ViewDataService), 'getViews$').mockReturnValueOnce(
       of([

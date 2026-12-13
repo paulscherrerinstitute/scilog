@@ -457,6 +457,7 @@ describe('LogbookItemComponent', () => {
     const other = editorDialog('another-widget');
     const dialogs = vi.spyOn(component.dialog, 'openDialogs', 'get');
     dialogs.mockReturnValue([other] as unknown as MatDialogRef<AddContentComponent>[]);
+    component.tagEditorRef.tagsCtrl.markAsDirty();
     expect(component.hasDraft()).toBe(false);
     dialogs.mockReturnValue([owned, other] as unknown as MatDialogRef<AddContentComponent>[]);
     expect(component.hasDraft()).toBe(true);

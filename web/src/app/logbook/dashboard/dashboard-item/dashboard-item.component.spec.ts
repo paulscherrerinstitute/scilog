@@ -120,7 +120,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
     const check = (value: string, dirty: boolean): void => {
       field.value = value;
       field.dispatchEvent(new Event('input'));
-      expect(fixture.componentInstance.canDeactivate()).toBe(!dirty);
+      expect(fixture.componentInstance.hasDraft()).toBe(dirty);
     };
     check('  ', false);
     check('unfinished', true);
@@ -141,7 +141,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
       widgetsOfView.set([blank('other'), book]);
       fixture.detectChanges();
       vi.spyOn(ComposerStub.prototype, 'hasDraft').mockReturnValue(draft);
-      expect(fixture.componentInstance.canDeactivate()).toBe(!draft);
+      expect(fixture.componentInstance.hasDraft()).toBe(draft);
       const prompt = vi.spyOn(window, 'confirm').mockReturnValue(confirm);
       fixture.componentInstance.openPreferences();
       const edited = { ...book.config, filter: { targetId } };
@@ -151,6 +151,22 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
       else expect(updateWidgetConfig).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    { what: 'another type', general: { type: 'tasks', title: 'Book' } },
+    { what: 'a read-only feed', general: { type: 'logbook', title: 'Book', readonly: true } },
+  ])('asks before $what takes the entry box away with a draft', ({ general }) => {
+    const book = blank();
+    book.config.general.type = 'logbook';
+    widgetsOfView.set([blank('other'), book]);
+    fixture.detectChanges();
+    vi.spyOn(ComposerStub.prototype, 'hasDraft').mockReturnValue(true);
+    const prompt = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fixture.componentInstance.openPreferences();
+    closed.next({ ...book.config, general });
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(updateWidgetConfig).not.toHaveBeenCalled();
+  });
 
   it('keeps a composer for settings edits but never retargets a draft', () => {
     const show = (targetId: string): Element => {

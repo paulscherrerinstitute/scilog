@@ -9,7 +9,6 @@ import {
   output,
   DestroyRef,
   inject,
-  HostListener,
 } from '@angular/core';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
 import { WidgetPreferencesComponent } from '../../widgets/widget-preferences/widget-preferences.component';
@@ -19,7 +18,6 @@ import { ViewsService } from '@shared/views.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
 import { WidgetItemConfig } from '@model/config';
-import { ComponentCanDeactivate } from '../../core/navigation-guard-service';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
@@ -46,7 +44,7 @@ import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer
     ScicatViewerComponent,
   ],
 })
-export class DashboardItemComponent implements ComponentCanDeactivate {
+export class DashboardItemComponent {
   private readonly composer = viewChild<LogbookItemComponent | TodosComponent | ChatComponent>(
     'composer',
   );
@@ -87,21 +85,22 @@ export class DashboardItemComponent implements ComponentCanDeactivate {
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((edited: WidgetItemConfig | undefined) => {
-        if (edited && this.config() === config && this.widgetId() === id) {
-          if (
-            config.general.type === 'logbook' &&
-            edited.filter?.targetId !== config.filter?.targetId &&
-            this.composer()?.hasDraft() &&
-            !confirm('Discard the draft and change this widget?')
-          )
-            return;
-          this.views.updateWidgetConfig(edited, id);
-        }
+        if (!edited || this.config() !== config || this.widgetId() !== id) return;
+        const removesComposer =
+          edited.general.type !== config.general.type ||
+          edited.general.readonly ||
+          edited.filter?.targetId !== config.filter?.targetId;
+        if (
+          removesComposer &&
+          this.hasDraft() &&
+          !confirm('Discard the draft and change this widget?')
+        )
+          return;
+        this.views.updateWidgetConfig(edited, id);
       });
   }
 
-  @HostListener('window:beforeunload')
-  canDeactivate(): boolean {
-    return !this.composer()?.hasDraft();
+  hasDraft(): boolean {
+    return !!this.composer()?.hasDraft();
   }
 }
