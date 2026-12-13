@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { AuthSessionService } from './auth-services/auth-session.service';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { BehaviorSubject, firstValueFrom, forkJoin, map, of } from 'rxjs';
+import { firstValueFrom, forkJoin, map, of } from 'rxjs';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Logbooks } from '@model/logbooks';
 import { reservedViewName, Views } from '@model/views';
@@ -107,9 +107,10 @@ export class ViewsService {
     this.views().filter((v) => v.id && v.name !== v.ownerGroup + '_personal'),
   );
 
-  // Widgets rely on a synchronous replay, including when a setting changes in place.
-  private readonly widgetConfigSource = new BehaviorSubject<WidgetConfig[]>([]);
-  currentWidgetConfigs = this.widgetConfigSource.asObservable();
+  /** Current Gridster working items, available synchronously even between edits. */
+  readonly widgetConfigs = computed<WidgetConfig[]>(() => [
+    ...(this.active()?.configuration.widgetConfig ?? []),
+  ]);
 
   readonly saving = computed(() => this.layout()?.writer.saving() ?? false);
   readonly dirty = computed(() => this.layout()?.writer.dirty() ?? false);
@@ -131,16 +132,11 @@ export class ViewsService {
         this.unfinished.clear();
         this.visit.set(null);
         this.submission.set(null);
-        this.widgetConfigSource.next(null);
       });
-    // Bridge a newly loaded dashboard to widgets that subscribe synchronously.
     effect(() => {
       const layout = this.layout();
       if (!layout) return;
       this.unfinished.delete(layout.parentId);
-      untracked(() => {
-        this.widgetConfigSource.next(this.view().configuration.widgetConfig);
-      });
     });
   }
 
@@ -196,7 +192,6 @@ export class ViewsService {
           }
         : null,
     );
-    this.widgetConfigSource.next(null);
   }
 
   /** Retry a failed read without initializing a default layout. */
@@ -220,7 +215,6 @@ export class ViewsService {
     const working = this.workingCopy(selected);
     if (!working) return;
     this.active.set(working);
-    this.widgetConfigSource.next(working.configuration.widgetConfig);
   }
 
   private workingCopy(selected?: Views): Views | null {
@@ -239,20 +233,26 @@ export class ViewsService {
 
   /** Apply settings to a widget in the current layout. */
   updateWidgetConfig(config: WidgetItemConfig, index: number): void {
-    const widgets = this.view()?.configuration.widgetConfig;
-    if (!widgets?.[index]) return;
-    widgets[index].config = config;
+    const widgets = this.widgetConfigs();
+    if (!widgets[index]) return;
+    // Gridster tracks each tile by reference, including its mounted editor.
+    widgets[index].config = config === widgets[index].config ? { ...config } : config;
     this.updateAllWidgets(widgets);
   }
 
-  /** Queue the complete dashboard for the personal view only. */
-  updateAllWidgets(widgets: WidgetConfig[]): void {
+  /** Make unsaved widgets available to their settings dialogs. */
+  stageWidgets(widgets: WidgetConfig[]): void {
     const current = this.view();
     if (!current) return;
     const configuration = { ...current.configuration, widgetConfig: widgets };
     this.active.set({ ...current, configuration });
+  }
+
+  /** Queue the complete dashboard for the personal view only. */
+  updateAllWidgets(widgets: WidgetConfig[]): void {
+    if (!this.view()) return;
+    this.stageWidgets(widgets);
     this.layout().writer.save(widgets);
-    this.widgetConfigSource.next(widgets);
   }
 
   /** Retry the last failed personal layout save. */

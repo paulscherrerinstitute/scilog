@@ -3,29 +3,38 @@ import { LogbookFeed, matchesFeed } from '../../core/logbook-feed';
 import {
   Component,
   signal,
+  afterRenderEffect,
   ElementRef,
   HostListener,
   Input,
   OnInit,
+  OnChanges,
+  SimpleChanges,
   QueryList,
   ViewChild,
   ViewChildren,
   AfterViewInit,
   OnDestroy,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { AddContentComponent } from '@shared/add-content/add-content.component';
 import { AddContentService } from '@shared/add-content.service';
-import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
+import { MatDialogConfig, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { v4 as uuid } from 'uuid';
 import { Filecontainer } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { firstValueFrom, takeUntil, Subject, Subscription, catchError, EMPTY } from 'rxjs';
+import {
+  firstValueFrom,
+  fromEvent,
+  takeUntil,
+  Subject,
+  Subscription,
+  catchError,
+  EMPTY,
+} from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
-import { ViewsService } from '@shared/views.service';
 import { ClassicEditor } from '@shared/ckeditor/editor';
 import { configureImageUploads } from '@shared/ckeditor/image-uploads';
 import { entryContentFromEditorHtml } from '../../../entries/entry-content';
@@ -53,7 +62,6 @@ import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-logbook-item',
   templateUrl: './logbook-item.component.html',
   styleUrls: ['./logbook-item.component.scss'],
@@ -71,12 +79,9 @@ import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-edito
     TagEditorComponent_1,
   ],
 })
-export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
+export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, OnDestroy {
   @Input()
   config: WidgetItemConfig;
-
-  @Input()
-  configIndex: number;
 
   readonly originId = uuid();
 
@@ -87,7 +92,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   dataService: Subscription = null;
 
   private destroyed = false;
-  currentViewSubscription: Subscription = null;
   mobile: boolean = false;
 
   dashboardView: boolean = true;
@@ -131,12 +135,17 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     public dialog: MatDialog,
     public logbookInfo: LogbookInfoService,
     private route: ActivatedRoute,
-    private views: ViewsService,
     private logbookItemDataService: LogbookItemDataService,
     private hotkeys: Hotkeys,
     public logbookScrollService: LogbookScrollService,
     private scrollToElementService: ScrollToElementService,
   ) {
+    afterRenderEffect({
+      read: () => {
+        if (this.feed.count()) this.measureScrollPosition();
+        else this.showNewest.set(false);
+      },
+    });
     this.subscriptions.push(
       this.hotkeys
         .addShortcut({
@@ -195,7 +204,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         });
       }),
     );
-    this.updateViewSubscription();
 
     this.scrollToElement();
   }
@@ -233,13 +241,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
-  /** Bind the current widget to its feed and viewport. */
-  updateViewSubscription(): void {
-    this.currentViewSubscription?.unsubscribe();
-    this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe((widgets) => {
-      this.config = widgets?.[this.configIndex]?.config;
-      this.initializeView(this.config);
-    });
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes.config) this.initializeView(this.config);
   }
 
   private initializeView(config: WidgetItemConfig): void {
@@ -350,6 +353,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         .offsetHeight;
     const _editorHeight = this.editorRef?.nativeElement?.offsetHeight;
     this.isMobile();
+    this.measureScrollPosition();
     if (this._snippetHeightRef != _heightRef || this._editorHeightRef != _editorHeight) {
       this._snippetHeightRef = _heightRef;
       this._editorHeightRef = _editorHeight;
@@ -392,10 +396,20 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
+  protected readonly showNewest = signal(false);
+
+  protected measureScrollPosition(): void {
+    this.showNewest.set(this.feed.count() > 0 && !this.isAt(this.isDescending ? 'start' : 'end'));
+  }
+
   ngAfterViewInit(): void {
-    //Called after ngAfterContentInit when the component's view has been initialized. Applies to components only.
-    //Add 'implements AfterViewInit' to the class.
     this.updateViewHeights();
+    // Notify the template only when the viewport crosses the newest edge.
+    this.subscriptions.push(
+      fromEvent(this.snippetContainerRef.nativeElement, 'scroll', { passive: true }).subscribe(() =>
+        this.measureScrollPosition(),
+      ),
+    );
   }
 
   onEditorReady($event: any) {
@@ -453,6 +467,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   onEntryResized() {
     this.logbookScrollService.onEntryResized();
     if (this.staysAtEnd && this.logbookScrollService.isEOF) this.scrollWindowTo('end');
+    this.measureScrollPosition();
   }
 
   scrollOnClickTo(position: 'end' | 'start') {
@@ -461,6 +476,24 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     const scrollServicePosition = position === 'end' ? 'isEOF' : 'isBOF';
     if (this.logbookScrollService[scrollServicePosition]) this.scrollWindowTo(position);
     else this.scrollTo(position);
+  }
+
+  /** Whether leaving the widget would discard an unsent entry. */
+  hasDraft(): boolean {
+    return (
+      this.sending() ||
+      !!this.tagEditorRef?.tagsCtrl?.dirty ||
+      !!this.editorContentRef?.editorInstance?.getData() ||
+      this.ownedEditors().length > 0
+    );
+  }
+
+  private ownedEditors(): MatDialogRef<AddContentComponent>[] {
+    return this.dialog.openDialogs.filter(
+      (dialogRef) =>
+        dialogRef.componentInstance instanceof AddContentComponent &&
+        dialogRef.componentInstance.originId === this.originId,
+    );
   }
 
   protected readonly uploading = signal(false);
@@ -479,7 +512,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       !this.destroyed &&
       this.config?.filter.targetId === target &&
       this.editorContentRef?.editorInstance === editor;
-    this.tagEditorRef?.addTyped();
+    const tags = this.tagEditorRef;
+    tags?.addTyped();
     this.sending.set(true);
     this.sendError.set(null);
     try {
@@ -494,12 +528,18 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       const notification: ChangeStreamNotification = { ...content, linkType: LinkType.PARAGRAPH };
       notification.parentId = target;
       notification.isMessage = isMessage;
-      notification.tags = this.tagEditorRef.tag.map((tag) => tag.name);
+      notification.tags = tags.tag.map((tag) => tag.name);
 
       this.forceScrollToEnd = matchesFeed(this.config.filter, notification);
       await this.submitContent(notification);
       if (current() && editor.model.document.version === version) {
         this.draftImages.clear();
+        if (
+          !tags.tagsCtrl?.value &&
+          tags.tag.length === notification.tags.length &&
+          tags.tag.every((tag, index) => tag.name === notification.tags[index])
+        )
+          tags.tagsCtrl?.markAsPristine();
         editor.fileAttachments?.splice(0);
         editor.setData('');
       }
@@ -523,19 +563,10 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cancelIndex.next();
     this.destroyed = true;
 
-    this.dialog.openDialogs
-      .filter(
-        (dialogRef) =>
-          dialogRef.componentInstance instanceof AddContentComponent &&
-          dialogRef.componentInstance.originId === this.originId,
-      )
-      .forEach((dialogRef) => {
-        dialogRef.componentInstance.releaseEditLock();
-        dialogRef.close();
-      });
-    if (this.currentViewSubscription != null) {
-      this.currentViewSubscription.unsubscribe();
-    }
+    this.ownedEditors().forEach((dialogRef) => {
+      dialogRef.componentInstance.releaseEditLock();
+      dialogRef.close();
+    });
 
     if (this.dataService != null) {
       this.dataService.unsubscribe();

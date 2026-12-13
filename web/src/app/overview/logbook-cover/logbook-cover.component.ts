@@ -7,8 +7,8 @@ import {
   Input,
   ViewChild,
   ElementRef,
-  AfterViewInit,
-  ChangeDetectionStrategy,
+  afterNextRender,
+  signal,
 } from '@angular/core';
 import { Logbooks } from '@model/logbooks';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -21,13 +21,12 @@ import { FullDateTimePipe, TimeAgoPipe } from 'src/app/core/format/when.pipe';
 import { toneOf } from 'src/app/core/format/people';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-logbook-cover',
   templateUrl: './logbook-cover.component.html',
   styleUrls: ['./logbook-cover.component.css'],
   imports: [MatTooltip, MatIcon, ActionsMenuComponent, RouterLink, TimeAgoPipe, FullDateTimePipe],
 })
-export class LogbookWidgetComponent implements OnChanges, AfterViewInit {
+export class LogbookWidgetComponent implements OnChanges {
   @Output() logbookSelection = new EventEmitter<string>();
   @Output() logbookEdit = new EventEmitter<Logbooks>();
   @Output() logbookDelete = new EventEmitter<string>();
@@ -39,7 +38,7 @@ export class LogbookWidgetComponent implements OnChanges, AfterViewInit {
 
   protected readonly image = thumbnail((key) => this.logbookItemDataService.getImage$(key));
 
-  isOverflowing = false;
+  readonly isOverflowing = signal(false);
   tone = 1;
   letter = '';
 
@@ -47,18 +46,14 @@ export class LogbookWidgetComponent implements OnChanges, AfterViewInit {
     private logbookItemDataService: LogbookItemDataService,
     private logbookInfo: LogbookInfoService,
     private router: Router,
-  ) {}
+  ) {
+    afterNextRender({ read: () => this.isOverflowing.set(this.isOverflown(this.cardHeader)) });
+  }
 
   ngOnChanges(): void {
     this.tone = toneOf(this.logbook?.id ?? this.logbook?.name);
     this.letter = /[\p{L}\p{N}]/u.exec(this.logbook?.name ?? '')?.[0] ?? '·';
     this.image.key.set(this.logbook?.thumbnail);
-  }
-
-  ngAfterViewInit() {
-    setTimeout(() => {
-      this.isOverflowing = this.isOverflown(this.cardHeader);
-    });
   }
 
   selection() {

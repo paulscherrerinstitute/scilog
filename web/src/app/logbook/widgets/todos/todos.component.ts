@@ -34,6 +34,11 @@ export class TodosComponent {
       });
   }
 
+  /** Keep pending and failed submissions protected until creation succeeds. */
+  hasDraft(): boolean {
+    return !!this.draft().content.trim();
+  }
+
   /** Clear only the submitted draft after a successful create. */
   async addTasks(): Promise<void> {
     const book = this.logbookInfo.logbookInfo;

@@ -1,21 +1,20 @@
 import {
   Component,
-  OnInit,
-  Input,
-  Output,
-  EventEmitter,
+  input,
+  viewChild,
+  computed,
+  output,
   DestroyRef,
   inject,
   HostListener,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
 import { WidgetPreferencesComponent } from '../../widgets/widget-preferences/widget-preferences.component';
 import { LogbookItemComponent } from '../../widgets/logbook-item/logbook-item.component';
 import { ActivatedRoute } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
-import { combineLatest } from 'rxjs';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
 import { WidgetItemConfig } from '@model/config';
 import { ComponentCanDeactivate } from '../../core/navigation-guard-service';
@@ -28,7 +27,6 @@ import { SnippetViewerComponent } from '../../widgets/snippet-viewer/snippet-vie
 import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-dashboard-item',
   templateUrl: './dashboard-item.component.html',
   styleUrls: ['./dashboard-item.component.scss'],
@@ -45,18 +43,33 @@ import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer
     ScicatViewerComponent,
   ],
 })
-export class DashboardItemComponent implements OnInit, ComponentCanDeactivate {
-  @Input()
-  configIndex: number;
+export class DashboardItemComponent implements ComponentCanDeactivate {
+  private readonly composer = viewChild<LogbookItemComponent | TodosComponent | ChatComponent>(
+    'composer',
+  );
+  readonly itemIndex = input<number>();
+  private readonly params = toSignal(this.route.queryParamMap);
+  private readonly pageIndex = computed(() => {
+    const id = this.params()?.get('id');
+    return id && /^\d+$/.test(id) ? Number(id) : undefined;
+  });
 
-  config: WidgetItemConfig;
+  get dashboardView(): boolean {
+    return this.pageIndex() === undefined;
+  }
 
-  @Output() openFullscreen = new EventEmitter<any>();
+  get configIndex(): number | undefined {
+    return this.pageIndex() ?? this.itemIndex();
+  }
 
-  @Output() openWidgetPreferences = new EventEmitter<any>();
+  get config(): WidgetItemConfig | undefined {
+    return this.views.widgetConfigs()[this.configIndex]?.config;
+  }
+
+  /** Request fullscreen navigation for the selected widget. */
+  readonly openFullscreen = output<number>();
 
   private readonly destroyRef = inject(DestroyRef);
-  dashboardView = true;
 
   constructor(
     private dialog: MatDialog,
@@ -64,21 +77,9 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate {
     private views: ViewsService,
   ) {}
 
-  ngOnInit(): void {
-    combineLatest([this.route.queryParamMap, this.views.currentWidgetConfigs])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(([params, widgets]) => {
-        const id = params.get('id');
-        if (id !== null && /^\d+$/.test(id)) {
-          this.configIndex = Number(id);
-          this.dashboardView = false;
-        }
-        this.config = widgets?.[this.configIndex]?.config;
-      });
-  }
-
   requestFullscreen(): void {
-    this.openFullscreen.emit(this.configIndex);
+    const index = this.configIndex;
+    if (index !== undefined) this.openFullscreen.emit(index);
   }
 
   exportLogbook(): void {
@@ -103,6 +104,13 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((edited: WidgetItemConfig | undefined) => {
         if (edited && this.config === config && this.configIndex === index) {
+          if (
+            config.general.type === 'logbook' &&
+            edited.filter?.targetId !== config.filter?.targetId &&
+            this.composer()?.hasDraft() &&
+            !confirm('Discard the draft and change this widget?')
+          )
+            return;
           this.views.updateWidgetConfig(edited, index);
         }
       });
@@ -110,7 +118,6 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate {
 
   @HostListener('window:beforeunload')
   canDeactivate(): boolean {
-    if (false) return true;
-    return false;
+    return !this.composer()?.hasDraft();
   }
 }

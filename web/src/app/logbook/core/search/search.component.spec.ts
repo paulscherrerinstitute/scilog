@@ -33,13 +33,27 @@ describe('SearchComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should selectedSnippet', () => {
-    const emitSpy = vi.spyOn(component.closed, 'emit').mockReturnValue(undefined);
-    component.selectedSnippet('event');
-    expect(emitSpy).toHaveBeenCalled();
-    expect(component['scrollToElementService'].selectedItem).toEqual({
-      event: 'event',
-      config: undefined,
+  it('sends each search jump once to the currently mounted feed', () => {
+    component.config = { general: { title: 'Beam' }, filter: { targetId: 'A' }, view: {} };
+    const service = component['scrollToElementService'];
+    const first = vi.fn();
+    const next = vi.fn();
+    const closed = vi.spyOn(component.closed, 'emit');
+    const initial = service.$selectedItem.subscribe(first);
+    component.selectedSnippet({ id: 'one' });
+    expect(first).toHaveBeenCalledExactlyOnceWith({
+      event: { id: 'one' },
+      config: component.config,
     });
+    expect(closed).toHaveBeenCalledOnce();
+    initial.unsubscribe();
+    const remounted = service.$selectedItem.subscribe(next);
+    expect(next).not.toHaveBeenCalled();
+    component.selectedSnippet({ id: 'two' });
+    expect(next).toHaveBeenCalledExactlyOnceWith({
+      event: { id: 'two' },
+      config: component.config,
+    });
+    remounted.unsubscribe();
   });
 });

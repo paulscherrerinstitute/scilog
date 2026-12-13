@@ -6,17 +6,9 @@ import { ChangeStreamService } from '@shared/change-stream.service';
 import { AppConfigService } from 'src/app/app-config.service';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { LogbookItemDataService, SnippetViewerDataService } from '@shared/remote-data.service';
-import { ViewsService } from '@shared/views.service';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
-
-class ViewsServiceMock {
-  currentWidgetConfigs = new BehaviorSubject([
-    { config: { general: { type: 'snippetViewer' }, filter: { targetId: 'one' } } },
-  ]);
-}
+import { of, Subject, throwError } from 'rxjs';
 
 describe('SnippetViewerComponent', () => {
-  let views: ViewsServiceMock;
   let component: SnippetViewerComponent;
   let fixture: ComponentFixture<SnippetViewerComponent>;
   let logbookInfoSpy: any;
@@ -40,7 +32,6 @@ describe('SnippetViewerComponent', () => {
   beforeEach(async () => {
     changestreamSpy.getNotification.mockReturnValue(of({}));
     snippetViewerDataSpy.getSnippetViewerData$.mockReset().mockReturnValue(of([]));
-    views = new ViewsServiceMock();
     await TestBed.configureTestingModule({
       imports: [SnippetViewerComponent],
       providers: [
@@ -51,7 +42,6 @@ describe('SnippetViewerComponent', () => {
         { provide: UserPreferencesService, useValue: { userInfo: {} } },
         { provide: LogbookItemDataService, useValue: {} },
         { provide: LogbookInfoService, useValue: logbookInfoSpy },
-        { provide: ViewsService, useValue: views },
         { provide: SnippetViewerDataService, useValue: snippetViewerDataSpy },
         { provide: ChangeStreamService, useValue: changestreamSpy },
       ],
@@ -61,9 +51,17 @@ describe('SnippetViewerComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(SnippetViewerComponent);
     component = fixture.componentInstance;
-    component.configIndex = 0;
-    fixture.detectChanges();
+    setPin('one');
   });
+
+  function setPin(targetId?: string): void {
+    fixture.componentRef.setInput('config', {
+      general: { type: 'snippetViewer' },
+      filter: { targetId },
+      view: {},
+    });
+    fixture.detectChanges();
+  }
 
   it('should get data from dataService', () => {
     expect(snippetViewerDataSpy.getSnippetViewerData$).toHaveBeenCalledWith('one');
@@ -74,9 +72,7 @@ describe('SnippetViewerComponent', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     changestreamSpy.getNotification.mockReturnValue(throwError(() => new Error('offline')));
     snippetViewerDataSpy.getSnippetViewerData$.mockReturnValueOnce(pending);
-    views.currentWidgetConfigs.next([
-      { config: { general: { type: 'snippetViewer' }, filter: { targetId: 'two' } } },
-    ]);
+    setPin('two');
     pending.next([{ id: 'two' }]);
     expect(component.rows()).toEqual([{ id: 'two' }]);
     vi.mocked(console.error).mockRestore();
@@ -85,9 +81,7 @@ describe('SnippetViewerComponent', () => {
   function switchPin(): Subject<any> {
     const notifications = new Subject<any>();
     changestreamSpy.getNotification.mockReturnValue(notifications);
-    views.currentWidgetConfigs.next([
-      { config: { general: { type: 'snippetViewer' }, filter: { targetId: 'two' } } },
-    ]);
+    setPin('two');
     return notifications;
   }
 
@@ -144,6 +138,7 @@ describe('SnippetViewerComponent', () => {
       .mockReturnValueOnce(of([{ id: 'two', textcontent: 'before' }]))
       .mockReturnValueOnce(of([{ id: 'two', textcontent: 'latest' }]));
     const events = switchPin();
+    expect(fixture.nativeElement.textContent).toContain('before');
     snippetViewerDataSpy.getSnippetViewerData$.mockClear();
     events.next({ id: 'other', operationType: 'replace' });
     expect(snippetViewerDataSpy.getSnippetViewerData$).not.toHaveBeenCalled();
@@ -169,7 +164,9 @@ describe('SnippetViewerComponent', () => {
     expect(snippetViewerDataSpy.getSnippetViewerData$).toHaveBeenLastCalledWith('two');
     expect(pending.observed).toBe(true);
     expect(notifications.observed).toBe(true);
-    views.currentWidgetConfigs.next(null);
+    setPin();
+    expect(component.loading()).toBe(false);
+    expect(component.rows()).toEqual([]);
     expect(notifications.observed).toBe(false);
     expect(pending.observed).toBe(false);
   });

@@ -1,6 +1,5 @@
 import { Injectable } from '@angular/core';
-import { shareReplay, timeout } from 'rxjs/operators';
-import { tap } from 'rxjs/operators';
+import { Observable, filter, shareReplay, timeout, tap } from 'rxjs';
 import { AuthDataService } from '@shared/remote-data.service';
 import { ScicatAuthService } from './scicat-auth.service';
 import { AuthSessionService } from './auth-session.service';
@@ -16,22 +15,25 @@ export class AuthService {
     private session: AuthSessionService,
   ) {}
 
-  login(principal: string, password: string) {
+  /** Apply a successful login only if the initiating session is still current. */
+  login(principal: string, password: string): Observable<{ token: string }> {
+    const token = this.session.token;
     return this.dataService.login(principal, password).pipe(
       timeout(3000),
+      filter(() => this.session.token === token),
       tap((res) => {
         this.setSession(res);
       }),
-      shareReplay(),
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
   }
 
-  setSession(authResult: { token: string }) {
+  setSession(authResult: { token: string }): void {
     // it would be good to get an expiration date for the token...
     this.session.start(authResult.token, this.getRandomId());
   }
 
-  logout() {
+  logout(): void {
     this.session.end();
     this.scicatAuth.markLoggedOut();
     sessionStorage.removeItem('scilog-auto-selection-logbook');

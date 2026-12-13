@@ -59,6 +59,24 @@ describe('AuthService', () => {
     },
   ));
 
+  it('ignores a pending login after another tab switches accounts', () => {
+    const original = localStorage.getItem('id_token');
+    try {
+      const next = vi.fn();
+      service.login('test@example.com', 'password').subscribe(next);
+      const request = TestBed.inject(HttpTestingController).expectOne(
+        'http://192.168.1.21:3000/users/login',
+      );
+      localStorage.setItem('id_token', 'replacement');
+      request.flush({ token: 'stale' });
+      expect(next).not.toHaveBeenCalled();
+      expect(localStorage.getItem('id_token')).toBe('replacement');
+    } finally {
+      if (original === null) localStorage.removeItem('id_token');
+      else localStorage.setItem('id_token', original);
+    }
+  });
+
   it('generates a 16-character edit-session ID from eight secure random bytes', () => {
     const random = vi
       .spyOn(crypto, 'getRandomValues')

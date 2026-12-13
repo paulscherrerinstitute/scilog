@@ -95,7 +95,7 @@ describe('ToolbarComponent', () => {
   });
 
   it('should setSearch', () => {
-    component.showSearch = true;
+    component.showSearch.set(true);
     fixture.detectChanges();
     fixture.debugElement
       .query(By.css('app-search-window'))
@@ -119,7 +119,7 @@ describe('ToolbarComponent', () => {
 
   describe('the search over the page', () => {
     beforeEach(() => {
-      component.isLogbookOpen = true;
+      component['logbookService'].logbookInfo = { name: 'Book' };
       fixture.detectChanges();
     });
 
@@ -141,6 +141,7 @@ describe('ToolbarComponent', () => {
       Object.assign(component['viewService'], {
         view: () => ({ configuration: { widgetConfig: [] } }),
       });
+      fixture.changeDetectorRef.markForCheck();
       fixture.detectChanges();
       const button: HTMLElement = fixture.nativeElement.querySelector('.searchButton');
       button.focus();
@@ -167,7 +168,7 @@ describe('ToolbarComponent', () => {
     beforeEach(() => (edit = TestBed.inject(DashboardEditService)));
 
     it('keeps views available while editing the dashboard', () => {
-      component.isLogbookOpen = true;
+      component['logbookService'].logbookInfo = { name: 'Book' };
       const select = vi
         .spyOn(component['viewService'], 'setView')
         .mockImplementation(() => undefined);

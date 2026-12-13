@@ -13,8 +13,8 @@
           #cardHeader
           class="cover__open"
           [routerLink]="['/logbooks', logbook?.id, 'dashboard']"
-          [matTooltip]="isOverflowing ? logbook?.name : ''"
-          [matTooltipDisabled]="!isOverflowing"
+          [matTooltip]="isOverflowing() ? logbook?.name : ''"
+          [matTooltipDisabled]="!isOverflowing()"
           (click)="selection()"
           >{{ logbook?.name }}</a
         >

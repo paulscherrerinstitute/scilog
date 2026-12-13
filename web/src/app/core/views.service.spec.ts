@@ -150,17 +150,34 @@ describe('ViewsService', () => {
     expect(service.view().configuration.widgetConfig).toEqual(widgets(4));
   });
 
+  it('publishes same-turn settings synchronously without replacing the mounted tile', async () => {
+    await open(book('A'));
+    const tile = service.widgetConfigs()[0];
+    for (const title of ['One', 'Two']) {
+      const config = { ...tile.config, general: { title } };
+      const before = service.widgetConfigs();
+      service.updateWidgetConfig(config, 0);
+      expect(service.widgetConfigs()).not.toBe(before);
+      expect(service.widgetConfigs()[0]).toBe(tile);
+      expect(service.widgetConfigs()[0].config).toBe(config);
+    }
+    const edited = tile.config;
+    edited.general.title = 'Three';
+    service.updateWidgetConfig(edited, 0);
+    expect(tile.config).not.toBe(edited);
+    expect(tile.config.general.title).toBe('Three');
+    await vi.waitFor(() => expect(service.saving()).toBe(false));
+  });
+
   it('never overwrites a shared layout with personal widget settings', async () => {
     api.getViews$.mockReturnValueOnce(of([])).mockReturnValueOnce(of([shared]));
     api.postView.mockResolvedValue(personal('A'));
     await open(book('A'));
     const changed = { ...widgets(1)[0].config, general: { title: 'Changed' } };
-    const shown = vi.fn();
-    service.currentWidgetConfigs.subscribe(shown);
-    shown.mockClear();
+    const shown = service.widgetConfigs();
     service.updateWidgetConfig(changed, 0);
-    expect(shown).toHaveBeenCalledTimes(1);
-    expect(shown.mock.lastCall[0][0].config).toBe(changed);
+    expect(service.widgetConfigs()).not.toBe(shown);
+    expect(service.widgetConfigs()[0].config).toBe(changed);
     await vi.waitFor(() => expect(service.saving()).toBe(false));
     expect(api.patchView).not.toHaveBeenCalled();
     expect(api.postView).toHaveBeenCalledExactlyOnceWith(
@@ -245,8 +262,6 @@ describe('ViewsService', () => {
   });
 
   it('discards stale responses even after A → B → A', async () => {
-    const shown = vi.fn();
-    service.currentWidgetConfigs.subscribe(shown);
     const stale = deferred<Views[]>();
     api.getViews$.mockReturnValueOnce(from(stale.promise));
     service.setLogbook(book('A'));
@@ -255,14 +270,14 @@ describe('ViewsService', () => {
     await open(book('B'));
     await open(book('A'));
     service.setView(1);
-    shown.mockClear();
+    const shown = service.widgetConfigs();
     stale.resolve([personal('A', 9)]);
     await stale.promise;
     await new Promise((resolve) => setTimeout(resolve, 0));
     TestBed.tick();
     expect(service.views()).toEqual([personal('A'), shared]);
     expect(service.view().id).toBe('shared');
-    expect(shown).not.toHaveBeenCalled();
+    expect(service.widgetConfigs()).toBe(shown);
   });
 
   it('guards overlapping form saves and snapshots the layout at submission', async () => {
@@ -538,16 +553,14 @@ describe('ViewsService', () => {
   });
 
   it('clears the dashboard immediately and retries only the failed read', async () => {
-    const shown = vi.fn();
-    service.currentWidgetConfigs.subscribe(shown);
     await open(book('A'));
-    expect(shown.mock.lastCall[0]).toEqual(widgets(1));
+    expect(service.widgetConfigs()).toEqual(widgets(1));
     const error = new Error('offline');
     api.getViews$.mockReturnValueOnce(throwError(() => error));
     const opening = open(book('B'));
     expect(service.view()).toBeNull();
     expect(service.views()).toEqual([]);
-    expect(shown.mock.lastCall).toEqual([null]);
+    expect(service.widgetConfigs()).toEqual([]);
     await opening;
     expect(service.loadError()).toBe(error);
     expect(service.error()).toBeNull();
@@ -559,11 +572,11 @@ describe('ViewsService', () => {
     expect(api.getViews$.mock.calls).toEqual([['B'], ['beam']]);
     expect(service.loadError()).toBeUndefined();
     expect(service.view().id).toBe('personal-B');
-    expect(shown.mock.lastCall[0]).toEqual(widgets(8));
+    expect(service.widgetConfigs()).toEqual(widgets(8));
     await open(null);
     expect(service.view()).toBeNull();
     expect(service.views()).toEqual([]);
-    expect(shown.mock.lastCall).toEqual([null]);
+    expect(service.widgetConfigs()).toEqual([]);
   });
 
   it('skips an obsolete read after waiting for a pending write', async () => {
@@ -589,12 +602,12 @@ describe('ViewsService', () => {
     const save = deferred();
     api.patchView.mockReturnValueOnce(save.promise);
     api.getViews$.mockClear();
-    const shown = vi.fn();
-    service.currentWidgetConfigs.subscribe(shown);
-    shown.mockClear();
     service.updateAllWidgets(widgets(3));
+    expect(service.widgetConfigs()).toEqual(widgets(3));
     const last = widgets(7);
     service.updateAllWidgets(last);
+    const shown = service.widgetConfigs();
+    expect(shown).toEqual(last);
     TestBed.tick();
     expect(service.views()[0].configuration.widgetConfig).toEqual(widgets(7));
     expect(service.views()[1]).toEqual(shared);
@@ -604,7 +617,7 @@ describe('ViewsService', () => {
     await vi.waitFor(() => expect(service.dirty()).toBe(false));
     TestBed.tick();
     expect(api.getViews$).not.toHaveBeenCalled();
-    expect(shown).toHaveBeenCalledTimes(2);
+    expect(service.widgetConfigs()).toBe(shown);
     expect(service.view().configuration.widgetConfig).toBe(last);
     expect(service.views()[0].configuration.widgetConfig).toEqual(widgets(7));
   });

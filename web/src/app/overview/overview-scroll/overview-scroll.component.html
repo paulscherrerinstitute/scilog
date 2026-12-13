@@ -6,7 +6,7 @@
   (appResized)="onResized($event)"
 >
   <div
-    *cdkVirtualFor="let logbookGroup of logbooks; trackBy: trackByGroupId"
+    *cdkVirtualFor="let logbookGroup of logbooks(); trackBy: trackByGroupId"
     class="logbook-content"
     [style.--cols]="columns"
   >

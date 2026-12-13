@@ -1,9 +1,9 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
 import { MatCardType, OverviewComponent } from './overview.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { UserPreferencesService } from '@shared/user-preferences.service';
 import { CookieService } from 'ngx-cookie-service';
 import { LogbookDataService } from '@shared/remote-data.service';
 import { of } from 'rxjs';
@@ -16,13 +16,6 @@ import { ToolbarComponent } from '@shared/toolbar/toolbar.component';
 import { OverviewScrollComponent } from './overview-scroll/overview-scroll.component';
 import { WidgetItemConfig } from '@model/config';
 import { provideRouter } from '@angular/router';
-
-class UserPreferencesMock {
-  userInfo = {
-    roles: ['roles'],
-  };
-  currentCollectionsConfig = of({});
-}
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -41,7 +34,10 @@ class OverviewScrollStubComponent {
   @Input()
   config: WidgetItemConfig;
   @Input() initialSearch = '';
-  isLoaded = false;
+  readonly loaded = signal(false);
+  get isLoaded(): boolean {
+    return this.loaded();
+  }
   isAddingMore = false;
 }
 
@@ -84,7 +80,6 @@ describe('OverviewComponent', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: {} },
         { provide: LogbookInfoService, useValue: logbookInfoSpy },
-        { provide: UserPreferencesService, useClass: UserPreferencesMock },
         { provide: CookieService },
         { provide: LogbookDataService, useValue: logbookDataSpy },
         {
@@ -107,9 +102,20 @@ describe('OverviewComponent', () => {
     fixture = TestBed.createComponent(OverviewComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
-    component.overviewTable = tableSpy as unknown as OverviewComponent['overviewTable'];
-    component.overviewSroll = scrollSpy as unknown as OverviewComponent['overviewSroll'];
   });
+
+  it('removes the spinner when the active child finishes loading', async () => {
+    fixture.autoDetectChanges();
+    const child = component.overviewScroll() as unknown as OverviewScrollStubComponent;
+    expect(fixture.nativeElement.querySelector('mat-spinner')).toBeTruthy();
+    child.loaded.set(true);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('mat-spinner')).toBeNull();
+  });
+
+  function mockChildren(): void {
+    Object.assign(component, { overviewScroll: () => scrollSpy, overviewTable: () => tableSpy });
+  }
 
   it('should create', () => {
     expect(component).toBeTruthy();
@@ -125,6 +131,7 @@ describe('OverviewComponent', () => {
   ).forEach((t, i) => {
     it(`should test reloadData ${i}`, async () => {
       t[1].mockClear();
+      mockChildren();
       component.matCardType = t[0];
       await component['reloadData']({ id: '1' }, t[2]);
       expect(t[1]).toHaveBeenCalledTimes(1);
@@ -139,6 +146,7 @@ describe('OverviewComponent', () => {
   ).forEach((t, i) => {
     it(`should test setSearch ${i}`, async () => {
       t[1].reloadLogbooks.mockClear();
+      mockChildren();
       component.matCardType = t[0] as MatCardType;
       await component.setSearch('abc');
       expect(t[1].reloadLogbooks).toHaveBeenCalledTimes(1);

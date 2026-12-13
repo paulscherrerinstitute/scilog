@@ -1,5 +1,5 @@
 <div class="dash" (appResized)="onResized()">
-  @if (editMode) {
+  @if (editMode()) {
     <div class="dash__bar">
       <span class="dash__hint">Drag a tile to move it, pull its edge to resize it.</span>
       <span class="dash__grow"></span>
@@ -12,19 +12,19 @@
   }
   <gridster
     class="dash__grid"
-    [options]="editMode ? optionsEdit : options"
-    [class.gridster-edit]="editMode"
+    [options]="editMode() ? optionsEdit : options"
+    [class.gridster-edit]="editMode()"
   >
-    @for (item of dashboard; track item; let i = $index) {
-      @if (editMode || item.config.general.type !== 'graph') {
-        <gridster-item [item]="item" class="tile" [class.tile--edit]="editMode">
-          @if (!editMode) {
+    @for (item of dashboard(); track item; let i = $index) {
+      @if (editMode() || item.config.general.type !== 'graph') {
+        <gridster-item [item]="item" class="tile" [class.tile--edit]="editMode()">
+          @if (!editMode()) {
             <app-dashboard-item
-              [configIndex]="i"
+              [itemIndex]="i"
               (openFullscreen)="openFullscreen($event)"
             ></app-dashboard-item>
           }
-          @if (editMode) {
+          @if (editMode()) {
             <div class="tile__ghost">
               <mat-icon class="tile__grip">drag_indicator</mat-icon>
               <span class="tile__name">{{ item.config.general.title || 'New widget' }}</span>

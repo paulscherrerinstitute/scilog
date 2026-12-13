@@ -1,5 +1,5 @@
 import {
-  ChangeDetectorRef,
+  signal,
   Component,
   ElementRef,
   EventEmitter,
@@ -12,7 +12,6 @@ import {
   AfterViewInit,
   OnDestroy,
   afterNextRender,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { ResizedEvent } from 'src/app/core/directives/resized.directive';
 import { WidgetItemConfig } from 'src/app/core/model/config';
@@ -33,7 +32,6 @@ type Sizes = {
 };
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview-scroll',
   templateUrl: './overview-scroll.component.html',
   styleUrls: ['./overview-scroll.component.css'],
@@ -56,8 +54,12 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   @ViewChildren(LogbookWidgetComponent, { read: ElementRef })
   logbookWidgetComponent: QueryList<ElementRef>;
 
-  logbooks: Logbooks[][] = [];
-  isLoaded: boolean;
+  readonly logbooks = signal<Logbooks[][]>([]);
+  readonly failed = signal(false);
+  private readonly loaded = signal(false);
+  get isLoaded(): boolean {
+    return this.loaded();
+  }
   private contentSize: Sizes = { width: 296, height: 176 };
   private readonly gap = 12;
   private minPageSize = 20;
@@ -74,10 +76,7 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   private endOfData = false;
   private renderedRangeSubscription: Subscription;
 
-  constructor(
-    private dataService: LogbookDataService,
-    private changeRef: ChangeDetectorRef,
-  ) {
+  constructor(private dataService: LogbookDataService) {
     afterNextRender({
       read: () => {
         if (!this.updateSizes) return;
@@ -87,29 +86,29 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     });
   }
 
-  async ngAfterViewInit() {
+  async ngAfterViewInit(): Promise<void> {
     this.search = this.initialSearch.trim();
     this.setGroupSize(this.elementSize(this.viewPort.elementRef));
+    this.renderedRangeSubscription = this.viewPort.renderedRangeStream.subscribe(({ end }) => {
+      if (!this.failed()) void this.onScroll(end);
+    });
     await this.startOver();
-    this.renderedRangeSubscription = this.viewPort.renderedRangeStream.subscribe(
-      async ({ start, end }) => await this.onScroll(end),
-    );
   }
 
-  get itemSize() {
+  get itemSize(): number {
     return this.contentSize.height;
   }
 
-  get columns() {
+  get columns(): number {
     return this.groupSize ?? 1;
   }
 
-  get isAddingMore() {
+  get isAddingMore(): boolean {
     return this.isLoadingMore && this.asked > 0;
   }
 
-  get isEmpty() {
-    return !!this.isLoaded && this.logbooks.length === 0;
+  get isEmpty(): boolean {
+    return this.isLoaded && !this.failed() && this.logbooks().length === 0;
   }
 
   private setPageSize(pageSize: number) {
@@ -141,7 +140,7 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   }
 
   private regroupLogbooks() {
-    return this.splitIntoGroups([...this.logbooks.flat()]);
+    return this.splitIntoGroups([...this.logbooks().flat()]);
   }
 
   private search = '';
@@ -151,42 +150,63 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     this.cancelPages.next();
     this.generation++;
     this.asked = 0;
+    this.logbooks.set([]);
     this.endOfData = false;
-    await this.load([]);
+    await this.load();
   }
 
   private async loadMore(count = this.pageSize) {
     if (this.endOfData || this.isLoadingMore) return;
-    await this.load(undefined, count);
+    await this.load(count);
   }
 
-  private async load(before?: Logbooks[], count = this.pageSize) {
+  private async load(count = this.pageSize) {
     const generation = this.generation;
     this.isLoadingMore = true;
-    this.isLoaded = false;
+    this.loaded.set(false);
+    this.failed.set(false);
     try {
-      let page: Logbooks[];
+      let bound: number | undefined;
       for (;;) {
-        if (this.pendingDeletions) await this.deleting;
+        while (this.pendingDeletions && generation === this.generation) await this.deleting;
         if (generation !== this.generation) return;
+        const rowsAtRequest = this.logbooks().length;
         const deletions = this.deletions;
-        page = await firstValueFrom(
+        const page = await firstValueFrom(
           this.dataService
             .getDataBuffer$({ index: this.asked, count, config: this.config, search: this.search })
             .pipe(takeUntil(this.cancelPages)),
           { defaultValue: [] },
         );
         if (generation !== this.generation) return;
-        if (deletions === this.deletions) break;
+        // Nested matches are filtered after paging. A sparse range can have later matches.
+        if (this.search && page.length < count && bound === undefined) {
+          const total = await firstValueFrom(
+            this.dataService.getCount$(this.config).pipe(takeUntil(this.cancelPages)),
+            { defaultValue: null },
+          );
+          if (generation !== this.generation) return;
+          bound = total.count;
+        }
+        if (deletions !== this.deletions) {
+          bound = undefined;
+          continue;
+        }
+        // A resize during the request can regroup cards before CDK renders the new range.
+        const previousRows = Math.max(rowsAtRequest, this.logbooks().length);
+        this.asked += count;
+        this.endOfData = bound === undefined ? page.length < count : this.asked >= bound;
+        this.logbooks.set(this.splitIntoGroups(this.joined(this.logbooks().flat(), page)));
+        this.shownGeneration = generation;
+        // A partially filled row does not advance the CDK rendered range.
+        if (!this.search || this.endOfData || this.logbooks().length > previousRows) break;
       }
-      this.asked += count;
-      this.endOfData = page.length < count;
-      this.logbooks = this.splitIntoGroups(this.joined(before ?? this.logbooks.flat(), page));
-      this.shownGeneration = generation;
+    } catch {
+      if (generation === this.generation) this.failed.set(true);
     } finally {
       if (generation === this.generation) {
         this.isLoadingMore = false;
-        this.isLoaded = true;
+        this.loaded.set(true);
       }
     }
   }
@@ -196,7 +216,8 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     return [...logbooks, ...page.filter((logbook) => !held.has(logbook.id))];
   }
 
-  async reloadLogbooks(resetSort = true, search?: string) {
+  /** Replace pending pages when the filter changes. */
+  async reloadLogbooks(resetSort = true, search?: string): Promise<void> {
     if (search !== null && search !== undefined) this.search = search;
     this.viewPort.scrollToOffset(0);
     await this.startOver();
@@ -205,13 +226,13 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   private compareAndRefreshSizes(containerSizes: Sizes) {
     const oldGroupSize = this.groupSize;
     this.setGroupSize(containerSizes);
-    if (this.groupSize !== oldGroupSize) this.logbooks = this.regroupLogbooks();
+    if (this.groupSize !== oldGroupSize) this.logbooks.set(this.regroupLogbooks());
   }
 
-  async onScroll(index: number) {
-    if (this.endOfData || index < this.logbooks.length) return;
+  /** Append the next page when the viewport reaches the last row. */
+  async onScroll(index: number): Promise<void> {
+    if (this.endOfData || index < this.logbooks().length) return;
     await this.loadMore();
-    this.changeRef.detectChanges();
   }
 
   @HostListener('window:resize')
@@ -231,11 +252,11 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     this.logbookEdit.emit(logbook);
   }
 
-  afterLogbookEdit(logbook: Logbooks) {
-    this.logbooks.forEach((group) =>
-      group.forEach((log, i) => {
-        if (log.id === logbook.id) group[i] = logbook;
-      }),
+  afterLogbookEdit(logbook: Logbooks): void {
+    this.logbooks.update((groups) =>
+      groups.map((group) =>
+        group.map((entry) => (entry.id === logbook.id ? { ...entry, ...logbook } : entry)),
+      ),
     );
   }
 
@@ -247,14 +268,14 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
       .then(() => this.removeShown(logbookId))
       .finally(() => this.pendingDeletions--);
     this.deleting = Promise.all([this.deleting, removed.catch(() => undefined)]);
-    if (await removed) await this.loadMore(1);
+    if (await removed) await this.loadMore(this.search ? this.pageSize : 1);
   }
 
   private removeShown(logbookId: string): boolean {
-    const shown = this.logbooks.flat();
+    const shown = this.logbooks().flat();
     const logbooks = shown.filter((logbook) => logbook.id !== logbookId);
     if (logbooks.length === shown.length) return false;
-    this.logbooks = this.splitIntoGroups(logbooks);
+    this.logbooks.set(this.splitIntoGroups(logbooks));
     if (this.shownGeneration !== this.generation) return false;
     this.asked--;
     return true;

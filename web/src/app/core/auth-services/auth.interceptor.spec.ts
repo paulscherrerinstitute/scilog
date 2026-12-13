@@ -6,7 +6,7 @@ import { ServerSettingsService } from '@shared/config/server-settings.service';
 import { ScicatAuthService } from './scicat-auth.service';
 import { HttpErrorResponse, HttpEvent, HttpHandler, HttpRequest } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { firstValueFrom, of, throwError, Subject } from 'rxjs';
 
 describe('AuthInterceptor', () => {
   let serverSettingsService: MockedObject<
@@ -68,6 +68,18 @@ describe('AuthInterceptor', () => {
     await firstValueFrom(interceptor.intercept(req, next));
     const reqArg = vi.mocked(next.handle).mock.lastCall[0];
     expect(reqArg.headers.get('Authorization')).toBe('Bearer test_scilog_token');
+  });
+
+  it('does not log out a new account after an earlier request returns 401', () => {
+    const response = new Subject<HttpEvent<unknown>>();
+    const url = 'https://scilog-backend.psi.ch/api/v1';
+    localStorage.setItem('id_token', 'previous');
+    TestBed.inject(AuthInterceptor)
+      .intercept(new HttpRequest('GET', url), { handle: () => response })
+      .subscribe({ error: () => undefined });
+    localStorage.setItem('id_token', 'current');
+    response.error(new HttpErrorResponse({ status: 401, url }));
+    expect(localStorage.getItem('id_token')).toBe('current');
   });
 
   describe('on a 401 from the SciLog backend', () => {
@@ -136,6 +148,34 @@ describe('AuthInterceptor', () => {
     next.handle.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401, url })));
     return next;
   }
+
+  it.each([
+    'https://scicat-backend.psi.ch/api/v3/datasets',
+    'https://scicat-rocrate.psi.ch/api/v1/ro-crate/import',
+  ])('keeps the new SciCat session after a late 401 from %s', (url) => {
+    const response = new Subject<HttpEvent<unknown>>();
+    const auth = TestBed.inject(ScicatAuthService);
+    auth.setToken('previous');
+    TestBed.inject(AuthInterceptor)
+      .intercept(new HttpRequest('GET', url), { handle: () => response })
+      .subscribe({ error: () => undefined });
+    auth.setToken('current');
+    response.error(new HttpErrorResponse({ status: 401, url }));
+    expect(auth.token).toBe('current');
+    expect(auth.loggedIn()).toBe(true);
+  });
+
+  it('uses the RO-Crate key sent with a request created before reconnecting', () => {
+    const url = 'https://scicat-rocrate.psi.ch/api/v1/ro-crate/import';
+    const req = new HttpRequest('POST', url, null).clone({ setHeaders: { 'api-key': 'previous' } });
+    const auth = TestBed.inject(ScicatAuthService);
+    auth.setToken('current');
+    TestBed.inject(AuthInterceptor)
+      .intercept(req, handlerReturning401(url))
+      .subscribe({ error: () => undefined });
+    expect(auth.token).toBe('current');
+    expect(auth.loggedIn()).toBe(true);
+  });
 
   it('clears the SciCat session and stays put on a 401 from the SciCat backend', () => {
     localStorage.setItem('scicat_token', 'test_scicat_token');

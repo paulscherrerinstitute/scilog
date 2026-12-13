@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import { Component, HostListener, OnDestroy, effect, linkedSignal } from '@angular/core';
 import {
   CompactType,
   DisplayGrid,
@@ -8,7 +8,7 @@ import {
   Gridster,
 } from 'angular-gridster2';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ViewsService } from '@shared/views.service';
 import { WidgetConfig } from '@model/config';
 import { Hotkeys } from '@shared/hotkeys.service';
@@ -21,7 +21,6 @@ import { MatIcon } from '@angular/material/icon';
 import { DashboardItemComponent } from './dashboard-item/dashboard-item.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
@@ -36,17 +35,13 @@ import { DashboardItemComponent } from './dashboard-item/dashboard-item.componen
     DashboardItemComponent,
   ],
 })
-export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDestroy {
-  urlPath: object;
-  dashboard: WidgetConfig[] = [];
-  itemToPush: GridsterItem;
+export class DashboardComponent implements ComponentCanDeactivate, OnDestroy {
+  readonly dashboard = linkedSignal(() => this.views.widgetConfigs());
 
-  optionsEdit: GridsterConfig;
-  renderContent = true;
-  editMode = false;
-  mobile = false;
+  readonly optionsEdit: GridsterConfig;
+  readonly editMode = this.dashboardEdit.editing;
 
-  options: GridsterConfig = {
+  readonly options: GridsterConfig = {
     gridType: GridType.Fit,
     compactType: CompactType.None,
     margin: 12,
@@ -102,167 +97,81 @@ export class DashboardComponent implements OnInit, ComponentCanDeactivate, OnDes
     scrollToNewItems: false,
   };
 
-  viewId: string;
-  subscriptions: Subscription[] = [];
-
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     private views: ViewsService,
     private hotkeys: Hotkeys,
     private dashboardEdit: DashboardEditService,
-  ) {}
-
-  ngOnInit(): void {
-    this.optionsEdit = JSON.parse(JSON.stringify(this.options)); // seriously??? I cannot believe that's the only way to perform a deep copy of an object
+  ) {
+    this.optionsEdit = structuredClone(this.options);
     this.optionsEdit.draggable = { enabled: true };
     this.optionsEdit.resizable = { enabled: true };
     this.optionsEdit.displayGrid = DisplayGrid.Always;
     this.optionsEdit.outerMarginTop = 4;
 
-    this.subscriptions.push(this.dashboardEdit.toggles.subscribe(() => this.editGrid()));
-
-    this.subscriptions.push(
-      this.hotkeys
-        .addShortcut({
-          keys: 'shift.control.d',
-          description: { label: 'Add a widget', group: 'Dashboard' },
-        })
-        .subscribe(() => {
-          this.addItemToDashboard('right');
-        }),
-    );
-    this.subscriptions.push(
-      this.views.currentWidgetConfigs.subscribe((config) => {
-        this.dashboard = config ?? [];
-      }),
-    );
-
-    if (this.route.parent != null) {
-      this.subscriptions.push(
-        this.route.parent.url.subscribe((urlPath) => {
-          this.urlPath = urlPath;
-        }),
-      );
-    }
+    effect(() => {
+      if (!this.views.view()) this.editMode.set(false);
+    });
+    this.dashboardEdit.toggles.pipe(takeUntilDestroyed()).subscribe(() => this.editGrid());
+    this.hotkeys
+      .addShortcut({
+        keys: 'shift.control.d',
+        description: { label: 'Add a widget', group: 'Dashboard' },
+      })
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.addItemToDashboard('right'));
   }
 
+  /** Commit the full Gridster layout when editing ends. */
   editGrid(): void {
     if (!this.views.view()) return;
-    this.editMode = !this.editMode;
-    this.dashboardEdit.editing.set(this.editMode);
-    if (this.editMode) {
-      this.renderContent = false;
-    } else {
-      this.renderContent = true;
-      this.views.updateAllWidgets(this.dashboard);
-    }
+    this.editMode.update((editing) => !editing);
+    if (this.editMode()) this.dashboard.update((items) => items.map((item) => ({ ...item })));
+    else this.views.updateAllWidgets(this.dashboard());
   }
 
-  removeItem($event: MouseEvent | TouchEvent, item): void {
+  removeItem($event: MouseEvent | TouchEvent, item: WidgetConfig): void {
     $event.preventDefault();
     $event.stopPropagation();
-    this.dashboard.splice(this.dashboard.indexOf(item), 1);
+    this.dashboard.update((items) => items.filter((entry) => entry !== item));
   }
 
-  addItemToDashboard(position = null): void {
+  addItemToDashboard(position?: 'left' | 'right'): void {
     if (!this.views.view()) return;
-    if (position == null) {
-      this.dashboard.push({
-        x: 0,
-        y: 0,
-        cols: 1,
-        rows: 1,
-        config: {
-          general: {
-            type: '',
-            title: '',
-          },
-          filter: {},
-          view: {},
-        },
-      });
-    } else {
-      let xMax: number = 0;
-      let yMax: number = 0;
-      let minWidth: number = 999;
-      let minHeight: number = 999;
-      this.dashboard.forEach((dashboardItem) => {
-        if (dashboardItem.x > xMax) {
-          xMax = dashboardItem.x;
-        }
-        if (dashboardItem.y > yMax) {
-          yMax = dashboardItem.y;
-        }
-        if (dashboardItem.cols < minWidth) {
-          minWidth = dashboardItem.cols;
-        }
-        if (dashboardItem.rows < minHeight) {
-          minHeight = dashboardItem.rows;
-        }
-      });
-      switch (position) {
-        case 'left':
-          this.dashboard.push({
-            x: 0,
-            y: 0,
-            cols: minWidth,
-            rows: minHeight,
-            config: {
-              general: {
-                type: '',
-                title: '',
-              },
-              filter: {},
-              view: {},
-            },
-          });
-          break;
-
-        default:
-          this.dashboard.push({
-            x: xMax + 1,
-            y: yMax,
-            cols: minWidth,
-            rows: minHeight,
-            config: {
-              general: {
-                type: '',
-                title: '',
-              },
-              filter: {},
-              view: {},
-            },
-          });
-          break;
-      }
-    }
+    this.dashboard.update((items) => {
+      const placed = position && items.length;
+      const widget: WidgetConfig = {
+        x: placed && position === 'right' ? Math.max(...items.map((item) => item.x)) + 1 : 0,
+        y: placed && position === 'right' ? Math.max(...items.map((item) => item.y)) : 0,
+        cols: placed ? Math.min(...items.map((item) => item.cols)) : 1,
+        rows: placed ? Math.min(...items.map((item) => item.rows)) : 1,
+        config: { general: { type: '', title: '' }, filter: {}, view: {} },
+      };
+      return [...items, widget];
+    });
+    if (!this.editMode()) this.views.stageWidgets(this.dashboard());
   }
 
-  openFullscreen(index: number) {
-    let routerPath = '';
-    for (const key in this.urlPath) {
-      routerPath += '/' + this.urlPath[key]['path'];
-    }
-    // console.log("routerPath:", routerPath, $event["type"]);
-    this.router.navigate([routerPath, 'dashboard-item'], { queryParams: { id: index } });
+  openFullscreen(index: number): void {
+    void this.router.navigate(['dashboard-item'], {
+      relativeTo: this.route.parent,
+      queryParams: { id: index },
+    });
   }
 
   @HostListener('window:resize')
-  onResized() {
-    this.mobile = window.innerWidth < 959;
-    this.dashboardEdit.available.set(!this.mobile);
+  onResized(): void {
+    this.dashboardEdit.available.set(window.innerWidth >= 959);
   }
 
   ngOnDestroy(): void {
-    this.subscriptions.forEach((subscription) => subscription.unsubscribe());
     this.dashboardEdit.available.set(false);
     this.dashboardEdit.editing.set(false);
   }
 
   @HostListener('window:beforeunload')
   canDeactivate(): boolean {
-    if (false) return true;
     return false;
   }
 }

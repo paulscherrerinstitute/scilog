@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import { Component, HostListener, OnInit, OnDestroy, signal, computed } from '@angular/core';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { Subscription } from 'rxjs';
 import {
@@ -10,7 +10,6 @@ import {
 } from '@angular/router';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { Logbooks } from '@model/logbooks';
-import { WidgetConfig } from '@model/config';
 import { TasksService } from '@shared/tasks.service';
 import { ViewsService } from '@shared/views.service';
 import { ToolbarComponent } from '../core/toolbar/toolbar.component';
@@ -23,7 +22,6 @@ import { NavigationButtonComponent } from './navigation-button/navigation-button
 import { LogbookDataService } from '@shared/remote-data.service';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-logbook',
   templateUrl: './logbook.component.html',
   styleUrls: ['./logbook.component.scss'],
@@ -40,28 +38,38 @@ import { LogbookDataService } from '@shared/remote-data.service';
   ],
 })
 export class LogbookComponent implements OnInit, OnDestroy {
-  logbookId: string;
+  readonly logbookId = signal<string | null>(null);
 
   showLoadingCircle = true;
   array: ChangeStreamNotification[];
 
   readonly numTasks = this.tasks.numTasks;
 
-  sidenavOpened = true;
+  readonly sidenavOpened = signal(true);
   sidenavOver: MatDrawerMode = 'push';
   expandHeight = '42px';
   collapseHeight = '42px';
   displayMode = 'flat';
-  mobile = false;
+  readonly mobile = signal(false);
   viewOption = 'table';
   logbook: Logbooks;
-  widgetConfigs: WidgetConfig[];
+  readonly widgetConfigs = this.views.widgetConfigs;
   dashboardView = true;
 
-  logbookContainer: number[] = [];
-  tasksContainer: number[] = [];
-  chatContainer: number[] = [];
-  snippetViewerContainer: number[] = [];
+  private readonly widgetIndices = computed(() => {
+    const indices = new Map<string, number[]>();
+    this.widgetConfigs().forEach((widget, index) => {
+      const type = widget.config.general.type;
+      const entries = indices.get(type) ?? [];
+      entries.push(index);
+      indices.set(type, entries);
+    });
+    return indices;
+  });
+  readonly logbookContainer = computed(() => this.widgetIndices().get('logbook') ?? []);
+  readonly tasksContainer = computed(() => this.widgetIndices().get('tasks') ?? []);
+  readonly chatContainer = computed(() => this.widgetIndices().get('chat') ?? []);
+  readonly snippetViewerContainer = computed(() => this.widgetIndices().get('snippetViewer') ?? []);
 
   subscriptions: Subscription[] = [];
 
@@ -74,40 +82,12 @@ export class LogbookComponent implements OnInit, OnDestroy {
     private router: Router,
   ) {}
 
-  ngOnInit() {
-    this.subscriptions.push(
-      this.views.currentWidgetConfigs.subscribe((view) => {
-        this.widgetConfigs = view ?? [];
-        this.logbookContainer = [];
-        this.chatContainer = [];
-        this.tasksContainer = [];
-        this.snippetViewerContainer = [];
-        this.widgetConfigs.forEach((view, index) => {
-          switch (view.config.general.type) {
-            case 'logbook':
-              this.logbookContainer.push(index);
-              break;
-            case 'chat':
-              this.chatContainer.push(index);
-              break;
-            case 'tasks':
-              this.tasksContainer.push(index);
-              break;
-            case 'snippetViewer':
-              this.snippetViewerContainer.push(index);
-              break;
-            default:
-              break;
-          }
-        });
-      }),
-    );
-
+  ngOnInit(): void {
     this.subscriptions.push(
       this.route.paramMap.subscribe((params) => {
-        this.logbookId = params.get('logbookId');
+        this.logbookId.set(params.get('logbookId'));
         this.updateLogbookInfo();
-        this.logbookDataService.touchLogbook(this.logbookId).catch(() => {
+        this.logbookDataService.touchLogbook(this.logbookId()).catch(() => {
           console.error('Error touching logbook');
         });
       }),
@@ -115,48 +95,48 @@ export class LogbookComponent implements OnInit, OnDestroy {
   }
 
   async updateLogbookInfo(): Promise<void> {
-    if (this.logbookId && this.logbookInfo.logbookInfo?.id !== this.logbookId) {
-      await this.logbookInfo.getLogbookInfo(this.logbookId);
+    if (this.logbookId() && this.logbookInfo.logbookInfo?.id !== this.logbookId()) {
+      await this.logbookInfo.getLogbookInfo(this.logbookId());
     }
   }
 
-  openMenu() {
-    if (this.sidenavOpened) this.closeMenu();
-    else this.sidenavOpened = true;
+  openMenu(): void {
+    if (this.sidenavOpened()) this.closeMenu();
+    else this.sidenavOpened.set(true);
   }
 
-  closeMenu() {
-    if (!this.mobile || !this.sidenavOpened) return;
-    this.sidenavOpened = false;
+  closeMenu(): void {
+    if (!this.mobile() || !this.sidenavOpened()) return;
+    this.sidenavOpened.set(false);
     if (document.activeElement?.closest('#logbook-menu'))
       document.querySelector<HTMLElement>('.bar__menu')?.focus();
   }
 
-  openDashboardItem(id: number) {}
+  openDashboardItem(id: number): void {}
 
-  initialNavigation() {
-    if (this.mobile && this.logbookId) {
-      this.router.navigate(['logbooks/' + this.logbookId + '/dashboard-item'], {
+  initialNavigation(): void {
+    if (this.mobile() && this.logbookId()) {
+      this.router.navigate(['logbooks/' + this.logbookId() + '/dashboard-item'], {
         queryParams: { id: 0 },
       });
     }
   }
 
   @HostListener('window:resize')
-  onResized() {
+  onResized(): void {
     this.setMobileDependentOptions();
   }
 
-  private setMobileDependentOptions() {
-    this.mobile = window.innerWidth < 960;
-    if (this.mobile) {
-      this.sidenavOpened = false;
+  private setMobileDependentOptions(): void {
+    this.mobile.set(window.innerWidth < 960);
+    if (this.mobile()) {
+      this.sidenavOpened.set(false);
       this.sidenavOver = 'over';
       if (this.route.snapshot.queryParams.id) {
         this.dashboardView = false;
       }
     } else {
-      this.sidenavOpened = true;
+      this.sidenavOpened.set(true);
       this.sidenavOver = 'side';
     }
   }

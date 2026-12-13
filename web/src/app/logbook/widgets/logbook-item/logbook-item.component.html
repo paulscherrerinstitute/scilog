@@ -3,6 +3,7 @@
     <div
       #snippetContainer
       class="logbook-content"
+      (appResized)="measureScrollPosition()"
       data-shot="feed"
       tabindex="-1"
       (wheel)="cancelSearchJump()"
@@ -35,7 +36,7 @@
       </div>
     }
 
-    @if (feed.count() > 0 && !isAt('end') && !isDescending) {
+    @if (showNewest() && !isDescending) {
       <button
         type="button"
         class="float"
@@ -46,7 +47,7 @@
         <span>Newest</span>
       </button>
     }
-    @if (feed.count() > 0 && !isAt('start') && isDescending) {
+    @if (showNewest() && isDescending) {
       <button
         type="button"
         class="float float--top"
@@ -82,7 +83,7 @@
             class="composer__tags"
             #tagEditor
             [tagIn]="tag"
-            [configIndex]="configIndex"
+            [config]="config"
           ></app-tag-editor>
           @if (audience.length) {
             <span class="composer__groups" [matTooltip]="audienceHint">

@@ -5,7 +5,6 @@ import {
   HttpHandler,
   HttpEvent,
   HttpInterceptor,
-  HttpResponse,
   HttpErrorResponse,
 } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -43,15 +42,14 @@ export class AuthInterceptor implements HttpInterceptor {
     }
   }
 
-  private handle_request(handler: HttpHandler, req: HttpRequest<any>) {
+  private handleRequest(
+    handler: HttpHandler,
+    req: HttpRequest<unknown>,
+  ): Observable<HttpEvent<unknown>> {
+    const token = this.session.token;
+    const scicatToken = req.headers.get('api-key') ?? this.scicatAuth.token;
     return handler.handle(req).pipe(
       tap({
-        next: (event: HttpEvent<any>) => {
-          if (event instanceof HttpResponse) {
-            // console.log(cloned);
-            // console.log("Service Response thr Interceptor");
-          }
-        },
         error: (err: any) => {
           if (err instanceof HttpErrorResponse) {
             if (err.status === 0 || err.status >= 500) {
@@ -64,12 +62,9 @@ export class AuthInterceptor implements HttpInterceptor {
                 this.isSameOrigin(err.url, this.serverSettingsService.getSciCatServerAddress()) ||
                 this.isSameOrigin(err.url, this.serverSettingsService.getScicatRocrateBaseUrl())
               ) {
-                // SciCat rejected our token, directly or via the rocrate service
-                // (which authenticates with the same token). Drop the SciCat
-                // session so features offer to reconnect; the user signs in again
-                // when they choose, without interrupting their SciLog work.
-                this.scicatAuth.markLoggedOut();
+                if (this.scicatAuth.token === scicatToken) this.scicatAuth.markLoggedOut();
               } else if (
+                this.session.token === token &&
                 this.isSameOrigin(err.url, this.serverSettingsService.getServerAddress())
               ) {
                 this.logout();
@@ -95,9 +90,9 @@ export class AuthInterceptor implements HttpInterceptor {
       const cloned = req.clone({
         headers: req.headers.set('Authorization', 'Bearer ' + idToken),
       });
-      return this.handle_request(next, cloned);
+      return this.handleRequest(next, cloned);
     } else {
-      return this.handle_request(next, req);
+      return this.handleRequest(next, req);
     }
   }
 }

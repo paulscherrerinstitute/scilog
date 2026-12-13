@@ -1,15 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TagEditorComponent } from './tag-editor.component';
 import { TagService } from '../tag.service';
-import { ViewsService } from '@shared/views.service';
-import { BehaviorSubject, of, Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatChipEditedEvent, MatChipInputEvent } from '@angular/material/chips';
 import { SimpleChange, signal } from '@angular/core';
 
 describe('TagEditorComponent', () => {
   const names = signal<string[]>([]);
-  const widgets = new BehaviorSubject([]);
   let component: TagEditorComponent;
   let fixture: ComponentFixture<TagEditorComponent>;
 
@@ -25,17 +23,10 @@ describe('TagEditorComponent', () => {
             getLastTags$: vi.fn().mockReturnValue(of([])),
           },
         },
-        {
-          provide: ViewsService,
-          useValue: {
-            currentWidgetConfigs: widgets,
-          },
-        },
       ],
     }).compileComponents();
 
     names.set([]);
-    widgets.next([]);
     fixture = TestBed.createComponent(TagEditorComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -65,6 +56,28 @@ describe('TagEditorComponent', () => {
     expect(component.tag).toEqual([{ name: 'manual' }]);
   });
 
+  it('keeps manual tags on a title change and still allows explicit reuse', async () => {
+    const read = vi
+      .mocked(TestBed.inject(TagService).getLastTags$)
+      .mockReturnValue(of(['previous']));
+    const config = { general: {}, filter: { targetId: 'A' }, view: {} };
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.addTag({ value: 'manual' } as MatChipInputEvent);
+    const edited = { ...config, general: { title: 'renamed' } };
+    fixture.componentRef.setInput('config', edited);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(component.tag).toContainEqual({ name: 'manual' });
+    component.syncWithLastEntry();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(read).toHaveBeenLastCalledWith(edited);
+    expect(component.tag).toEqual([{ name: 'previous' }]);
+  });
+
   it('only loads on demand when sync is off and applies the result once', async () => {
     const source = new Subject<string[]>();
     const read = vi.mocked(TestBed.inject(TagService).getLastTags$).mockReturnValue(source);
@@ -88,23 +101,22 @@ describe('TagEditorComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('saved');
   });
 
-  it('cancels the old read when a widget is replaced in the same config array', async () => {
+  it('cancels the old read when a widget is replaced at the same index', async () => {
     const first = new Subject<string[]>();
     const second = new Subject<string[]>();
     const read = vi
       .mocked(TestBed.inject(TagService).getLastTags$)
       .mockReturnValueOnce(first)
       .mockReturnValueOnce(second);
-    const configs = [{ config: { general: {}, filter: { targetId: 'A' }, view: {} } }];
-    widgets.next(configs);
-    fixture.componentRef.setInput('configIndex', 0);
+    const config = { general: {}, filter: { targetId: 'A' }, view: {} };
+    fixture.componentRef.setInput('config', config);
     fixture.detectChanges();
     expect(first.observed).toBe(true);
-    configs[0].config = { ...configs[0].config, filter: { targetId: 'B' } };
-    widgets.next(configs);
+    const replacement = { ...config, filter: { targetId: 'B' } };
+    fixture.componentRef.setInput('config', replacement);
     fixture.detectChanges();
     expect(first.observed).toBe(false);
-    expect(read).toHaveBeenLastCalledWith(configs[0].config);
+    expect(read).toHaveBeenLastCalledWith(replacement);
     second.next(['current']);
     await fixture.whenStable();
     fixture.detectChanges();

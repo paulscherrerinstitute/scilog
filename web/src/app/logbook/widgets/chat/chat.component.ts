@@ -15,6 +15,13 @@ export class ChatComponent implements OnDestroy {
   @Input()
   configIndex: number;
 
+  protected draft = '';
+
+  /** Whether leaving would discard an unsent message. */
+  hasDraft(): boolean {
+    return !!this.draft.trim();
+  }
+
   array: any;
 
   subscriptions: Subscription[] = [];

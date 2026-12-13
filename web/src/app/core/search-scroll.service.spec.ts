@@ -32,8 +32,8 @@ describe('SearchScrollService', () => {
     const config = { general: {}, filter: { targetId: 'A', additionalLogbooks: [] }, view: {} };
     service.reset('red');
     await service.initialize(config);
-    const read = (): Promise<unknown[]> =>
-      (service.datasource.get as (start: number, count: number) => Promise<unknown[]>)(0, 10);
+    const read = (index = 0): Promise<unknown[]> =>
+      (service.datasource.get as (start: number, count: number) => Promise<unknown[]>)(index, 10);
     const old = read();
     await Promise.resolve();
     const red = http.expectOne((req) => req.url.endsWith('search=red'));
@@ -44,6 +44,21 @@ describe('SearchScrollService', () => {
     http.expectOne((req) => req.url.endsWith('search=blue')).flush([{ id: 'blue' }]);
     expect(await old).toEqual([]);
     expect(await current).toEqual([{ id: 'blue' }]);
+    expect(service.noMatches()).toBe(false);
+    const end = read(10);
+    await Promise.resolve();
+    http.expectOne((req) => req.url.endsWith('search=blue')).flush([]);
+    await end;
+    expect(service.noMatches()).toBe(false);
+
+    service.reset('absent');
+    const missing = read();
+    await Promise.resolve();
+    http.expectOne((req) => req.url.endsWith('search=absent')).flush([]);
+    await missing;
+    expect(service.noMatches()).toBe(true);
+    service.reset('next');
+    expect(service.noMatches()).toBe(false);
     http.verify();
   });
 });

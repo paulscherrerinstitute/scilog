@@ -38,7 +38,7 @@
       aria-label="Search this logbook"
       data-shot="search"
       aria-haspopup="dialog"
-      [attr.aria-expanded]="showSearch"
+      [attr.aria-expanded]="showSearch()"
       (click)="openSearch()"
     >
       <mat-icon>search</mat-icon>
@@ -163,7 +163,7 @@
   </div>
 </header>
 
-@if (showSearch) {
+@if (showSearch()) {
   <div class="search-layer">
     <div class="search-layer__scrim" (click)="closeSearch()"></div>
     <div

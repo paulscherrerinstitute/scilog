@@ -7,7 +7,13 @@
     }
   </div>
   <div class="input">
-    <textarea class="message-text" aria-label="Message" rows="1"></textarea>
+    <textarea
+      #message
+      (input)="draft = message.value"
+      class="message-text"
+      aria-label="Message"
+      rows="1"
+    ></textarea>
     <button mat-icon-button aria-label="Send">
       <mat-icon>send</mat-icon>
     </button>

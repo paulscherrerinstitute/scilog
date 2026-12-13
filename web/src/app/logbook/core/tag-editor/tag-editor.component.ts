@@ -31,7 +31,6 @@ import {
   MatAutocomplete,
 } from '@angular/material/autocomplete';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
-import { ViewsService } from '@shared/views.service';
 import { WidgetItemConfig } from '@model/config';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
@@ -60,7 +59,6 @@ export class TagEditorComponent implements OnChanges {
   @Input()
   tagIn: string[] = [];
 
-  readonly configIndex = input<number | null>(null);
   readonly config = input<WidgetItemConfig>();
   readonly syncAtStart = input(true);
 
@@ -75,15 +73,9 @@ export class TagEditorComponent implements OnChanges {
       this.tagService.tags().filter((name) => name.toLowerCase().startsWith(prefix)),
     );
   });
-  // ViewsService can republish the same array after replacing an individual config.
-  private readonly widgets = toSignal(this.views.currentWidgetConfigs, { equal: () => false });
-  private readonly currentConfig = computed(() => {
-    const index = this.configIndex();
-    return index == null ? this.config() : this.widgets()?.[index]?.config;
-  });
   private readonly requested = linkedSignal(() => {
-    const config = this.currentConfig();
-    return this.syncAtStart() ? config : undefined;
+    const config = this.config();
+    return this.syncAtStart() && !this.tagsCtrl.dirty ? config : undefined;
   });
   protected readonly lastTags = rxResource({
     params: this.requested,
@@ -94,18 +86,16 @@ export class TagEditorComponent implements OnChanges {
 
   @Output() tagsUpdate = new EventEmitter<string[]>();
 
-  constructor(
-    protected readonly tagService: TagService,
-    private views: ViewsService,
-  ) {
+  constructor(protected readonly tagService: TagService) {
     effect(() => {
       if (!this.lastTags.hasValue()) return;
       this.tag = this.stringsToTags(this.lastTags.value());
-      this.publishTags();
+      this.publishTags(false);
     });
   }
 
-  private publishTags(): void {
+  private publishTags(edited = true): void {
+    if (edited) this.tagsCtrl.markAsDirty();
     // A draft change supersedes a pending suggestion from the last entry.
     this.requested.set(undefined);
     this.tagsUpdate.emit(this.tagsToStrings(this.tag));
@@ -113,7 +103,7 @@ export class TagEditorComponent implements OnChanges {
 
   syncWithLastEntry(): void {
     if (this.lastTags.error()) this.lastTags.reload();
-    else this.requested.set(this.currentConfig());
+    else this.requested.set(this.config());
   }
 
   private sanitizeTag(value: string): string {
