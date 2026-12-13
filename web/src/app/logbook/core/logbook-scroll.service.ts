@@ -11,7 +11,6 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
   // Tall entries should retain their measured heights without skewing the estimate for unseen entries.
   protected override readonly preserveItemSizesOnJump = true;
   private searchAnchor: { id: string; offset: number } | null = null;
-  private navigation = 0;
   private resizeAlignmentQueued = false;
   private readonly entryResized = new Subject<void>();
   containerRef: ElementRef<HTMLElement> = null;
@@ -60,27 +59,20 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
     return rows;
   }
 
-  /** Keep the reader's row and pixel offset unless they were following the head. */
-  async prependEntry(entry: Basesnippets, hasRows: boolean): Promise<boolean> {
+  /** Load the rows around the reader again and put the row they read back where it was. */
+  async reloadInPlace(): Promise<void> {
     const viewport = this.containerRef?.nativeElement;
-    const navigation = this.navigation;
-    const buffered = !hasRows || this.isBOF;
-    const follow = buffered && !this.searchAnchor && (viewport?.scrollTop ?? 0) <= 1;
-    if (!follow && !this.searchAnchor && viewport) {
-      const first = this.datasource?.adapter.firstVisible;
-      const id = (first?.data as Basesnippets)?.id;
-      if (id && first.element) {
-        const offset =
-          first.element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-        this.searchAnchor = { id, offset: offset - viewport.clientTop };
-      }
+    const first = this.datasource?.adapter.firstVisible;
+    const id = (first?.data as Basesnippets)?.id;
+    let reading: typeof this.searchAnchor = null;
+    if (!this.searchAnchor && viewport && id && first.element) {
+      const offset =
+        first.element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      this.searchAnchor = reading = { id, offset: offset - viewport.clientTop };
     }
-    const anchor = this.searchAnchor;
-    if (buffered) await this.prependToBOF(entry);
-    // A concurrent page fetch may already include the new offset outside the buffer.
-    else await this.reload();
-    if (anchor && anchor === this.searchAnchor) await this.alignSearchAnchor();
-    return follow && navigation === this.navigation && !this.searchAnchor;
+    await this.reload();
+    if (this.searchAnchor) await this.alignSearchAnchor();
+    if (reading && this.searchAnchor === reading) this.searchAnchor = null;
   }
 
   async anchorSearchResult(id: string): Promise<void> {
@@ -89,7 +81,6 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
   }
 
   clearSearchAnchor(): void {
-    ++this.navigation;
     this.searchAnchor = null;
   }
 
