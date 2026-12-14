@@ -64,7 +64,7 @@ Choose a match mode and enter tags. Press Enter after each tag.
 Use **Add condition** to narrow the results. Entries must satisfy every condition.
 For example, choose **Exactly one of** `motor` and `detector`, then **None of** `test`
 to hide test entries and entries with both device tags. Empty conditions have no effect.
-Check the matching count and preview before choosing **Save**.
+Choose **Save** to apply the conditions.
 
 ![definition of virtual logbooks](img/virtual-logbook-enhanced.png)
 

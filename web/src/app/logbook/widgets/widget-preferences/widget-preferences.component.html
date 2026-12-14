@@ -55,7 +55,7 @@
             </div>
           </mat-tab>
 
-          <mat-tab #entriesTab label="Entries shown">
+          <mat-tab label="Entries shown">
             <div class="prefs__section">
               <mat-form-field appearance="outline">
                 <mat-label>Also show entries from</mat-label>
@@ -101,14 +101,7 @@
                 <mat-hint>Their entries are listed together with this logbook's.</mat-hint>
               </mat-form-field>
 
-              @if (entriesTab.isActive) {
-                <app-tag-filter-editor
-                  [(rules)]="rules"
-                  [targetId]="filterBasics.get('logbook').value?.id"
-                  [additional]="additionalLogbooks.slice()"
-                  [descending]="descendingOrder.value"
-                />
-              }
+              <app-tag-filter-editor [(rules)]="rules" />
             </div>
           </mat-tab>
 

@@ -1,22 +1,4 @@
-<div class="heading">
-  <h3>Tag filters</h3>
-  <div aria-live="polite">
-    @if (preview.error()) {
-      Preview unavailable.
-      <button mat-button type="button" (click)="preview.reload()">Retry</button>
-    } @else if (preview.isLoading()) {
-      Checking entries…
-    } @else if (preview.hasValue()) {
-      @let result = preview.value();
-      <div class="summary">
-        <mat-icon>visibility</mat-icon>{{ result.count }} matching
-        {{ result.count === 1 ? 'entry' : 'entries' }}
-      </div>
-    } @else {
-      Select a primary logbook to preview entries.
-    }
-  </div>
-</div>
+<h3>Tag filters</h3>
 <p>
   {{
     rules().length
@@ -75,18 +57,3 @@
   </div>
 }
 <button type="button" mat-button (click)="addRule()"><mat-icon>add</mat-icon>Add condition</button>
-@if (preview.hasValue() && preview.value().entries.length) {
-  <section aria-label="Matching entries">
-    First {{ preview.value().entries.length === 1 ? 'match' : 'matches' }}
-    @for (entry of preview.value().entries; track entry.id) {
-      <div class="entry">
-        <time
-          >{{ entry.createdAt | date: 'mediumDate' }} ·
-          {{ entry.createdAt | date: 'shortTime' }}</time
-        >
-        <span>{{ entry.dashboardName || entry.createdBy }}</span>
-        <span>{{ entry.tags?.join(' · ') || 'Untagged' }}</span>
-      </div>
-    }
-  </section>
-}

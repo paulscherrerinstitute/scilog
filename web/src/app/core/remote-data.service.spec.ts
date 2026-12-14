@@ -298,37 +298,6 @@ describe('Remote requests', () => {
     });
   });
 
-  it('previews three metadata rows with the same conditions as the count', async () => {
-    const widgets = TestBed.inject(WidgetPreferencesDataService);
-    const result = firstValueFrom(
-      widgets.previewEntries$({
-        ...config,
-        filter: {
-          targetId: 'A',
-          additionalLogbooks: ['B'],
-          tagConditions: [{ mode: 'all', tags: ['x', 'y'] }],
-        },
-      }),
-    );
-    const count = http.expectOne((req) => req.url === base + 'basesnippets/count');
-    const rows = http.expectOne((req) => req.url === base + 'basesnippets');
-    const filter = JSON.parse(rows.request.params.get('filter'));
-    expect(filter.where).toEqual(JSON.parse(count.request.params.get('where')));
-    expect(filter.where.and).toEqual(
-      expect.arrayContaining([
-        { tags: { inq: ['x'] } },
-        { tags: { inq: ['y'] } },
-        { parentId: { inq: ['A', 'B'] } },
-      ]),
-    );
-    expect(filter.limit).toBe(3);
-    expect(filter.include).toBeUndefined();
-    expect(filter.fields.textcontent).toBeUndefined();
-    rows.flush([{ id: 'match' }]);
-    count.flush({ count: 1 });
-    expect(await result).toEqual({ count: 1, entries: [{ id: 'match' }] });
-  });
-
   it('keeps task, widget and pinned-snippet filters distinct', async () => {
     const tasks = TestBed.inject(TaskDataService);
     const widgets = TestBed.inject(WidgetPreferencesDataService);
