@@ -1,0 +1,92 @@
+<div class="heading">
+  <h3>Tag filters</h3>
+  <div aria-live="polite">
+    @if (preview.error()) {
+      Preview unavailable.
+      <button mat-button type="button" (click)="preview.reload()">Retry</button>
+    } @else if (preview.isLoading()) {
+      Checking entries…
+    } @else if (preview.hasValue()) {
+      @let result = preview.value();
+      <div class="summary">
+        <mat-icon>visibility</mat-icon>{{ result.count }} matching
+        {{ result.count === 1 ? 'entry' : 'entries' }}
+      </div>
+    } @else {
+      Select a primary logbook to preview entries.
+    }
+  </div>
+</div>
+<p>
+  {{
+    rules().length
+      ? 'Show entries that match all conditions.'
+      : 'Show entries with or without tags.'
+  }}
+</p>
+@for (rule of rules(); track $index; let i = $index) {
+  @if (i) {
+    <div class="join">AND</div>
+  }
+  <div class="condition">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Match</mat-label>
+      <mat-select
+        [value]="rule.mode"
+        (selectionChange)="update(i, { mode: $event.value })"
+        [attr.aria-label]="'Match mode for condition ' + (i + 1)"
+      >
+        @for (option of modes; track option[0]) {
+          <mat-option [value]="option[0]">{{ option[1] }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="tags" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Tags</mat-label>
+      <mat-chip-grid #grid [attr.aria-label]="'Tags for condition ' + (i + 1)">
+        @for (tag of rule.tags; track tag) {
+          <mat-chip-row (removed)="removeTag(i, tag)"
+            >{{ tag }}
+            <button type="button" matChipRemove [attr.aria-label]="'Remove tag ' + tag">
+              <mat-icon>close</mat-icon>
+            </button>
+          </mat-chip-row>
+        }
+        <input
+          placeholder="Add a tag"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          [matChipInputFor]="grid"
+          [matChipInputSeparatorKeyCodes]="separators"
+          [matChipInputAddOnBlur]="true"
+          (matChipInputTokenEnd)="addTags(i, $event)"
+        />
+      </mat-chip-grid>
+    </mat-form-field>
+    <button
+      mat-icon-button
+      type="button"
+      [attr.aria-label]="'Remove condition ' + (i + 1)"
+      (click)="removeRule(i)"
+    >
+      <mat-icon>delete_outline</mat-icon>
+    </button>
+  </div>
+}
+<button type="button" mat-button (click)="addRule()"><mat-icon>add</mat-icon>Add condition</button>
+@if (preview.hasValue() && preview.value().entries.length) {
+  <section aria-label="Matching entries">
+    First {{ preview.value().entries.length === 1 ? 'match' : 'matches' }}
+    @for (entry of preview.value().entries; track entry.id) {
+      <div class="entry">
+        <time
+          >{{ entry.createdAt | date: 'mediumDate' }} ·
+          {{ entry.createdAt | date: 'shortTime' }}</time
+        >
+        <span>{{ entry.dashboardName || entry.createdBy }}</span>
+        <span>{{ entry.tags?.join(' · ') || 'Untagged' }}</span>
+      </div>
+    }
+  </section>
+}

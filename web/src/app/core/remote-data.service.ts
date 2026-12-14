@@ -14,7 +14,7 @@ import { UserPreferences, WidgetItemConfig } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { Views } from '@model/views';
 import { TagsStat } from '@model/tags';
-import { firstValueFrom, map, Observable, defer, share, takeUntil, timeout, filter } from 'rxjs';
+import { forkJoin, firstValueFrom, map, Observable, defer, share, takeUntil, timeout, filter } from 'rxjs';
 
 /** One viewport range with an independent search term. */
 export interface BufferQuery {
@@ -483,6 +483,22 @@ export class LogbookDataService extends BufferedDataService<Logbooks> {
   providedIn: 'root',
 })
 export class WidgetPreferencesDataService extends RemoteDataService {
+  /** Preview the first three rows without downloading entry bodies or replies. */
+  previewEntries$(
+    config: WidgetItemConfig,
+  ): Observable<{ count: number; entries: Basesnippets[] }> {
+    const { where, order, limit } = this._prepareFilters(config, 0, 3);
+    return forkJoin({
+      count: this.getCount$(config).pipe(map((result) => result.count)),
+      entries: this.getJson<Basesnippets[]>('basesnippets', {
+        where,
+        order,
+        limit,
+        fields: { id: true, createdAt: true, createdBy: true, dashboardName: true, tags: true },
+      }),
+    });
+  }
+
   /** List direct children for widget selection. */
   getSnippetsForLogbook$(id: string): Observable<Basesnippets[]> {
     return this.getJson<Basesnippets[]>('basesnippets', { where: { parentId: id } });

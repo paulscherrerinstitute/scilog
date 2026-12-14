@@ -31,6 +31,7 @@ describe('WidgetPreferencesComponent', () => {
   logbookSpy.availLogbooks = [{ id: '12345parentID', name: 'Test logbook' }];
 
   widgetPreferencesSpy = {
+    previewEntries$: vi.fn().mockReturnValue(of({ count: 2, entries: [] })),
     getSnippetsForLogbook$: vi.fn().mockName('WidgetPreferencesDataService.getSnippetsForLogbook'),
   };
   widgetPreferencesSpy.getSnippetsForLogbook$.mockReturnValue(of([]));
@@ -308,6 +309,30 @@ describe('WidgetPreferencesComponent', () => {
         .click();
       await fixture.whenStable();
     };
+
+    it('edits a legacy view without mutating it before Save', async () => {
+      fixture.destroy();
+      const { config } = TestBed.inject(MAT_DIALOG_DATA);
+      config.filter.tags = ['motor', 'detector'];
+      config.filter.excludeTags = ['test'];
+      fixture = TestBed.createComponent(WidgetPreferencesComponent);
+      component = fixture.componentInstance;
+      fixture.autoDetectChanges();
+      await fixture.whenStable();
+      await open('Entries shown');
+      expect(page().textContent).toContain('None of');
+      page().querySelector<HTMLButtonElement>('[aria-label="Remove tag motor"]').click();
+      await fixture.whenStable();
+      expect(config.filter.tags).toEqual(['motor', 'detector']);
+      await open('Display');
+      component.applyChanges();
+      expect(config.filter.tags).toBeUndefined();
+      expect(config.filter.excludeTags).toBeUndefined();
+      expect(config.filter.tagConditions).toEqual([
+        { mode: 'any', tags: ['detector'] },
+        { mode: 'none', tags: ['test'] },
+      ]);
+    });
 
     it('are sorted into tabs, under the title and the type', async () => {
       expect(tabs().map((tab) => tab.textContent.trim())).toEqual([

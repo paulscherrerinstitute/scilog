@@ -2,7 +2,6 @@ import { rxResource, takeUntilDestroyed, toObservable } from '@angular/core/rxjs
 import { Injector, computed, effect, DestroyRef, inject, signal } from '@angular/core';
 import { Component, OnInit, Inject, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import {
-  UntypedFormArray,
   UntypedFormBuilder,
   UntypedFormControl,
   Validators,
@@ -10,13 +9,7 @@ import {
   FormsModule,
   ReactiveFormsModule,
 } from '@angular/forms';
-import {
-  MatChipInputEvent,
-  MatChipGrid,
-  MatChipRow,
-  MatChipRemove,
-  MatChipInput,
-} from '@angular/material/chips';
+import { MatChipGrid, MatChipRow, MatChipRemove, MatChipInput } from '@angular/material/chips';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import {
   MatDialogRef,
@@ -25,8 +18,9 @@ import {
   MatDialogContent,
   MatDialogActions,
 } from '@angular/material/dialog';
-import { Tags } from '@model/metadata';
 import { combineLatest, merge, Observable } from 'rxjs';
+import { TagFilterEditorComponent } from './tag-filter-editor.component';
+import { tagConditions } from '@shared/tag-filter';
 import { Basesnippets } from '@model/basesnippets';
 import { map, startWith } from 'rxjs/operators';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -34,7 +28,7 @@ import { ownerGroupMemberValidator } from '@shared/settings/view-settings/view-v
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { Logbooks } from '@model/logbooks';
 import { WidgetPreferencesDataService } from '@shared/remote-data.service';
-import { WidgetItemConfig } from '@model/config';
+import { TagCondition, WidgetItemConfig } from '@model/config';
 import { AppConfigService } from 'src/app/app-config.service';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
@@ -43,10 +37,14 @@ import { MatSelect, MatOption } from '@angular/material/select';
 import { AsyncPipe } from '@angular/common';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatTooltip } from '@angular/material/tooltip';
-import { MatAutocompleteTrigger, MatAutocomplete } from '@angular/material/autocomplete';
+import {
+  MatAutocompleteSelectedEvent,
+  MatAutocompleteTrigger,
+  MatAutocomplete,
+} from '@angular/material/autocomplete';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
-import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
+import { MatTabContent, MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
 
 @Component({
   selector: 'app-widget-preferences',
@@ -54,6 +52,7 @@ import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
   styleUrls: ['./widget-preferences.component.scss'],
   host: { class: 'sl-sheet' },
   imports: [
+    TagFilterEditorComponent,
     MatDialogTitle,
     CdkScrollable,
     MatDialogContent,
@@ -77,6 +76,7 @@ import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
     MatChipInput,
     MatDialogActions,
     MatButton,
+    MatTabContent,
     MatTab,
     MatTabGroup,
     MatTabLabel,
@@ -85,7 +85,7 @@ import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
 })
 export class WidgetPreferencesComponent implements OnInit {
   data: WidgetItemConfig;
-  filters = new UntypedFormArray([]);
+
   options: UntypedFormGroup;
   filterBasics: UntypedFormGroup;
   hideMetadata = new UntypedFormControl(false);
@@ -94,8 +94,7 @@ export class WidgetPreferencesComponent implements OnInit {
   hideRequiredControl = new UntypedFormControl(false);
   descendingOrder = new UntypedFormControl(false);
   floatLabelControl = new UntypedFormControl('auto');
-  tag: Tags[] = [];
-  excludeTag: Tags[] = [];
+  readonly rules = signal<TagCondition[]>([]);
   additionalLogbooks: Logbooks[] = [];
   title = new UntypedFormControl('');
   widgetType = new UntypedFormControl('');
@@ -175,16 +174,8 @@ export class WidgetPreferencesComponent implements OnInit {
       );
     }
 
-    if (this.data.filter.tags?.length > 0) {
-      this.data.filter.tags.forEach((tag: string) => {
-        this.tag.push({ name: tag });
-      });
-    }
-    if (this.data.filter.excludeTags?.length > 0) {
-      this.data.filter.excludeTags.forEach((tag: string) => {
-        this.excludeTag.push({ name: tag });
-      });
-    }
+    const rules = tagConditions(this.data.filter);
+    this.rules.set(rules.length ? rules : [{ mode: 'any', tags: [] }]);
     if (typeof this.data.view.hideMetadata != 'undefined') {
       this.hideMetadata.setValue(this.data.view.hideMetadata);
     }
@@ -252,9 +243,10 @@ export class WidgetPreferencesComponent implements OnInit {
     const isBook = type === 'logbook' || (type !== 'snippetViewer' && books.has(targetId));
 
     const selected = new Set(this.additionalLogbooks.map((book) => book.id));
-    this.additionalLogbooks.push(
+    this.additionalLogbooks = [
+      ...this.additionalLogbooks,
       ...(additionalLogbooks ?? []).filter((id) => !selected.has(id)).map(resolve),
-    );
+    ];
     if (target.pristine && !target.value && isBook && targetId) target.setValue(resolve(targetId));
     this.books.set('ready');
     this.filteredLogbooks = this.filterBasics.get('logbook').valueChanges.pipe(
@@ -273,32 +265,6 @@ export class WidgetPreferencesComponent implements OnInit {
 
   selectedWidgetType($event) {
     this.widgetType.setValue($event.value);
-  }
-
-  addTag(event: MatChipInputEvent): void {
-    const input = event.input;
-    const value = event.value;
-
-    if ((value ?? '').trim()) {
-      this.tag.push({ name: value.trim() });
-    }
-
-    if (input) {
-      input.value = '';
-    }
-  }
-
-  addExcludeTag(event: MatChipInputEvent): void {
-    const input = event.input;
-    const value = event.value;
-
-    if ((value ?? '').trim()) {
-      this.excludeTag.push({ name: value.trim() });
-    }
-
-    if (input) {
-      input.value = '';
-    }
   }
 
   _getAvailAdditionalLogbooks() {
@@ -321,48 +287,13 @@ export class WidgetPreferencesComponent implements OnInit {
     return availLogbooks;
   }
 
-  addLogbook($event: any): void {
-    this.additionalLogbooks.push($event.option.value);
+  addLogbook(event: MatAutocompleteSelectedEvent): void {
+    this.additionalLogbooks = [...this.additionalLogbooks, event.option.value];
     this.logbookInput.nativeElement.value = '';
   }
 
-  addNewFormGroupAfterEmpty() {
-    if (this.filters.at(this.filters.length - 1).value.name != '' && this.filters.length < 20) {
-      this.addFormGroup();
-    }
-  }
-
-  addFormGroup() {
-    const group = new UntypedFormGroup({
-      name: new UntypedFormControl(''),
-      operator: new UntypedFormControl(''),
-      value: new UntypedFormControl(''),
-    });
-    this.filters.push(group);
-  }
-
-  removeTag(tag: Tags): void {
-    const index = this.tag.indexOf(tag);
-
-    if (index >= 0) {
-      this.tag.splice(index, 1);
-    }
-  }
-
-  removeExcludeTag(tag: Tags): void {
-    const index = this.excludeTag.indexOf(tag);
-
-    if (index >= 0) {
-      this.excludeTag.splice(index, 1);
-    }
-  }
-
   removeLogbook(logbook: Logbooks): void {
-    const index = this.additionalLogbooks.indexOf(logbook);
-
-    if (index >= 0) {
-      this.additionalLogbooks.splice(index, 1);
-    }
+    this.additionalLogbooks = this.additionalLogbooks.filter((book) => book !== logbook);
   }
   close() {
     this.dialogRef.close();
@@ -451,6 +382,9 @@ export class WidgetPreferencesComponent implements OnInit {
         this.data.filter.additionalLogbooks = this.additionalLogbooks
           .map((log) => log.id)
           .filter((id) => id !== this.data.filter.targetId);
+        this.data.filter.tagConditions = tagConditions({ tagConditions: this.rules() });
+        delete this.data.filter.tags;
+        delete this.data.filter.excludeTags;
         break;
       }
       case 'snippetViewer':
@@ -459,8 +393,6 @@ export class WidgetPreferencesComponent implements OnInit {
       default:
         break;
     }
-    this.data.filter.tags = this.tag.map((tag) => tag.name);
-    this.data.filter.excludeTags = this.excludeTag.map((tag) => tag.name);
     this.data.view.hideMetadata = this.hideMetadata.value;
     this.data.view.showSnippetHeader = this.showSnippetHeader.value;
     this.data.general.readonly = this.readOnlyLogbook.value;

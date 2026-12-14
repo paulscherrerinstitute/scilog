@@ -381,7 +381,7 @@ test('desktop documentation screenshots', async ({ page, browser }) => {
   await includedTags.press('Enter');
   const selectedTag = page
     .getByRole('dialog')
-    .getByRole('grid', { name: 'Tags an entry needs', exact: true })
+    .getByRole('grid', { name: 'Tags for condition 1', exact: true })
     .getByRole('gridcell', { name: 'alignment', exact: true });
   await expect(selectedTag).toHaveCount(1);
   await expect(selectedTag).toBeVisible();

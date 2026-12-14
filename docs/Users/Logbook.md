@@ -51,7 +51,20 @@ Use the text entry field at the top center to start a search. The search syntax 
 The search happens only within the current logbook. With the *:global* flag, the search is extended to all logbooks for which one has read access.
 
 ## Defining Virtual Logbooks (inject data)
-Usually, you see only data connected to a single logbook. However, you can *inject* information from *other* logbooks to your current logbook via the logbook configuration button. In particular, you can select a set from your other logbooks under the item *Filter Settings* from a drop-down list. Then all information *snippets* from the other logbooks will be added to your current logbook in proper chronological order. In addition, you can define a set of tags. Then only those snippets that have all the corresponding tags set are added to your logbook.
+Open **Widget preferences → Entries shown** to include entries from additional logbooks.
+Tag filters apply to the primary logbook and all additional logbooks.
+
+Choose a match mode and enter tags. Press Enter after each tag.
+
+- **Any of** matches at least one selected tag.
+- **All of** requires every selected tag.
+- **Exactly one of** requires one selected tag. Other, unselected tags are allowed.
+- **None of** hides entries with any selected tag.
+
+Use **Add condition** to narrow the results. Entries must satisfy every condition.
+For example, choose **Exactly one of** `motor` and `detector`, then **None of** `test`
+to hide test entries and entries with both device tags. Empty conditions have no effect.
+Check the matching count and preview before choosing **Save**.
 
 ![definition of virtual logbooks](img/virtual-logbook-enhanced.png)
 
