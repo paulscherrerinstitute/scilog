@@ -153,6 +153,8 @@ test('resizing and switching tabs keeps focus out of the editor', async ({ page,
   await editors.last().fill('Second draft');
 
   const divider = page.locator('.dv-dockview .dv-sash.dv-enabled:visible').first();
+  // Wait for the menu backdrop to release pointer events before using raw mouse coordinates.
+  await divider.hover();
   const rect = await divider.boundingBox();
   const x = rect.x + rect.width / 2;
   const y = rect.y + rect.height / 2;
@@ -324,4 +326,79 @@ test('first save keeps the personal view selected and remembers collapsed Tasks'
   await expect(page.getByRole('menuitemradio')).toHaveAttribute('aria-checked', 'true');
   await reloadTimeline(page);
   await expect(tasks).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Tasks and widget order survive grouping, reordering and closing tabs', async ({
+  page,
+  book,
+}) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const tasks = page.getByRole('button', { name: /^Tasks/ });
+  const input = page.getByPlaceholder('Add task');
+  const title = 'Align detector';
+  const done = page.locator('app-task').filter({ hasText: title }).getByRole('checkbox');
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  const tabs = page.getByRole('tab');
+  const groups = page.locator('.dv-groupview:not(.dv-groupview-edge)');
+  const dragBefore = async (source: string, target: string) => {
+    await tab(source).hover();
+    // The left half of a tab inserts before it.
+    await tab(source)
+      .locator('.dash__grip')
+      .dragTo(tab(target), { targetPosition: { x: 10, y: 16 } });
+  };
+  await test.step('Complete a task and collapse the panel with a second draft', async () => {
+    await input.fill(title);
+    await input.press('Enter');
+    await done.check();
+    await input.fill('Pending task');
+    await page.getByRole('button', { name: 'Collapse Tasks' }).click();
+    await expect(tasks).toHaveAttribute('aria-expanded', 'false');
+    await expect(input).toBeHidden();
+  });
+
+  await test.step('Add two widgets and group them with the original logbook', async () => {
+    for (const name of ['Logbook 2', 'Logbook 3']) {
+      await page.getByRole('button', { name: 'Add widget' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Tasks' })).toHaveCount(0);
+      await page.getByRole('menuitem', { name: 'Logbook' }).click();
+      await expect(tab(name)).toBeVisible();
+    }
+    await expect(groups).toHaveCount(3);
+    await dragBefore('Logbook 2', 'Logbook view');
+    await expect(groups).toHaveCount(2);
+    await dragBefore('Logbook 3', 'Logbook 2');
+    await expect(groups).toHaveCount(1);
+    await expect(tabs).toHaveText(['Logbook 3', 'Logbook 2', 'Logbook view']);
+  });
+
+  await test.step('Reorder tabs within the group and recover the task draft', async () => {
+    await dragBefore('Logbook 2', 'Logbook 3');
+    await expect(tabs).toHaveText(['Logbook 2', 'Logbook 3', 'Logbook view']);
+    await tasks.click();
+    await expect(input).toHaveValue('Pending task');
+    await expect(done).toBeChecked();
+    await input.clear();
+  });
+
+  await test.step('Close the middle tab and verify the remaining order after reload', async () => {
+    await tab('Logbook 3').click();
+    await groups.getByRole('button', { name: 'Remove widget' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Remove Logbook 3?');
+    const write = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        response.url().endsWith('/views/' + book.viewId) &&
+        response.request().postDataJSON().configuration.widgetConfig.length === 3,
+    );
+    await dialog.getByRole('button', { name: 'Remove widget' }).click();
+    await expect(tabs).toHaveText(['Logbook 2', 'Logbook view']);
+    expect((await write).ok()).toBeTruthy();
+    await reloadTimeline(page);
+    await expect(tabs).toHaveText(['Logbook 2', 'Logbook view']);
+    await expect(groups).toHaveCount(1);
+    await expect(tasks).toHaveAttribute('aria-expanded', 'true');
+    await expect(done).toBeChecked();
+  });
 });
