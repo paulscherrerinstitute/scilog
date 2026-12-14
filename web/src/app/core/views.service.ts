@@ -11,7 +11,7 @@ import {
 import { AuthSessionService } from './auth-services/auth-session.service';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, forkJoin, map, of } from 'rxjs';
-import { WidgetConfig, WidgetItemConfig } from '@model/config';
+import { WidgetConfig, WidgetItemConfig, WidgetType } from '@model/config';
 import { Logbooks } from '@model/logbooks';
 import { reservedViewName, Views, viewConfig } from '@model/views';
 import { SnackbarService } from './snackbar.service';
@@ -68,7 +68,14 @@ export class ViewsService {
             () => session === this.session,
           );
           const views = [...local, ...shared];
-          if (!views.length) views.push(layout.template(this.defaultConfig));
+          if (!views.length) {
+            views.push(
+              layout.template([
+                this.newWidget('tasks', 'Tasks'),
+                this.newWidget('logbook', 'Logbook view'),
+              ]),
+            );
+          }
           return { views, layout };
         }),
       ),
@@ -144,36 +151,17 @@ export class ViewsService {
     });
   }
 
-  readonly defaultConfig: WidgetConfig[] = [
-    {
-      config: {
-        general: {
-          type: 'tasks',
-          title: 'Tasks',
-        },
-        filter: {},
-        view: {},
-      },
-    },
-    {
-      config: {
-        general: {
-          type: 'logbook',
-          title: 'Logbook view',
-        },
-        filter: {
-          targetId: null,
-          additionalLogbooks: [],
-          tags: [],
-        },
-        view: {
-          order: ['defaultOrder ASC'],
-          hideMetadata: false,
-          showSnippetHeader: false,
-        },
-      },
-    },
-  ];
+  /** Each widget owns its filters, including when opened from a shared view. */
+  newWidget(type: WidgetType, title: string): WidgetConfig {
+    const config: WidgetItemConfig = { general: { type, title }, filter: {}, view: {} };
+    if (type === 'tasks' || type === 'logbook') config.filter.targetId = this.visit().id;
+    if (type === 'logbook') {
+      config.filter.additionalLogbooks = [];
+      config.filter.tags = [];
+      config.view = { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false };
+    }
+    return { id: uuid(), config };
+  }
 
   /** Switch visits immediately and retain any unsaved personal layout. */
   setLogbook(book: Logbooks | null): void {

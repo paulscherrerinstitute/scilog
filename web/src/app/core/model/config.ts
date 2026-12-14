@@ -1,3 +1,5 @@
+export type WidgetType = 'logbook' | 'tasks' | 'snippetViewer' | 'scicatViewer';
+
 export interface WidgetConfig {
   id?: string;
   config: WidgetItemConfig;

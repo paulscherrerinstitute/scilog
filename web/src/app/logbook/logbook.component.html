@@ -28,10 +28,9 @@
     <span class="rail__rule" aria-hidden="true"></span>
     @for (section of sections; track section.type) {
       @if (mobile() || section.type !== 'logbook') {
-        @if (widgetIndices().get(section.type); as indices) {
+        @if (widgetsByType()[section.type]; as widgets) {
           <app-navigation-button
-            [widgetConfigs]="widgetConfigs()"
-            [container]="indices"
+            [widgets]="widgets"
             [section]="section"
             [badgeNumber]="section.type === 'tasks' ? numTasks() : null"
             (selected)="openDashboardItem($event)"
@@ -57,7 +56,7 @@
         <button mat-menu-item (click)="dashboard.addWidget.next('snippetViewer')">
           <mat-icon>pageview</mat-icon>Single entry
         </button>
-        @if (!widgetIndices().has('tasks')) {
+        @if (!widgetsByType().tasks) {
           <button mat-menu-item (click)="dashboard.addWidget.next('tasks')">
             <mat-icon>checklist</mat-icon>Tasks
           </button>

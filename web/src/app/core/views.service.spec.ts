@@ -181,6 +181,17 @@ describe('ViewsService', () => {
     expect(service.view().configuration.widgetConfig).toEqual(widgets(4));
   });
 
+  it('creates independent logbook widgets targeting the current book in a shared view', async () => {
+    api.getViews$.mockImplementation((id: string) => of(id === 'beam' ? [shared] : []));
+    await open(book('A'));
+    expect(service.view().parentId).toBe('beam');
+    const first = service.newWidget('logbook', 'One');
+    const second = service.newWidget('logbook', 'Two');
+    first.config.filter.tags.push('only-one');
+    expect(second.id).not.toBe(first.id);
+    expect(second.config.filter).toEqual({ targetId: 'A', additionalLogbooks: [], tags: [] });
+  });
+
   it('creates a personal view only once and uses its ID for the next snapshot', async () => {
     api.getViews$.mockReturnValue(of([]));
     const created = deferred<Views>();

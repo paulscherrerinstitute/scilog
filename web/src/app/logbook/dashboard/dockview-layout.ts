@@ -9,11 +9,14 @@ import {
 } from 'dockview';
 import { WidgetConfig } from '@model/config';
 
+function panelTitle({ config: { general } }: WidgetConfig) {
+  return general.title || (general.type === 'tasks' ? 'Tasks' : 'New widget');
+}
+
 /** Desktop layout only. Angular owns the widget nodes and their lifetimes. */
 export class DockviewLayout {
   private readonly api: DockviewApi;
   private readonly listeners = new AbortController();
-  private dragFromHandle = false;
 
   constructor(
     host: HTMLElement,
@@ -39,8 +42,8 @@ export class DockviewLayout {
         // Only the grip needs Dockview's deferred activation for native dragging.
         const activate = (event: MouseEvent) => {
           if (event.button !== 0 || event.target === grip) return;
-          const panel = this.api.getPanel(id);
-          if (panel && !panel.api.isActive) panel.api.setActive();
+          const panel = this.panel(id);
+          if (panel && !panel.isActive) panel.setActive();
         };
         tab.element.addEventListener('pointerdown', activate);
         // WebKit can deliver the first click after a native drag without pointerdown.
@@ -53,10 +56,11 @@ export class DockviewLayout {
       createComponent: ({ id }) => ({ element: widget(id), init() {} }),
       createWatermarkComponent: () => ({ element: document.createElement('div'), init: () => {} }),
     });
+    let dragFromHandle = false;
     // Dockview also makes the empty strip draggable as a whole group.
     this.api.onWillDragGroup(({ nativeEvent }) => nativeEvent.preventDefault());
     this.api.onWillDragPanel(({ nativeEvent }) => {
-      if (!this.dragFromHandle) nativeEvent.preventDefault();
+      if (!dragFromHandle) nativeEvent.preventDefault();
     });
 
     this.api.onDidActivePanelChange(refresh);
@@ -70,7 +74,7 @@ export class DockviewLayout {
       'pointerdown',
       (event) => {
         const target = event.target as Element;
-        this.dragFromHandle = !!target.closest('.dash__grip');
+        dragFromHandle = !!target.closest('.dash__grip');
         const divider = target.closest<HTMLElement>('.dv-sash');
         if (divider) {
           const { left, top } = divider.style;
@@ -148,34 +152,30 @@ export class DockviewLayout {
       id: item.id,
       component: 'widget',
       renderer: tasks ? 'onlyWhenVisible' : 'always',
-      title: item.config.general.title || (tasks ? 'Tasks' : 'New widget'),
+      title: panelTitle(item),
       position: tasks ? { referenceGroup: 'tasks', direction: 'within' } : { direction: 'right' },
     });
   }
 
   setTitle(item: WidgetConfig) {
     const panel = this.api.getPanel(item.id);
-    const title =
-      item.config.general.title || (item.config.general.type === 'tasks' ? 'Tasks' : 'New widget');
+    const title = panelTitle(item);
     if (panel && panel.title !== title) panel.api.setTitle(title);
   }
 
-  remove(id: string) {
-    const panel = this.api.getPanel(id);
-    if (panel) this.api.removePanel(panel);
+  panel(id: string) {
+    return this.api.getPanel(id)?.api;
   }
 
-  get tasksOpen() {
-    return !!this.api.getEdgeGroup('left') && this.api.isEdgeGroupVisible('left');
+  get visibleTasksId() {
+    return this.api.isEdgeGroupVisible('left')
+      ? (this.api.getGroup('tasks')?.activePanel?.id ?? null)
+      : null;
   }
 
   setTasksVisible(visible: boolean) {
     this.api.setEdgeGroupVisible('left', visible);
     if (visible) this.api.getGroup('tasks')?.activePanel?.api.setActive();
-  }
-
-  show(id: string) {
-    this.api.getPanel(id)?.api.setActive();
   }
 
   snapshot() {

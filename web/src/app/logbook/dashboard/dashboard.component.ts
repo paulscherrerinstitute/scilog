@@ -1,4 +1,3 @@
-import { v4 as uuid } from 'uuid';
 import { ScrollToElementService } from '../core/scroll-to-element.service';
 import {
   Injector,
@@ -22,13 +21,12 @@ import type { DockviewGroupPanel, SerializedDockview } from 'dockview';
 import { firstValueFrom } from 'rxjs';
 import { DockviewLayout } from './dockview-layout';
 import { ViewsService } from '@shared/views.service';
-import { WidgetConfig } from '@model/config';
+import { WidgetConfig, WidgetType } from '@model/config';
 
 import { MatDialog } from '@angular/material/dialog';
 import { confirmWith } from '@shared/confirm/confirm-dialog.component';
-import { LogbookInfoService } from '@shared/logbook-info.service';
 import { WidgetPreferencesComponent } from '../widgets/widget-preferences/widget-preferences.component';
-import { DashboardState, WidgetType } from '@shared/dashboard-state';
+import { DashboardState } from '@shared/dashboard-state';
 import { ComponentCanDeactivate } from '../core/navigation-guard-service';
 import { DashboardItemComponent } from './dashboard-item/dashboard-item.component';
 
@@ -58,7 +56,6 @@ export class DashboardComponent implements ComponentCanDeactivate {
     private injector: Injector,
     private scroll: ScrollToElementService,
     private dialog: MatDialog,
-    private logbookInfo: LogbookInfoService,
     private changeDetector: ChangeDetectorRef,
     protected dashboard: DashboardState,
     private container: ViewContainerRef,
@@ -66,16 +63,7 @@ export class DashboardComponent implements ComponentCanDeactivate {
     this.dashboard.addWidget.pipe(takeUntilDestroyed()).subscribe((type) => this.addWidget(type));
 
     this.dashboard.toggleTasks.pipe(takeUntilDestroyed()).subscribe(() => {
-      if (this.layout) this.setTasksVisible(!this.layout.tasksOpen);
-    });
-
-    // Only leaving the view destroys its editors. A breakpoint change just moves their nodes.
-    effect((onCleanup) => {
-      if (!this.views.selection()) return;
-      onCleanup(() => {
-        for (const view of this.mounted.values()) view.destroy();
-        this.mounted.clear();
-      });
+      this.setTasksVisible(!this.dashboard.activeId());
     });
 
     effect((onCleanup) => {
@@ -85,10 +73,14 @@ export class DashboardComponent implements ComponentCanDeactivate {
       this.dashboard.mounted.set(true);
       untracked(() => this.mount(mobile));
       onCleanup(() => {
-        // Keep tab selection local to this visit. Resizing should not save a personal view.
-        if (this.views.selection() !== selection) this.suspendedLayout = undefined;
-        else if (this.layout && this.dashboard.mobile())
+        // Keep editors and tab selection across breakpoints, never across views.
+        if (this.views.selection() !== selection) {
+          for (const view of this.mounted.values()) view.destroy();
+          this.mounted.clear();
+          this.suspendedLayout = undefined;
+        } else if (this.layout && this.dashboard.mobile()) {
           this.suspendedLayout = this.layout.snapshot();
+        }
         this.layout?.dispose();
         this.layout = undefined;
         this.dashboard.activeId.set(null);
@@ -121,15 +113,12 @@ export class DashboardComponent implements ComponentCanDeactivate {
   }
 
   private mount(mobile: boolean) {
-    const widgets = this.widgets();
+    const panels = this.widgets().filter((w) => w.config.general.type !== 'graph');
     if (mobile) {
-      const first =
-        widgets.find((w) => w.config.general.type === 'logbook') ??
-        widgets.find((w) => w.config.general.type !== 'graph');
+      const first = panels.find((w) => w.config.general.type === 'logbook') ?? panels[0];
       if (first) this.show(first);
       return;
     }
-    const panels = widgets.filter((w) => w.config.general.type !== 'graph');
     for (const item of panels) this.render(item);
     const layout = new DockviewLayout(
       this.dock.nativeElement,
@@ -146,7 +135,7 @@ export class DashboardComponent implements ComponentCanDeactivate {
     this.layout = layout;
     layout.restore(panels, this.suspendedLayout ?? this.views.view().configuration.dockviewLayout);
     this.suspendedLayout = undefined;
-    this.syncTasks();
+    this.dashboard.activeId.set(this.layout.visibleTasksId);
   }
 
   private render(item: WidgetConfig): HTMLElement {
@@ -163,14 +152,6 @@ export class DashboardComponent implements ComponentCanDeactivate {
     return this.items().find((item) => item.widgetId() === group.activePanel?.id)?.actions;
   }
 
-  private syncTasks() {
-    this.dashboard.activeId.set(
-      this.layout.tasksOpen
-        ? this.widgets().find((w) => w.config.general.type === 'tasks')?.id
-        : null,
-    );
-  }
-
   private show(item: WidgetConfig) {
     if (this.dashboard.mobile()) {
       this.phone.nativeElement.append(this.render(item));
@@ -178,13 +159,13 @@ export class DashboardComponent implements ComponentCanDeactivate {
       return;
     }
     if (item.config.general.type === 'tasks') this.setTasksVisible(true);
-    else this.layout.show(item.id);
+    else this.layout.panel(item.id)?.setActive();
   }
 
   protected setTasksVisible(visible: boolean) {
-    if (!this.layout || this.layout.tasksOpen === visible) return;
+    if (!this.layout || !!this.dashboard.activeId() === visible) return;
     this.layout.setTasksVisible(visible);
-    this.syncTasks();
+    this.dashboard.activeId.set(this.layout.visibleTasksId);
     this.views.updateLayout(this.layout.snapshot());
   }
 
@@ -198,7 +179,7 @@ export class DashboardComponent implements ComponentCanDeactivate {
     });
 
     if (!confirmed || !this.layout || !this.widgets().includes(item)) return;
-    this.layout.remove(item.id);
+    this.layout.panel(item.id)?.close();
     this.mounted.get(item.id)?.destroy();
     this.mounted.delete(item.id);
     this.views.updateAllWidgets(
@@ -210,7 +191,6 @@ export class DashboardComponent implements ComponentCanDeactivate {
   private async addWidget(type: WidgetType) {
     const view = this.views.selection();
     if (!this.layout || !view) return;
-    if (type === 'tasks' && this.widgets().some((w) => w.config.general.type === 'tasks')) return;
     const titles = {
       logbook: 'Logbook',
       tasks: 'Tasks',
@@ -218,23 +198,14 @@ export class DashboardComponent implements ComponentCanDeactivate {
       scicatViewer: 'SciCat datasets',
     };
     const existing = this.widgets().filter((item) => item.config.general.type === type);
+    if (type === 'tasks' && existing.length) return;
     let suffix = existing.length + 1;
     let title = existing.length ? titles[type] + ' ' + suffix : titles[type];
     while (existing.some((item) => item.config.general.title === title)) {
       title = titles[type] + ' ' + ++suffix;
     }
-    const item: WidgetConfig = {
-      id: uuid(),
-      config: { general: { type, title }, filter: {}, view: {} },
-    };
-    if (type === 'logbook' || type === 'tasks') {
-      const defaults = this.views.defaultConfig.find(
-        (widget) => widget.config.general.type === type,
-      );
-      item.config = structuredClone(defaults.config);
-      item.config.general.title = title;
-      item.config.filter.targetId = this.logbookInfo.logbookInfo.id;
-    } else if (type === 'snippetViewer') {
+    const item = this.views.newWidget(type, title);
+    if (type === 'snippetViewer') {
       const dialog = this.dialog.open(WidgetPreferencesComponent, {
         autoFocus: false,
         data: { config: item.config, addingEntry: true },
@@ -247,7 +218,7 @@ export class DashboardComponent implements ComponentCanDeactivate {
     this.render(item);
     this.layout.add(item);
     this.views.updateAllWidgets([...this.widgets(), item], this.layout.snapshot());
-    this.syncTasks();
+    this.dashboard.activeId.set(this.layout.visibleTasksId);
   }
 
   @HostListener('window:beforeunload')

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, Input, output, inject } from '@angular/core';
 import { DashboardState } from '@shared/dashboard-state';
 
@@ -9,27 +10,19 @@ import { MatIcon } from '@angular/material/icon';
   selector: 'app-navigation-button',
   templateUrl: './navigation-button.component.html',
   styleUrls: ['./navigation-button.component.scss'],
-  imports: [MatMenuTrigger, MatIcon, MatMenu, MatMenuItem],
+  imports: [NgTemplateOutlet, MatMenuTrigger, MatIcon, MatMenu, MatMenuItem],
 })
 export class NavigationButtonComponent {
-  @Input()
-  widgetConfigs: WidgetConfig[];
-
-  @Input()
-  container: number[];
+  @Input({ required: true }) widgets: WidgetConfig[];
 
   @Input()
   badgeNumber: number;
 
   @Input({ required: true }) section: { type: string; icon: string; label: string };
-  readonly selected = output<number>();
+  readonly selected = output<WidgetConfig>();
   protected readonly dashboard = inject(DashboardState);
 
-  get activeIndex() {
-    return this.widgetConfigs?.findIndex((widget) => widget.id === this.dashboard.activeId());
-  }
-
   get isActive(): boolean {
-    return !!this.container?.includes(this.activeIndex);
+    return this.widgets.some((widget) => widget.id === this.dashboard.activeId());
   }
 }

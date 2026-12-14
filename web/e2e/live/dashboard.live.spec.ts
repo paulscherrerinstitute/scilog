@@ -237,7 +237,7 @@ test('grouped widgets and the collapsed task panel survive reload', async ({ pag
   await expect(draft.editable).toContainText('Keep this draft when moving');
   await expect(groups).toHaveCount(1);
   expect((await (await saved).response())?.ok()).toBeTruthy();
-  await page.reload();
+  await reloadTimeline(page);
   await expect(newTab).toBeVisible();
   await expect(groups).toHaveCount(1);
   await expect(tasks).toHaveAttribute('aria-expanded', 'false');
@@ -311,7 +311,7 @@ test('renaming a tab updates its title and keeps its draft', async ({ page, book
     expect((await saved).ok()).toBeTruthy();
     await expect(editor.editable).toContainText('Unsent entry');
   }
-  await page.reload();
+  await reloadTimeline(page);
   await expect(page.getByRole('tab', { name: 'Night shift' })).toBeVisible();
 });
 

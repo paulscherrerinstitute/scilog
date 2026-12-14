@@ -1,3 +1,5 @@
+import groupBy from 'lodash/groupBy';
+import { WidgetConfig } from '@model/config';
 import { MatDialog } from '@angular/material/dialog';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { AppConfigService } from '../app-config.service';
@@ -52,7 +54,6 @@ export class LogbookComponent implements OnInit, OnDestroy {
   readonly numTasks = this.tasks.numTasks;
   readonly mobile = this.dashboard.mobile;
   readonly sidenavOpened = linkedSignal(() => !this.mobile());
-  readonly widgetConfigs = this.views.widgetConfigs;
   readonly sections = [
     { type: 'logbook', icon: 'menu_book', label: 'Logbook' },
     { type: 'tasks', icon: 'checklist', label: 'Tasks' },
@@ -60,16 +61,9 @@ export class LogbookComponent implements OnInit, OnDestroy {
     { type: 'snippetViewer', icon: 'pageview', label: 'Viewer' },
     { type: 'scicatViewer', icon: 'dataset', label: 'SciCat' },
   ];
-  readonly widgetIndices = computed(() => {
-    const indices = new Map<string, number[]>();
-    this.widgetConfigs().forEach((widget, index) => {
-      const type = widget.config.general.type;
-      const entries = indices.get(type) ?? [];
-      entries.push(index);
-      indices.set(type, entries);
-    });
-    return indices;
-  });
+  readonly widgetsByType = computed(() =>
+    groupBy(this.views.widgetConfigs(), (widget) => widget.config.general.type),
+  );
   subscriptions: Subscription[] = [];
 
   constructor(
@@ -129,10 +123,8 @@ export class LogbookComponent implements OnInit, OnDestroy {
       document.querySelector<HTMLElement>('.bar__menu')?.focus();
   }
 
-  async openDashboardItem(index: number) {
-    const widget = this.widgetConfigs()[index];
-    const id = widget?.id;
-    if (!id) return;
+  async openDashboardItem(widget: WidgetConfig) {
+    const { id } = widget;
     this.closeMenu();
     if (this.dashboard.available() && widget.config.general.type === 'tasks') {
       this.dashboard.toggleTasks.next();

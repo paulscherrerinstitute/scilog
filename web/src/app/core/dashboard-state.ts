@@ -1,9 +1,9 @@
+import { WidgetType } from '@model/config';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { fromEvent, map, Subject } from 'rxjs';
 import { Injectable, signal, computed } from '@angular/core';
 
 const isPhone = () => window.innerWidth < 960;
-export type WidgetType = 'logbook' | 'tasks' | 'snippetViewer' | 'scicatViewer';
 
 @Injectable()
 export class DashboardState {
