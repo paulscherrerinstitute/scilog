@@ -178,7 +178,7 @@ describe('SearchWindowComponent', () => {
     component.configsArray = [{ config }];
     const prepared = component['_prepareConfig']();
     expect(prepared.filter).toEqual({ targetId: 'id', tags: ['a', 'b'], excludeTags: ['c', 'd'] });
-    expect(component.searchStringFromConfig).toBe('-#c -#d #a #b');
+    expect(component.searchStringFromConfig).toBe('#a OR #b AND -#c -#d');
     const reset = vi.spyOn(component['searchScrollService'], 'reset').mockReturnValue(undefined);
     component.searchString = ' #analysis ';
     component.submitSearch();

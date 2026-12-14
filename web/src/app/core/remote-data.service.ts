@@ -1,5 +1,6 @@
 import { EditMarker } from '@model/edits';
 import { HttpClient, HttpHeaders, HttpParams, HttpEventType } from '@angular/common/http';
+import { tagClauses } from './tag-filter';
 import { AuthSessionService } from './auth-services/auth-session.service';
 import { inject, Injectable } from '@angular/core';
 import { Basesnippets } from '@model/basesnippets';
@@ -154,7 +155,7 @@ export class RemoteDataService {
       where: {
         and: [
           ...this.staticFilters(),
-          ...this.tagsFilter(config.filter),
+          ...tagClauses(config.filter),
           ...this.parentFilter(config.filter),
         ],
       },
@@ -166,17 +167,6 @@ export class RemoteDataService {
     return [{ snippetType: { inq: ['paragraph', 'image'] } }, { deleted: false }];
   }
 
-  protected tagsFilter(configFilter: { tags?: string[]; excludeTags?: string[] }) {
-    const tagFilter = [];
-    if (configFilter?.tags?.length > 0) {
-      tagFilter.push({ tags: { inq: configFilter.tags } });
-    }
-    if (configFilter?.excludeTags?.length > 0) {
-      tagFilter.push({ tags: { nin: configFilter.excludeTags } });
-    }
-    return tagFilter;
-  }
-
   private parentFilter(configFilter: { targetId?: string; additionalLogbooks?: string[] }) {
     const parentIds = [configFilter?.targetId, ...(configFilter?.additionalLogbooks ?? [])].filter(
       (parentId) => parentId,
@@ -185,7 +175,7 @@ export class RemoteDataService {
     return [{ parentId: { inq: parentIds } }];
   }
 
-  protected addIncludeScope(configFilter?: { tags?: string[]; excludeTags?: string[] }): object {
+  protected addIncludeScope(configFilter?: WidgetItemConfig['filter']): object {
     return {
       scope: {
         include: [
@@ -236,9 +226,9 @@ export class QuoteSaveError extends Error {
 @Injectable({ providedIn: 'root' })
 export class LogbookItemDataService extends BufferedDataService {
   private readonly session = inject(AuthSessionService);
-  protected addIncludeScope(configFilter: { tags?: string[]; excludeTags?: string[] }): object {
+  protected addIncludeScope(configFilter: WidgetItemConfig['filter']): object {
     const { scope } = super.addIncludeScope() as { scope: object };
-    const tags = this.tagsFilter(configFilter);
+    const tags = tagClauses(configFilter);
     // The API flags replies as deleted before moving them to history.
     const where = {
       deleted: { neq: true },

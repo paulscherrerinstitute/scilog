@@ -1,3 +1,4 @@
+import { matchesTags, tagClauses } from '@shared/tag-filter';
 import { inject, Injectable, OnDestroy, signal } from '@angular/core';
 import {
   auditTime,
@@ -326,8 +327,7 @@ export class LogbookFeed implements OnDestroy {
   }
 
   private hasTagFilter(): boolean {
-    const { tags, excludeTags } = this.config.filter;
-    return !!(tags?.length || excludeTags?.length);
+    return tagClauses(this.config.filter).length > 0;
   }
 
   private async lock(rows: Basesnippets[], lock: Edits): Promise<void> {
@@ -410,13 +410,6 @@ function sameBuffer(rows: Basesnippets[], fresh: Basesnippets[]): boolean {
 }
 
 type FeedFilter = WidgetItemConfig['filter'];
-
-function matchesTags({ tags, excludeTags }: FeedFilter, values: string[] = []): boolean {
-  return (
-    (!tags?.length || tags.some((tag) => values?.includes(tag))) &&
-    !excludeTags?.some((tag) => values?.includes(tag))
-  );
-}
 
 /** Match live entries against the selected logbooks and tags. Replies reference their parent entry. */
 export function matchesFeed(filter: FeedFilter, snippet: Basesnippets): boolean {
