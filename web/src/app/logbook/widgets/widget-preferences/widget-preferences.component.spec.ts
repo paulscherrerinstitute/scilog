@@ -1,3 +1,4 @@
+import { By } from '@angular/platform-browser';
 import { of, Subject } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
@@ -309,6 +310,25 @@ describe('WidgetPreferencesComponent', () => {
         .click();
       await fixture.whenStable();
     };
+
+    it('refreshes the tag preview when the existing picker adds or removes a book', async () => {
+      const preview = widgetPreferencesSpy.previewEntries$;
+      preview.mockClear();
+      await fixture.whenStable();
+      expect(preview).not.toHaveBeenCalled();
+      await open('Entries shown');
+      const book = { id: 'second', name: 'Other' };
+      fixture.debugElement
+        .query(By.css('mat-autocomplete'))
+        .triggerEventHandler('optionSelected', { option: { value: book } });
+      await fixture.whenStable();
+      await expect
+        .poll(() => preview.mock.lastCall[0].filter.additionalLogbooks)
+        .toEqual(['second']);
+      page().querySelector<HTMLButtonElement>('mat-chip-row button').click();
+      await fixture.whenStable();
+      await expect.poll(() => preview.mock.lastCall[0].filter.additionalLogbooks).toEqual([]);
+    });
 
     it('edits a legacy view without mutating it before Save', async () => {
       fixture.destroy();

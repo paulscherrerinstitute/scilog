@@ -1,4 +1,4 @@
-import { Component, inject, input, model } from '@angular/core';
+import { Component, computed, inject, input, model } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
@@ -47,6 +47,11 @@ export class TagFilterEditorComponent {
   protected readonly separators = [ENTER, COMMA, SPACE];
   private readonly data = inject(WidgetPreferencesDataService);
 
+  // The existing logbook picker mutates its array. Only refresh for changed IDs.
+  private readonly additionalIds = computed(() => this.additional().map((book) => book.id), {
+    equal: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
+  });
+
   protected readonly preview = rxResource({
     params: () => {
       const targetId = this.targetId();
@@ -55,7 +60,7 @@ export class TagFilterEditorComponent {
         general: { type: 'logbook' },
         filter: {
           targetId,
-          additionalLogbooks: this.additional().map((book) => book.id),
+          additionalLogbooks: this.additionalIds(),
           tagConditions: tagConditions({ tagConditions: this.rules() }),
         },
         view: { order: [this.descending() ? 'defaultOrder DESC' : 'defaultOrder ASC'] },

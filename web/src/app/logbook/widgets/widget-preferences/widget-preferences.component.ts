@@ -2,6 +2,7 @@ import { rxResource, takeUntilDestroyed, toObservable } from '@angular/core/rxjs
 import { Injector, computed, effect, DestroyRef, inject, signal } from '@angular/core';
 import { Component, OnInit, Inject, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import {
+  UntypedFormArray,
   UntypedFormBuilder,
   UntypedFormControl,
   Validators,
@@ -37,14 +38,10 @@ import { MatSelect, MatOption } from '@angular/material/select';
 import { AsyncPipe } from '@angular/common';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatTooltip } from '@angular/material/tooltip';
-import {
-  MatAutocompleteSelectedEvent,
-  MatAutocompleteTrigger,
-  MatAutocomplete,
-} from '@angular/material/autocomplete';
+import { MatAutocompleteTrigger, MatAutocomplete } from '@angular/material/autocomplete';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
-import { MatTabContent, MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
+import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
 
 @Component({
   selector: 'app-widget-preferences',
@@ -76,7 +73,6 @@ import { MatTabContent, MatTab, MatTabGroup, MatTabLabel } from '@angular/materi
     MatChipInput,
     MatDialogActions,
     MatButton,
-    MatTabContent,
     MatTab,
     MatTabGroup,
     MatTabLabel,
@@ -85,7 +81,7 @@ import { MatTabContent, MatTab, MatTabGroup, MatTabLabel } from '@angular/materi
 })
 export class WidgetPreferencesComponent implements OnInit {
   data: WidgetItemConfig;
-
+  filters = new UntypedFormArray([]);
   options: UntypedFormGroup;
   filterBasics: UntypedFormGroup;
   hideMetadata = new UntypedFormControl(false);
@@ -243,10 +239,9 @@ export class WidgetPreferencesComponent implements OnInit {
     const isBook = type === 'logbook' || (type !== 'snippetViewer' && books.has(targetId));
 
     const selected = new Set(this.additionalLogbooks.map((book) => book.id));
-    this.additionalLogbooks = [
-      ...this.additionalLogbooks,
+    this.additionalLogbooks.push(
       ...(additionalLogbooks ?? []).filter((id) => !selected.has(id)).map(resolve),
-    ];
+    );
     if (target.pristine && !target.value && isBook && targetId) target.setValue(resolve(targetId));
     this.books.set('ready');
     this.filteredLogbooks = this.filterBasics.get('logbook').valueChanges.pipe(
@@ -287,13 +282,32 @@ export class WidgetPreferencesComponent implements OnInit {
     return availLogbooks;
   }
 
-  addLogbook(event: MatAutocompleteSelectedEvent): void {
-    this.additionalLogbooks = [...this.additionalLogbooks, event.option.value];
+  addLogbook($event: any): void {
+    this.additionalLogbooks.push($event.option.value);
     this.logbookInput.nativeElement.value = '';
   }
 
+  addNewFormGroupAfterEmpty() {
+    if (this.filters.at(this.filters.length - 1).value.name != '' && this.filters.length < 20) {
+      this.addFormGroup();
+    }
+  }
+
+  addFormGroup() {
+    const group = new UntypedFormGroup({
+      name: new UntypedFormControl(''),
+      operator: new UntypedFormControl(''),
+      value: new UntypedFormControl(''),
+    });
+    this.filters.push(group);
+  }
+
   removeLogbook(logbook: Logbooks): void {
-    this.additionalLogbooks = this.additionalLogbooks.filter((book) => book !== logbook);
+    const index = this.additionalLogbooks.indexOf(logbook);
+
+    if (index >= 0) {
+      this.additionalLogbooks.splice(index, 1);
+    }
   }
   close() {
     this.dialogRef.close();

@@ -55,61 +55,61 @@
             </div>
           </mat-tab>
 
-          <mat-tab label="Entries shown">
-            <ng-template matTabContent>
-              <div class="prefs__section">
-                <mat-form-field appearance="outline">
-                  <mat-label>Also show entries from</mat-label>
-                  <mat-chip-grid #chipListLogbook aria-label="Additional logbooks">
-                    @for (logbookItem of additionalLogbooks; track logbookItem) {
-                      <mat-chip-row
-                        [removable]="removable"
-                        (removed)="removeLogbook(logbookItem)"
-                        [value]="logbookItem"
-                        [matTooltip]="logbookItem.ownerGroup + ' · ' + logbookItem.description"
-                      >
-                        {{ logbookItem.name }}
-                        @if (removable) {
-                          <button matChipRemove [attr.aria-label]="'Remove ' + logbookItem.name">
-                            <mat-icon>close</mat-icon>
-                          </button>
-                        }
-                      </mat-chip-row>
-                    }
-                    <input
-                      #logbookInput
-                      placeholder="Add a logbook"
-                      autocomplete="off"
-                      [matChipInputFor]="chipListLogbook"
-                      [matAutocomplete]="autoLogbookChip"
-                      [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-                      [matChipInputAddOnBlur]="addOnBlur"
-                      [formControl]="additionalLogbooksCtrl"
-                    />
-                  </mat-chip-grid>
-                  <mat-autocomplete
-                    #autoLogbookChip="matAutocomplete"
-                    [displayWith]="displayFnLogbookSelection"
-                    (optionSelected)="addLogbook($event)"
-                  >
-                    @for (logbook of filteredAdditionalLogbooks | async; track logbook) {
-                      <mat-option [value]="logbook" [matTooltip]="logbook.description">
-                        {{ logbook.name }}
-                        <span class="sl-id prefs__group">{{ logbook.ownerGroup }}</span>
-                      </mat-option>
-                    }
-                  </mat-autocomplete>
-                  <mat-hint>Their entries are listed together with this logbook's.</mat-hint>
-                </mat-form-field>
+          <mat-tab #entriesTab label="Entries shown">
+            <div class="prefs__section">
+              <mat-form-field appearance="outline">
+                <mat-label>Also show entries from</mat-label>
+                <mat-chip-grid #chipListLogbook aria-label="Additional logbooks">
+                  @for (logbookItem of additionalLogbooks; track logbookItem) {
+                    <mat-chip-row
+                      [removable]="removable"
+                      (removed)="removeLogbook(logbookItem)"
+                      [value]="logbookItem"
+                      [matTooltip]="logbookItem.ownerGroup + ' · ' + logbookItem.description"
+                    >
+                      {{ logbookItem.name }}
+                      @if (removable) {
+                        <button matChipRemove [attr.aria-label]="'Remove ' + logbookItem.name">
+                          <mat-icon>close</mat-icon>
+                        </button>
+                      }
+                    </mat-chip-row>
+                  }
+                  <input
+                    #logbookInput
+                    placeholder="Add a logbook"
+                    autocomplete="off"
+                    [matChipInputFor]="chipListLogbook"
+                    [matAutocomplete]="autoLogbookChip"
+                    [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+                    [matChipInputAddOnBlur]="addOnBlur"
+                    [formControl]="additionalLogbooksCtrl"
+                  />
+                </mat-chip-grid>
+                <mat-autocomplete
+                  #autoLogbookChip="matAutocomplete"
+                  [displayWith]="displayFnLogbookSelection"
+                  (optionSelected)="addLogbook($event)"
+                >
+                  @for (logbook of filteredAdditionalLogbooks | async; track logbook) {
+                    <mat-option [value]="logbook" [matTooltip]="logbook.description">
+                      {{ logbook.name }}
+                      <span class="sl-id prefs__group">{{ logbook.ownerGroup }}</span>
+                    </mat-option>
+                  }
+                </mat-autocomplete>
+                <mat-hint>Their entries are listed together with this logbook's.</mat-hint>
+              </mat-form-field>
 
+              @if (entriesTab.isActive) {
                 <app-tag-filter-editor
                   [(rules)]="rules"
                   [targetId]="filterBasics.get('logbook').value?.id"
-                  [additional]="additionalLogbooks"
+                  [additional]="additionalLogbooks.slice()"
                   [descending]="descendingOrder.value"
                 />
-              </div>
-            </ng-template>
+              }
+            </div>
           </mat-tab>
 
           <mat-tab>
