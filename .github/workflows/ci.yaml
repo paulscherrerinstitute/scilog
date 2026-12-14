@@ -6,6 +6,10 @@ on:
 
 permissions: {}
 
+# Match the tags produced by the build-image action in every Compose invocation.
+env:
+  COMPOSE_PROJECT_NAME: scilog-ci
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -24,6 +28,10 @@ jobs:
       sdk: ${{ steps.filter.outputs.sdk }}
       workflows: ${{ steps.filter.outputs.workflows }}
       docs: ${{ steps.filter.outputs.docs }}
+      full-stack: >-
+        ${{ steps.filter.outputs.api == 'true' ||
+            steps.filter.outputs.web == 'true' ||
+            steps.filter.outputs.docs == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,18 +46,22 @@ jobs:
           filters: |
             api:
               - &ci .github/workflows/ci.yaml
+              - &images .github/actions/**
               - api/**
             web:
               - *ci
+              - *images
               - web/**
               - compose.e2e.yaml
             sdk:
               - *ci
+              - *images
               - sdk/python/**
               - compose.yaml
               - compose.e2e.yaml
             docs:
               - *ci
+              - *images
               - docs/**
               - zensical.toml
               - compose.docs.yaml
@@ -58,6 +70,7 @@ jobs:
               - .github/workflows/docs-screenshots.yaml
             workflows:
               - .github/workflows/**
+              - *images
 
   lint-api:
     name: Lint api
@@ -140,9 +153,40 @@ jobs:
       - name: Check types
         run: npm run typecheck
 
+  build-images:
+    name: Build production image (${{ matrix.component }})
+    needs: detect-changes
+    if: needs.detect-changes.outputs.full-stack == 'true' || needs.detect-changes.outputs.sdk == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Only the SDK can run without the web application.
+        component: ${{ fromJSON(needs.detect-changes.outputs.full-stack == 'true' && '["api","web"]' || '["api"]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/build-image
+        with:
+          component: ${{ matrix.component }}
+          export: 'true'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: production-${{ matrix.component }}
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
+
   test-web-live:
     name: Full-stack browser regressions (${{ matrix.browser }})
-    needs: detect-changes
+    needs: [detect-changes, build-images]
     if: needs.detect-changes.outputs.web == 'true' || needs.detect-changes.outputs.api == 'true'
     runs-on: ubuntu-26.04
     strategy:
@@ -151,7 +195,6 @@ jobs:
         browser: [chromium, firefox, webkit]
     timeout-minutes: 20
     env:
-      COMPOSE_PROJECT_NAME: scilog-e2e
       COMPOSE_FILE: compose.yaml:compose.e2e.yaml
     permissions:
       contents: read
@@ -175,8 +218,14 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps "${{ matrix.browser }}"
         working-directory: web
+      - uses: $/.github/actions/load-image
+        with:
+          component: api
+      - uses: $/.github/actions/load-image
+        with:
+          component: web
       - name: Start production Docker stack
-        run: docker compose up --build -d --wait --wait-timeout 180 api-production web-production
+        run: docker compose up --no-build -d --wait --wait-timeout 180 api-production web-production
       - name: Run live browser regressions
         run: npm run test:e2e:live -- --project="${{ matrix.browser }}-live"
         working-directory: web
@@ -257,14 +306,13 @@ jobs:
 
   docs-screenshots:
     name: Documentation screenshots
-    needs: detect-changes
-    if: >-
-      needs.detect-changes.outputs.docs == 'true' ||
-      needs.detect-changes.outputs.web == 'true' ||
-      needs.detect-changes.outputs.api == 'true'
+    needs: [detect-changes, build-images]
+    if: needs.detect-changes.outputs.full-stack == 'true'
     permissions:
       contents: read
     uses: $/.github/workflows/docs-screenshots.yaml
+    with:
+      reuse-images: true
 
   build-docs:
     name: Build docs
@@ -316,8 +364,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: $/.github/actions/build-image
+        with:
+          component: api
+          target: test
       - name: Run tests
-        run: docker compose up --exit-code-from api-test api-test
+        run: docker compose up --no-build --exit-code-from api-test api-test
 
   test-web:
     name: Test web
@@ -336,8 +388,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: $/.github/actions/build-image
+        with:
+          component: web
+          target: test
       - name: Run tests
-        run: docker compose up --exit-code-from web-test web-test
+        run: docker compose up --no-build --exit-code-from web-test web-test
 
   test-sdk:
     name: Test sdk
@@ -375,14 +431,13 @@ jobs:
 
   test-sdk-live:
     name: SDK and Atlas ingestion regressions
-    needs: detect-changes
+    needs: [detect-changes, build-images]
     if: needs.detect-changes.outputs.sdk == 'true' || needs.detect-changes.outputs.api == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
     env:
-      COMPOSE_PROJECT_NAME: scilog-sdk-e2e
       COMPOSE_FILE: compose.yaml:compose.e2e.yaml
       SCILOG_E2E_URL: http://127.0.0.1:3300/api/v1
     steps:
@@ -398,8 +453,11 @@ jobs:
           cache-dependency-path: sdk/python/pyproject.toml
       - name: Install SDK
         run: pip install -e 'sdk/python[dev]'
+      - uses: $/.github/actions/load-image
+        with:
+          component: api
       - name: Start production API and replica-set database
-        run: docker compose up --build -d --wait --wait-timeout 180 api-production
+        run: docker compose up --no-build -d --wait --wait-timeout 180 api-production
       - name: Run SDK end-to-end tests
         run: pytest sdk/python/tests/e2e -v
       - name: Run standalone Atlas ingestion compatibility suite
@@ -413,7 +471,7 @@ jobs:
 
   test-api-image:
     name: Test api image (${{ matrix.arch }})
-    needs: [detect-changes, test-api]
+    needs: [detect-changes, test-api, build-images]
     if: needs.detect-changes.outputs.api == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -436,8 +494,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: $/.github/actions/load-image
+        if: matrix.arch == 'amd64'
+        with:
+          component: api
+      - uses: $/.github/actions/build-image
+        if: matrix.arch == 'arm64'
+        with:
+          component: api
       - name: Start production image
-        run: docker compose up --wait api-production
+        run: docker compose up --no-build --wait api-production
 
       - name: Check the database connection
         run: curl --fail-with-body --silent --show-error http://localhost:3000/api/v1/health
@@ -448,7 +514,7 @@ jobs:
 
   test-web-image:
     name: Test web image (${{ matrix.arch }})
-    needs: [detect-changes, test-web]
+    needs: [detect-changes, test-web, build-images]
     if: needs.detect-changes.outputs.web == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -471,8 +537,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: $/.github/actions/load-image
+        if: matrix.arch == 'amd64'
+        with:
+          component: web
+      - uses: $/.github/actions/build-image
+        if: matrix.arch == 'arm64'
+        with:
+          component: web
       - name: Start production image
-        run: docker compose up --wait web-production
+        run: docker compose up --no-build --wait web-production
 
       - name: Check that deep links load the app
         run: curl --fail --silent --show-error --output /dev/null http://localhost:8080/overview
@@ -494,6 +568,7 @@ jobs:
     if: always()
     needs:
       - detect-changes
+      - build-images
       - lint-api
       - lint-web
       - lint-sdk
@@ -515,6 +590,6 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            lint-api, lint-web, lint-sdk, lint-workflows, build-docs, docs-screenshots,
+            build-images, lint-api, lint-web, lint-sdk, lint-workflows, build-docs, docs-screenshots,
             test-api, test-web, test-web-live, test-sdk, test-sdk-live, test-api-image, test-web-image
           jobs: ${{ toJSON(needs) }}

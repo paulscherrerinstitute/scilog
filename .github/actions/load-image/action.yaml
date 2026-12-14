@@ -1,0 +1,17 @@
+name: Load CI image
+description: Load the production image built by this workflow run.
+inputs:
+  component:
+    description: api or web
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: production-${{ inputs.component }}
+        path: ${{ runner.temp }}/${{ inputs.component }}
+    - shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+      run: docker load --input "$RUNNER_TEMP/$COMPONENT/image.tar"

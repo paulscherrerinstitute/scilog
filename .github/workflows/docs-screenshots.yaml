@@ -2,6 +2,11 @@ name: Documentation screenshots
 
 on:
   workflow_call:
+    inputs:
+      reuse-images:
+        description: Load production images from the calling CI run
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions: {}
@@ -14,7 +19,7 @@ jobs:
     permissions:
       contents: read
     env:
-      COMPOSE_PROJECT_NAME: scilog-docs
+      COMPOSE_PROJECT_NAME: ${{ inputs.reuse-images && 'scilog-ci' || 'scilog-docs' }}
       COMPOSE_FILE: compose.yaml:compose.e2e.yaml:compose.docs.yaml
     steps:
       - name: Checkout
@@ -36,8 +41,18 @@ jobs:
       - name: Install desktop and mobile browsers
         run: npx playwright install --with-deps chromium webkit
         working-directory: web
+      - uses: $/.github/actions/load-image
+        if: inputs.reuse-images
+        with:
+          component: api
+      - uses: $/.github/actions/load-image
+        if: inputs.reuse-images
+        with:
+          component: web
       - name: Start isolated production stack
-        run: docker compose up --build -d --wait --wait-timeout 180 api-production web-production
+        env:
+          BUILD_FLAG: ${{ inputs.reuse-images && '--no-build' || '--build' }}
+        run: docker compose up "$BUILD_FLAG" -d --wait --wait-timeout 180 api-production web-production
       - name: Capture documentation screenshots
         run: npm run docs:screenshots
         working-directory: web
