@@ -28,9 +28,6 @@
   align-items: stretch;
   justify-content: center;
 }
-app-dashboard-item[hidden] {
-  display: none;
-}
 @media (max-width: 959px) {
   :host {
     padding: 0;

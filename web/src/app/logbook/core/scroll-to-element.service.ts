@@ -3,6 +3,7 @@ import { Subject } from 'rxjs';
 import { WidgetItemConfig } from '@model/config';
 
 export interface SearchSelection {
+  widgetId?: string;
   event: { id?: string };
   config: Pick<WidgetItemConfig, 'general'>;
 }

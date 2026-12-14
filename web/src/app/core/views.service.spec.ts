@@ -16,21 +16,18 @@ import { SnackbarService } from './snackbar.service';
 import { UserPreferencesService } from './user-preferences.service';
 import { ViewsService } from './views.service';
 
-const widgets = (cols: number) => [
+const widgets = (widgetId: number) => [
   {
-    cols,
-    rows: 1,
-    x: 0,
-    y: 0,
+    id: String(widgetId),
     config: { general: { title: 'Tasks' }, filter: {}, view: {} },
   },
 ];
-const personal = (parentId: string, cols = 1): Views => ({
+const personal = (parentId: string, widgetId = 1): Views => ({
   id: 'personal-' + parentId,
   name: 'alice_personal',
   parentId,
   ownerGroup: 'alice',
-  configuration: { isTemplate: false, widgetConfig: widgets(cols) },
+  configuration: { isTemplate: false, widgetConfig: widgets(widgetId) },
 });
 const shared = { ...personal('beam'), id: 'shared', name: 'Shared', ownerGroup: 'staff' };
 const book = (id: string) => ({ id, location: 'beam' });
@@ -67,7 +64,44 @@ describe('ViewsService', () => {
     service = TestBed.inject(ViewsService);
   });
 
-  it('makes legacy widgets without a primary source read-only in the working copy', async () => {
+  it('keeps one Tasks panel and gives saved widgets stable identities without grid positions', async () => {
+    const task = { config: { general: { type: 'tasks' }, filter: {}, view: {} } };
+    const timeline = { ...widgets(3)[0], x: 1, y: 0, rows: 3, cols: 4 };
+    api.getViews$.mockReturnValue(
+      of([
+        {
+          ...personal('A'),
+          configuration: { isTemplate: false, widgetConfig: [task, timeline, task] },
+        },
+      ]),
+    );
+    await open(book('A'));
+    const [tasks, logbook] = service.widgetConfigs();
+    expect(service.widgetConfigs()).toHaveLength(2);
+    expect(tasks.id).toBeTruthy();
+    expect(logbook).toEqual(widgets(3)[0]);
+    service.updateWidgetConfig({ ...logbook.config, general: { title: 'Edited' } }, logbook.id);
+    expect(service.widgetConfigs().map((item) => item.id)).toEqual([tasks.id, '3']);
+  });
+
+  it('repairs duplicate widget IDs and discards ambiguous panel placement', async () => {
+    const view = personal('A');
+    const original = view.configuration.widgetConfig[0];
+    view.configuration.widgetConfig.push(structuredClone(original));
+    view.configuration.dockviewLayout = { activeGroup: 'old' } as NonNullable<
+      Views['configuration']['dockviewLayout']
+    >;
+    api.getViews$.mockReturnValue(of([view]));
+    await open(book('A'));
+    const [first, second] = service.widgetConfigs();
+    expect(first.id).toBe(original.id);
+    expect(second.id).toBeTruthy();
+    expect(second.id).not.toBe(first.id);
+    expect(service.view().configuration.dockviewLayout).toBeUndefined();
+    expect(view.configuration.dockviewLayout.activeGroup).toBe('old');
+  });
+
+  it('scopes legacy read-only widgets without a primary source', async () => {
     const view = personal('A');
     const tile = view.configuration.widgetConfig[0];
     view.configuration.widgetConfig = [[], ['B', 'C']].map((additionalLogbooks) => ({
@@ -130,14 +164,14 @@ describe('ViewsService', () => {
     service.updateAllWidgets(widgets(3));
     const last = widgets(4);
     service.updateAllWidgets(last);
-    last[0].cols = 9;
+    last[0].id = '9';
     service.setView(1);
     expect(api.patchView).toHaveBeenCalledTimes(1);
     expect(service.saving()).toBe(true);
     first.resolve();
     await vi.waitFor(() => expect(service.dirty()).toBe(false));
     expect(
-      api.patchView.mock.calls.map(([p, id]) => [id, p.configuration.widgetConfig[0].cols]),
+      api.patchView.mock.calls.map(([p, id]) => [id, Number(p.configuration.widgetConfig[0].id)]),
     ).toEqual([
       ['personal-A', 2],
       ['personal-A', 4],
@@ -154,7 +188,7 @@ describe('ViewsService', () => {
     await open(book('A'));
     expect(service.view().configuration.widgetConfig[1].config.filter.targetId).toBe('A');
     service.updateAllWidgets(widgets(2));
-    service.updateWidgetConfig(widgets(1)[0].config, 0);
+    service.updateWidgetConfig(widgets(1)[0].config, '2');
     service.updateAllWidgets(widgets(4));
     expect(api.postView).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -181,14 +215,14 @@ describe('ViewsService', () => {
     for (const title of ['One', 'Two']) {
       const config = { ...tile.config, general: { title } };
       const before = service.widgetConfigs();
-      service.updateWidgetConfig(config, 0);
+      service.updateWidgetConfig(config, tile.id);
       expect(service.widgetConfigs()).not.toBe(before);
       expect(service.widgetConfigs()[0]).toBe(tile);
       expect(service.widgetConfigs()[0].config).toBe(config);
     }
     const edited = tile.config;
     edited.general.title = 'Three';
-    service.updateWidgetConfig(edited, 0);
+    service.updateWidgetConfig(edited, tile.id);
     expect(tile.config).not.toBe(edited);
     expect(tile.config.general.title).toBe('Three');
     await vi.waitFor(() => expect(service.saving()).toBe(false));
@@ -200,7 +234,7 @@ describe('ViewsService', () => {
     await open(book('A'));
     const changed = { ...widgets(1)[0].config, general: { title: 'Changed' } };
     const shown = service.widgetConfigs();
-    service.updateWidgetConfig(changed, 0);
+    service.updateWidgetConfig(changed, shown[0].id);
     expect(service.widgetConfigs()).not.toBe(shown);
     expect(service.widgetConfigs()[0].config).toBe(changed);
     await vi.waitFor(() => expect(service.saving()).toBe(false));
@@ -311,7 +345,7 @@ describe('ViewsService', () => {
     api.patchView.mockReturnValueOnce(request.promise);
     const configuration = { isTemplate: false, widgetConfig: widgets(7) };
     const saving = service.updateView('shared', { name: 'Night', configuration });
-    configuration.widgetConfig[0].cols = 5;
+    configuration.widgetConfig[0].id = '5';
     expect(await service.updateView('shared', { name: 'Other' })).toBeNull();
     expect(api.patchView).toHaveBeenCalledTimes(1);
     request.resolve();
@@ -649,7 +683,7 @@ describe('ViewsService', () => {
     expect(service.views()[0].configuration.widgetConfig).toEqual(widgets(7));
     expect(service.views()[1]).toEqual(shared);
     expect(service.view().id).toBe('shared');
-    last[0].cols = 9;
+    last[0].id = '9';
     save.resolve();
     await vi.waitFor(() => expect(service.dirty()).toBe(false));
     TestBed.tick();
@@ -659,11 +693,11 @@ describe('ViewsService', () => {
     expect(service.views()[0].configuration.widgetConfig).toEqual(widgets(7));
   });
 
-  it('keeps shared template targets relative after a grid edit', async () => {
+  it('keeps shared template targets relative after a widget edit', async () => {
     api.getViews$.mockReturnValue(of([]));
     await open(book('A'));
     const grid = service.view().configuration.widgetConfig;
-    grid[1].cols++;
+
     grid[0].config.general.type = 'snippetViewer';
     grid[0].config.filter.targetId = 'pin';
     const external = structuredClone(grid[1]);

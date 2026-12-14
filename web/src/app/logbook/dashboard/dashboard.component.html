@@ -1,5 +1,5 @@
-@if (!mobile) {
-  @for (item of dashboard; track item) {
+@if (!dashboard.mobile()) {
+  @for (item of widgets(); track item) {
     @if (item.config.general.type === 'graph') {
       <button mat-button (click)="confirmRemoval(item)">
         Remove {{ item.config.general.title || 'graph' }}
@@ -12,26 +12,28 @@
     <ng-container [ngTemplateOutlet]="actionsFor(group)" />
   </div>
 </ng-template>
-<div #dock class="dash__dock" [hidden]="mobile"></div>
-@if (mobile) {
-  @for (item of dashboard; track item; let i = $index) {
-    @if (visited.has(i)) {
-      <app-dashboard-item
-        [itemIndex]="i"
-        [mobilePage]="true"
-        [hidden]="i !== dashboardEdit.mobileWidget()"
-      />
-    }
+
+<div #dock class="dash__dock" [hidden]="dashboard.mobile()"></div>
+<div #phone class="dash__dock" [hidden]="!dashboard.mobile()">
+  @if (dashboard.mobile() && dashboard.mounted() && !dashboard.activeId()) {
+    <div class="sl-empty">
+      <p class="sl-empty__title">No widgets in this view</p>
+      <p>Choose another view from Views or add widgets on desktop.</p>
+    </div>
   }
-}
+</div>
 <ng-template #widget let-item>
   <div
     class="dash__widget"
-    [hidden]="item.config.general.type === 'tasks' && dashboardEdit.activeTask() === null"
+    [hidden]="
+      (dashboard.mobile() || item.config.general.type === 'tasks') &&
+      dashboard.activeId() !== item.id
+    "
   >
     <app-dashboard-item
-      [itemIndex]="dashboard.indexOf(item)"
-      (collapse)="selectWidget(dashboard.indexOf(item))"
+      [mobilePage]="dashboard.mobile()"
+      [widgetId]="item.id"
+      (collapse)="setTasksVisible(false)"
       (remove)="confirmRemoval(item)"
     />
   </div>

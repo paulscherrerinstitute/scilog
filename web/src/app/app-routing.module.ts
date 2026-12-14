@@ -8,7 +8,6 @@ import { ChatComponent } from './logbook/widgets/chat/chat.component';
 import { LoginComponent } from './login/login.component';
 import { OverviewComponent } from './overview/overview.component';
 import { LogbookComponent } from './logbook/logbook.component';
-import { DashboardItemComponent } from './logbook/dashboard/dashboard-item/dashboard-item.component';
 import { SnippetViewerComponent } from './logbook/widgets/snippet-viewer/snippet-viewer.component';
 import { ViewSettingsComponent } from '@shared/settings/view-settings/view-settings.component';
 import { ProfileSettingsComponent } from '@shared/settings/profile-settings/profile-settings.component';
@@ -43,11 +42,6 @@ export const routes: Routes = [
           { path: 'snippetViewer', component: SnippetViewerComponent },
           { path: 'chat', component: ChatComponent },
           { path: 'graph', redirectTo: 'dashboard', pathMatch: 'full' },
-          {
-            path: 'dashboard-item',
-            component: DashboardItemComponent,
-            canDeactivate: mapToCanDeactivate([NavigationGuardService]),
-          },
           { path: '**', redirectTo: '/overview', pathMatch: 'full' },
         ],
       },

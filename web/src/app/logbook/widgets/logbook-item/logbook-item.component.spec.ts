@@ -1,11 +1,11 @@
 import { Basesnippets } from '@model/basesnippets';
+import { DashboardState } from '@shared/dashboard-state';
 import { SearchSelection } from '../../core/scroll-to-element.service';
 import { deferred } from 'src/testing/deferred';
 import type { SnippetComponent } from '../../core/snippet/snippet.component';
 import type { MockInstance } from 'vitest';
 import { ResizedDirective } from '@shared/directives/resized.directive';
 import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
-import { QueryParams } from 'src/testing/logbook-mocks';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -17,7 +17,6 @@ import { AddContentComponent } from '@shared/add-content/add-content.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { SnackbarService } from '@shared/snackbar.service';
-import { ActivatedRoute } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Logbooks } from '@model/logbooks';
@@ -82,14 +81,8 @@ describe('LogbookItemComponent', () => {
   });
   let component: LogbookItemComponent;
   let fixture: ComponentFixture<LogbookItemComponent>;
-  const queryParams = new QueryParams();
-  queryParams.set('type', '?');
   let defaultConfig: WidgetConfig[] = [
     {
-      cols: 1,
-      rows: 4,
-      y: 0,
-      x: 0,
       config: {
         general: {
           type: 'tasks',
@@ -100,10 +93,6 @@ describe('LogbookItemComponent', () => {
       },
     },
     {
-      cols: 2,
-      rows: 4,
-      y: 0,
-      x: 1,
       config: {
         general: {
           type: 'logbook',
@@ -135,14 +124,11 @@ describe('LogbookItemComponent', () => {
     data = input<string>();
   }
 
-  const activatedRouteMock = {
-    parent: { url: of(queryParams) },
-    snapshot: { queryParams: { id: '1234' } },
-  };
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [MatDialogModule, BrowserAnimationsModule, LogbookItemComponent],
       providers: [
+        DashboardState,
         MatSnackBarModule,
         { provide: MAT_DIALOG_DATA, useValue: {} },
         { provide: MatDialogRef, useValue: {} },
@@ -150,7 +136,6 @@ describe('LogbookItemComponent', () => {
         { provide: AddContentService, useClass: AddContentService },
         { provide: LogbookInfoService, useClass: LogbookInfoServiceMock },
         { provide: SnackbarService, useClass: SnackbarServiceMock },
-        { provide: ActivatedRoute, useValue: activatedRouteMock },
         { provide: AppConfigService, useValue: { getConfig } },
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
@@ -1651,12 +1636,11 @@ describe('LogbookItemComponent', () => {
       const updateViewHeightsSpy = vi
         .spyOn(component, 'updateViewHeights')
         .mockImplementation(() => true);
-      const isMobileSpy = vi.spyOn(component, 'isMobile');
       if (i === 3) window.innerWidth = 10;
+      window.dispatchEvent(new Event('resize'));
       component.onResized();
       expect(updateViewHeightsSpy).toHaveBeenCalledTimes(t.output);
-      expect(isMobileSpy).toHaveBeenCalledTimes(1);
-      expect(component.mobile).toEqual(i === 3);
+      expect(component.mobile()).toEqual(i === 3);
     });
   });
 
@@ -1760,8 +1744,8 @@ describe('LogbookItemComponent', () => {
 
   it('should set mobile', () => {
     window.innerWidth = 10;
-    component.isMobile();
-    expect(component.mobile).toEqual(true);
+    window.dispatchEvent(new Event('resize'));
+    expect(component.mobile()).toEqual(true);
   });
 
   it('opens one mobile editor when two taps await the same buffer', async () => {
@@ -1987,7 +1971,37 @@ describe('LogbookItemComponent', () => {
     expect(getIndexSpy).toHaveBeenCalledWith(_id, componentConfig);
   });
 
+  function prepareSearchFeed(initialization = Promise.resolve()) {
+    vi.spyOn(component.feed, 'initialize').mockReturnValueOnce(initialization);
+    setConfig();
+  }
+
+  it('only jumps to the latest result when opening a new feed', async () => {
+    const ready = deferred();
+    prepareSearchFeed(ready.promise);
+    const selections = new Subject<SearchSelection>();
+    component['scrollToElementService'].$selectedItem = selections;
+    component['scrollToElement']();
+    vi.spyOn(component['logbookItemDataService'], 'getIndex$')
+      .mockReturnValueOnce(of(10))
+      .mockReturnValueOnce(of(20));
+    const jump = vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
+    const anchor = vi
+      .spyOn(component.logbookScrollService, 'anchorSearchResult')
+      .mockResolvedValue(undefined);
+    selections.next({ event: { id: 'older' }, config: component.config });
+    await vi.advanceTimersByTimeAsync(0);
+    selections.next({ event: { id: 'newer' }, config: component.config });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(jump).not.toHaveBeenCalled();
+    ready.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(jump.mock.calls.map(([index]) => index)).toEqual([20]);
+    expect(anchor).toHaveBeenCalledExactlyOnceWith('newer');
+  });
+
   it('ignores a superseded search index lookup', async () => {
+    prepareSearchFeed();
     const selections = new Subject<SearchSelection>();
     component['scrollToElementService'].$selectedItem = selections;
     const older = new Subject<number>();
@@ -2124,6 +2138,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('does not restore an anchor after interaction during a pending jump', async () => {
+    prepareSearchFeed();
     const selections = new Subject<SearchSelection>();
     component['scrollToElementService'].$selectedItem = selections;
     vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(of(119));
@@ -2137,6 +2152,7 @@ describe('LogbookItemComponent', () => {
     component['scrollToElement']();
     selections.next({ event: { id: 'selected' }, config: component.config });
     await vi.advanceTimersByTimeAsync(0);
+    expect(component.goToSnippetIndex).toHaveBeenCalledOnce();
     component.cancelSearchJump();
     finish();
     await vi.advanceTimersByTimeAsync(0);
@@ -2144,6 +2160,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('does not start an old end jump after a newer search selection', async () => {
+    prepareSearchFeed();
     const countResponse = new Subject<{ count: number }>();
     vi.spyOn(component['logbookItemDataService'], 'getCount$').mockReturnValue(countResponse);
     const jump = vi
@@ -2189,6 +2206,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('does not restore an older anchor when its jump completes last', async () => {
+    prepareSearchFeed();
     const selections = new Subject<SearchSelection>();
     component['scrollToElementService'].$selectedItem = selections;
     vi.spyOn(component['logbookItemDataService'], 'getIndex$')

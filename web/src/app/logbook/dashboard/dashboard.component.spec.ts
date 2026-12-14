@@ -7,7 +7,7 @@ import { DashboardItemComponent } from './dashboard-item/dashboard-item.componen
 import { By } from '@angular/platform-browser';
 import { RouterTestingModule } from '@angular/router/testing';
 import { AppConfigService } from 'src/app/app-config.service';
-import { DashboardEditService } from '@shared/dashboard-edit.service';
+import { DashboardState } from '@shared/dashboard-state';
 import { ViewsService } from '@shared/views.service';
 import { MatDialog } from '@angular/material/dialog';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
@@ -36,6 +36,7 @@ describe('DashboardComponent', () => {
     await TestBed.configureTestingModule({
       imports: [RouterTestingModule, DashboardComponent],
       providers: [
+        DashboardState,
         { provide: AppConfigService, useValue: { getConfig } },
         { provide: MatDialog, useValue: {} },
         provideHttpClient(withInterceptorsFromDi()),
@@ -54,13 +55,10 @@ describe('DashboardComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('hides legacy graph tiles without changing other widget indices and keeps them removable', async () => {
+  it('hides legacy graph tiles without changing other widget IDs and keeps them removable', async () => {
     const views = TestBed.inject(ViewsService);
     const widgetConfig = ['', 'graph', ''].map((type, index) => ({
-      cols: 1,
-      rows: 1,
-      x: index,
-      y: 0,
+      id: String(index),
       config: { general: { type }, filter: {}, view: {} },
     }));
     fixture.detectChanges();
@@ -70,32 +68,34 @@ describe('DashboardComponent', () => {
     views.setLogbook({ id: 'A' });
     await fixture.whenStable();
     fixture.detectChanges();
-    const visibleIndices = fixture.debugElement
+    const visibleIds = fixture.debugElement
       .queryAll(By.directive(DashboardItemComponent))
-      .map((item) => item.componentInstance.configIndex);
-    expect(visibleIndices).toEqual([0, 2]);
+      .map((item) => item.componentInstance.widgetId());
+    expect(visibleIds).toEqual(['0', '2']);
     const remove = fixture.nativeElement.querySelector('button[mat-button]');
     expect(remove.textContent).toContain('Remove graph');
     expect(fixture.nativeElement.querySelectorAll('[role="tab"]')).toHaveLength(2);
   });
 
-  it('should set mobile', () => {
-    window.innerWidth = 10;
-    component.onResized();
-    expect(component.mobile).toEqual(true);
-    expect(TestBed.inject(DashboardEditService).available()).toBe(false);
-  });
-
-  it('disables desktop sidebar actions on teardown', async () => {
-    const edit = TestBed.inject(DashboardEditService);
+  it('disables desktop sidebar actions on mobile and on teardown', async () => {
+    const edit = TestBed.inject(DashboardState);
     window.innerWidth = 1400;
-    component.onResized();
+    window.dispatchEvent(new Event('resize'));
     expect(edit.available()).toBe(false);
     const views = TestBed.inject(ViewsService);
     vi.spyOn(TestBed.inject(ViewDataService), 'getViews$').mockReturnValueOnce(
       of([{ name: 'ready', configuration: { isTemplate: false, widgetConfig: [] } }]),
     );
     views.setLogbook({ id: 'A' });
+    await fixture.whenStable();
+    expect(edit.available()).toBe(true);
+    window.innerWidth = 390;
+    window.dispatchEvent(new Event('resize'));
+    await fixture.whenStable();
+    expect(edit.mounted()).toBe(true);
+    expect(edit.available()).toBe(false);
+    window.innerWidth = 1400;
+    window.dispatchEvent(new Event('resize'));
     await fixture.whenStable();
     expect(edit.available()).toBe(true);
     fixture.destroy();
@@ -110,10 +110,6 @@ describe('DashboardComponent', () => {
             isTemplate: false,
             widgetConfig: [
               {
-                cols: 1,
-                rows: 1,
-                x: 0,
-                y: 0,
                 config: { general: { type: '' }, filter: {}, view: {} },
               },
             ],

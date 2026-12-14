@@ -1,7 +1,13 @@
 <div class="results">
   <div class="results__head">
     <span class="sl-eyebrow">Matching entries</span>
-    <span class="results__hint">Select one to jump to it in the logbook</span>
+    @if (canJump) {
+      <span class="results__hint">Select one to jump to it in the logbook</span>
+    } @else {
+      <span class="results__hint"
+        >Read-only results. This view has no matching logbook widget.</span
+      >
+    }
   </div>
   @if (!searchScrollService.isLoaded) {
     <div class="results__busy">
@@ -14,7 +20,7 @@
       <p>Check the spelling, or search for fewer words.</p>
     </div>
   }
-  <div class="searchContainer sl-pick">
+  <div class="searchContainer" [class.sl-pick]="canJump">
     <div
       class="results__item"
       *uiScroll="let snippet of searchScrollService.datasource; let i = index"
@@ -24,7 +30,7 @@
         [index]="i + 1"
         [config]="config"
         [showEditButtonsMenu]="false"
-        [pickOnly]="true"
+        [pickOnly]="canJump"
         (selected)="selectedSnippet($event)"
       >
       </app-snippet>

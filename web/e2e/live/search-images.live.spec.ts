@@ -4,17 +4,14 @@ import { test, expect } from './fixtures';
 async function selectMeasurement(page: Page, index: number) {
   await page.locator('button.searchButton').click();
   await page.getByPlaceholder('Search', { exact: true }).fill(`largeImageMeasurement${index}`);
-  await page
-    .locator('app-search-window button')
-    .filter({ has: page.locator('mat-icon', { hasText: /^search$/ }) })
-    .click();
+  await page.keyboard.press('Enter');
   const heading = { name: `Large measurement ${index}`, exact: true };
   await page.locator('app-search').getByRole('heading', heading).click();
   await expect(page.locator('app-search')).toHaveCount(0);
   return page.locator('app-logbook-item').getByRole('heading', heading);
 }
 
-for (const view of ['dashboard', 'dashboard-item?id=0']) {
+for (const view of ['desktop', 'mobile']) {
   test(`search stays anchored in ${view} as large detector images load`, async ({ page, book }) => {
     test.setTimeout(120_000);
     const tallEntries = new Set([118, 119, 120, 121, 247, 248]);
@@ -44,9 +41,9 @@ for (const view of ['dashboard', 'dashboard-item?id=0']) {
       });
     });
     try {
-      await page.setViewportSize({ width: 1600, height: 1100 });
-      await page.goto(`/logbooks/${book.id}/${view}`);
-      await expect(page.locator('app-logbook-item .ck-editor__editable')).toBeVisible();
+      await page.setViewportSize({ width: view === 'desktop' ? 1600 : 390, height: 1100 });
+      await page.goto(`/logbooks/${book.id}/dashboard`);
+      await expect(page.locator('app-logbook-item .logbook-content')).toBeVisible();
       const timeline = page.locator('app-logbook-item .logbook-content');
       const enclosingScroll = () =>
         timeline.evaluate((element) => {

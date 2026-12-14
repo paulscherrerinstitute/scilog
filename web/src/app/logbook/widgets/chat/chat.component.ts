@@ -1,4 +1,4 @@
-import { Component, Input, OnDestroy } from '@angular/core';
+import { Component, OnDestroy } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { SnippetComponent } from '../../core/snippet/snippet.component';
 import { MatIconButton } from '@angular/material/button';
@@ -11,9 +11,6 @@ import { MatIcon } from '@angular/material/icon';
   imports: [SnippetComponent, MatIconButton, MatIcon],
 })
 export class ChatComponent implements OnDestroy {
-  @Input()
-  configIndex: number;
-
   protected draft = '';
 
   /** Whether leaving would discard an unsent message. */

@@ -1,4 +1,5 @@
-@if (!dashboardView || config?.general.type === 'tasks') {
+@let config = this.config();
+@if (mobilePage() || config?.general.type === 'tasks') {
   <header class="frame__head">
     <h2 class="frame__title">{{ config?.general.title }}</h2>
     <span class="frame__grow"></span>
@@ -26,7 +27,7 @@
       <mat-icon>tune</mat-icon>
     </button>
   }
-  @if (dashboardView && config?.general.type === 'tasks') {
+  @if (!mobilePage() && config?.general.type === 'tasks') {
     <button
       mat-icon-button
       aria-label="Collapse Tasks"
@@ -35,7 +36,7 @@
     >
       <mat-icon>left_panel_close</mat-icon>
     </button>
-  } @else if (dashboardView) {
+  } @else if (!mobilePage()) {
     <button
       mat-icon-button
       aria-label="Remove widget"
@@ -49,11 +50,11 @@
 @switch (config?.general.type) {
   @case ('logbook') {
     @for (destination of [config.filter?.targetId]; track destination) {
-      <app-logbook-item #composer [config]="config"></app-logbook-item>
+      <app-logbook-item [widgetId]="widgetId()" #composer [config]="config"></app-logbook-item>
     }
   }
   @case ('chat') {
-    <app-chat #composer [configIndex]="configIndex"></app-chat>
+    <app-chat #composer></app-chat>
   }
   @case ('tasks') {
     <app-todos #composer></app-todos>

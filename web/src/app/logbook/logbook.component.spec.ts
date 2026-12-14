@@ -1,5 +1,3 @@
-import { ResizedDirective } from '@shared/directives/resized.directive';
-import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
@@ -27,12 +25,7 @@ describe('LogbookComponent', () => {
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
-    })
-      .overrideComponent(LogbookComponent, {
-        remove: { imports: [ResizedDirective] },
-        add: { imports: [ResizedStubDirective] },
-      })
-      .compileComponents();
+    }).compileComponents();
   });
 
   beforeEach(() => {
@@ -47,23 +40,23 @@ describe('LogbookComponent', () => {
 
   it('should set mobile true', () => {
     window.innerWidth = 10;
-    component['setMobileDependentOptions']();
+    window.dispatchEvent(new Event('resize'));
     expect(component.mobile()).toEqual(true);
     expect(component.sidenavOpened()).toEqual(false);
   });
 
   it('uses the phone menu from the same width as the layout', () => {
     window.innerWidth = 959;
-    component['setMobileDependentOptions']();
+    window.dispatchEvent(new Event('resize'));
     expect(component.mobile()).toBe(true);
     window.innerWidth = 960;
-    component['setMobileDependentOptions']();
+    window.dispatchEvent(new Event('resize'));
     expect(component.mobile()).toBe(false);
   });
 
   it('should set mobile false', () => {
     window.innerWidth = 2000;
-    component['setMobileDependentOptions']();
+    window.dispatchEvent(new Event('resize'));
     expect(component.mobile()).toEqual(false);
     expect(component.sidenavOpened()).toEqual(true);
   });
@@ -73,7 +66,7 @@ describe('LogbookComponent', () => {
 
     beforeEach(() => {
       window.innerWidth = 10;
-      component.onResized();
+      window.dispatchEvent(new Event('resize'));
       fixture.detectChanges();
       rail = fixture.nativeElement.querySelector('#logbook-menu');
     });

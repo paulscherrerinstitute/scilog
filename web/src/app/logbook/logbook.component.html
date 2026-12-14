@@ -2,7 +2,6 @@
   [showMenuIcon]="mobile()"
   [menuOpen]="mobile() && sidenavOpened()"
   (openMenu)="openMenu()"
-  (appResized)="onResized()"
 ></app-toolbar>
 <div class="shell">
   @if (mobile() && sidenavOpened()) {

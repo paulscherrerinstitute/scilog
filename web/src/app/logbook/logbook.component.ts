@@ -1,10 +1,11 @@
+import { MatDialog } from '@angular/material/dialog';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { AppConfigService } from '../app-config.service';
 import { Hotkeys } from '@shared/hotkeys.service';
 import {
   ViewChild,
   Component,
-  HostListener,
+  linkedSignal,
   OnInit,
   OnDestroy,
   signal,
@@ -14,12 +15,11 @@ import { Subscription } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 
-import { DashboardEditService } from '@shared/dashboard-edit.service';
+import { DashboardState } from '@shared/dashboard-state';
 import { TasksService } from '@shared/tasks.service';
 import { ViewsService } from '@shared/views.service';
 
 import { ToolbarComponent } from '../core/toolbar/toolbar.component';
-import { ResizedDirective } from '../core/directives/resized.directive';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
@@ -28,11 +28,11 @@ import { LogbookDataService } from '@shared/remote-data.service';
 
 @Component({
   selector: 'app-logbook',
+  providers: [DashboardState],
   templateUrl: './logbook.component.html',
   styleUrls: ['./logbook.component.scss'],
   imports: [
     ToolbarComponent,
-    ResizedDirective,
     MatTooltip,
     RouterLink,
     MatMenu,
@@ -45,12 +45,13 @@ import { LogbookDataService } from '@shared/remote-data.service';
   ],
 })
 export class LogbookComponent implements OnInit, OnDestroy {
+  @ViewChild(ToolbarComponent) private toolbar: ToolbarComponent;
   @ViewChild('addTrigger') private addTrigger: MatMenuTrigger;
   readonly scicatEnabled: boolean;
   readonly logbookId = signal<string | null>(null);
   readonly numTasks = this.tasks.numTasks;
-  readonly sidenavOpened = signal(true);
-  readonly mobile = signal(false);
+  readonly mobile = this.dashboard.mobile;
+  readonly sidenavOpened = linkedSignal(() => !this.mobile());
   readonly widgetConfigs = this.views.widgetConfigs;
   readonly sections = [
     { type: 'logbook', icon: 'menu_book', label: 'Logbook' },
@@ -64,7 +65,7 @@ export class LogbookComponent implements OnInit, OnDestroy {
     this.widgetConfigs().forEach((widget, index) => {
       const type = widget.config.general.type;
       const entries = indices.get(type) ?? [];
-      if (type !== 'tasks' || !entries.length) entries.push(index);
+      entries.push(index);
       indices.set(type, entries);
     });
     return indices;
@@ -79,22 +80,25 @@ export class LogbookComponent implements OnInit, OnDestroy {
     private views: ViewsService,
     private router: Router,
 
-    protected dashboard: DashboardEditService,
+    protected dashboard: DashboardState,
     private hotkeys: Hotkeys,
+    private dialog: MatDialog,
     appConfig: AppConfigService,
   ) {
     this.scicatEnabled = !!appConfig.getScicatSettings()?.scicatWidgetEnabled;
   }
 
   ngOnInit() {
-    this.setMobileDependentOptions();
     this.subscriptions.push(
       this.hotkeys
         .addShortcut({
           keys: 'shift.control.d',
           description: { label: 'Add a widget', group: 'Dashboard' },
         })
-        .subscribe(() => this.addTrigger?.openMenu()),
+        .subscribe(() => {
+          if (this.dialog.openDialogs.length || this.toolbar?.showSearch()) return;
+          this.addTrigger?.openMenu();
+        }),
     );
     this.subscriptions.push(
       this.route.paramMap.subscribe((params) => {
@@ -126,22 +130,19 @@ export class LogbookComponent implements OnInit, OnDestroy {
   }
 
   async openDashboardItem(index: number) {
+    const widget = this.widgetConfigs()[index];
+    const id = widget?.id;
+    if (!id) return;
     this.closeMenu();
+    if (this.dashboard.available() && widget.config.general.type === 'tasks') {
+      this.dashboard.toggleTasks.next();
+      return;
+    }
     if (this.route.firstChild?.snapshot.routeConfig?.path !== 'dashboard') {
       const activated = await this.router.navigate(['dashboard'], { relativeTo: this.route });
       if (!activated) return;
     }
-    this.dashboard.selectWidget.next(index);
-  }
-
-  @HostListener('window:resize')
-  onResized() {
-    this.setMobileDependentOptions();
-  }
-
-  private setMobileDependentOptions() {
-    this.mobile.set(window.innerWidth < 960);
-    this.sidenavOpened.set(!this.mobile());
+    this.dashboard.selection.set({ id });
   }
 
   ngOnDestroy(): void {

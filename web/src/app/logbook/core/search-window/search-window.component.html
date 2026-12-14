@@ -1,5 +1,5 @@
 @let tags = this.tags();
-<div class="search" role="dialog" aria-label="Search this logbook" data-shot="search">
+<div class="search" data-shot="search">
   <div class="search__bar">
     @if (searchStringFromConfig) {
       <span
@@ -31,7 +31,11 @@
   </div>
 
   @if (logbookId && searched()) {
-    <app-search [config]="config" (closed)="closeSearch()"></app-search>
+    <app-search
+      [widgetId]="targetWidget?.id"
+      [config]="config"
+      (closed)="closeSearch()"
+    ></app-search>
   }
   @if (!logbookId || !searched()) {
     <div class="search__help">

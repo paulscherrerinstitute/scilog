@@ -29,10 +29,9 @@ test('one admin session socket isolates restricted entries and survives widget r
   expect(response.ok()).toBeTruthy();
   const [view] = await response.json();
   const original = view.configuration.widgetConfig[0];
-  view.configuration.widgetConfig = ['preparation', 'analysis'].map((tag, index) => ({
+  view.configuration.widgetConfig = ['preparation', 'analysis'].map((tag) => ({
     ...original,
-    cols: 1,
-    x: index,
+    id: tag,
     config: {
       ...original.config,
       general: { ...original.config.general, title: `${tag} entries` },
@@ -111,12 +110,17 @@ test('one admin session socket isolates restricted entries and survives widget r
     timelines.nth(1).getByText('Only preparation widget receives this', { exact: true }),
   ).toHaveCount(0);
 
+  const groups = page.locator('.dv-groupview:not(.dv-groupview-edge)');
+  await expect(groups).toHaveCount(2);
   const analysis = page.getByRole('tab', { name: 'analysis entries' });
   await analysis.hover();
   await analysis
     .locator('.dash__grip')
     .dragTo(page.getByRole('tab', { name: 'preparation entries' }));
-  await page.getByRole('tab', { name: 'analysis entries' }).click();
+  await expect(groups).toHaveCount(1);
+  await expect(groups.getByRole('tab')).toHaveCount(2);
+  await analysis.click();
+  await expect(analysis).toHaveAttribute('aria-selected', 'true');
   await expect
     .poll(() => [...acknowledged].map((id) => active.get(id)).sort())
     .toEqual(['analysis', 'preparation', 'tags', 'tasks']);

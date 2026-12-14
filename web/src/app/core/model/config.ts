@@ -1,8 +1,5 @@
 export interface WidgetConfig {
-  cols: number;
-  rows: number;
-  y: number;
-  x: number;
+  id?: string;
   config: WidgetItemConfig;
 }
 

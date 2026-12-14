@@ -277,7 +277,7 @@ async function clearAnnotations(page: Page) {
 }
 
 async function timeline(page: Page) {
-  await page.goto(`/logbooks/${books[0].id}/dashboard-item?id=0`);
+  await page.goto(`/logbooks/${books[0].id}/dashboard`);
   await expect(page.getByText('Morning alignment', { exact: true })).toBeVisible();
 }
 

@@ -1,5 +1,5 @@
 import { Component, Input, output, inject } from '@angular/core';
-import { DashboardEditService } from '@shared/dashboard-edit.service';
+import { DashboardState } from '@shared/dashboard-state';
 
 import { WidgetConfig } from '@model/config';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
@@ -23,13 +23,13 @@ export class NavigationButtonComponent {
 
   @Input({ required: true }) section: { type: string; icon: string; label: string };
   readonly selected = output<number>();
-  protected readonly dashboard = inject(DashboardEditService);
+  protected readonly dashboard = inject(DashboardState);
 
   get activeIndex() {
-    return this.dashboard.mobileWidget() ?? this.dashboard.activeTask();
+    return this.widgetConfigs?.findIndex((widget) => widget.id === this.dashboard.activeId());
   }
 
   get isActive(): boolean {
-    return this.activeIndex !== null && !!this.container?.includes(this.activeIndex);
+    return !!this.container?.includes(this.activeIndex);
   }
 }

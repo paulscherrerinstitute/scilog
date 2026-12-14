@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid';
 import {
   computed,
   effect,
@@ -90,11 +91,14 @@ export class ViewsService {
   });
 
   // Dockview owns this mutable copy until the user changes view or logbook.
-  private readonly active = linkedSignal(() => {
+  private readonly selected = linkedSignal(() => {
     const layout = this.layout();
     if (!layout) return null;
     return untracked(() => this.workingCopy(layout.restored ? layout.view() : this.views()[0]));
   });
+  private readonly active = linkedSignal(this.selected);
+  /** Changes only when opening a different working copy, never for an edit or save. */
+  readonly selection = this.selected.asReadonly();
   readonly view = computed(() => {
     const active = this.active();
     if (!active) return null;
@@ -142,10 +146,6 @@ export class ViewsService {
 
   readonly defaultConfig: WidgetConfig[] = [
     {
-      cols: 1,
-      rows: 4,
-      y: 0,
-      x: 0,
       config: {
         general: {
           type: 'tasks',
@@ -156,10 +156,6 @@ export class ViewsService {
       },
     },
     {
-      cols: 2,
-      rows: 4,
-      y: 0,
-      x: 1,
       config: {
         general: {
           type: 'logbook',
@@ -214,7 +210,7 @@ export class ViewsService {
     if (!selected || !this.canSelectView(selected)) return;
     const working = this.workingCopy(selected);
     if (!working) return;
-    this.active.set(working);
+    this.selected.set(working);
   }
 
   private workingCopy(selected?: Views): Views | null {
@@ -222,6 +218,18 @@ export class ViewsService {
     // Dockview mutates its input. Keep the working dashboard separate from saved layouts.
     const working = structuredClone(selected);
     const config = working.configuration;
+    const ids = new Set<string>();
+    const tasks = config.widgetConfig.findIndex((item) => item.config.general.type === 'tasks');
+    config.widgetConfig = config.widgetConfig
+      .filter((item, index) => item.config.general.type !== 'tasks' || index === tasks)
+      .map(({ id, config: settings }) => {
+        if (typeof id !== 'string' || !id.trim() || ids.has(id)) {
+          id = uuid();
+          delete config.dockviewLayout;
+        }
+        ids.add(id);
+        return { id, config: settings };
+      });
     for (const { config: widget } of config.widgetConfig) {
       if (!widget?.filter || widget.general?.type === 'snippetViewer') continue;
       const missingPrimary = widget.general?.type === 'logbook' && !widget.filter.targetId;
@@ -237,11 +245,11 @@ export class ViewsService {
   }
 
   /** Apply settings to a widget in the current layout. */
-  updateWidgetConfig(config: WidgetItemConfig, index: number): void {
+  updateWidgetConfig(config: WidgetItemConfig, id: string): void {
     const widgets = this.widgetConfigs();
-    if (!widgets[index]) return;
-    // Dockview tracks each tile by reference, including its mounted editor.
-    widgets[index].config = config === widgets[index].config ? { ...config } : config;
+    const widget = widgets.find((item) => item.id === id);
+    if (!widget) return;
+    widget.config = config === widget.config ? { ...config } : config;
     this.updateAllWidgets(widgets);
   }
 
