@@ -2,10 +2,7 @@
 <div class="search" data-shot="search">
   <div class="search__bar">
     @if (searchStringFromConfig) {
-      <span
-        class="search__fixed"
-        matTooltip="This view is limited to these tags. Change that in the logbook widget's preferences."
-      >
+      <span class="search__fixed" [matTooltip]="searchStringFromConfig">
         <mat-icon>lock</mat-icon>{{ searchStringFromConfig }}
       </span>
     }
