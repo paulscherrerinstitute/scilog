@@ -4,7 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { AppConfigService } from '../../app-config.service';
 import { ServerSettingsService } from '../config/server-settings.service';
-import { AvatarLease, AvatarService } from './avatar.service';
+import { Observable } from 'rxjs';
+import { AvatarService } from './avatar.service';
 
 // Each observer models a mounted component; releasing also drops its subscription.
 describe('AvatarService', () => {
@@ -15,15 +16,14 @@ describe('AvatarService', () => {
   let createUrl: Mock;
   let revokeUrl: Mock;
 
-  function observe(lease: AvatarLease) {
+  function observe(url: Observable<string | null>) {
     const values: Array<string | null> = [];
-    const subscription = lease.url.subscribe((value) => values.push(value));
+    const subscription = url.subscribe((value) => values.push(value));
     return {
       values,
       latest: () => values[values.length - 1],
       release: () => {
         subscription.unsubscribe();
-        lease.release();
       },
     };
   }
@@ -67,14 +67,13 @@ describe('AvatarService', () => {
   });
 
   afterEach(() => {
-    service.ngOnDestroy();
     http.verify();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
   it('fetches a normalized email as a binary GET and creates a blob URL', async () => {
-    const avatar = observe(service.acquire(' Alice@Example.org '));
+    const avatar = observe(service.urlFor(' Alice@Example.org '));
     const request = await respond();
     expect(request.request.method).toBe('GET');
     expect(request.request.responseType).toBe('blob');
@@ -88,8 +87,8 @@ describe('AvatarService', () => {
     const config = TestBed.inject(AppConfigService).loadAppConfig();
     http.expectOne('/assets/config.json').flush({ gravatarEnabled: false });
     await config;
-    const first = observe(service.acquire('alice@example.org'));
-    const second = observe(service.acquire('bob@example.org'));
+    const first = observe(service.urlFor('alice@example.org'));
+    const second = observe(service.urlFor('bob@example.org'));
     expect(first.latest()).toBeNull();
     expect(second.latest()).toBeNull();
     await vi.advanceTimersByTimeAsync(300000);
@@ -103,17 +102,17 @@ describe('AvatarService', () => {
     const config = TestBed.inject(AppConfigService).loadAppConfig();
     http.expectOne('/assets/config.json').flush({ gravatarEnabled: true });
     await config;
-    const avatar = observe(service.acquire('alice@example.org'));
+    const avatar = observe(service.urlFor('alice@example.org'));
     await respond();
     expect(avatar.latest()).toMatch(/^blob:/);
     avatar.release();
   });
 
   it('shares one pending request and blob URL between messages by the same author', async () => {
-    const first = observe(service.acquire('Alice@example.org'));
-    const second = observe(service.acquire(' alice@example.org '));
+    const first = observe(service.urlFor('Alice@example.org'));
+    const second = observe(service.urlFor(' alice@example.org '));
     await respond();
-    const third = observe(service.acquire('alice@example.org'));
+    const third = observe(service.urlFor('alice@example.org'));
     expect(second.latest()).toBe(first.latest());
     expect(third.latest()).toBe(first.latest());
     http.expectNone((req) => req.url === endpoint);
@@ -123,9 +122,9 @@ describe('AvatarService', () => {
     third.release();
   });
 
-  it('keeps initials for absent emails and plain account names', () => {
-    for (const author of [null, undefined, '', 'bec', 'a@@example.org', 'a b@example.org']) {
-      const avatar = observe(service.acquire(author));
+  it('keeps initials for empty or malformed identifiers', () => {
+    for (const author of [null, undefined, '', ' BEC ', 'a@@example.org', 'a b@example.org']) {
+      const avatar = observe(service.urlFor(author));
       expect(avatar.latest()).toBeNull();
       avatar.release();
     }
@@ -133,24 +132,51 @@ describe('AvatarService', () => {
   });
 
   it('caches genuine missing avatars without scheduling failure retries', async () => {
-    const first = observe(service.acquire('alice@example.org'));
+    const first = observe(service.urlFor('alice@example.org'));
     await respond('alice@example.org', null, 204);
     expect(first.latest()).toBeNull();
-    await vi.advanceTimersByTimeAsync(60000);
+    await vi.advanceTimersByTimeAsync(59999);
+    const cached = observe(service.urlFor('alice@example.org'));
+    expect(cached.latest()).toBeNull();
     http.expectNone((req) => req.url === endpoint);
-    const refreshed = observe(service.acquire('alice@example.org'));
+    cached.release();
+    await vi.advanceTimersByTimeAsync(1);
+    http.expectNone((req) => req.url === endpoint);
+    const refreshed = observe(service.urlFor('alice@example.org'));
     await respond();
     expect(refreshed.latest()).toMatch(/^blob:/);
     first.release();
     refreshed.release();
   });
 
-  it('shares one retry and updates mounted consumers after a temporary failure', async () => {
-    const first = observe(service.acquire('alice@example.org'));
-    const second = observe(service.acquire('alice@example.org'));
+  it.each([400, 403, 404, 422, 501])('keeps initials without retrying HTTP %i', async (status) => {
+    const avatar = observe(service.urlFor('alice@example.org'));
+    await respond('alice@example.org', null, status);
+    await vi.advanceTimersByTimeAsync(180000);
+    http.expectNone((req) => req.url === endpoint);
+    expect(avatar.latest()).toBeNull();
+    avatar.release();
+  });
+
+  it('cancels the previous retry when a failed avatar unmounts and returns quickly', async () => {
+    const first = observe(service.urlFor('alice@example.org'));
+    await respond('alice@example.org', null, 503);
+    first.release();
+    await vi.advanceTimersByTimeAsync(1000);
+    const back = observe(service.urlFor('alice@example.org'));
+    await respond();
+    await vi.advanceTimersByTimeAsync(60000);
+    http.expectNone((req) => req.url === endpoint);
+    expect(back.latest()).toMatch(/^blob:/);
+    back.release();
+  });
+
+  it.each([408, 429, 500, 502, 503, 504])('shares one retry after HTTP %i', async (status) => {
+    const first = observe(service.urlFor('alice@example.org'));
+    const second = observe(service.urlFor('alice@example.org'));
     http
       .expectOne((req) => req.url === endpoint)
-      .flush(null, { status: 503, statusText: 'Unavailable' });
+      .flush(null, { status, statusText: 'Temporary failure' });
     await Promise.resolve();
     expect(first.latest()).toBeNull();
     expect(second.latest()).toBeNull();
@@ -168,8 +194,8 @@ describe('AvatarService', () => {
   });
 
   it('stops retrying when the last consumer leaves and can resume on reacquisition', async () => {
-    const first = observe(service.acquire('alice@example.org'));
-    const second = observe(service.acquire('alice@example.org'));
+    const first = observe(service.urlFor('alice@example.org'));
+    const second = observe(service.urlFor('alice@example.org'));
     http.expectOne((req) => req.url === endpoint).error(new ProgressEvent('error'));
     await Promise.resolve();
     first.release();
@@ -179,28 +205,28 @@ describe('AvatarService', () => {
     second.release();
     await vi.advanceTimersByTimeAsync(60000);
     http.expectNone((req) => req.url === endpoint);
-    const reacquired = observe(service.acquire('alice@example.org'));
+    const reacquired = observe(service.urlFor('alice@example.org'));
     await respond();
     expect(reacquired.latest()).toMatch(/^blob:/);
     reacquired.release();
   });
 
-  it('rejects SVG content and cancels its retry when no consumer remains', async () => {
-    const avatar = observe(service.acquire('alice@example.org'));
-    await respond('alice@example.org', new Blob(['<svg/>'], { type: 'image/svg+xml' }));
+  it('rejects HTML content without retrying', async () => {
+    const avatar = observe(service.urlFor('alice@example.org'));
+    await respond('alice@example.org', new Blob(['<html/>'], { type: 'text/html' }));
     expect(avatar.latest()).toBeNull();
     expect(createUrl).not.toHaveBeenCalled();
-    avatar.release();
     await vi.advanceTimersByTimeAsync(60000);
     http.expectNone((req) => req.url === endpoint);
+    avatar.release();
   });
 
   it('refreshes after five minutes without revoking an image still used by a message', async () => {
-    const first = observe(service.acquire('alice@example.org'));
+    const first = observe(service.urlFor('alice@example.org'));
     await respond();
     const oldUrl = first.latest();
     await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
-    const refreshed = observe(service.acquire('alice@example.org'));
+    const refreshed = observe(service.urlFor('alice@example.org'));
     await respond();
     expect(refreshed.latest()).not.toBe(oldUrl);
     expect(revokeUrl).not.toHaveBeenCalledWith(oldUrl);
@@ -212,33 +238,76 @@ describe('AvatarService', () => {
     refreshed.release();
   });
 
-  it('revokes unused evicted URLs but preserves actively displayed images', async () => {
-    const first = observe(service.acquire('first@example.org'));
-    await respond('first@example.org');
-    const firstUrl = first.latest();
-    let unusedUrl: string | null = null;
-    for (let index = 0; index < 513; index++) {
-      const avatar = observe(service.acquire(`${index}@example.org`));
-      await respond(`${index}@example.org`);
-      if (index === 0) unusedUrl = avatar.latest();
-      avatar.release();
-    }
-    expect(revokeUrl).toHaveBeenCalledWith(unusedUrl);
-    expect(revokeUrl).not.toHaveBeenCalledWith(firstUrl);
+  it('releases the URL 30 seconds after the last view leaves and supports resubscription', async () => {
+    const stream = service.urlFor('alice@example.org');
+    const first = observe(stream);
+    const second = observe(stream);
+    await respond();
     first.release();
-    expect(revokeUrl).toHaveBeenCalledWith(firstUrl);
+    expect(revokeUrl).not.toHaveBeenCalled();
+    second.release();
+    await vi.advanceTimersByTimeAsync(29999);
+    expect(revokeUrl).not.toHaveBeenCalledWith(first.latest());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(revokeUrl).toHaveBeenCalledWith(first.latest());
+    const next = observe(stream);
+    await respond();
+    expect(next.latest()).not.toBe(first.latest());
+    next.release();
+  });
+
+  it('reuses the blob on a quick return and restarts the grace period on departure', async () => {
+    const first = observe(service.urlFor('alice@example.org'));
+    await respond();
+    first.release();
+    await vi.advanceTimersByTimeAsync(29999);
+    const back = observe(service.urlFor(' Alice@Example.org '));
+    expect(back.values).toEqual([first.latest()]);
+    http.expectNone((req) => req.url === endpoint);
+    expect(createUrl).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    back.release();
+    await vi.advanceTimersByTimeAsync(29999);
+    expect(revokeUrl).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(revokeUrl).toHaveBeenCalledExactlyOnceWith(first.latest());
+  });
+
+  it('does not extend freshness when a view leaves just before expiry', async () => {
+    const first = observe(service.urlFor('alice@example.org'));
+    await respond();
+    await vi.advanceTimersByTimeAsync(299000);
+    first.release();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(revokeUrl).toHaveBeenCalledWith(first.latest());
+    const back = observe(service.urlFor('alice@example.org'));
+    await respond();
+    expect(back.latest()).not.toBe(first.latest());
+    back.release();
+  });
+
+  it('cancels an in-flight request when the last view leaves', () => {
+    const first = observe(service.urlFor('alice@example.org'));
+    const second = observe(service.urlFor('alice@example.org'));
+    const pending = http.expectOne((req) => req.url === endpoint);
+    first.release();
+    expect(pending.cancelled).toBe(false);
+    second.release();
+    expect(pending.cancelled).toBe(true);
   });
 
   it('revokes cached URLs and cancels retries when the service is destroyed', async () => {
-    const avatar = observe(service.acquire('alice@example.org'));
+    const avatar = observe(service.urlFor('alice@example.org'));
     await respond();
     const url = avatar.latest();
-    const failing = observe(service.acquire('offline@example.org'));
+    avatar.release();
+    expect(revokeUrl).not.toHaveBeenCalled();
+    const failing = observe(service.urlFor('offline@example.org'));
     http
       .expectOne((req) => req.params.get('email') === 'offline@example.org')
       .error(new ProgressEvent('error'));
     await Promise.resolve();
-    service.ngOnDestroy();
+    TestBed.resetTestingModule();
     expect(revokeUrl).toHaveBeenCalledTimes(1);
     expect(revokeUrl).toHaveBeenCalledWith(url);
     await vi.advanceTimersByTimeAsync(60000);
@@ -248,15 +317,16 @@ describe('AvatarService', () => {
   });
 
   it('does not allocate a blob URL after a pending lookup has been disposed', async () => {
-    const avatar = observe(service.acquire('alice@example.org'));
-    service.ngOnDestroy();
-    await respond();
+    const avatar = observe(service.urlFor('alice@example.org'));
+    const pending = http.expectOne((req) => req.url === endpoint);
+    TestBed.resetTestingModule();
+    expect(pending.cancelled).toBe(true);
     expect(avatar.latest()).toBeNull();
     expect(createUrl).not.toHaveBeenCalled();
     avatar.release();
   });
   it('allows the backend worst-case queue budget before completing a healthy image', async () => {
-    const avatar = observe(service.acquire('alice@example.org'));
+    const avatar = observe(service.urlFor('alice@example.org'));
     const request = http.expectOne((req) => req.url === endpoint);
     await vi.advanceTimersByTimeAsync(25000);
     expect(request.cancelled).toBe(false);
@@ -267,7 +337,7 @@ describe('AvatarService', () => {
   });
 
   it('still times out a stalled request and retries it for mounted consumers', async () => {
-    const avatar = observe(service.acquire('alice@example.org'));
+    const avatar = observe(service.urlFor('alice@example.org'));
     const request = http.expectOne((req) => req.url === endpoint);
     await vi.advanceTimersByTimeAsync(30000);
     expect(request.cancelled).toBe(true);
@@ -278,18 +348,18 @@ describe('AvatarService', () => {
     avatar.release();
   });
 
-  it('keeps one retry stream for a mounted author across cache eviction', async () => {
-    const first = observe(service.acquire('pinned@example.org'));
+  it('keeps one retry stream for a mounted author while other authors come and go', async () => {
+    const first = observe(service.urlFor('pinned@example.org'));
     http
       .expectOne((req) => req.params.get('email') === 'pinned@example.org')
       .flush(null, { status: 503, statusText: 'Unavailable' });
     await Promise.resolve();
     for (let index = 0; index < 512; index++) {
-      const avatar = observe(service.acquire(`${index}@example.org`));
+      const avatar = observe(service.urlFor(`${index}@example.org`));
       await respond(`${index}@example.org`);
       avatar.release();
     }
-    const second = observe(service.acquire('pinned@example.org'));
+    const second = observe(service.urlFor('pinned@example.org'));
     http.expectNone((req) => req.url === endpoint);
     await vi.advanceTimersByTimeAsync(60000);
     await respond('pinned@example.org');
@@ -298,24 +368,24 @@ describe('AvatarService', () => {
     first.release();
     expect(revokeUrl).not.toHaveBeenCalledWith(second.latest());
     second.release();
-    expect(revokeUrl).toHaveBeenCalledWith(first.latest());
     await vi.advanceTimersByTimeAsync(60000);
+    expect(revokeUrl).toHaveBeenCalledWith(first.latest());
     http.expectNone((req) => req.url === endpoint);
   });
 
-  it('shares a pending evicted stream and preserves its identity when an older lease leaves', async () => {
-    const old = observe(service.acquire('pinned@example.org'));
+  it('shares a pending refresh after the old view leaves', async () => {
+    const old = observe(service.urlFor('pinned@example.org'));
     await respond('pinned@example.org');
     await vi.advanceTimersByTimeAsync(300000);
-    const current = observe(service.acquire('pinned@example.org'));
+    const current = observe(service.urlFor('pinned@example.org'));
     const pending = http.expectOne((req) => req.params.get('email') === 'pinned@example.org');
     old.release();
     for (let index = 0; index < 512; index++) {
-      const avatar = observe(service.acquire(`${index}@example.org`));
+      const avatar = observe(service.urlFor(`${index}@example.org`));
       await respond(`${index}@example.org`);
       avatar.release();
     }
-    const next = observe(service.acquire('pinned@example.org'));
+    const next = observe(service.urlFor('pinned@example.org'));
     http.expectNone((req) => req.url === endpoint);
     pending.flush(image);
     await Promise.resolve();

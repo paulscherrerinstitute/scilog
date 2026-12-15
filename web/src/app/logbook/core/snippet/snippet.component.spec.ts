@@ -57,7 +57,7 @@ describe('SnippetComponent', () => {
         { provide: LogbookScrollService, useValue: { bufferedRows } },
         {
           provide: AvatarService,
-          useValue: { acquire: () => ({ url: of(null), release: () => {} }) },
+          useValue: { urlFor: () => of(null) },
         },
         { provide: MAT_DIALOG_DATA, useValue: {} },
         { provide: MatDialogRef, useValue: {} },

@@ -5,11 +5,12 @@ import {
   Input,
   OnChanges,
   OnDestroy,
+  SimpleChanges,
   signal,
 } from '@angular/core';
 import { initialsOf } from '../format/people';
 import { Subscription } from 'rxjs';
-import { AvatarLease, AvatarService } from './avatar.service';
+import { AvatarService } from './avatar.service';
 
 /** Display an avatar with the existing size, colours and initials as its fallback. */
 @Component({
@@ -53,13 +54,11 @@ export class AvatarComponent implements OnChanges, OnDestroy {
   protected readonly loaded = signal(false);
   private readonly avatarService = inject(AvatarService);
   private subscription?: Subscription;
-  private avatar?: AvatarLease;
 
-  ngOnChanges(): void {
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['author']) return;
     this.subscription?.unsubscribe();
-    this.avatar?.release();
-    this.avatar = this.avatarService.acquire(this.author);
-    this.subscription = this.avatar.url.subscribe((url) => {
+    this.subscription = this.avatarService.urlFor(this.author).subscribe((url) => {
       if (url === this.url()) return;
       this.loaded.set(false);
       this.url.set(url);
@@ -68,6 +67,5 @@ export class AvatarComponent implements OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.subscription?.unsubscribe();
-    this.avatar?.release();
   }
 }

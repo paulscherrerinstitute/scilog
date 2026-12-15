@@ -1,7 +1,7 @@
 import type { Mock } from 'vitest';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, Subject } from 'rxjs';
+import { BehaviorSubject, finalize, of, Subject } from 'rxjs';
 import { AvatarComponent } from './avatar.component';
 import { AvatarService } from './avatar.service';
 
@@ -23,15 +23,12 @@ describe('AvatarComponent', () => {
   const imageUrl =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7XcAAAAASUVORK5CYII=';
   let fixture: ComponentFixture<HostComponent>;
-  let avatarService: { acquire: Mock<AvatarService['acquire']> };
+  let avatarService: { urlFor: Mock<AvatarService['urlFor']> };
   const image = (): HTMLImageElement | null => fixture.nativeElement.querySelector('img');
 
   beforeEach(() => {
-    avatarService = { acquire: vi.fn<AvatarService['acquire']>() };
-    avatarService.acquire.mockReturnValue({
-      url: of(imageUrl),
-      release: vi.fn().mockName('release'),
-    });
+    avatarService = { urlFor: vi.fn<AvatarService['urlFor']>() };
+    avatarService.urlFor.mockReturnValue(of(imageUrl));
     TestBed.configureTestingModule({
       imports: [HostComponent],
       providers: [{ provide: AvatarService, useValue: avatarService }],
@@ -41,6 +38,7 @@ describe('AvatarComponent', () => {
   });
 
   async function render() {
+    fixture.changeDetectorRef.markForCheck();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -58,10 +56,7 @@ describe('AvatarComponent', () => {
   });
 
   it('leaves initials when there is no email URL', async () => {
-    avatarService.acquire.mockReturnValue({
-      url: of(null),
-      release: vi.fn().mockName('release'),
-    });
+    avatarService.urlFor.mockReturnValue(of(null));
     await render();
     expect(image()).toBeNull();
     expect(fixture.nativeElement.textContent.trim()).toBe('AL');
@@ -77,15 +72,9 @@ describe('AvatarComponent', () => {
 
   it('does not display the previous author if its lookup finishes last', async () => {
     const first = new Subject<string | null>();
-    avatarService.acquire.mockReturnValue({
-      url: first,
-      release: vi.fn().mockName('release'),
-    });
+    avatarService.urlFor.mockReturnValue(first);
     fixture.detectChanges();
-    avatarService.acquire.mockReturnValue({
-      url: of(null),
-      release: vi.fn().mockName('release'),
-    });
+    avatarService.urlFor.mockReturnValue(of(null));
     fixture.componentInstance.author = 'bob@example.org';
     fixture.componentInstance.initials = 'BO';
     await render();
@@ -97,29 +86,32 @@ describe('AvatarComponent', () => {
   });
 
   it('releases the avatar when destroyed', async () => {
+    const released = vi.fn();
+    avatarService.urlFor.mockReturnValue(
+      new BehaviorSubject<string | null>(imageUrl).pipe(finalize(released)),
+    );
     await render();
-    const lease = avatarService.acquire.mock.results.at(-1)!.value;
     fixture.destroy();
-    expect(lease.release).toHaveBeenCalledTimes(1);
+    expect(released).toHaveBeenCalledTimes(1);
   });
 
   it('removes the previous image when the author changes', async () => {
+    const released = vi.fn();
+    avatarService.urlFor.mockReturnValue(
+      new BehaviorSubject<string | null>(imageUrl).pipe(finalize(released)),
+    );
     await render();
-    avatarService.acquire.mockReturnValue({
-      url: of(null),
-      release: vi.fn().mockName('release'),
-    });
-    const previous = avatarService.acquire.mock.results.at(-1)!.value;
+    avatarService.urlFor.mockReturnValue(of(null));
     fixture.componentInstance.author = 'bec';
     fixture.componentInstance.initials = 'BE';
     await render();
     expect(image()).toBeNull();
     expect(fixture.nativeElement.textContent.trim()).toBe('BE');
-    expect(previous.release).toHaveBeenCalledTimes(1);
+    expect(released).toHaveBeenCalledTimes(1);
   });
   it('displays a retried avatar without changing the author or remounting', async () => {
     const updates = new Subject<string | null>();
-    avatarService.acquire.mockReturnValue({ url: updates, release: vi.fn().mockName('release') });
+    avatarService.urlFor.mockReturnValue(updates);
     await render();
     updates.next(null);
     fixture.detectChanges();
@@ -130,7 +122,7 @@ describe('AvatarComponent', () => {
     image()!.dispatchEvent(new Event('load'));
     fixture.detectChanges();
     expect(image()!.style.visibility).toBe('visible');
-    expect(avatarService.acquire).toHaveBeenCalledTimes(1);
+    expect(avatarService.urlFor).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a loaded cached image visible when only initials change', async () => {
