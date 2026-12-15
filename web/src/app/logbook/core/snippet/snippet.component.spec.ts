@@ -1,3 +1,4 @@
+import { Clock } from 'src/app/core/format/when.pipe';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   MatDialogModule,
@@ -71,6 +72,30 @@ describe('SnippetComponent', () => {
     fixture.componentRef.setInput('entry', snippetMock);
     component.originId = 'widget-1';
     fixture.detectChanges();
+  });
+
+  it('updates both parent and comment dates across midnight', async () => {
+    const clock = TestBed.inject(Clock);
+    const createdAt = new Date(2026, 1, 1, 23, 59);
+    clock.now.set(createdAt);
+    const entry = { ...snippetMock, createdAt: createdAt.toISOString() };
+    fixture.componentRef.setInput('entry', {
+      ...entry,
+      subsnippets: [{ ...entry, id: 'child', linkType: 'comment' }],
+    });
+    fixture.detectChanges();
+    const labels = (): string[] =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('.entry__time'),
+        (node: Element) => node.textContent,
+      );
+    expect(labels()).toEqual([expect.stringContaining('Today'), expect.stringContaining('Today')]);
+    clock.now.set(new Date(2026, 1, 2));
+    await fixture.whenStable();
+    expect(labels()).toEqual([
+      expect.stringContaining('Yesterday'),
+      expect.stringContaining('Yesterday'),
+    ]);
   });
 
   it('hides tags and actions on a pin and its replies', () => {

@@ -1,4 +1,4 @@
-import { Component, input, signal, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import { Component, input, signal, OnDestroy } from '@angular/core';
 import { CdkCopyToClipboard } from '@angular/cdk/clipboard';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -20,7 +20,6 @@ const CODE_FIELDS = ['id', 'ownerGroup', 'accessGroups'];
 const DATE_FIELDS = ['createdAt', 'updatedAt'];
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-info-section',
   templateUrl: './snippet-info-section.component.html',
   styleUrls: ['./snippet-info-section.component.scss'],

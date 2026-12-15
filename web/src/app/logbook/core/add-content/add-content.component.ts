@@ -5,6 +5,7 @@ import isEqual from 'lodash/isEqual';
 import { QuoteSaveError } from '@shared/remote-data.service';
 import {
   Component,
+  ChangeDetectorRef,
   computed,
   inject,
   DestroyRef,
@@ -15,7 +16,6 @@ import {
   HostListener,
   OnDestroy,
   ViewChild,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import {
   MAT_DIALOG_DATA,
@@ -69,7 +69,6 @@ interface EditorDataInput {
 }
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-add-content',
   templateUrl: './add-content.component.html',
   styleUrls: ['./add-content.component.scss'],
@@ -99,6 +98,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
   private originalEditorHtml?: string;
   message?: ChangeStreamNotification;
   notification: ChangeStreamNotification = {};
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly dialog = inject(MatDialogRef<AddContentComponent>);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly saveState = signal<SaveState>({ status: 'idle' });
@@ -333,7 +333,10 @@ export class AddContentComponent implements OnInit, OnDestroy {
 
   /** Refresh the edit lock when CKEditor autosaves or tags change. */
   changeChain(data?: string): void {
-    if (data !== undefined) this.data = data;
+    if (data !== undefined) {
+      this.data = data;
+      this.changeDetector.markForCheck();
+    }
     if (this.mode === 'edit' && !this.renewal && Date.now() < this.expiresAt) this.renewLock();
   }
 

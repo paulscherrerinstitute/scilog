@@ -1,4 +1,4 @@
-import { Component, Inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Inject, OnInit } from '@angular/core';
 import {
   MAT_DIALOG_DATA,
   MatDialogActions,
@@ -22,7 +22,6 @@ const KEY_CAPS: Record<string, string> = {
 const MODIFIER_ORDER = ['control', 'meta', 'alt', 'shift'];
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-hotkeys',
   templateUrl: './hotkeys.component.html',
   styleUrls: ['./hotkeys.component.scss'],

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import {
   UntypedFormBuilder,
@@ -18,7 +18,6 @@ import { UserInfo } from '@model/user-info';
 import { initialsOf, toneOf } from '@shared/format/people';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-profile-settings',
   templateUrl: './profile-settings.component.html',
   styleUrls: ['./profile-settings.component.scss'],

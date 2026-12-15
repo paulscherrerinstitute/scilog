@@ -6,7 +6,6 @@ import {
   DestroyRef,
   effect,
   signal,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { MatSelectChange, MatSelect, MatOption } from '@angular/material/select';
 import {
@@ -31,7 +30,6 @@ import { SnackbarService } from '@shared/snackbar.service';
 import { fileSize } from '@shared/format/size';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-scicat-viewer',
   templateUrl: './scicat-viewer.component.html',
   styleUrls: ['./scicat-viewer.component.scss'],

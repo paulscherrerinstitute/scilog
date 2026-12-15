@@ -1,4 +1,4 @@
-import { Component, signal, input, ChangeDetectionStrategy } from '@angular/core';
+import { Component, signal, input } from '@angular/core';
 import {
   BehaviorSubject,
   tap,
@@ -24,7 +24,6 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-viewer',
   templateUrl: './snippet-viewer.component.html',
   styleUrls: ['./snippet-viewer.component.scss'],

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TimeAgoPipe } from './when.pipe';
+import { Clock, TimeAgoPipe } from './when.pipe';
 
 @Component({
   template: '{{ opened | timeAgo }}',
@@ -21,6 +21,14 @@ describe('TimeAgoPipe', () => {
   });
 
   afterEach(() => vi.useRealTimers());
+
+  it('stops updating when its injector is destroyed', async () => {
+    const clock = TestBed.inject(Clock);
+    const previous = clock.now();
+    TestBed.resetTestingModule();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(clock.now()).toBe(previous);
+  });
 
   it('moves on with the clock while the time it shows stays the same', async () => {
     await vi.advanceTimersByTimeAsync(0);

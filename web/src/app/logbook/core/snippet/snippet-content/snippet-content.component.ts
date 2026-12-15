@@ -1,12 +1,4 @@
-import {
-  Component,
-  EventEmitter,
-  Input,
-  OnChanges,
-  Output,
-  AfterViewChecked,
-  ChangeDetectionStrategy,
-} from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, AfterViewChecked } from '@angular/core';
 import { ChangeStreamNotification } from '../../changestreamnotification.model';
 import { AppConfigService } from 'src/app/app-config.service';
 import { Filecontainer } from 'src/app/core/model/basesnippets';
@@ -16,7 +8,6 @@ import { SafeHtml } from '@angular/platform-browser';
 import { parseInertHtml } from '../../../../entries/parse-inert-html';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-snippet-content',
   templateUrl: './snippet-content.component.html',
   styleUrls: ['./snippet-content.component.css'],
