@@ -51,10 +51,9 @@ describe('LogbookWidgetComponent', () => {
   logbookSpy.logbookInfo.mockReturnValue([]);
 
   logbookItemDataSpy = {
-    getFile: vi.fn().mockName('LogbookItemDataService.getFile'),
-    getImage: vi.fn().mockName('LogbookItemDataService.getImage'),
+    getImage$: vi.fn().mockName('LogbookItemDataService.getImage$'),
   };
-  logbookItemDataSpy.getFile.mockReturnValue(of({}));
+  logbookItemDataSpy.getImage$.mockReturnValue(of(new Blob()));
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({

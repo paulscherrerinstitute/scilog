@@ -1,3 +1,6 @@
+import { AuthSessionService } from '@shared/auth-services/auth-session.service';
+import { deferred } from 'src/testing/deferred';
+import { Subject } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UntypedFormBuilder } from '@angular/forms';
 import { AddLogbookComponent } from './add-logbook.component';
@@ -22,7 +25,9 @@ class UserPreferencesMock {
 }
 
 describe('AddLogbookComponent', () => {
+  const sessionChange = new Subject<void>();
   const mockDialogRef = {
+    disableClose: false,
     close: vi.fn().mockName('close'),
   };
 
@@ -34,9 +39,9 @@ describe('AddLogbookComponent', () => {
   let isActionAllowedService: IsAllowedService;
 
   logbookItemDataServiceSpy = {
-    getFile: vi.fn().mockName('LogbookItemDataService.getFile'),
+    getImage$: vi.fn().mockName('LogbookItemDataService.getImage$'),
   };
-  logbookItemDataServiceSpy.getFile.mockReturnValue([]);
+  logbookItemDataServiceSpy.getImage$.mockReturnValue(of(new Blob()));
 
   logbookDataSpy = {
     getLocations$: vi.fn().mockName('LogbookDataService.getLocations$'),
@@ -55,6 +60,7 @@ describe('AddLogbookComponent', () => {
       providers: [
         UntypedFormBuilder,
         { provide: MatDialogRef, useValue: mockDialogRef },
+        { provide: AuthSessionService, useValue: { changes: sessionChange } },
         { provide: MAT_DIALOG_DATA, useValue: null },
         { provide: LogbookItemDataService, useValue: logbookItemDataServiceSpy },
         { provide: UserPreferencesService, useClass: UserPreferencesMock },
@@ -66,6 +72,10 @@ describe('AddLogbookComponent', () => {
   });
 
   beforeEach(() => {
+    mockDialogRef.disableClose = false;
+    mockDialogRef.close.mockClear();
+    logbookDataSpy.postLogbook.mockClear();
+    logbookDataSpy.patchLogbook.mockClear();
     fixture = TestBed.createComponent(AddLogbookComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -74,6 +84,77 @@ describe('AddLogbookComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  for (const reason of ['destroy', 'account change', 'token replacement']) {
+    it('stops before creating a logbook after ' + reason + ' during upload', async () => {
+      const thumbnail = deferred<{ id: string }>();
+      logbookDataSpy.uploadLogbookThumbnail.mockReturnValueOnce(thumbnail.promise);
+      component.optionsFormGroup.patchValue({ title: 'A', location: 'beam', ownerGroup: 'roles' });
+      component.uploadThumbnailFile = new File(['image'], 'photo.png');
+      const pending = component.addLogbook(null);
+      fixture.detectChanges();
+      expect(mockDialogRef.disableClose).toBe(true);
+      expect(fixture.nativeElement.querySelector('mat-dialog-content').hasAttribute('inert')).toBe(
+        false,
+      );
+      component.close();
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
+      expect(logbookDataSpy.uploadLogbookThumbnail).toHaveBeenCalledTimes(1);
+      if (reason === 'destroy') fixture.destroy();
+      else if (reason === 'account change') sessionChange.next();
+      else Object.assign(TestBed.inject(AuthSessionService), { token: 'other' });
+      thumbnail.resolve({ id: 'thumb' });
+      await pending;
+      expect(mockDialogRef.disableClose).toBe(false);
+      expect(logbookDataSpy.postLogbook).not.toHaveBeenCalled();
+      expect(logbookDataSpy.patchLogbook).not.toHaveBeenCalled();
+    });
+  }
+
+  it('keeps the edit target when a thumbnail upload fails and blocks duplicate saves', async () => {
+    component.logbook = { id: 'book' } as any;
+    vi.spyOn(component.optionsFormGroup, 'invalid', 'get').mockReturnValue(false);
+    component.uploadThumbnailFile = new File(['image'], 'photo.png');
+    logbookDataSpy.uploadLogbookThumbnail
+      .mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce({ id: 'thumb' });
+    await component.addLogbook(null);
+    expect(component.logbook.id).toBe('book');
+    await Promise.all([component.addLogbook(null), component.addLogbook(null)]);
+    expect(logbookDataSpy.patchLogbook).toHaveBeenCalledExactlyOnceWith(
+      'book',
+      expect.objectContaining({ thumbnail: 'thumb' }),
+    );
+    expect(logbookDataSpy.postLogbook).not.toHaveBeenCalled();
+  });
+
+  it('allows a retry after a confirmed create failure', async () => {
+    vi.spyOn(console, 'error').mockReturnValue(undefined);
+    component.optionsFormGroup.patchValue({ title: 'A', location: 'beam', ownerGroup: 'roles' });
+    logbookDataSpy.postLogbook
+      .mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce({ id: 'created' });
+    await component.addLogbook(null);
+    expect(mockDialogRef.close).not.toHaveBeenCalled();
+    await component.addLogbook(null);
+    expect(mockDialogRef.close).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'created' }),
+    );
+  });
+
+  it('ignores save and cancel while a successful create is closing', async () => {
+    component.optionsFormGroup.patchValue({ title: 'A', location: 'beam', ownerGroup: 'roles' });
+    logbookDataSpy.postLogbook.mockResolvedValueOnce({ id: 'created' });
+    await component.addLogbook(null);
+    await component.addLogbook(null);
+    component.close();
+    expect(logbookDataSpy.postLogbook).toHaveBeenCalledTimes(1);
+    expect(logbookDataSpy.patchLogbook).not.toHaveBeenCalled();
+    expect(mockDialogRef.disableClose).toBe(true);
+    expect(mockDialogRef.close).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'created' }),
+    );
   });
 
   describe('the list of locations', () => {

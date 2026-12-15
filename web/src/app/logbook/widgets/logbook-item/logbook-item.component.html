@@ -60,6 +60,9 @@
   </div>
 
   @if (!isReadOnly) {
+    @if (sendError()) {
+      <span role="alert">Send failed. Check the logbook before trying again.</span>
+    }
     <div class="dock" [hidden]="mobile">
       <div
         #editor
@@ -90,7 +93,12 @@
             </span>
           }
           @if (messagesEnabled) {
-            <button mat-button (click)="addMessage()" matTooltip="Send as a message">
+            <button
+              mat-button
+              [disabled]="sending() || uploading()"
+              (click)="addMessage()"
+              matTooltip="Send as a message"
+            >
               <mat-icon>message</mat-icon>
               Message
             </button>
@@ -98,6 +106,7 @@
           <button
             mat-flat-button
             class="composer__send"
+            [disabled]="sending() || uploading()"
             (click)="addContent()"
             [matTooltip]="sendHint"
             matTooltipPosition="left"
@@ -128,6 +137,7 @@
           mat-icon-button
           type="button"
           class="quick__photo"
+          [disabled]="sending()"
           aria-label="Add a photo"
           (click)="fileInput.click()"
         >

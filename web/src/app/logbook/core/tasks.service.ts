@@ -127,10 +127,12 @@ export class TasksService {
       });
   }
 
+  /** Return the last unresolved completion error for this task. */
   writeError(id: string): unknown {
     return this.currentEdit(id)?.writer.error() ?? null;
   }
 
+  /** Report pending completion writes for a task in the active book. */
   saving(id: string): boolean {
     return this.currentEdit(id)?.writer.saving() ?? false;
   }

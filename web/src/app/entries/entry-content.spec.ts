@@ -10,6 +10,17 @@ function parseBody(html: string) {
 
 describe('entryContentFromEditorHtml', () => {
   describe('new images', () => {
+    it('preserves image identity for retries within the same draft only', () => {
+      const images = new Map<string, File>();
+      const prepare = (cache: Map<string, File>) =>
+        entryContentFromEditorHtml(NEW_IMAGE_FIGURE, [], document.baseURI, cache).files[0].file;
+      const first = prepare(images);
+      expect(first).toBeInstanceOf(File);
+      expect(prepare(images)).toBe(first);
+      expect(prepare(new Map())).not.toBe(first);
+      entryContentFromEditorHtml('<p>removed</p>', [], document.baseURI, images);
+      expect(images.size).toBe(0);
+    });
     it('turns a data: image into a new file', () => {
       const content = entryContentFromEditorHtml(NEW_IMAGE_FIGURE);
 

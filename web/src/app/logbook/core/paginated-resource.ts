@@ -4,7 +4,9 @@ import { defer, firstValueFrom, Observable, Subject, takeUntil } from 'rxjs';
 interface RangeResource<T> {
   readonly loaded: Signal<boolean>;
   readonly error: Signal<unknown>;
+  /** Share an in-flight range. Cancelled or failed reads resolve to an empty page. */
   read(index: number, count: number): Promise<T[]>;
+  /** Cancel pending pages and clear errors before switching queries. */
   reset(): void;
 }
 

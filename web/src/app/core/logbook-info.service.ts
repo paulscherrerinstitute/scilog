@@ -60,10 +60,12 @@ export class LogbookInfoService {
     );
   }
 
+  /** Return the current session’s accessible logbooks. */
   get availLogbooks(): Logbooks[] {
     return this.available() ?? [];
   }
 
+  /** Return the selected logbook or null during a switch. */
   get logbookInfo(): Logbooks | null {
     return this.selected();
   }

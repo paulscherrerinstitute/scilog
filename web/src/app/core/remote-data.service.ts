@@ -1,4 +1,5 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { EditMarker } from '@model/edits';
+import { HttpClient, HttpHeaders, HttpParams, HttpEventType } from '@angular/common/http';
 import { AuthSessionService } from './auth-services/auth-session.service';
 import { inject, Injectable } from '@angular/core';
 import { Basesnippets } from '@model/basesnippets';
@@ -12,7 +13,7 @@ import { UserPreferences, WidgetItemConfig } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { Views } from '@model/views';
 import { TagsStat } from '@model/tags';
-import { firstValueFrom, map, Observable, defer, share, takeUntil } from 'rxjs';
+import { firstValueFrom, map, Observable, defer, share, takeUntil, timeout, filter } from 'rxjs';
 
 /** One viewport range with an independent search term. */
 export interface BufferQuery {
@@ -52,6 +53,7 @@ interface Count {
   providedIn: 'root',
 })
 export class RemoteDataService {
+  /** Resolve the current image endpoint from runtime settings. */
   get imagesLocation(): string {
     return `${this.serverSettings.getServerAddress()}/images`;
   }
@@ -61,12 +63,17 @@ export class RemoteDataService {
     protected serverSettings: ServerSettingsService,
   ) {}
 
-  protected postJson<T>(path: string, payload: object, contentType = json): Promise<T> {
+  protected postJson<T>(
+    path: string,
+    payload: object,
+    contentType = json,
+    keepalive = false,
+  ): Promise<T> {
     return firstValueFrom(
       this.httpClient.post<T>(
         this.serverSettings.getServerAddress() + path,
         JSON.stringify(payload),
-        { headers: { 'Content-Type': contentType } },
+        { headers: { 'Content-Type': contentType }, keepalive },
       ),
     );
   }
@@ -89,11 +96,18 @@ export class RemoteDataService {
 
   protected uploadFile(formData: FormData): Promise<UploadedFile> {
     return firstValueFrom(
-      this.httpClient.post<UploadedFile>(
-        this.serverSettings.getServerAddress() + 'filesnippet/files',
-        formData,
-        { headers: { accept: json } },
-      ),
+      // Count inactivity, so a large file can keep uploading while progress arrives.
+      this.httpClient
+        .post<UploadedFile>(
+          this.serverSettings.getServerAddress() + 'filesnippet/files',
+          formData,
+          { headers: { accept: json }, observe: 'events', reportProgress: true },
+        )
+        .pipe(
+          timeout(120_000),
+          filter((event) => event.type === HttpEventType.Response),
+          map((response) => response.body),
+        ),
     );
   }
 
@@ -209,8 +223,19 @@ abstract class BufferedDataService<
   }
 }
 
+/** The reply was stored. Only its quoted child still needs to be posted. */
+export class QuoteSaveError extends Error {
+  constructor(
+    readonly retry: () => Promise<void>,
+    cause: unknown,
+  ) {
+    super('Could not attach quote', { cause });
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class LogbookItemDataService extends BufferedDataService {
+  private readonly session = inject(AuthSessionService);
   protected addIncludeScope(configFilter: { tags?: string[]; excludeTags?: string[] }): object {
     const { scope } = super.addIncludeScope() as { scope: object };
     const tags = this.tagsFilter(configFilter);
@@ -235,6 +260,7 @@ export class LogbookItemDataService extends BufferedDataService {
     return this.getFile$('images/' + id);
   }
 
+  /** Download the image as a blob. */
   getImage(id: string): Promise<Blob> {
     return firstValueFrom(this.getImage$(id));
   }
@@ -244,6 +270,7 @@ export class LogbookItemDataService extends BufferedDataService {
     return this.getJson<Filesnippet>('filesnippet/' + id);
   }
 
+  /** Load file metadata for a download. */
   getFilesnippet(id: string): Promise<Filesnippet> {
     return firstValueFrom(this.getFilesnippet$(id));
   }
@@ -267,25 +294,37 @@ export class LogbookItemDataService extends BufferedDataService {
     });
   }
 
-  private async uploadAttachments({
-    files,
-    ownerGroup,
-    accessGroups,
-    isPrivate,
-  }: ChangeStreamNotification): Promise<void> {
+  // Retain successful uploads only until their paragraph commits or the draft drops the File.
+  private readonly uploads = new WeakMap<File, { scope: string; result: Promise<UploadedFile> }>();
+
+  private async uploadAttachments(
+    { files, ownerGroup, accessGroups, isPrivate, parentId }: ChangeStreamNotification,
+    id?: string,
+  ): Promise<void> {
     if (!files?.length) return;
     await Promise.all(
       files.map(async (attachment) => {
         if (!attachment.file) return;
-        const uploaded = await this.postFilesnippet(
-          {
-            ownerGroup,
-            accessGroups,
-            isPrivate,
-            fileExtension: attachment.fileExtension.split('/')[1],
-          },
-          attachment.file,
-        );
+        const fields = {
+          ownerGroup,
+          accessGroups,
+          isPrivate,
+          fileExtension: attachment.fileExtension.split('/')[1],
+        };
+        const scope = JSON.stringify([this.session.token, id, parentId, fields]);
+        const file = attachment.file;
+        let cached = this.uploads.get(file);
+        if (cached?.scope !== scope) {
+          cached = { scope, result: this.postFilesnippet(fields, file) };
+          this.uploads.set(file, cached);
+        }
+        let uploaded: UploadedFile;
+        try {
+          uploaded = await cached.result;
+        } catch (error) {
+          if (this.uploads.get(file) === cached) this.uploads.delete(file);
+          throw error;
+        }
         delete attachment.file;
         attachment.fileId = uploaded.id;
         attachment.accessHash = uploaded.accessHash;
@@ -293,19 +332,51 @@ export class LogbookItemDataService extends BufferedDataService {
     );
   }
 
-  /** Upload attachments before writing the entry and any quoted child. */
-  async uploadParagraph(payload: ChangeStreamNotification, id?: string): Promise<void> {
-    const quote = payload.subsnippets?.[0] && structuredClone(payload.subsnippets[0]);
-    delete payload.subsnippets;
-    await this.uploadAttachments(payload);
-    if (id) return this.patchJson('basesnippets/' + id, payload, utf8);
-    const parent = await this.postJson<Basesnippets>('basesnippets', payload, utf8);
-    if (quote)
-      await this.postJson(
-        'basesnippets',
-        { ...quote, parentId: parent.id, linkType: LinkType.QUOTE },
-        utf8,
-      );
+  /** Upload attachments and save the paragraph without mutating the editor draft. */
+  async uploadParagraph(
+    message: ChangeStreamNotification,
+    id?: string,
+    canPatch?: () => boolean,
+  ): Promise<void | EditMarker> {
+    const token = this.session.token;
+    if (message.snippetType === 'edit' && message.toDelete) {
+      await this.postJson<void>('basesnippets', message, utf8, true);
+      return;
+    }
+    const checkSession = (): void => {
+      if (token !== this.session.token) throw new Error('The editor session has ended');
+    };
+    const { subsnippets, ...payload } = message;
+    if (payload.files) payload.files = payload.files.map((file) => ({ ...file }));
+    await this.uploadAttachments(payload, id);
+    checkSession();
+    if (id && canPatch && !canPatch()) throw new Error('The edit lock has expired');
+    const parent = id
+      ? await this.patchJson('basesnippets/' + id, payload, utf8)
+      : await this.postJson<Basesnippets>('basesnippets', payload, utf8);
+    if (message.snippetType === 'edit') {
+      checkSession();
+      if (!parent || !parent.id) throw new Error('Missing edit marker ID');
+      return { markerId: parent.id };
+    }
+    for (const attachment of message.files ?? []) {
+      if (attachment.file) this.uploads.delete(attachment.file);
+    }
+    if (!parent || !subsnippets?.length) return;
+    const quote = structuredClone({
+      ...subsnippets[0],
+      parentId: parent.id,
+      linkType: LinkType.QUOTE,
+    });
+    const saveQuote = async (): Promise<void> => {
+      checkSession();
+      await this.postJson('basesnippets', quote, utf8);
+    };
+    try {
+      await saveQuote();
+    } catch (error) {
+      throw new QuoteSaveError(saveQuote, error);
+    }
   }
 
   /** Remove the entry's edit markers after the live feed receives its release. */
@@ -408,6 +479,7 @@ export class LogbookDataService extends BufferedDataService<Logbooks> {
     return this.getJson<Logbooks>('logbooks/' + id);
   }
 
+  /** Resolve metadata for the specified logbook. */
   getLogbookInfo(id: string): Promise<Logbooks> {
     return firstValueFrom(this.getLogbookInfo$(id));
   }

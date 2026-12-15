@@ -1,3 +1,5 @@
+import { HttpEventType } from '@angular/common/http';
+import { deferred } from 'src/testing/deferred';
 import { TestBed } from '@angular/core/testing';
 import { AuthSessionService } from './auth-services/auth-session.service';
 
@@ -10,6 +12,7 @@ import { AppConfigService } from '../app-config.service';
 import {
   LogbookDataService,
   LogbookItemDataService,
+  QuoteSaveError,
   RemoteDataService,
   SearchDataService,
   SnippetViewerDataService,
@@ -19,7 +22,7 @@ import {
   WidgetPreferencesDataService,
   ViewDataService,
 } from './remote-data.service';
-import { firstValueFrom, lastValueFrom, Observable, of } from 'rxjs';
+import { firstValueFrom, lastValueFrom, Observable, of, TimeoutError } from 'rxjs';
 import { WidgetItemConfig } from './model/config';
 import { AuthInterceptor } from './auth-services/auth.interceptor';
 import {
@@ -541,6 +544,226 @@ describe('LogbookItemDataService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('starts a keepalive request immediately for lock release only', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const request = () => http.expectOne({ method: 'POST', url: 'http://[::1]:3000/basesnippets' });
+    const lock = { snippetType: 'edit', parentId: 'entry' };
+    const heartbeat = service.uploadParagraph(lock);
+    const acquire = await vi.waitFor(request);
+    expect(acquire.request.keepalive).toBeFalsy();
+    acquire.flush({ id: 'heartbeat' });
+    expect(await heartbeat).toEqual({ markerId: 'heartbeat' });
+
+    const release = service.uploadParagraph({ ...lock, toDelete: true });
+    const removal = request();
+    expect(removal.request.keepalive).toBe(true);
+    expect(JSON.parse(removal.request.body)).toEqual({ ...lock, toDelete: true });
+    removal.flush({ id: 'release', toDelete: true });
+    await expect(release).resolves.toBeUndefined();
+    http.verify();
+  });
+
+  it('rejects a heartbeat without a server marker ID', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const heartbeat = service.uploadParagraph({ snippetType: 'edit', parentId: 'entry' });
+    const request = await vi.waitFor(() =>
+      http.expectOne({ method: 'POST', url: 'http://[::1]:3000/basesnippets' }),
+    );
+    request.flush({});
+    await expect(heartbeat).rejects.toThrow('Missing edit marker ID');
+  });
+
+  it('reuses a completed upload only for a retry in the same session and permission scope', async () => {
+    const token = vi.spyOn(service['session'], 'token', 'get').mockReturnValue('A');
+    const file = new File(['abc'], 'draft.png');
+    const draft = {
+      ownerGroup: 'group',
+      parentId: 'book',
+      files: [{ file, fileExtension: 'image/png' }],
+    };
+    const upload = vi
+      .spyOn<LogbookItemDataService, any>(service, 'postFilesnippet')
+      .mockResolvedValueOnce({ id: 'first', accessHash: 'hash' })
+      .mockResolvedValue({ id: 'next' });
+    const post = vi
+      .spyOn<LogbookItemDataService, any>(service, 'postJson')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ id: 'entry' })
+      .mockRejectedValue(new Error('offline'));
+    await expect(service.uploadParagraph(draft)).rejects.toThrow('offline');
+    await service.uploadParagraph(draft);
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[1][1]).toMatchObject({
+      files: [{ fileExtension: 'image/png', fileId: 'first', accessHash: 'hash' }],
+    });
+    expect(draft.files[0].file).toBe(file);
+    await expect(service.uploadParagraph(draft)).rejects.toThrow('offline');
+    expect(upload).toHaveBeenCalledTimes(2);
+    await expect(service.uploadParagraph({ ...draft, isPrivate: true })).rejects.toThrow('offline');
+    expect(upload).toHaveBeenCalledTimes(3);
+    token.mockReturnValue('B');
+    await expect(service.uploadParagraph({ ...draft, isPrivate: true })).rejects.toThrow('offline');
+    expect(upload).toHaveBeenCalledTimes(4);
+  });
+
+  it('rechecks the edit lock after attachment upload and before patching', async () => {
+    const slow = deferred<{ id: string }>();
+    const draft = {
+      files: [{ file: new File(['image'], 'image.png'), fileExtension: 'image/png' }],
+    };
+    const upload = vi
+      .spyOn<LogbookItemDataService, any>(service, 'postFilesnippet')
+      .mockReturnValue(slow.promise);
+    const patch = vi
+      .spyOn<LogbookItemDataService, any>(service, 'patchJson')
+      .mockResolvedValue(undefined);
+    let current = true;
+    const pending = service.uploadParagraph(draft, 'entry', () => current);
+    expect(upload).toHaveBeenCalledTimes(1);
+    current = false;
+    slow.resolve({ id: 'image' });
+    await expect(pending).rejects.toThrow('edit lock has expired');
+    expect(patch).not.toHaveBeenCalled();
+    await service.uploadParagraph(draft, 'entry', () => true);
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares a pending sibling upload when retrying a failed file', async () => {
+    const slow = deferred<{ id: string }>();
+    const draft = {
+      files: ['first', 'second'].map((name) => ({
+        file: new File([name], name),
+        fileExtension: 'image/png',
+      })),
+    };
+    const upload = vi
+      .spyOn<LogbookItemDataService, any>(service, 'postFilesnippet')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValue({ id: 'retried' });
+    const post = vi
+      .spyOn<LogbookItemDataService, any>(service, 'postJson')
+      .mockResolvedValue({ id: 'entry' });
+    await expect(service.uploadParagraph(draft)).rejects.toThrow('offline');
+    const retry = service.uploadParagraph(draft);
+    expect(upload).toHaveBeenCalledTimes(3);
+    expect(post).not.toHaveBeenCalled();
+    slow.resolve({ id: 'slow' });
+    await retry;
+    expect(post.mock.calls[0][1]).toMatchObject({
+      files: [{ fileId: 'retried' }, { fileId: 'slow' }],
+    });
+  });
+
+  it('cancels a stalled sibling shared across attempts and retries only its original file', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const http = TestBed.inject(HttpTestingController);
+      const url = 'http://[::1]:3000/filesnippet/files';
+      const draft = {
+        files: ['first', 'second'].map((name) => ({
+          file: new File([name], name),
+          fileExtension: 'image/png',
+        })),
+      };
+      const first = service.uploadParagraph(draft, 'entry');
+      const [failed, stalled] = http.match(url);
+      failed.flush('offline', { status: 503, statusText: 'Unavailable' });
+      await expect(first).rejects.toMatchObject({ status: 503 });
+      vi.advanceTimersByTime(60_000);
+      const failure = expect(service.uploadParagraph(draft, 'entry')).rejects.toBeInstanceOf(
+        TimeoutError,
+      );
+      http.expectOne(url).flush({ id: 'first' });
+      expect(stalled.request.reportProgress).toBe(true);
+      stalled.event({ type: HttpEventType.UploadProgress, loaded: 1, total: 4 });
+      vi.advanceTimersByTime(119_999);
+      expect(stalled.cancelled).toBe(false);
+      vi.advanceTimersByTime(1);
+      await failure;
+      expect(stalled.cancelled).toBe(true);
+      http.verify();
+
+      const retry = service.uploadParagraph(draft, 'entry');
+      const replacement = http.expectOne(url);
+      expect(replacement.request.body.get('file')).toBe(draft.files[1].file);
+      replacement.flush({ id: 'second' });
+      await vi.advanceTimersByTimeAsync(0);
+      const patch = http.expectOne({
+        method: 'PATCH',
+        url: 'http://[::1]:3000/basesnippets/entry',
+      });
+      expect(JSON.parse(patch.request.body).files).toMatchObject([
+        { fileId: 'first' },
+        { fileId: 'second' },
+      ]);
+      vi.advanceTimersByTime(120_000);
+      expect(patch.cancelled).toBe(false);
+      patch.flush(null);
+      await retry;
+      http.verify();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the source file on upload failure and never posts an incomplete entry', async () => {
+    const file = new File(['abc'], 'draft.png');
+    const draft = { files: [{ file, fileExtension: 'image/png' }] };
+    const failure = new Error('offline');
+    vi.spyOn<LogbookItemDataService, any>(service, 'postFilesnippet').mockRejectedValue(failure);
+    const post = vi.spyOn<LogbookItemDataService, any>(service, 'postJson');
+    await expect(service.uploadParagraph(draft)).rejects.toBe(failure);
+    expect(post).not.toHaveBeenCalled();
+    expect(draft.files[0].file).toBe(file);
+  });
+
+  it('does not retry a quote under a different account', async () => {
+    const session = vi.spyOn(service['session'], 'token', 'get').mockReturnValue('first');
+    const post = vi
+      .spyOn<LogbookItemDataService, any>(service, 'postJson')
+      .mockResolvedValueOnce({ id: 'saved' })
+      .mockRejectedValueOnce(new Error('offline'));
+    const failure = await service
+      .uploadParagraph({ textcontent: 'reply', subsnippets: [{ snippetType: 'paragraph' }] })
+      .catch((error) => error);
+    session.mockReturnValue('second');
+    await expect(failure.retry()).rejects.toThrow('session has ended');
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries only the serialized quote after its parent has been saved', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const request = () => http.expectOne({ method: 'POST', url: 'http://[::1]:3000/basesnippets' });
+    const draft = {
+      textcontent: 'reply',
+      subsnippets: [{ snippetType: 'paragraph', textcontent: 'quoted' }],
+    };
+    const saving = service.uploadParagraph(draft).catch((error) => error);
+    const parent = await vi.waitFor(request);
+    expect(JSON.parse(parent.request.body)).toEqual({ textcontent: 'reply' });
+    parent.flush({ id: 'created' });
+    const quote = await vi.waitFor(request);
+    expect(JSON.parse(quote.request.body)).toEqual({
+      snippetType: 'paragraph',
+      textcontent: 'quoted',
+      parentId: 'created',
+      linkType: 'quote',
+    });
+    quote.flush('offline', { status: 503, statusText: 'Unavailable' });
+    const failure = await saving;
+    expect(failure).toBeInstanceOf(QuoteSaveError);
+    expect(draft.subsnippets).toEqual([{ snippetType: 'paragraph', textcontent: 'quoted' }]);
+    draft.subsnippets[0].textcontent = 'new draft';
+    const pending = failure.retry();
+    const retry = request();
+    expect(retry.request.body).toBe(quote.request.body);
+    retry.flush({ id: 'quote' });
+    await pending;
+    http.verify();
   });
 
   it('should include paragraph filter', () => {

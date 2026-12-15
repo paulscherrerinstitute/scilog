@@ -134,6 +134,11 @@ test('image appending rejects a loaded preview while its upload is pending', asy
   await openTimeline(page, book);
   const editor = richTextEditor(page.locator('app-logbook-item'));
   await editor.replaceText('Image upload');
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/basesnippets'))
+      writes.push(request.url());
+  });
   await page.evaluate(() => {
     const original = FileReader.prototype.readAsDataURL;
     const gate = {
@@ -163,6 +168,9 @@ test('image appending rejects a loaded preview while its upload is pending', asy
     ).rejects.toThrow('Image upload is committed to the editor model');
     expect(await page.evaluate(() => window.editorUploadGate?.blocked)).toBe(true);
     await expect(editor.editable.locator('img')).toBeVisible();
+    await expect(page.locator('.composer__send')).toBeDisabled();
+    await editor.editable.press('Control+Enter');
+    await expect(editor.editable).toContainText('Image upload');
     expect(
       await editor.editable.evaluate((element) =>
         (element as DataEditorElement).ckeditorInstance
@@ -185,4 +193,16 @@ test('image appending rejects a loaded preview while its upload is pending', asy
       ),
     )
     .toBe(true);
+  await expect(page.locator('.composer__send')).toBeEnabled();
+  expect(writes).toEqual([]);
+  const sent = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),
+  );
+  await editor.editable.press('Control+Enter');
+  const response = await sent;
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON().files).toHaveLength(1);
+  await expect(editor.editable).toHaveText('');
+  expect(writes).toHaveLength(1);
 });

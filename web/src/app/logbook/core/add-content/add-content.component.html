@@ -1,6 +1,9 @@
-<h2 mat-dialog-title>{{ heading }}</h2>
+<h2 mat-dialog-title>{{ labels.heading }}</h2>
 
-<mat-dialog-content class="write">
+<mat-dialog-content
+  class="write"
+  [attr.inert]="blocked() || status() === 'quotePending' ? '' : null"
+>
   @if (canRestore) {
     <div class="write__draft" role="status">
       <mat-icon>history</mat-icon>
@@ -30,6 +33,7 @@
     ></ckeditor>
     <app-tag-editor
       class="write__tags"
+      (input)="tagEditor.tagsCtrl.markAsDirty()"
       [tagIn]="tag"
       (tagsUpdate)="updateTags($event)"
       [config]="config"
@@ -39,16 +43,23 @@
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
-  @if (!liveFeedback) {
-    <button mat-button type="button" mat-dialog-close>Cancel</button>
+  @if (status() === 'quotePending') {
+    <span role="alert">Reply saved. The quote could not be attached.</span>
+  } @else if (status() === 'conflict') {
+    <span role="alert"
+      >The entry changed or is in use. Copy your draft before reopening the entry.</span
+    >
+  } @else if (status() === 'failed') {
+    <span role="alert">Save failed. Your draft is still here.</span>
   }
+  <button mat-button type="button" [disabled]="blocked()" mat-dialog-close>Cancel</button>
   <button
     #sendButton
     mat-flat-button
     type="button"
-    [mat-dialog-close]="true"
+    [disabled]="blocked() || uploading() || status() === 'conflict'"
     (click)="addContent($event)"
   >
-    {{ actionLabel }}
+    {{ status() === 'quotePending' ? 'Retry quote' : labels.action }}
   </button>
 </mat-dialog-actions>
