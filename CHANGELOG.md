@@ -1,3 +1,9 @@
+# [6.5.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.4.0...v6.5.0) (2026-12-15)
+
+### Features
+
+* **web:** add an About SciLog popup ([#1084](https://github.com/paulscherrerinstitute/scilog/issues/1084)) ([54d9550](https://github.com/paulscherrerinstitute/scilog/commit/54d955093633c5780d880b57772a8a66044b1520))
+
 # [6.4.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.3.1...v6.4.0) (2026-12-15)
 
 ### Bug Fixes
