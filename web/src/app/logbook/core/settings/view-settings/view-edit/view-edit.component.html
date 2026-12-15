@@ -2,11 +2,11 @@
   <mat-form-field>
     <mat-label>View to edit</mat-label>
     <mat-select [formControl]="editFormGroup.get('views')" (selectionChange)="selectView($event)">
-      @for (view of views; track view) {
-        <mat-option [(value)]="view.id">{{ view.name }}</mat-option>
+      @for (view of viewService.editableViews(); track view.id) {
+        <mat-option [value]="view.id">{{ view.name }}</mat-option>
       }
     </mat-select>
-    @if (!views?.length) {
+    @if (!viewService.editableViews().length) {
       <mat-hint>No views have been saved for this logbook yet.</mat-hint>
     }
   </mat-form-field>
@@ -23,10 +23,7 @@
     </mat-form-field>
     <mat-form-field>
       <mat-label>Location</mat-label>
-      <mat-select
-        [formControl]="editFormGroup.get('location')"
-        (selectionChange)="selectLocation($event)"
-      >
+      <mat-select [formControl]="editFormGroup.get('location')">
         @for (location of availLocations; track location) {
           <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
         }
@@ -116,7 +113,7 @@
   </div>
 
   <div class="edit__actions">
-    @if (showSaveMessage) {
+    @if (feedback.result(); as saveMessage) {
       <span class="edit__saved" role="status">
         <mat-icon>check_circle</mat-icon>
         {{ saveMessage }}

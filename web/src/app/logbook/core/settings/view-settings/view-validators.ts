@@ -8,10 +8,10 @@ export function forbiddenNameValidator(nameRe: RegExp): ValidatorFn {
   };
 }
 
-export function existingNameValidator(views: Views[]): ValidatorFn {
+export function existingNameValidator(views: () => Views[]): ValidatorFn {
   return (control: AbstractControl): { [key: string]: any } | null => {
     const viewsForbidden = (view: Views) => view.name == control.value;
-    const forbidden = views.some(viewsForbidden);
+    const forbidden = views().some(viewsForbidden);
     return forbidden ? { existingName: { value: control.value } } : null;
   };
 }

@@ -12,3 +12,5 @@ export interface Views extends Basesnippets {
   location?: string;
   configuration: viewConfig;
 }
+
+export const reservedViewName = /_personal/i;

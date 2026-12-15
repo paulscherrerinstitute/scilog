@@ -106,7 +106,9 @@ describe('ToolbarComponent', () => {
   it('closes the old search when navigation reuses the toolbar for a different book', () => {
     const books = component['logbookService'];
     books.logbookInfo = { id: 'a', name: 'A' };
-    component.config = [];
+    Object.assign(component['viewService'], {
+      view: () => ({ configuration: { widgetConfig: [] } }),
+    });
     component.openSearch();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-search-window')).toBeTruthy();
@@ -121,8 +123,24 @@ describe('ToolbarComponent', () => {
       fixture.detectChanges();
     });
 
+    it('allows book-scoped search after a view load failure', () => {
+      Object.assign(component['viewService'], {
+        view: () => null,
+        loadError: () => new Error('offline'),
+      });
+      fixture.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+      const button: HTMLButtonElement = fixture.nativeElement.querySelector('.searchButton');
+      expect(button.disabled).toBe(false);
+      component.openSearch();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.search-layer__panel')).toBeTruthy();
+    });
+
     it('keeps the keyboard inside it and gives the focus back when it closes', () => {
-      component.config = [];
+      Object.assign(component['viewService'], {
+        view: () => ({ configuration: { widgetConfig: [] } }),
+      });
       fixture.detectChanges();
       const button: HTMLElement = fixture.nativeElement.querySelector('.searchButton');
       button.focus();
@@ -148,6 +166,19 @@ describe('ToolbarComponent', () => {
 
     beforeEach(() => (edit = TestBed.inject(DashboardEditService)));
 
+    it('keeps views available while editing the dashboard', () => {
+      component.isLogbookOpen = true;
+      const select = vi
+        .spyOn(component['viewService'], 'setView')
+        .mockImplementation(() => undefined);
+      edit.editing.set(true);
+      fixture.detectChanges();
+      const views: HTMLButtonElement = fixture.nativeElement.querySelector('[aria-label="Views"]');
+      expect(views.disabled).toBe(false);
+      component.loadView(0);
+      expect(select).toHaveBeenCalledExactlyOnceWith(0);
+    });
+
     it('is there only with a dashboard that can be rearranged', () => {
       expect(button()).toBeNull();
       edit.available.set(true);
@@ -158,6 +189,9 @@ describe('ToolbarComponent', () => {
     it('asks the dashboard and shows whether it is being edited', () => {
       const asked = vi.fn();
       edit.toggles.subscribe(asked);
+      Object.assign(component['viewService'], {
+        view: () => ({ configuration: { widgetConfig: [] } }),
+      });
       edit.available.set(true);
       fixture.detectChanges();
       expect(button().getAttribute('aria-pressed')).toBe('false');

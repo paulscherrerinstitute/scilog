@@ -1,237 +1,356 @@
-import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Subscription } from 'rxjs';
+import {
+  computed,
+  effect,
+  inject,
+  Injectable,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
+import { AuthSessionService } from './auth-services/auth-session.service';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BehaviorSubject, firstValueFrom, forkJoin, map, of } from 'rxjs';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Logbooks } from '@model/logbooks';
-import { Views } from '@model/views';
+import { reservedViewName, Views } from '@model/views';
+import { SnackbarService } from './snackbar.service';
 import { UserPreferencesService } from './user-preferences.service';
 import { ViewDataService } from '@shared/remote-data.service';
+import { PersonalLayout } from './personal-layout';
 
-@Injectable({
-  providedIn: 'root',
-})
-export class ViewsService implements OnDestroy {
-  widgetConfigs: WidgetConfig[] = [];
-  private widgetConfigSource = new BehaviorSubject(this.widgetConfigs);
-  public currentWidgetConfigs = this.widgetConfigSource.asObservable();
-  public views: Views[] = [];
-  private _currentView: Views = null;
-  subscriptions: Subscription[] = [];
-  personalViewIndex: number = null;
-  private currentLogbook: Logbooks = null;
+interface Visit {
+  id: string;
+  location?: string;
+  previous?: PersonalLayout;
+  unconfirmed?: { id?: string; name?: string; parents: string[] };
+}
 
-  defaultConfig: WidgetConfig[];
+@Injectable({ providedIn: 'root' })
+export class ViewsService {
+  private session = 0;
+  private readonly unfinished = new Map<string, PersonalLayout>();
+  private readonly submission = signal<{ visit: Visit; parents: string[] } | null>(null);
+  readonly savingView = computed(() => !!this.submission());
+
+  // Only writes from a prior visit can delay a read. Editing an open dashboard
+  // never changes its resource parameters.
+  private readonly visit = signal<Visit | null>(null);
+  private readonly loaded = rxResource({
+    params: () => {
+      const visit = this.visit();
+      if (!visit || visit.previous?.writer.saving()) return undefined;
+      const pending = this.submission();
+      if (
+        pending &&
+        pending.visit !== visit &&
+        pending.parents.some((id) => id === visit.id || id === visit.location)
+      )
+        return undefined;
+      return visit;
+    },
+    stream: ({ params: book }) =>
+      forkJoin({
+        local: this.dataService.getViews$(book.id),
+        shared:
+          book.location && book.location !== book.id
+            ? this.dataService.getViews$(book.location)
+            : of<Views[]>([]),
+      }).pipe(
+        map(({ local, shared }) => {
+          const session = this.session;
+          const layout = new PersonalLayout(
+            book.id,
+            this.dataService,
+            this.userPreferences,
+            local,
+            book.previous,
+            () => session === this.session,
+          );
+          const views = [...local, ...shared];
+          if (!views.length) views.push(layout.template(this.defaultConfig));
+          return { views, layout };
+        }),
+      ),
+  });
+  readonly loadError = this.loaded.error;
+  private readonly layout = computed(() =>
+    this.loaded.hasValue() ? this.loaded.value().layout : null,
+  );
+  readonly views = computed<Views[]>(() => {
+    const layout = this.layout();
+    if (!layout) return [];
+    const { views } = this.loaded.value();
+    if (!layout.writer.snapshot()) return views;
+    const personal = layout.view();
+    // An unidentified draft may already be present under its server ID.
+    if (!personal || (!personal.ownerGroup && views[0]?.id)) return views;
+    const index = views.findIndex((v) => v.id === personal.id || !v.id);
+    if (index < 0) return layout.restored ? [personal, ...views] : [...views, personal];
+    return views.map((v, i) => (i === index ? personal : v));
+  });
+
+  // Gridster owns this mutable copy until the user changes view or logbook.
+  private readonly active = linkedSignal(() => {
+    const layout = this.layout();
+    if (!layout) return null;
+    return untracked(() => this.workingCopy(layout.restored ? layout.view() : this.views()[0]));
+  });
+  readonly view = computed(() => {
+    const active = this.active();
+    if (!active) return null;
+    const metadata = active.id
+      ? this.views().find((v) => v.id === active.id)
+      : this.layout().view();
+    return metadata ? { ...metadata, configuration: active.configuration } : active;
+  });
+  readonly editableViews = computed(() =>
+    this.views().filter((v) => v.id && v.name !== v.ownerGroup + '_personal'),
+  );
+
+  // Widgets rely on a synchronous replay, including when a setting changes in place.
+  private readonly widgetConfigSource = new BehaviorSubject<WidgetConfig[]>([]);
+  currentWidgetConfigs = this.widgetConfigSource.asObservable();
+
+  readonly saving = computed(() => this.layout()?.writer.saving() ?? false);
+  readonly dirty = computed(() => this.layout()?.writer.dirty() ?? false);
+  readonly error = computed(() => this.layout()?.writer.error() ?? null);
 
   constructor(
     private dataService: ViewDataService,
     private userPreferences: UserPreferencesService,
   ) {
-    // default config
-    this.defaultConfig = [
-      {
-        cols: 1,
-        rows: 4,
-        y: 0,
-        x: 0,
-        config: {
-          general: {
-            type: 'tasks',
-            title: 'Tasks',
-          },
-          filter: {},
-          view: {},
-        },
-      },
-      {
-        cols: 2,
-        rows: 4,
-        y: 0,
-        x: 1,
-        config: {
-          general: {
-            type: 'logbook',
-            title: 'Logbook view',
-          },
-          filter: {
-            targetId: null,
-            additionalLogbooks: [],
-            tags: [],
-          },
-          view: {
-            order: ['defaultOrder ASC'],
-            hideMetadata: false,
-            showSnippetHeader: false,
-          },
-        },
-      },
-    ];
+    const snackbar = inject(SnackbarService);
+    effect(() => {
+      if (this.error() != null)
+        untracked(() => snackbar.showSnackbarMessage('Layout not saved.', 'warning'));
+    });
+    inject(AuthSessionService)
+      .changes.pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        ++this.session;
+        this.unfinished.clear();
+        this.visit.set(null);
+        this.submission.set(null);
+        this.widgetConfigSource.next(null);
+      });
+    // Bridge a newly loaded dashboard to widgets that subscribe synchronously.
+    effect(() => {
+      const layout = this.layout();
+      if (!layout) return;
+      this.unfinished.delete(layout.parentId);
+      untracked(() => {
+        this.widgetConfigSource.next(this.view().configuration.widgetConfig);
+      });
+    });
   }
 
-  private visit = 0;
+  readonly defaultConfig: WidgetConfig[] = [
+    {
+      cols: 1,
+      rows: 4,
+      y: 0,
+      x: 0,
+      config: {
+        general: {
+          type: 'tasks',
+          title: 'Tasks',
+        },
+        filter: {},
+        view: {},
+      },
+    },
+    {
+      cols: 2,
+      rows: 4,
+      y: 0,
+      x: 1,
+      config: {
+        general: {
+          type: 'logbook',
+          title: 'Logbook view',
+        },
+        filter: {
+          targetId: null,
+          additionalLogbooks: [],
+          tags: [],
+        },
+        view: {
+          order: ['defaultOrder ASC'],
+          hideMetadata: false,
+          showSnippetHeader: false,
+        },
+      },
+    },
+  ];
 
-  /** Reset the dashboard before resolving a new logbook and its location. */
-  setLogbook(logbook: Logbooks | null): void {
-    void this.getLogbookViews(logbook).catch((error) =>
-      console.error('Could not load views', error),
+  /** Switch visits immediately and retain any unsaved personal layout. */
+  setLogbook(book: Logbooks | null): void {
+    const leaving = this.layout();
+    if (leaving?.writer.dirty()) this.keepUntilSaved(leaving);
+    this.visit.set(
+      book
+        ? {
+            id: book.id,
+            location: book.location,
+            previous: this.unfinished.get(book.id),
+          }
+        : null,
+    );
+    this.widgetConfigSource.next(null);
+  }
+
+  /** Retry a failed read without initializing a default layout. */
+  retryLoad(): void {
+    if (this.loadError()) this.loaded.reload();
+  }
+
+  /** A personal menu entry can still contain the pre-save layout until the profile arrives. */
+  canSelectView(view: Views): boolean {
+    return (
+      view.name !== view.ownerGroup + '_personal' ||
+      !this.dirty() ||
+      !!this.layout()?.view()?.ownerGroup
     );
   }
 
-  async getLogbookViews(logbook: Logbooks | null): Promise<void> {
-    const visit = ++this.visit;
-    this.currentLogbook = logbook;
-    this.views = [];
-    this._currentView = null;
-    this.widgetConfigs = [];
-    this.personalViewIndex = null;
-    this.widgetConfigSource.next(null);
-    if (!logbook) return;
-    const [local, shared] = await Promise.all([
-      this.dataService.getViews(logbook.id),
-      logbook.location && logbook.location !== logbook.id
-        ? this.dataService.getViews(logbook.location)
-        : [],
-    ]).catch((error: unknown) => {
-      if (visit === this.visit) this.widgetConfigSource.next([]);
-      throw error;
+  /** Open an independent working copy of a saved view. */
+  setView(index = 0): void {
+    const selected = this.views()[index];
+    if (!selected || !this.canSelectView(selected)) return;
+    const working = this.workingCopy(selected);
+    if (!working) return;
+    this.active.set(working);
+    this.widgetConfigSource.next(working.configuration.widgetConfig);
+  }
+
+  private workingCopy(selected?: Views): Views | null {
+    if (!selected) return null;
+    // Gridster mutates its input. Keep the working dashboard separate from saved layouts.
+    const working = structuredClone(selected);
+    const config = working.configuration;
+    if (config.isTemplate) {
+      for (const widget of config.widgetConfig) {
+        if (widget.config?.filter && widget.config.general?.type !== 'snippetViewer')
+          widget.config.filter.targetId = this.layout().parentId;
+      }
+    }
+    return working;
+  }
+
+  /** Apply settings to a widget in the current layout. */
+  updateWidgetConfig(config: WidgetItemConfig, index: number): void {
+    const widgets = this.view()?.configuration.widgetConfig;
+    if (!widgets?.[index]) return;
+    widgets[index].config = config;
+    this.updateAllWidgets(widgets);
+  }
+
+  /** Queue the complete dashboard for the personal view only. */
+  updateAllWidgets(widgets: WidgetConfig[]): void {
+    const current = this.view();
+    if (!current) return;
+    const configuration = { ...current.configuration, widgetConfig: widgets };
+    this.active.set({ ...current, configuration });
+    this.layout().writer.save(widgets);
+    this.widgetConfigSource.next(widgets);
+  }
+
+  /** Retry the last failed personal layout save. */
+  retryLayout(): void {
+    this.layout()?.writer.retry();
+  }
+
+  private keepUntilSaved(layout: PersonalLayout): void {
+    const id = layout.parentId;
+    this.unfinished.set(id, layout);
+    void layout.writer.whenIdle().then(() => {
+      if (!layout.writer.dirty() && this.unfinished.get(id) === layout) {
+        this.unfinished.delete(id);
+      }
     });
-    if (visit !== this.visit) return;
-    this.views = [...local, ...shared];
-    if (this.views.length == 0) {
-      this.views.push({
-        name: this.userPreferences.userInfo.username + '_personal',
-        ownerGroup: this.userPreferences.userInfo.username,
-        snippetType: 'view',
-        parentId: this.currentLogbook.id,
-        configuration: {
-          widgetConfig: JSON.parse(JSON.stringify(this.defaultConfig)),
-          isTemplate: true,
-        },
+  }
+
+  // Explicit form submissions can contain partial edits. Never coalesce them.
+  /** Create a named view for this visit. Return null for a rejected submission. */
+  createView(payload: Views): Promise<Views | null> {
+    const visit = this.visit();
+    if (
+      !payload.parentId ||
+      (payload.parentId !== visit?.id && payload.parentId !== visit?.location)
+    )
+      return Promise.resolve(null);
+    return this.submit(payload);
+  }
+
+  /** Patch only the supplied fields of a named view in the current visit. */
+  updateView(id: string, changes: Partial<Views>): Promise<Views | null> {
+    const original = this.editableViews().find((view) => view.id === id);
+    if (!original) return Promise.resolve(null);
+    return this.submit(changes, original);
+  }
+
+  private async submit(payload: Partial<Views>, original?: Views): Promise<Views | null> {
+    if (this.savingView() || !this.view() || reservedViewName.test(payload.name ?? '')) return null;
+    const id = original?.id;
+    const session = this.session;
+    const snapshot = structuredClone(payload);
+    const visit = this.visit();
+    try {
+      const previous = visit.unconfirmed;
+      this.submission.set({
+        visit,
+        parents: [original?.parentId, snapshot.parentId, ...(previous?.parents ?? [])].filter(
+          Boolean,
+        ),
       });
-    }
-    this.setView();
-    this.getPersonalView();
-  }
-
-  public get view(): Views {
-    return this._currentView;
-  }
-
-  public updateWidgetConfig(config: WidgetItemConfig, index: number) {
-    this.widgetConfigs[index].config = config;
-    this.widgetConfigSource.next(this.widgetConfigs);
-    console.log('new config: ', this.widgetConfigs);
-    this.updateView(this.widgetConfigs);
-    this.saveView();
-  }
-
-  public updateAllWidgets(config: WidgetConfig[]) {
-    this.updateView(config);
-    this.saveView();
-  }
-
-  public setView(index: number = null) {
-    if (index != null) {
-      if (this.views.length > index) {
-        this._currentView = this.views[index];
-      }
-    } else {
-      // TODO get last entry from user prefs; for now just take the first one
-      this._currentView = this.views[0];
-    }
-
-    // update widget settings if it is a template
-    if (this._currentView.configuration.isTemplate) {
-      this.updateWidgetConfigTemplate();
-    }
-    // broadcast new widgetConfig
-    console.log(this.views);
-    this.widgetConfigs = this._currentView.configuration.widgetConfig;
-    this.widgetConfigSource.next(this.widgetConfigs);
-  }
-
-  private updateView(config: WidgetConfig[]) {
-    this._currentView.configuration.widgetConfig = config;
-  }
-
-  private async saveView(viewIndex: number = null) {
-    const visit = this.visit;
-    if (viewIndex == null) {
-      this.getPersonalView();
-      if (
-        this.personalViewIndex == null ||
-        typeof this.views[this.personalViewIndex].id == 'undefined'
-      ) {
-        // create new personal view entry
-        let payload: Views = {
-          name: this.userPreferences.userInfo.username + '_personal',
-          ownerGroup: this.userPreferences.userInfo.username,
-          snippetType: 'view',
-          parentId: this.currentLogbook.id,
-          configuration: {
-            widgetConfig: this.widgetConfigs,
-            isTemplate: false,
-          },
-        };
-        console.log(JSON.stringify(payload));
-        let view_db = await this.dataService.postView(payload);
-        if (visit !== this.visit) return;
-        if (view_db?.id) {
-          this.views[this.personalViewIndex] = view_db;
+      // At most one named write can be outstanding. A lost PATCH can move the view.
+      if (previous) {
+        const lists = await firstValueFrom(
+          forkJoin(previous.parents.map((parent) => this.dataService.getViews$(parent))),
+        );
+        if (visit !== this.visit()) return null;
+        const recovered = lists
+          .flat()
+          .find((view) => (previous.id ? view.id === previous.id : view.name === previous.name));
+        if (recovered) this.publishNamed(recovered);
+        else if (previous.id) {
+          this.loaded.update(({ views, layout }) => ({
+            layout,
+            views: views.filter((view) => view.id !== previous.id),
+          }));
         }
-        console.log(view_db);
-        this.getPersonalView();
-        console.log('Added view to DB');
-
-        // TODO here, we should apped the new view to the list
+        visit.unconfirmed = undefined;
+        if (id && previous.id === id) {
+          if (!recovered) return null;
+          original = recovered;
+        }
+      }
+      if (this.editableViews().some((view) => view.id !== id && view.name === snapshot.name))
+        return null;
+      const parents = [...new Set([original?.parentId, snapshot.parentId].filter(Boolean))];
+      visit.unconfirmed = { id, name: snapshot.name, parents };
+      let saved: Views;
+      if (id) {
+        await this.dataService.patchView(snapshot, id);
+        saved = { ...original, ...snapshot, id };
       } else {
-        // update personal view
-        console.log('Personal view:', this.personalViewIndex);
-        let payload: Views = {
-          name: this.userPreferences.userInfo.username + '_personal',
-          snippetType: 'view',
-          configuration: {
-            widgetConfig: this.widgetConfigs,
-            isTemplate: false,
-          },
-        };
-        console.log(this.views);
-
-        await this.dataService.patchView(payload, this.views[this.personalViewIndex].id);
-        if (visit !== this.visit) return;
-        this.getPersonalView();
-        console.log('Updated view in DB');
+        saved = await this.dataService.postView(snapshot as Views);
       }
-    } else {
-      if (viewIndex < this.views.length) {
-        // update view
-      }
+      if (!saved?.id) throw new Error('Missing saved view ID');
+      visit.unconfirmed = undefined;
+      if (visit === this.visit()) this.publishNamed(saved);
+      return saved;
+    } finally {
+      if (session === this.session) this.submission.set(null);
     }
   }
 
-  private updateWidgetConfigTemplate() {
-    this._currentView.configuration.widgetConfig.forEach((configs: WidgetConfig) => {
-      if (configs.config?.filter) {
-        configs.config.filter.targetId = this.currentLogbook.id;
-      }
-    });
-  }
-
-  private getPersonalView() {
-    if (this.views.length == 0) {
-      this.personalViewIndex = null;
-    } else {
-      for (let index = 0; index < this.views.length; index++) {
-        if (this.views[index].name == this.views[index].ownerGroup + '_personal') {
-          this.personalViewIndex = index;
-        }
-      }
-    }
-  }
-
-  ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
-    });
+  private publishNamed(saved: Views): void {
+    this.loaded.update(({ views, layout }) => ({
+      layout,
+      views: views.some((view) => view.id === saved.id)
+        ? views.map((view) => (view.id === saved.id ? saved : view))
+        : [...views, saved],
+    }));
   }
 }

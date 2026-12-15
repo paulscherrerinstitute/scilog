@@ -4,8 +4,9 @@ import {
   Input,
   Output,
   EventEmitter,
+  DestroyRef,
+  inject,
   HostListener,
-  OnDestroy,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
@@ -13,7 +14,8 @@ import { WidgetPreferencesComponent } from '../../widgets/widget-preferences/wid
 import { LogbookItemComponent } from '../../widgets/logbook-item/logbook-item.component';
 import { ActivatedRoute } from '@angular/router';
 import { ViewsService } from '@shared/views.service';
-import { Subscription } from 'rxjs';
+import { combineLatest } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
 import { WidgetItemConfig } from '@model/config';
 import { ComponentCanDeactivate } from '../../core/navigation-guard-service';
@@ -43,7 +45,7 @@ import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer
     ScicatViewerComponent,
   ],
 })
-export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, OnDestroy {
+export class DashboardItemComponent implements OnInit, ComponentCanDeactivate {
   @Input()
   configIndex: number;
 
@@ -53,9 +55,8 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
 
   @Output() openWidgetPreferences = new EventEmitter<any>();
 
-  subscriptions: any[] = [];
+  private readonly destroyRef = inject(DestroyRef);
   dashboardView = true;
-  viewSubscription: Subscription = null;
 
   constructor(
     private dialog: MatDialog,
@@ -64,29 +65,23 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
   ) {}
 
   ngOnInit(): void {
-    this.subscriptions.push(
-      this.route.queryParamMap.subscribe((data) => {
-        const id = data.get('id');
-        // only digits (0-9), at least one: rejects empty, negative, decimal or hex ids
+    combineLatest([this.route.queryParamMap, this.views.currentWidgetConfigs])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(([params, widgets]) => {
+        const id = params.get('id');
         if (id !== null && /^\d+$/.test(id)) {
           this.configIndex = Number(id);
           this.dashboardView = false;
         }
-        if (this.viewSubscription != null) {
-          this.viewSubscription.unsubscribe();
-        }
-        this.viewSubscription = this.views.currentWidgetConfigs.subscribe((config) => {
-          this.config = config?.[this.configIndex]?.config;
-        });
-      }),
-    );
+        this.config = widgets?.[this.configIndex]?.config;
+      });
   }
 
-  requestFullscreen() {
+  requestFullscreen(): void {
     this.openFullscreen.emit(this.configIndex);
   }
 
-  exportLogbook() {
+  exportLogbook(): void {
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = 'dialog';
     dialogConfig.disableClose = true;
@@ -94,21 +89,23 @@ export class DashboardItemComponent implements OnInit, ComponentCanDeactivate, O
     this.dialog.open(ExportDialogComponent, dialogConfig);
   }
 
-  async openPreferences() {
-    if (!this.config) return;
-    const dialogConfig = new MatDialogConfig();
-    dialogConfig.autoFocus = false;
-    dialogConfig.disableClose = true;
-    dialogConfig.data = { config: structuredClone(this.config) };
-    const dialogRef = this.dialog.open(WidgetPreferencesComponent, dialogConfig);
-    let data = await dialogRef.afterClosed().toPromise();
-    if (data) {
-      this.views.updateWidgetConfig(data, this.configIndex);
-      this.config = data;
-    }
-  }
-  ngOnDestroy(): void {
-    this.subscriptions.forEach((subscription) => subscription.unsubscribe());
+  openPreferences(): void {
+    const config = this.config;
+    const index = this.configIndex;
+    if (!config) return;
+    this.dialog
+      .open(WidgetPreferencesComponent, {
+        autoFocus: false,
+        disableClose: true,
+        data: { config: structuredClone(config) },
+      })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((edited: WidgetItemConfig | undefined) => {
+        if (edited && this.config === config && this.configIndex === index) {
+          this.views.updateWidgetConfig(edited, index);
+        }
+      });
   }
 
   @HostListener('window:beforeunload')

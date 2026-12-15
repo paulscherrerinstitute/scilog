@@ -75,8 +75,20 @@ describe('DashboardComponent', () => {
     expect(TestBed.inject(DashboardEditService).available()).toBe(false);
   });
 
+  it('blocks toolbar and shortcut edits without a loaded view', () => {
+    TestBed.inject(DashboardEditService).toggle();
+    document.dispatchEvent(
+      new KeyboardEvent('keyup', { key: 'd', ctrlKey: true, shiftKey: true, bubbles: true }),
+    );
+    expect(component.editMode).toBe(false);
+    expect(component.dashboard).toHaveLength(0);
+  });
+
   it('is rearranged from the app bar, with a bar of its own only meanwhile', () => {
     const edit = TestBed.inject(DashboardEditService);
+    Object.assign(TestBed.inject(ViewsService), {
+      view: () => ({ configuration: { widgetConfig: [] } }),
+    });
     vi.spyOn(TestBed.inject(ViewsService), 'updateAllWidgets').mockReturnValue(undefined);
     const bar = () => fixture.nativeElement.querySelector('.dash__bar');
     expect(bar()).toBeNull();
@@ -104,5 +116,15 @@ describe('DashboardComponent', () => {
 
     expect(edit.available()).toBe(false);
     expect(edit.editing()).toBe(false);
+  });
+  it('removes previous tiles before the next logbook resolves', () => {
+    component.dashboard = [
+      { cols: 1, rows: 1, x: 0, y: 0, config: { general: { type: '' }, filter: {}, view: {} } },
+    ];
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('gridster-item')).toHaveLength(1);
+    TestBed.inject(ViewsService).setLogbook({ id: 'B' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('gridster-item')).toHaveLength(0);
   });
 });

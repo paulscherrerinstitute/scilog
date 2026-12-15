@@ -18,9 +18,7 @@ import { LogbookInfoService } from '../logbook-info.service';
 import { UserPreferencesService } from '../user-preferences.service';
 import { ViewsService } from '../views.service';
 import { UserInfo } from '@model/user-info';
-import { Views } from '@model/views';
 import { SettingsComponent } from '@shared/settings/settings.component';
-import { WidgetConfig } from '@model/config';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
 import { DashboardEditService } from '../dashboard-edit.service';
@@ -68,16 +66,13 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   logbookName: string;
   isLogbookOpen = false;
   username: string;
-  currentView: string = '';
   showSearch = false;
-  config: WidgetConfig[];
 
   @Output() openMenu = new EventEmitter<any>();
   @Output() overviewSearch = new EventEmitter<string>();
 
   @ViewChild('overviewInput') private overviewInput?: ElementRef<HTMLInputElement>;
 
-  views: Views[] = [];
   appConfig: AppConfig = this.appConfigService.getConfig();
 
   constructor(
@@ -86,7 +81,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     private dialog: MatDialog,
     private logbookService: LogbookInfoService,
     private userPreferences: UserPreferencesService,
-    private viewService: ViewsService,
+    protected readonly viewService: ViewsService,
     private hotkeys: Hotkeys,
     private cookie: CookiesService,
   ) {}
@@ -110,18 +105,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
         this.username = userInfo.username;
       }),
     );
-    this.subscriptions.push(
-      this.viewService.currentWidgetConfigs.subscribe((config: WidgetConfig[]) => {
-        this.config = config;
-        this.views = this.viewService.views;
-        if (this.viewService.view != null) {
-          this.currentView = this.viewService.view.id;
-        } else {
-          this.currentView = '';
-        }
-      }),
-    );
-
     this.subscriptions.push(
       this.hotkeys
         .addShortcut({
