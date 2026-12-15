@@ -1,3 +1,15 @@
+# [6.3.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.7...v6.3.0) (2026-12-15)
+
+### Bug Fixes
+
+* **web:** discard stale selection responses ([#1090](https://github.com/paulscherrerinstitute/scilog/issues/1090)) ([9fa86fc](https://github.com/paulscherrerinstitute/scilog/commit/9fa86fcc0bf55184b9c60296a3a09f58c9f685d8)), references [#1089](https://github.com/paulscherrerinstitute/scilog/issues/1089)
+* **web:** isolate logbook and session reads ([#1087](https://github.com/paulscherrerinstitute/scilog/issues/1087)) ([e210fe5](https://github.com/paulscherrerinstitute/scilog/commit/e210fe53cb5812b48997c24d1af6e3d5b85deb8e)), references [#1086](https://github.com/paulscherrerinstitute/scilog/issues/1086)
+* **web:** keep dashboard saves scoped to each visit ([#1089](https://github.com/paulscherrerinstitute/scilog/issues/1089)) ([1a89d0f](https://github.com/paulscherrerinstitute/scilog/commit/1a89d0fc84c12f06e2eb7f65d782b8550ae1ed56)), references [#1088](https://github.com/paulscherrerinstitute/scilog/issues/1088)
+
+### Features
+
+* **web:** synchronize tasks and tags ([#1088](https://github.com/paulscherrerinstitute/scilog/issues/1088)) ([2a8487c](https://github.com/paulscherrerinstitute/scilog/commit/2a8487c710dd0fdb18351a1badbd4c43b1a23082)), references [#1087](https://github.com/paulscherrerinstitute/scilog/issues/1087)
+
 ## [6.2.7](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.6...v6.2.7) (2026-12-11)
 
 ### Bug Fixes
