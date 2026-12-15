@@ -1,4 +1,5 @@
-import { Component, Input, OnInit, Output, EventEmitter } from '@angular/core';
+import { DashboardState } from '@shared/dashboard-state';
+import { Optional, Component, Input, OnInit, Output, EventEmitter } from '@angular/core';
 import { SearchScrollService } from 'src/app/core/search-scroll.service';
 import { ScrollToElementService } from '../scroll-to-element.service';
 import { WidgetItemConfig } from 'src/app/core/model/config';
@@ -23,12 +24,14 @@ import { SnippetComponent } from '../snippet/snippet.component';
   imports: [MatProgressSpinner, MatIcon, UiScrollModule, SnippetComponent],
 })
 export class SearchComponent implements OnInit {
+  @Input() widgetId?: string;
   @Input()
   config: WidgetItemConfig;
 
   @Output() closed = new EventEmitter<void>();
 
   constructor(
+    @Optional() private dashboard: DashboardState,
     public searchScrollService: SearchScrollService,
     private scrollToElementService: ScrollToElementService,
   ) {}
@@ -37,8 +40,16 @@ export class SearchComponent implements OnInit {
     this.searchScrollService.initialize(this.config);
   }
 
+  protected get canJump(): boolean {
+    return !this.dashboard || (this.dashboard.mounted() && !!this.widgetId);
+  }
+
   selectedSnippet(event: { id?: string }): void {
-    this.scrollToElementService.select({ event, config: this.config });
+    if (!this.canJump) return;
+    const { config, widgetId } = this;
+    if (widgetId && this.dashboard?.mounted()) {
+      this.dashboard.selection.set({ id: widgetId, snippetId: event.id });
+    } else this.scrollToElementService.select({ event, config });
     this.closed.emit();
   }
 }

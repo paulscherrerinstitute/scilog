@@ -18,6 +18,8 @@ export { expect };
 
 export const frontendURL = liveConfig.frontendBaseURL;
 export const apiURL = liveConfig.lbBaseURL;
+const socketURL = new URL(apiURL);
+socketURL.protocol = socketURL.protocol === 'https:' ? 'wss:' : 'ws:';
 const reloadingPages = new WeakSet<Page>();
 const resizeObserverMessage = 'ResizeObserver loop completed with undelivered notifications.';
 const lastResizeObserverError = new WeakMap<Page, number>();
@@ -26,6 +28,7 @@ const { username, email: principal, password } = functionalAccounts[0];
 export { principal, password };
 
 export type LiveBook = {
+  viewId: string;
   id: string;
   api: APIRequestContext;
   token: string;
@@ -118,10 +121,6 @@ export const test = base.extend<{ book: LiveBook }>({
       ({ id } = await created.json());
       const widgets = [
         {
-          cols: 2,
-          rows: 4,
-          x: 1,
-          y: 0,
           config: {
             general: { type: 'logbook', title: 'Logbook view' },
             filter: { targetId: id, additionalLogbooks: [], tags: [], excludeTags: [] },
@@ -129,10 +128,6 @@ export const test = base.extend<{ book: LiveBook }>({
           },
         },
         {
-          cols: 1,
-          rows: 4,
-          x: 0,
-          y: 0,
           config: {
             general: { type: 'tasks', title: 'Tasks' },
             filter: { targetId: id },
@@ -151,7 +146,7 @@ export const test = base.extend<{ book: LiveBook }>({
       expect(view.ok(), await view.text()).toBeTruthy();
       await signInAsAdmin(context, token);
       observeErrors(context);
-      await use({ id, api, token, newContext });
+      await use({ id, viewId: (await view.json()).id, api, token, newContext });
       expect(errors, 'No uncaught browser errors').toEqual([]);
     } finally {
       if (resizeNotifications.length) {
@@ -211,10 +206,11 @@ export async function waitForTimelineSubscription(
   book: LiveBook,
   sockets: Set<WebSocket>,
   tags: string[] = [],
+  timeline = page.locator('app-logbook-item'),
 ) {
   // A live probe is newer than the existing entries. Bring that end of the
   // virtual timeline into view before requiring the probe to be rendered.
-  const newestEntries = page.locator('app-logbook-item button.float').filter({
+  const newestEntries = timeline.locator('button.float').filter({
     has: page.locator('mat-icon', { hasText: /^keyboard_double_arrow_(down|up)$/ }),
   });
   await expect(async () => {
@@ -254,12 +250,14 @@ export async function waitForTimelineSubscription(
       expect(created.ok(), await created.text()).toBeTruthy();
       ({ id } = await created.json());
       await expect.poll(() => delivered, { timeout: 1000 }).toBe(true);
-      await expect(page.getByText(text, { exact: true }).first()).toBeVisible({ timeout: 1000 });
+      await expect(timeline.getByText(text, { exact: true }).first()).toBeVisible({
+        timeout: 1000,
+      });
     } finally {
       observed.forEach((socket) => socket.off('framereceived', receive));
       if (id) await expect(await book.api.delete(`basesnippets/${id}`)).toBeOK();
     }
-    await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+    await expect(timeline.getByText(text, { exact: true })).toHaveCount(0);
   }).toPass({ timeout: 15_000 });
 }
 
@@ -275,7 +273,11 @@ export function isBufferRequest(request: Request): boolean {
 }
 
 /** Open a timeline and wait for the initial entries and editor to settle. */
-export async function loadTimeline(page: Page, url: string): Promise<void> {
+export async function loadTimeline(
+  page: Page,
+  url: string,
+  timeline = page.locator('app-logbook-item'),
+): Promise<void> {
   await withTimelineBuffers(page, async () => {
     // A replacement page read can cancel the first buffer after its headers arrive.
     const initialBuffer = page.waitForEvent('requestfinished', isBufferRequest);
@@ -287,7 +289,7 @@ export async function loadTimeline(page: Page, url: string): Promise<void> {
     if (snippets.length) {
       await expect(page.locator('app-logbook-item app-snippet').first()).toBeVisible();
     }
-    await expect(page.locator('.ck-editor__editable[contenteditable=true]')).toBeVisible();
+    await expect(timeline.locator('.ck-editor__editable[contenteditable=true]')).toBeVisible();
   });
 }
 
@@ -334,19 +336,17 @@ async function withTimelineBuffers(page: Page, action: () => Promise<void>) {
 export async function openTimeline(
   page: Page,
   book: LiveBook,
-  widgetIndex = 0,
+  timeline = page.locator('app-logbook-item'),
   tags: string[] = [],
 ) {
   const sockets = new Set<WebSocket>();
-  const socketURL = new URL(apiURL);
-  socketURL.protocol = 'ws:';
   const observe = (socket: WebSocket) => {
     if (socket.url() === socketURL.href) sockets.add(socket);
   };
   page.on('websocket', observe);
   try {
-    await loadTimeline(page, `/logbooks/${book.id}/dashboard-item?id=${widgetIndex}`);
-    await waitForTimelineSubscription(page, book, sockets, tags);
+    await loadTimeline(page, `/logbooks/${book.id}/dashboard`, timeline);
+    await waitForTimelineSubscription(page, book, sockets, tags, timeline);
   } finally {
     page.off('websocket', observe);
   }
@@ -379,6 +379,8 @@ export async function reloadTimelineForEdit(page: Page): Promise<void> {
     if (joined && isBufferRequest(request)) refreshes.add(request);
   };
   const observe = (socket: WebSocket): void => {
+    // The dev server can connect its live-reload socket before the API socket.
+    if (socket.url() !== socketURL.href) return;
     let timeline: string | undefined;
     socket.on('framesent', ({ payload }) => {
       const message = JSON.parse(String(payload));
@@ -391,7 +393,7 @@ export async function reloadTimelineForEdit(page: Page): Promise<void> {
         joined = true;
     });
   };
-  page.once('websocket', observe);
+  page.on('websocket', observe);
   page.on('request', track);
   try {
     await withTimelineBuffers(page, async () => {
@@ -400,8 +402,8 @@ export async function reloadTimelineForEdit(page: Page): Promise<void> {
       expect((await request.response())?.ok()).toBe(true);
     });
   } finally {
-    page.off('request', track);
     page.off('websocket', observe);
+    page.off('request', track);
   }
 }
 

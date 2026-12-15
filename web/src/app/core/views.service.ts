@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid';
 import {
   computed,
   effect,
@@ -10,9 +11,9 @@ import {
 import { AuthSessionService } from './auth-services/auth-session.service';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, forkJoin, map, of } from 'rxjs';
-import { WidgetConfig, WidgetItemConfig } from '@model/config';
+import { WidgetConfig, WidgetItemConfig, WidgetType } from '@model/config';
 import { Logbooks } from '@model/logbooks';
-import { reservedViewName, Views } from '@model/views';
+import { reservedViewName, Views, viewConfig } from '@model/views';
 import { SnackbarService } from './snackbar.service';
 import { UserPreferencesService } from './user-preferences.service';
 import { ViewDataService } from '@shared/remote-data.service';
@@ -67,7 +68,14 @@ export class ViewsService {
             () => session === this.session,
           );
           const views = [...local, ...shared];
-          if (!views.length) views.push(layout.template(this.defaultConfig));
+          if (!views.length) {
+            views.push(
+              layout.template([
+                this.newWidget('tasks', 'Tasks'),
+                this.newWidget('logbook', 'Logbook view'),
+              ]),
+            );
+          }
           return { views, layout };
         }),
       ),
@@ -89,12 +97,15 @@ export class ViewsService {
     return views.map((v, i) => (i === index ? personal : v));
   });
 
-  // Gridster owns this mutable copy until the user changes view or logbook.
-  private readonly active = linkedSignal(() => {
+  // Dockview owns this mutable copy until the user changes view or logbook.
+  private readonly selected = linkedSignal(() => {
     const layout = this.layout();
     if (!layout) return null;
     return untracked(() => this.workingCopy(layout.restored ? layout.view() : this.views()[0]));
   });
+  private readonly active = linkedSignal(this.selected);
+  /** Changes only when opening a different working copy, never for an edit or save. */
+  readonly selection = this.selected.asReadonly();
   readonly view = computed(() => {
     const active = this.active();
     if (!active) return null;
@@ -107,7 +118,7 @@ export class ViewsService {
     this.views().filter((v) => v.id && v.name !== v.ownerGroup + '_personal'),
   );
 
-  /** Current Gridster working items, available synchronously even between edits. */
+  /** Current Dockview working items, available synchronously even between edits. */
   readonly widgetConfigs = computed<WidgetConfig[]>(() => [
     ...(this.active()?.configuration.widgetConfig ?? []),
   ]);
@@ -140,44 +151,17 @@ export class ViewsService {
     });
   }
 
-  readonly defaultConfig: WidgetConfig[] = [
-    {
-      cols: 1,
-      rows: 4,
-      y: 0,
-      x: 0,
-      config: {
-        general: {
-          type: 'tasks',
-          title: 'Tasks',
-        },
-        filter: {},
-        view: {},
-      },
-    },
-    {
-      cols: 2,
-      rows: 4,
-      y: 0,
-      x: 1,
-      config: {
-        general: {
-          type: 'logbook',
-          title: 'Logbook view',
-        },
-        filter: {
-          targetId: null,
-          additionalLogbooks: [],
-          tags: [],
-        },
-        view: {
-          order: ['defaultOrder ASC'],
-          hideMetadata: false,
-          showSnippetHeader: false,
-        },
-      },
-    },
-  ];
+  /** Each widget owns its filters, including when opened from a shared view. */
+  newWidget(type: WidgetType, title: string): WidgetConfig {
+    const config: WidgetItemConfig = { general: { type, title }, filter: {}, view: {} };
+    if (type === 'tasks' || type === 'logbook') config.filter.targetId = this.visit().id;
+    if (type === 'logbook') {
+      config.filter.additionalLogbooks = [];
+      config.filter.tags = [];
+      config.view = { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false };
+    }
+    return { id: uuid(), config };
+  }
 
   /** Switch visits immediately and retain any unsaved personal layout. */
   setLogbook(book: Logbooks | null): void {
@@ -214,14 +198,26 @@ export class ViewsService {
     if (!selected || !this.canSelectView(selected)) return;
     const working = this.workingCopy(selected);
     if (!working) return;
-    this.active.set(working);
+    this.selected.set(working);
   }
 
   private workingCopy(selected?: Views): Views | null {
     if (!selected) return null;
-    // Gridster mutates its input. Keep the working dashboard separate from saved layouts.
+    // Dockview mutates its input. Keep the working dashboard separate from saved layouts.
     const working = structuredClone(selected);
     const config = working.configuration;
+    const ids = new Set<string>();
+    const tasks = config.widgetConfig.findIndex((item) => item.config.general.type === 'tasks');
+    config.widgetConfig = config.widgetConfig
+      .filter((item, index) => item.config.general.type !== 'tasks' || index === tasks)
+      .map(({ id, config: settings }) => {
+        if (typeof id !== 'string' || !id.trim() || ids.has(id)) {
+          id = uuid();
+          delete config.dockviewLayout;
+        }
+        ids.add(id);
+        return { id, config: settings };
+      });
     for (const { config: widget } of config.widgetConfig) {
       if (!widget?.filter || widget.general?.type === 'snippetViewer') continue;
       const missingPrimary = widget.general?.type === 'logbook' && !widget.filter.targetId;
@@ -237,27 +233,32 @@ export class ViewsService {
   }
 
   /** Apply settings to a widget in the current layout. */
-  updateWidgetConfig(config: WidgetItemConfig, index: number): void {
+  updateWidgetConfig(config: WidgetItemConfig, id: string): void {
     const widgets = this.widgetConfigs();
-    if (!widgets[index]) return;
-    // Gridster tracks each tile by reference, including its mounted editor.
-    widgets[index].config = config === widgets[index].config ? { ...config } : config;
+    const widget = widgets.find((item) => item.id === id);
+    if (!widget) return;
+    widget.config = config === widget.config ? { ...config } : config;
     this.updateAllWidgets(widgets);
   }
 
-  /** Make unsaved widgets available to their settings dialogs. */
-  stageWidgets(widgets: WidgetConfig[]): void {
+  /** Queue the complete dashboard for the personal view only. */
+  updateLayout(layout: viewConfig['dockviewLayout']): void {
+    const current = this.active();
+    if (!current) return;
+    current.configuration.dockviewLayout = layout;
+    this.layout().writer.save({ ...current.configuration, isTemplate: false });
+  }
+
+  updateAllWidgets(
+    widgets: WidgetConfig[],
+    layout = this.active()?.configuration.dockviewLayout,
+  ): void {
     const current = this.view();
     if (!current) return;
     const configuration = { ...current.configuration, widgetConfig: widgets };
+    if (layout) configuration.dockviewLayout = layout;
     this.active.set({ ...current, configuration });
-  }
-
-  /** Queue the complete dashboard for the personal view only. */
-  updateAllWidgets(widgets: WidgetConfig[]): void {
-    if (!this.view()) return;
-    this.stageWidgets(widgets);
-    this.layout().writer.save(widgets);
+    this.layout().writer.save({ ...configuration, isTemplate: false });
   }
 
   /** Retry the last failed personal layout save. */

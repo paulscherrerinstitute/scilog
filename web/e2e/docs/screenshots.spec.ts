@@ -276,13 +276,8 @@ async function clearAnnotations(page: Page) {
     .evaluateAll((nodes) => nodes.forEach((node) => node.remove()));
 }
 
-const iconButton = (page: Page, icon: string) =>
-  page.getByRole('button').filter({
-    has: page.locator('mat-icon', { hasText: new RegExp(`^\\s*${icon}\\s*$`) }),
-  });
-
 async function timeline(page: Page) {
-  await page.goto(`/logbooks/${books[0].id}/dashboard-item?id=0`);
+  await page.goto(`/logbooks/${books[0].id}/dashboard`);
   await expect(page.getByText('Morning alignment', { exact: true })).toBeVisible();
 }
 
@@ -307,7 +302,10 @@ test('desktop documentation screenshots', async ({ page, browser }) => {
   await expect(page.getByText('Morning alignment', { exact: true })).toBeVisible();
   await capture(page, 'logbook.png');
   await annotate(page, [
-    { locator: iconButton(page, 'menu_book'), label: 'Logbook widget' },
+    {
+      locator: page.getByRole('button', { name: 'Add widget', exact: true }),
+      label: 'Add a widget',
+    },
     {
       locator: page
         .locator('app-navigation-button button')
@@ -320,10 +318,6 @@ test('desktop documentation screenshots', async ({ page, browser }) => {
   await timeline(page);
   await capture(page, 'fulllogbookview.png');
   await annotate(page, [
-    {
-      locator: page.getByRole('link', { name: 'Dashboard', exact: true }),
-      label: 'Return to the dashboard',
-    },
     {
       locator: page.getByRole('button', { name: 'Widget preferences', exact: true }).first(),
       label: 'Widget preferences',

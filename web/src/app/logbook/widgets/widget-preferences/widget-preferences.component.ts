@@ -131,6 +131,7 @@ export class WidgetPreferencesComponent implements OnInit {
 
   readonly separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
   scicatWidgetEnabled: boolean;
+  readonly addingEntry: boolean;
 
   constructor(
     fb: UntypedFormBuilder,
@@ -142,6 +143,7 @@ export class WidgetPreferencesComponent implements OnInit {
     protected changeDetectorRef: ChangeDetectorRef,
     private appConfigService: AppConfigService,
   ) {
+    this.addingEntry = !!data.addingEntry;
     this.data = data.config;
     this.options = fb.group({
       hideRequired: this.hideRequiredControl,
@@ -424,7 +426,7 @@ export class WidgetPreferencesComponent implements OnInit {
   protected get canSave(): boolean {
     if (this.widgetType.value === 'snippetViewer') {
       const pin = this.snippetViewerControl.value;
-      return !pin || !!pin.id;
+      return (!this.addingEntry && !pin) || !!pin?.id;
     }
     if (this.widgetType.value !== 'logbook') return true;
     const target = this.filterBasics.get('logbook');

@@ -1,14 +1,14 @@
 import { firstValueFrom } from 'rxjs';
 import { computed, signal, Signal } from '@angular/core';
 import { WidgetConfig } from '@model/config';
-import { Views } from '@model/views';
+import { Views, viewConfig } from '@model/views';
 import { LatestState, withPersistence } from './latest-state';
 import { ViewDataService } from './remote-data.service';
 import { UserPreferencesService } from './user-preferences.service';
 
 /** A visit has its own writer. Only an unsaved snapshot carries across visits. */
 export class PersonalLayout {
-  readonly writer: LatestState<WidgetConfig[]>;
+  readonly writer: LatestState<viewConfig>;
   readonly view: Signal<Views | undefined>;
   readonly restored: boolean;
   private readonly owner = signal<string | undefined>(undefined);
@@ -29,7 +29,7 @@ export class PersonalLayout {
     this.restored =
       !!previous?.writer.dirty() && (!previous.owner() || previous.owner() === this.owner());
     this.checkBeforeCreate = this.restored && !this.target()?.id;
-    const personal = withPersistence<Views | undefined, WidgetConfig[]>(this.target, {
+    const personal = withPersistence<Views | undefined, viewConfig>(this.target, {
       save: (widgets) => this.persist(widgets),
       apply: (target, widgets) => ({ ...target, ...this.record(widgets) }),
       previous: this.restored ? previous.writer : undefined,
@@ -40,16 +40,16 @@ export class PersonalLayout {
 
   /** Construct a detached default layout without writing it to the server. */
   template(widgets: WidgetConfig[]): Views {
-    return this.record(structuredClone(widgets), true);
+    return this.record({ widgetConfig: structuredClone(widgets), isTemplate: true });
   }
 
-  private record(widgetConfig: WidgetConfig[], isTemplate = false): Views {
+  private record(configuration: viewConfig): Views {
     return {
       name: this.owner() ? this.owner() + '_personal' : 'Personal',
       ownerGroup: this.owner(),
       parentId: this.parentId,
       snippetType: 'view',
-      configuration: { widgetConfig, isTemplate },
+      configuration,
     };
   }
 
@@ -74,7 +74,7 @@ export class PersonalLayout {
     }
   }
 
-  private async persist(widgetConfig: WidgetConfig[]): Promise<void> {
+  private async persist(configuration: viewConfig): Promise<void> {
     if (!this.activeSession()) return;
     if (!this.owner()) {
       await this.preferences.ensureUserInfo();
@@ -90,12 +90,12 @@ export class PersonalLayout {
     const id = this.target()?.id;
     if (id) {
       this.checkBeforeCreate = false;
-      await this.api.patchView({ configuration: { widgetConfig, isTemplate: false } }, id);
+      await this.api.patchView({ configuration }, id);
       return;
     }
     // A lost creation response must be reconciled before another POST.
     this.checkBeforeCreate = true;
-    const created = await this.api.postView(this.record(widgetConfig));
+    const created = await this.api.postView(this.record(configuration));
     if (!created?.id) throw new Error('Missing personal view ID');
     this.checkBeforeCreate = false;
     this.targets.set(new Map([[this.owner(), created]]));

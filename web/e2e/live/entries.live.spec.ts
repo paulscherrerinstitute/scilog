@@ -84,10 +84,23 @@ test('a reader can click Jump to the newest entry after scrolling away', async (
   const latest = feed.getByText('Latest measurement', { exact: true });
   const jump = feed.getByRole('button', { name: 'Jump to the newest entry' });
   await expect(latest).toBeInViewport();
-  await feed.locator('.logbook-content').hover();
+  const viewport = feed.locator('.logbook-content');
+  await viewport.hover();
   await page.mouse.wheel(0, -900);
   await expect(jump).toBeVisible();
   await expect(latest).not.toBeInViewport();
+  // Playwright returns from wheel() before the browser finishes scrolling.
+  await expect
+    .poll(() =>
+      viewport.evaluate(async (element) => {
+        const top = element.scrollTop;
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        return element.scrollTop === top;
+      }),
+    )
+    .toBe(true);
   await jump.click();
   await expect(latest).toBeInViewport();
   await expect(jump).toBeHidden();
@@ -132,7 +145,7 @@ test('an unchanged websocket join and an unrelated deletion keep the entry menu 
   const other = await add('Remove this entry');
   await add('Menu test');
   await holdJoins(page);
-  await page.goto('/logbooks/' + book.id + '/dashboard-item?id=0');
+  await page.goto('/logbooks/' + book.id + '/dashboard');
   const card = page.locator('app-snippet').filter({ hasText: 'Menu test' });
   await card.getByRole('button', { name: 'Entry actions' }).click();
   const edit = page.getByRole('menuitem', { name: 'Edit', exact: true });
@@ -227,7 +240,7 @@ test('open logbook views receive only entries matching their filters', async ({ 
   const original = view.configuration.widgetConfig[0];
   view.configuration.widgetConfig.push({
     ...original,
-    y: 4,
+    id: 'analysis',
     config: {
       ...original.config,
       general: { ...original.config.general, title: 'Analysis entries' },
@@ -240,11 +253,13 @@ test('open logbook views receive only entries matching their filters', async ({ 
     }),
   ).toBeOK();
 
-  await openTimeline(page, book);
+  const allEntries = page.locator('app-logbook-item').first();
+  await openTimeline(page, book, allEntries);
   const context = await book.newContext();
   await signInAsAdmin(context, book.token);
   const observer = await context.newPage();
-  await openTimeline(observer, book, 2, ['analysis']);
+  const analysis = observer.locator('app-logbook-item').nth(1);
+  await openTimeline(observer, book, analysis, ['analysis']);
 
   for (const [tag, title] of [
     ['preparation', 'Sample prepared'],
@@ -262,10 +277,10 @@ test('open logbook views receive only entries matching their filters', async ({ 
         },
       }),
     ).toBeOK();
-    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    await expect(allEntries.getByText(title, { exact: true })).toBeVisible();
   }
-  await expect(observer.getByText('Analysis completed', { exact: true })).toBeVisible();
-  await expect(observer.getByText('Sample prepared', { exact: true })).toHaveCount(0);
+  await expect(analysis.getByText('Analysis completed', { exact: true })).toBeVisible();
+  await expect(analysis.getByText('Sample prepared', { exact: true })).toHaveCount(0);
 });
 
 test('a competing heartbeat stops the edit until its owner releases it', async ({ page, book }) => {

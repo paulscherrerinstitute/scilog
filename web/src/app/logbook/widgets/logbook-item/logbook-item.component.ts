@@ -1,7 +1,9 @@
 import { EditMarker } from '@model/edits';
+import { DashboardState } from '@shared/dashboard-state';
 import { LogbookFeed, matchesFeed } from '../../core/logbook-feed';
 import {
   Component,
+  inject,
   signal,
   afterRenderEffect,
   ElementRef,
@@ -34,7 +36,6 @@ import {
   catchError,
   EMPTY,
 } from 'rxjs';
-import { ActivatedRoute } from '@angular/router';
 import { ClassicEditor } from '@shared/ckeditor/editor';
 import { configureImageUploads } from '@shared/ckeditor/image-uploads';
 import { entryContentFromEditorHtml } from '../../../entries/entry-content';
@@ -80,6 +81,7 @@ import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-edito
   ],
 })
 export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, OnDestroy {
+  @Input() widgetId?: string;
   @Input()
   config: WidgetItemConfig;
 
@@ -92,13 +94,9 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   dataService: Subscription = null;
 
   private destroyed = false;
-  mobile: boolean = false;
-
-  dashboardView: boolean = true;
+  readonly mobile = inject(DashboardState).mobile;
 
   tag: string[] = [];
-
-  editorClassRef: any = null;
 
   autoScrollFraction = 0.4; // fraction of viewport height (==clientHeight) in which auto scrolling is enabled
   messagesEnabled = false;
@@ -134,7 +132,6 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     readonly feed: LogbookFeed,
     public dialog: MatDialog,
     public logbookInfo: LogbookInfoService,
-    private route: ActivatedRoute,
     private logbookItemDataService: LogbookItemDataService,
     private hotkeys: Hotkeys,
     public logbookScrollService: LogbookScrollService,
@@ -173,9 +170,6 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   ngOnInit(): void {
     this.logbookScrollService.containerRef = this.snippetContainerRef;
-    if (this.route.snapshot.queryParams.id) {
-      this.dashboardView = false;
-    }
 
     this.dataService?.unsubscribe();
     this.dataService = this.data.handleMessages(this.originId, (message) =>
@@ -209,6 +203,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   }
 
   private searchJumpRequest = 0;
+  private initialFeed?: Promise<void>;
   private staysAtEnd = false;
 
   private scrollToElement() {
@@ -218,7 +213,12 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
         this.cancelIndex.next();
         const config = this.config;
         const id = selection?.event?.id;
-        if (typeof id !== 'string' || config?.general?.title !== selection.config?.general?.title) {
+        if (
+          typeof id !== 'string' ||
+          (selection.widgetId
+            ? this.widgetId !== selection.widgetId
+            : config?.general?.title !== selection.config?.general?.title)
+        ) {
           return;
         }
 
@@ -233,6 +233,9 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
           { defaultValue: -1 },
         );
         if (request !== this.searchJumpRequest || !(index >= 0)) return;
+        // A phone search can mount a feed. Its initial placement must finish before the jump.
+        await this.initialFeed;
+        if (request !== this.searchJumpRequest || this.feed.error()) return;
         await this.goToSnippetIndex(index, () => request === this.searchJumpRequest);
         if (request === this.searchJumpRequest) {
           await this.logbookScrollService.anchorSearchResult(id);
@@ -250,7 +253,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     this.draftImages.clear();
     this.sendError.set(null);
     this.staysAtEnd = !!config && !this.isDescending;
-    void this.feed.initialize(config);
+    this.initialFeed = this.feed.initialize(config);
   }
 
   /** Reinitialize the viewport only when setup failed before live updates started. */
@@ -340,10 +343,6 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     }
   }
 
-  isMobile() {
-    this.mobile = window.innerWidth < 959;
-  }
-
   @HostListener('window:resize')
   onResized() {
     // CKEditor's mark hangs on <body> and does not follow the text area on its own.
@@ -352,7 +351,6 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       this.snippetContainerRef.nativeElement.parentElement.parentElement.parentElement.parentElement
         .offsetHeight;
     const _editorHeight = this.editorRef?.nativeElement?.offsetHeight;
-    this.isMobile();
     this.measureScrollPosition();
     if (this._snippetHeightRef != _heightRef || this._editorHeightRef != _editorHeight) {
       this._snippetHeightRef = _heightRef;
@@ -417,8 +415,6 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       .getEditableElement()
       .parentElement.insertBefore($event.ui.view.toolbar.element, $event.ui.getEditableElement());
     configureImageUploads($event, this.uploading);
-    $event.editing.view.focus();
-    this.editorClassRef = $event;
   }
 
   addMessage() {
@@ -430,9 +426,8 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   }
 
   setFocusToEditor() {
-    if (this.editorClassRef != null) {
-      this.editorClassRef.editing.view.focus();
-    }
+    const editor = this.editorContentRef?.editorInstance;
+    if (editor?.ui.getEditableElement()?.getClientRects().length) editor.editing.view.focus();
   }
 
   /** Highlight the requested snippet only while its search is current. */

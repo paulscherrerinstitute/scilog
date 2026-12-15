@@ -1,4 +1,4 @@
-import { test, expect, openTimeline } from './fixtures';
+import { apiURL, test, expect, openTimeline } from './fixtures';
 
 test('virtual timeline search navigates through real indexed API results', async ({
   page,
@@ -117,4 +117,170 @@ test('virtual timeline search navigates through real indexed API results', async
   await expect(added.locator('.entry__no')).toHaveText('#72');
   await expect.poll(async () => Math.abs((await offset()) - before)).toBeLessThan(3);
   await expect(jump).toBeVisible();
+});
+
+test('search reveals a hidden tab and returns from Tasks on a phone', async ({ page, book }) => {
+  const text = 'uniqueSearchResult';
+  await expect(
+    await book.api.post('basesnippets', {
+      data: {
+        snippetType: 'paragraph',
+        parentId: book.id,
+        ownerGroup: 'admin',
+        textcontent: '<p>' + text + '</p>',
+      },
+    }),
+  ).toBeOK();
+  await page.goto('/logbooks/' + book.id + '/dashboard');
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('menuitem', { name: 'Logbook' }).click();
+  const first = page.getByRole('tab', { name: 'Logbook view' });
+  const second = page.getByRole('tab', { name: 'Logbook 2' });
+  await second.hover();
+  await second.locator('.dash__grip').dragTo(first);
+  await expect(page.locator('.dv-groupview:not(.dv-groupview-edge)')).toHaveCount(1);
+  await second.click();
+  await expect(first).toHaveAttribute('aria-selected', 'false');
+  async function search() {
+    await page.locator('button.searchButton').click();
+    const dialog = page.getByRole('dialog', { name: 'Search this logbook' });
+    await dialog.getByPlaceholder('Search', { exact: true }).fill(text);
+    await page.keyboard.press('Enter');
+    await page.locator('app-search app-snippet').getByText(text, { exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await search();
+  await expect(first).toHaveAttribute('aria-selected', 'true');
+  await page.setViewportSize({ width: 392, height: 811 });
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: /^Tasks/ }).click();
+  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await search();
+  await expect(page.getByPlaceholder('Add task')).toBeHidden();
+  await expect(page.locator('app-logbook-item:visible').getByText(text)).toBeVisible();
+});
+
+for (const scenario of ['after the last logbook widget is removed', 'when loading views fails']) {
+  test('search stays readable ' + scenario, async ({ page, book }) => {
+    const text = 'retainedSearchResult';
+    await expect(
+      await book.api.post('basesnippets', {
+        data: {
+          snippetType: 'paragraph',
+          parentId: book.id,
+          ownerGroup: 'admin',
+          textcontent: '<p>' + text + '</p>',
+        },
+      }),
+    ).toBeOK();
+    const failed = scenario === 'when loading views fails';
+    if (failed) await page.route(apiURL + 'views?*', (route) => route.fulfill({ status: 503 }));
+    const failure = failed
+      ? page.waitForResponse((r) => r.status() === 503 && r.url().startsWith(apiURL + 'views'))
+      : null;
+    await page.goto('/logbooks/' + book.id + '/dashboard');
+    if (failure) await failure;
+    else {
+      await page.getByRole('button', { name: 'Remove widget' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Remove widget' }).click();
+    }
+    await expect(page.locator('app-logbook-item')).toHaveCount(0);
+    await page.locator('button.searchButton').click();
+    const dialog = page.getByRole('dialog', { name: 'Search this logbook' });
+    await dialog.getByPlaceholder('Search', { exact: true }).fill(text);
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByText(/Read-only results/)).toBeVisible();
+    const result = dialog.getByText(text, { exact: true });
+    await result.click();
+    await expect(result).toBeVisible();
+    await expect(dialog).toBeVisible();
+  });
+}
+
+test('phone search reaches an old entry in a newly opened feed after its initial count', async ({
+  page,
+  book,
+}) => {
+  const { configuration } = await (await book.api.get('views/' + book.viewId)).json();
+  const first = configuration.widgetConfig[0];
+  configuration.widgetConfig.push(structuredClone(first));
+  first.config.general.title = 'Shift notes';
+  first.config.filter.tags = ['shift'];
+  await expect(await book.api.patch('views/' + book.viewId, { data: { configuration } })).toBeOK();
+  for (let i = 0; i < 150; ++i) {
+    await expect(
+      await book.api.post('basesnippets', {
+        data: {
+          snippetType: 'paragraph',
+          parentId: book.id,
+          ownerGroup: 'admin',
+          textcontent: i !== 65 ? '<p>Measurement ' + i + '</p>' : '<p>FirstDetectorReading</p>',
+        },
+      }),
+    ).toBeOK();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/logbooks/' + book.id + '/dashboard');
+  await expect(page.getByText('No entries yet')).toBeVisible();
+  await expect(page.locator('app-logbook-item')).toHaveCount(1);
+  await page.locator('button.searchButton').click();
+  await page.getByPlaceholder('Search', { exact: true }).fill('FirstDetectorReading');
+  await page.keyboard.press('Enter');
+  const result = page.locator('app-search app-snippet').filter({ hasText: 'FirstDetectorReading' });
+  await expect(result).toBeVisible();
+  // Force the index to arrive before the new feed can position itself at the newest row.
+  const indexed = page.waitForResponse((r) => r.url().startsWith(apiURL + 'basesnippets/index='));
+  await page.route(
+    apiURL + 'basesnippets/count*',
+    async (route) => {
+      await indexed;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await result.click();
+  expect((await indexed).ok()).toBeTruthy();
+  const feed = page.locator('app-logbook-item:visible');
+  await expect(feed.getByText('FirstDetectorReading')).toBeInViewport();
+});
+
+test('a renamed widget keeps its tag filters when searching for another tag', async ({
+  page,
+  book,
+}) => {
+  const { configuration } = await (await book.api.get('views/' + book.viewId)).json();
+  const { general, filter } = configuration.widgetConfig[0].config;
+  general.title = 'Shift notes';
+  filter.tags = ['shift'];
+  filter.excludeTags = ['archived'];
+  await expect(await book.api.patch('views/' + book.viewId, { data: { configuration } })).toBeOK();
+  for (const tags of [
+    ['analysis'],
+    ['shift'],
+    ['shift', 'analysis'],
+    ['shift', 'analysis', 'archived'],
+  ]) {
+    await expect(
+      await book.api.post('basesnippets', {
+        data: {
+          snippetType: 'paragraph',
+          parentId: book.id,
+          ownerGroup: 'admin',
+          tags,
+          textcontent: '<p>Reading ' + tags.join(' ') + '</p>',
+        },
+      }),
+    ).toBeOK();
+  }
+  await page.goto('/logbooks/' + book.id + '/dashboard');
+  await page.locator('button.searchButton').click();
+  await page.getByPlaceholder('Search', { exact: true }).fill('#analysis');
+  await page.keyboard.press('Enter');
+  const results = page.locator('app-search app-snippet');
+  await expect(results.getByText('Reading shift analysis', { exact: true })).toBeVisible();
+  await expect(results).toHaveCount(1);
+  await results.click();
+  await expect(
+    page.locator('app-logbook-item').getByText('Reading shift analysis', { exact: true }),
+  ).toBeInViewport();
 });

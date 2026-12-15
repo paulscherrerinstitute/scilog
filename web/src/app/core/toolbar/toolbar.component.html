@@ -74,19 +74,6 @@
   }
 
   <div class="bar__actions">
-    @if (dashboardEdit.available()) {
-      <button
-        mat-icon-button
-        class="bar__edit"
-        (click)="dashboardEdit.toggle()"
-        matTooltip="Edit dashboard"
-        [matTooltipDisabled]="dashboardEdit.editing()"
-        aria-label="Edit dashboard"
-        [attr.aria-pressed]="dashboardEdit.editing()"
-      >
-        <mat-icon>dashboard_customize</mat-icon>
-      </button>
-    }
     @if (isLogbookOpen) {
       <button
         mat-icon-button

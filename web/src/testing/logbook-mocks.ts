@@ -1,5 +1,4 @@
 import { signal } from '@angular/core';
-import { ParamMap } from '@angular/router';
 import { WidgetConfig } from '@model/config';
 import { Views } from '@model/views';
 import { Logbooks } from '@model/logbooks';
@@ -17,10 +16,6 @@ export class ViewsServiceMock {
 
     this.defaultConfig = [
       {
-        cols: 1,
-        rows: 4,
-        y: 0,
-        x: 0,
         config: {
           general: {
             type: 'tasks',
@@ -31,10 +26,6 @@ export class ViewsServiceMock {
         },
       },
       {
-        cols: 2,
-        rows: 4,
-        y: 0,
-        x: 1,
         config: {
           general: {
             type: 'logbook',
@@ -54,27 +45,5 @@ export class ViewsServiceMock {
       },
     ];
     this.widgetConfigs.set(this.defaultConfig);
-  }
-}
-
-export class QueryParams implements ParamMap {
-  readonly keys: string[] = [];
-  private params = new Map();
-
-  set(name: string, value: string) {
-    this.keys.push(name);
-    this.params.set(name, value);
-  }
-
-  get(name: string): string | null {
-    return this.has(name) ? this.params.get(name) : null;
-  }
-
-  has(name: string): boolean {
-    return this.params.has(name);
-  }
-
-  getAll(name: string): string[] {
-    return this.params.has(name) ? [this.params.get(name)] : [];
   }
 }

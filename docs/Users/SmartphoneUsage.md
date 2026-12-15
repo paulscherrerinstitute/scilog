@@ -6,8 +6,12 @@ This option is especially useful if you want to quickly add photos (e.g. images 
 ## Login
 ![Login Screen](img/smartphone-login.jpg)
 
-## Dashboard
-![Logbook Dashboard](img/smartphone-logbooks-dashboard.jpg)
+## Logbooks
+![Logbook overview](img/smartphone-logbooks-dashboard.jpg)
+
+## Switching sections
+
+Open a logbook, then tap **Menu** in the top left to switch between **Logbook**, **Tasks**, and other available widgets. Each section fills the screen. Your desktop layout stays unchanged.
 
 ## Text Edit
 ![WYSIWYG Edit Popup](img/smartphone-edit-popup.jpg)

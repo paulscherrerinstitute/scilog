@@ -36,8 +36,8 @@ export class Hotkeys {
   addShortcut(options: Partial<HotkeyOptions>) {
     const merged = { ...this.defaults, ...options };
     const event = `keyup.${merged.keys}`;
-    merged.description && this.hotkeys.set(merged.keys, merged.description);
     return new Observable((observer) => {
+      const listing = merged.description && this.listShortcut(merged.keys, merged.description);
       const handler = (e) => {
         e.preventDefault();
         observer.next(e);
@@ -47,7 +47,7 @@ export class Hotkeys {
 
       return () => {
         dispose();
-        this.hotkeys.delete(merged.keys);
+        listing?.unsubscribe();
       };
     });
   }

@@ -4,89 +4,33 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  --dash-gutter: 16px;
+  padding: var(--dash-gutter);
 }
-
-.dash {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-height: 0;
+:host(.tasks-open) {
+  padding-left: 0;
 }
-
-.dash__bar {
+.dash__actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex: none;
-  min-height: 52px;
-  padding: 8px 16px 4px 20px;
+  gap: 2px;
+  padding-right: 6px;
+  --mat-icon-button-icon-color: var(--sl-text-2);
 }
-
-.dash__hint {
-  color: var(--sl-text-3);
-  font-size: var(--sl-fs-sm);
-}
-
-.dash__grow {
-  flex: 1 1 auto;
-}
-
-.dash__grid {
+.dash__dock {
   flex: 1 1 0;
   min-height: 0;
-  background: transparent;
 }
-
-.tile {
-  border: 1px solid var(--sl-border);
-  border-radius: var(--sl-r-card);
-  background: var(--sl-surface);
-  box-shadow: var(--sl-shadow-1);
-  overflow: hidden;
-}
-
-.tile--edit {
-  border: 1.5px dashed var(--sl-border-control);
-  background: var(--sl-surface-2);
-  box-shadow: none;
-  cursor: grab;
-}
-
-.tile--edit:active {
-  cursor: grabbing;
-}
-
-.tile__ghost {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 8px 8px 10px;
-}
-
-.tile__grip {
-  flex: none;
-  color: var(--sl-text-3);
-}
-
-.tile__name {
-  flex: 1 1 auto;
+.dash__widget:not([hidden]) {
+  height: 100%;
   min-width: 0;
-  overflow: hidden;
-  font-weight: var(--sl-fw-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
 }
-
-:host ::ng-deep .gridster-edit .gridster-column,
-:host ::ng-deep .gridster-edit .gridster-row {
-  border-color: var(--sl-border) !important;
-}
-
-:host ::ng-deep gridster-item .gridster-item-resizable-handler.handle-se {
-  border-color: transparent transparent var(--sl-border-control);
-}
-
-:host ::ng-deep gridster-preview {
-  border-radius: var(--sl-r-card);
-  background: var(--sl-primary-tint-2) !important;
+@media (max-width: 959px) {
+  :host {
+    padding: 0;
+    background: var(--sl-surface);
+  }
 }

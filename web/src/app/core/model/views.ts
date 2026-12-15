@@ -1,8 +1,10 @@
+import type { SerializedDockview } from 'dockview';
 import { Basesnippets } from './basesnippets';
 import { WidgetConfig } from './config';
 
 export interface viewConfig {
   widgetConfig: WidgetConfig[];
+  dockviewLayout?: SerializedDockview;
   isTemplate: boolean;
 }
 

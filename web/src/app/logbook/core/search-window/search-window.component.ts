@@ -94,15 +94,11 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   submitSearch(): void {
     this.searched.set(this.searchString);
     if (this.logbookId) {
-      this.searchScrollService.reset(this.concatSearchStrings());
+      this.searchScrollService.reset(this.searchString.trim());
       return;
     }
     this.overviewSearch.emit(this.searchString);
     this.closeSearch();
-  }
-
-  private concatSearchStrings(): string {
-    return `${this.searchString} ${this.searchStringFromConfig}`.trim();
   }
 
   private _initialize_help(): void {
@@ -139,7 +135,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     return this._searchString;
   }
 
-  get defaultConfig() {
+  get defaultConfig(): WidgetItemConfig {
     return {
       filter: {
         targetId: this.logbookId,
@@ -157,10 +153,13 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   }
 
   private _prepareConfig() {
-    const config = JSON.parse(JSON.stringify(this._extractConfig() ?? this.defaultConfig));
-    if (!config?.filter?.tags && !config?.filter?.excludeTags) return config;
-
-    this.searchStringFromConfig = this.composeSearchString(config.filter);
+    const config = structuredClone(this._extractConfig() ?? this.defaultConfig);
+    // The API combines typed tags with OR. Keep the widget constraints in the
+    // structured filter so that every result belongs to the destination feed.
+    this.searchStringFromConfig = [
+      ...(config.filter?.excludeTags ?? []).map((tag) => '-#' + tag),
+      ...(config.filter?.tags ?? []).map((tag) => '#' + tag),
+    ].join(' ');
     return config;
   }
 
@@ -171,23 +170,18 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     );
   }
 
+  protected get targetWidget() {
+    const candidates = this.configsArray?.filter(
+      ({ config }) =>
+        config?.general?.type === 'logbook' && config.filter?.targetId === this.logbookId,
+    );
+    return (
+      candidates?.find((item) => item.config.general.title === 'Logbook view') ?? candidates?.[0]
+    );
+  }
+
   private _extractConfig() {
-    return this.configsArray?.filter?.(
-      (configItem) =>
-        configItem?.config?.filter?.targetId === this.logbookId &&
-        configItem?.config?.general?.type === 'logbook' &&
-        configItem?.config?.general?.title === 'Logbook view',
-    )?.[0]?.config;
-  }
-
-  private tagsToString(configFilter: WidgetItemConfig['filter'], tagKey: string, prefix: string) {
-    const tagsString = `${configFilter?.[tagKey]?.length > 0 ? `${prefix}` + configFilter?.[tagKey].join(` ${prefix}`) : ''}`;
-    delete configFilter[tagKey];
-    return tagsString;
-  }
-
-  private composeSearchString(configFilter: WidgetItemConfig['filter']) {
-    return `${this.tagsToString(configFilter, 'excludeTags', '-#')} ${this.tagsToString(configFilter, 'tags', '#')}`.trim();
+    return this.targetWidget?.config;
   }
 
   ngOnDestroy(): void {

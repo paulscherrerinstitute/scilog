@@ -2,9 +2,9 @@ import { LogbookItemComponent } from '../../widgets/logbook-item/logbook-item.co
 import { Component, forwardRef, input, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { ActivatedRoute, RouterModule, convertToParamMap } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
-import { BehaviorSubject, of, Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
+import { DashboardState } from '@shared/dashboard-state';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TasksService } from '@shared/tasks.service';
 import { WidgetConfig } from '@model/config';
@@ -17,13 +17,14 @@ describe('DashboardItemComponent', () => {
   let fixture: ComponentFixture<DashboardItemComponent>;
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      providers: [{ provide: ViewsService, useClass: ViewsServiceMock }],
+      providers: [DashboardState, { provide: ViewsService, useClass: ViewsServiceMock }],
       imports: [MatDialogModule, RouterTestingModule, DashboardItemComponent],
     }).compileComponents();
   });
 
   beforeEach(() => {
     fixture = TestBed.createComponent(DashboardItemComponent);
+    fixture.componentRef.setInput('widgetId', 'missing');
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
@@ -39,6 +40,7 @@ describe('DashboardItemComponent', () => {
   providers: [{ provide: LogbookItemComponent, useExisting: forwardRef(() => ComposerStub) }],
 })
 class ComposerStub {
+  readonly widgetId = input<string>();
   hasDraft(): boolean {
     return true;
   }
@@ -52,11 +54,8 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
 
   const updateWidgetConfig = vi.fn();
   let closed: Subject<WidgetConfig['config']>;
-  const blank = (): WidgetConfig => ({
-    x: 0,
-    y: 0,
-    cols: 1,
-    rows: 1,
+  const blank = (id = 'target'): WidgetConfig => ({
+    id,
     config: { general: { type: null, title: '' }, filter: {}, view: {} },
   });
 
@@ -67,6 +66,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
     TestBed.configureTestingModule({
       imports: [DashboardItemComponent],
       providers: [
+        DashboardState,
         {
           provide: TasksService,
           useValue: {
@@ -78,10 +78,6 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
         },
         { provide: LogbookInfoService, useValue: { currentLogbookInfo: of(null) } },
         {
-          provide: ActivatedRoute,
-          useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) },
-        },
-        {
           provide: ViewsService,
           useValue: { widgetConfigs: widgetsOfView, updateWidgetConfig },
         },
@@ -92,7 +88,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
       add: { imports: [ComposerStub] },
     });
     fixture = TestBed.createComponent(DashboardItemComponent);
-    fixture.componentRef.setInput('itemIndex', 1);
+    fixture.componentRef.setInput('widgetId', 'target');
     fixture.detectChanges();
     el = fixture.nativeElement;
   });
@@ -103,14 +99,14 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
   });
 
   it('says that the widget is not set up once it is known to have nothing to show', () => {
-    widgetsOfView.set([blank(), blank()]);
+    widgetsOfView.set([blank('other'), blank()]);
     fixture.detectChanges();
     expect(el.querySelector('.sl-empty__title').textContent).toBe('This widget is not set up yet');
     expect(el.querySelector('.sl-empty button').textContent.trim()).toBe('Set up widget');
   });
 
   it('offers no set-up where the view has no such widget', () => {
-    widgetsOfView.set([blank()]);
+    widgetsOfView.set([blank('other')]);
     fixture.detectChanges();
     expect(el.querySelector('.sl-empty')).toBeNull();
   });
@@ -118,7 +114,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
   it.each(['tasks', 'chat'] as const)('only guards a %s widget with a draft', (type) => {
     const widget = blank();
     widget.config.general.type = type;
-    widgetsOfView.set([blank(), widget]);
+    widgetsOfView.set([blank('other'), widget]);
     fixture.detectChanges();
     const field = el.querySelector<HTMLInputElement | HTMLTextAreaElement>('input,textarea');
     const check = (value: string, dirty: boolean): void => {
@@ -142,7 +138,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
       const book = blank();
       book.config.general.type = 'logbook';
       book.config.filter.targetId = 'first';
-      widgetsOfView.set([blank(), book]);
+      widgetsOfView.set([blank('other'), book]);
       fixture.detectChanges();
       vi.spyOn(ComposerStub.prototype, 'hasDraft').mockReturnValue(draft);
       expect(fixture.componentInstance.canDeactivate()).toBe(!draft);
@@ -151,7 +147,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
       const edited = { ...book.config, filter: { targetId } };
       closed.next(edited);
       expect(prompt).toHaveBeenCalledTimes(draft && targetId !== 'first' ? 1 : 0);
-      if (apply) expect(updateWidgetConfig).toHaveBeenCalledExactlyOnceWith(edited, 1);
+      if (apply) expect(updateWidgetConfig).toHaveBeenCalledExactlyOnceWith(edited, book.id);
       else expect(updateWidgetConfig).not.toHaveBeenCalled();
     },
   );
@@ -161,7 +157,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
       const book = blank();
       book.config.general.type = 'logbook';
       book.config.filter.targetId = targetId;
-      widgetsOfView.set([blank(), book]);
+      widgetsOfView.set([blank('other'), book]);
       fixture.detectChanges();
       return el.querySelector('app-logbook-item');
     };
@@ -171,39 +167,39 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
     expect(show('other')).not.toBe(original);
   });
 
-  it('clears an existing widget while switching views and when the index disappears', () => {
-    widgetsOfView.set([blank(), blank()]);
-    expect(fixture.componentInstance.config).toBeDefined();
+  it('clears an existing widget while switching views and when its ID disappears', () => {
+    widgetsOfView.set([blank('other'), blank()]);
+    expect(fixture.componentInstance.config()).toBeDefined();
     widgetsOfView.set([]);
-    expect(fixture.componentInstance.config).toBeUndefined();
-    widgetsOfView.set([blank(), blank()]);
-    widgetsOfView.set([blank()]);
-    expect(fixture.componentInstance.config).toBeUndefined();
+    expect(fixture.componentInstance.config()).toBeUndefined();
+    widgetsOfView.set([blank('other'), blank()]);
+    widgetsOfView.set([blank('other')]);
+    expect(fixture.componentInstance.config()).toBeUndefined();
   });
 
-  it('ignores preferences from a previous view at the same index', () => {
-    widgetsOfView.set([blank(), blank()]);
+  it('ignores preferences from a previous view with the same ID', () => {
+    widgetsOfView.set([blank('other'), blank()]);
     fixture.componentInstance.openPreferences();
     const replacement = blank();
-    widgetsOfView.set([blank(), replacement]);
+    widgetsOfView.set([blank('other'), replacement]);
     const edited = blank().config;
     edited.general.type = 'logbook';
     edited.general.title = 'Updated widget';
     closed.next(edited);
     closed.complete();
     expect(updateWidgetConfig).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.config).toBe(replacement.config);
+    expect(fixture.componentInstance.config()).toBe(replacement.config);
   });
 
   it('applies preferences once for the current widget and unsubscribes on destruction', () => {
-    widgetsOfView.set([blank(), blank()]);
+    widgetsOfView.set([blank('other'), blank()]);
     fixture.componentInstance.openPreferences();
     const edited = blank().config;
     edited.general.type = 'logbook';
     edited.general.title = 'Updated widget';
     closed.next(edited);
     closed.complete();
-    expect(updateWidgetConfig).toHaveBeenCalledExactlyOnceWith(edited, 1);
+    expect(updateWidgetConfig).toHaveBeenCalledExactlyOnceWith(edited, 'target');
     closed = new Subject();
     fixture.componentInstance.openPreferences();
     fixture.destroy();

@@ -1,48 +1,42 @@
-@if (container?.length > 1) {
+<ng-template #label>
+  <span class="sl-rail-item__icon"
+    ><mat-icon>{{ section.icon }}</mat-icon></span
+  >
+  <span class="sl-rail-item__label">{{ section.label }}</span>
+  @if (badgeNumber > 0) {
+    <span class="sl-rail-item__badge">{{ badgeNumber }}<span class="sl-sr-only"> open</span></span>
+  }
+</ng-template>
+@if (widgets.length === 1) {
   <button
     type="button"
     class="sl-rail-item"
     [class.is-active]="isActive"
-    [attr.aria-current]="isActive ? 'page' : null"
+    [attr.aria-current]="isActive && !dashboard.available() ? 'page' : null"
+    [attr.aria-expanded]="section.type === 'tasks' && dashboard.available() ? isActive : null"
+    (click)="selected.emit(widgets[0])"
+  >
+    <ng-container [ngTemplateOutlet]="label" />
+  </button>
+} @else {
+  <button
+    type="button"
+    class="sl-rail-item"
+    [class.is-active]="isActive"
+    [attr.aria-current]="isActive && !dashboard.available() ? 'page' : null"
     [matMenuTriggerFor]="menuItem"
   >
-    <span class="sl-rail-item__icon"
-      ><mat-icon>{{ iconName }}</mat-icon></span
-    >
-    <span class="sl-rail-item__label">{{ iconTip }}</span>
-    @if (badgeNumber > 0) {
-      <span class="sl-rail-item__badge"
-        >{{ badgeNumber }}<span class="sl-sr-only"> open</span></span
-      >
-    }
+    <ng-container [ngTemplateOutlet]="label" />
   </button>
   <mat-menu #menuItem="matMenu" xPosition="after">
-    @for (entry of container; track entry) {
+    @for (entry of widgets; track entry.id) {
       <button
         mat-menu-item
-        [class.is-current]="entry === activeIndex()"
-        (click)="navigateToItem(entry)"
+        [class.is-current]="entry.id === dashboard.activeId()"
+        (click)="selected.emit(entry)"
       >
-        <span>{{ widgetConfigs[entry].config.general.title }}</span>
+        <span>{{ entry.config.general.title }}</span>
       </button>
     }
   </mat-menu>
-} @else if (container?.length === 1) {
-  <button
-    type="button"
-    class="sl-rail-item"
-    [class.is-active]="isActive"
-    [attr.aria-current]="isActive ? 'page' : null"
-    (click)="navigateToItem(container[0])"
-  >
-    <span class="sl-rail-item__icon"
-      ><mat-icon>{{ iconName }}</mat-icon></span
-    >
-    <span class="sl-rail-item__label">{{ iconTip }}</span>
-    @if (badgeNumber > 0) {
-      <span class="sl-rail-item__badge"
-        >{{ badgeNumber }}<span class="sl-sr-only"> open</span></span
-      >
-    }
-  </button>
 }

@@ -1,4 +1,4 @@
-<div class="feed" [class.feed--tile]="dashboardView" (appResized)="onResized()">
+<div class="feed feed--tile" (appResized)="onResized()">
   <div class="feed__viewport">
     <div
       #snippetContainer
@@ -64,7 +64,7 @@
     @if (sendError()) {
       <span role="alert">Send failed. Check the logbook before trying again.</span>
     }
-    <div class="dock" [hidden]="mobile">
+    <div class="dock" [hidden]="mobile()">
       <div
         #editor
         class="composer sl-editor"
@@ -119,7 +119,7 @@
       </div>
     </div>
 
-    @if (mobile) {
+    @if (mobile()) {
       <div class="quick">
         <button type="button" class="quick__write" (click)="openDialog()">
           <mat-icon>edit</mat-icon>

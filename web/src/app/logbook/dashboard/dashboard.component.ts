@@ -1,173 +1,227 @@
-import { Component, HostListener, OnDestroy, effect, linkedSignal } from '@angular/core';
+import { ScrollToElementService } from '../core/scroll-to-element.service';
 import {
-  CompactType,
-  DisplayGrid,
-  GridsterConfig,
-  GridsterItem,
-  GridType,
-  Gridster,
-} from 'angular-gridster2';
-import { ActivatedRoute, Router } from '@angular/router';
+  Injector,
+  afterNextRender,
+  ChangeDetectorRef,
+  effect,
+  untracked,
+  Component,
+  ElementRef,
+  HostListener,
+  TemplateRef,
+  ViewChild,
+  ViewContainerRef,
+  viewChildren,
+  EmbeddedViewRef,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButton } from '@angular/material/button';
+import { NgTemplateOutlet } from '@angular/common';
+import type { DockviewGroupPanel, SerializedDockview } from 'dockview';
+import { firstValueFrom } from 'rxjs';
+import { DockviewLayout } from './dockview-layout';
 import { ViewsService } from '@shared/views.service';
-import { WidgetConfig } from '@model/config';
-import { Hotkeys } from '@shared/hotkeys.service';
-import { DashboardEditService } from '@shared/dashboard-edit.service';
+import { WidgetConfig, WidgetType } from '@model/config';
+
+import { MatDialog } from '@angular/material/dialog';
+import { confirmWith } from '@shared/confirm/confirm-dialog.component';
+import { WidgetPreferencesComponent } from '../widgets/widget-preferences/widget-preferences.component';
+import { DashboardState } from '@shared/dashboard-state';
 import { ComponentCanDeactivate } from '../core/navigation-guard-service';
-import { ResizedDirective } from '../../core/directives/resized.directive';
-import { MatIconButton, MatButton } from '@angular/material/button';
-import { MatTooltip } from '@angular/material/tooltip';
-import { MatIcon } from '@angular/material/icon';
 import { DashboardItemComponent } from './dashboard-item/dashboard-item.component';
 
 @Component({
   selector: 'app-dashboard',
+  host: { '[class.tasks-open]': 'dashboard.available() && dashboard.activeId() !== null' },
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
-  imports: [
-    ResizedDirective,
-    MatIconButton,
-    MatTooltip,
-    MatIcon,
-    MatButton,
-    Gridster,
-    GridsterItem,
-    DashboardItemComponent,
-  ],
+  imports: [MatButton, NgTemplateOutlet, DashboardItemComponent],
 })
-export class DashboardComponent implements ComponentCanDeactivate, OnDestroy {
-  readonly dashboard = linkedSignal(() => this.views.widgetConfigs());
+export class DashboardComponent implements ComponentCanDeactivate {
+  @ViewChild('dock', { static: true }) private dock: ElementRef<HTMLElement>;
+  @ViewChild('widget', { static: true }) private widget: TemplateRef<{ $implicit: WidgetConfig }>;
+  @ViewChild('header', { static: true }) private header: TemplateRef<{
+    $implicit: DockviewGroupPanel;
+  }>;
+  private readonly items = viewChildren(DashboardItemComponent);
 
-  readonly optionsEdit: GridsterConfig;
-  readonly editMode = this.dashboardEdit.editing;
-
-  readonly options: GridsterConfig = {
-    gridType: GridType.Fit,
-    compactType: CompactType.None,
-    margin: 12,
-    outerMargin: true,
-    outerMarginTop: 16,
-    outerMarginRight: 16,
-    outerMarginBottom: 16,
-    outerMarginLeft: 16,
-    useTransformPositioning: true,
-    mobileBreakpoint: 640,
-    minCols: 1,
-    maxCols: 100,
-    minRows: 1,
-    maxRows: 100,
-    minColWidth: 300,
-    maxItemCols: 100,
-    minItemCols: 1,
-    maxItemRows: 100,
-    minItemRows: 1,
-    maxItemArea: 2500,
-    minItemArea: 1,
-    defaultItemCols: 1,
-    defaultItemRows: 1,
-    // fixedColWidth: 105,
-    // fixedRowHeight: 105,
-    keepFixedHeightInMobile: false,
-    keepFixedWidthInMobile: false,
-    scrollSensitivity: 10,
-    scrollSpeed: 20,
-    enableEmptyCellClick: false,
-    enableEmptyCellContextMenu: false,
-    enableEmptyCellDrop: false,
-    enableEmptyCellDrag: false,
-    enableOccupiedCellDrop: false,
-    emptyCellDragMaxCols: 50,
-    emptyCellDragMaxRows: 50,
-    ignoreMarginInRow: false,
-    draggable: {
-      enabled: false,
-    },
-    resizable: {
-      enabled: false,
-    },
-    swap: true,
-    pushItems: true,
-    disablePushOnDrag: false,
-    disablePushOnResize: false,
-    pushDirections: { north: true, east: true, south: true, west: true },
-    pushResizeItems: false,
-    displayGrid: DisplayGrid.None,
-    disableWindowResize: false,
-    disableWarnings: false,
-    scrollToNewItems: false,
-  };
+  @ViewChild('phone', { static: true }) private phone: ElementRef<HTMLElement>;
+  protected readonly widgets = this.views.widgetConfigs;
+  private layout?: DockviewLayout;
+  private suspendedLayout?: SerializedDockview;
+  private readonly mounted = new Map<string, EmbeddedViewRef<{ $implicit: WidgetConfig }>>();
 
   constructor(
-    private route: ActivatedRoute,
-    private router: Router,
     private views: ViewsService,
-    private hotkeys: Hotkeys,
-    private dashboardEdit: DashboardEditService,
+    private injector: Injector,
+    private scroll: ScrollToElementService,
+    private dialog: MatDialog,
+    private changeDetector: ChangeDetectorRef,
+    protected dashboard: DashboardState,
+    private container: ViewContainerRef,
   ) {
-    this.optionsEdit = structuredClone(this.options);
-    this.optionsEdit.draggable = { enabled: true };
-    this.optionsEdit.resizable = { enabled: true };
-    this.optionsEdit.displayGrid = DisplayGrid.Always;
-    this.optionsEdit.outerMarginTop = 4;
+    this.dashboard.addWidget.pipe(takeUntilDestroyed()).subscribe((type) => this.addWidget(type));
+
+    this.dashboard.toggleTasks.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.setTasksVisible(!this.dashboard.activeId());
+    });
+
+    effect((onCleanup) => {
+      const selection = this.views.selection();
+      const mobile = this.dashboard.mobile();
+      if (!selection) return;
+      this.dashboard.mounted.set(true);
+      untracked(() => this.mount(mobile));
+      onCleanup(() => {
+        // Keep editors and tab selection across breakpoints, never across views.
+        if (this.views.selection() !== selection) {
+          for (const view of this.mounted.values()) view.destroy();
+          this.mounted.clear();
+          this.suspendedLayout = undefined;
+        } else if (this.layout && this.dashboard.mobile()) {
+          this.suspendedLayout = this.layout.snapshot();
+        }
+        this.layout?.dispose();
+        this.layout = undefined;
+        this.dashboard.activeId.set(null);
+        this.dashboard.mounted.set(false);
+      });
+    });
 
     effect(() => {
-      if (!this.views.view()) this.editMode.set(false);
-    });
-    this.dashboardEdit.toggles.pipe(takeUntilDestroyed()).subscribe(() => this.editGrid());
-    this.hotkeys
-      .addShortcut({
-        keys: 'shift.control.d',
-        description: { label: 'Add a widget', group: 'Dashboard' },
-      })
-      .pipe(takeUntilDestroyed())
-      .subscribe(() => this.addItemToDashboard('right'));
-  }
-
-  /** Commit the full Gridster layout when editing ends. */
-  editGrid(): void {
-    if (!this.views.view()) return;
-    this.editMode.update((editing) => !editing);
-    if (this.editMode()) this.dashboard.update((items) => items.map((item) => ({ ...item })));
-    else this.views.updateAllWidgets(this.dashboard());
-  }
-
-  removeItem($event: MouseEvent | TouchEvent, item: WidgetConfig): void {
-    $event.preventDefault();
-    $event.stopPropagation();
-    this.dashboard.update((items) => items.filter((entry) => entry !== item));
-  }
-
-  addItemToDashboard(position?: 'left' | 'right'): void {
-    if (!this.views.view()) return;
-    this.dashboard.update((items) => {
-      const placed = position && items.length;
-      const widget: WidgetConfig = {
-        x: placed && position === 'right' ? Math.max(...items.map((item) => item.x)) + 1 : 0,
-        y: placed && position === 'right' ? Math.max(...items.map((item) => item.y)) : 0,
-        cols: placed ? Math.min(...items.map((item) => item.cols)) : 1,
-        rows: placed ? Math.min(...items.map((item) => item.rows)) : 1,
-        config: { general: { type: '', title: '' }, filter: {}, view: {} },
-      };
-      return [...items, widget];
-    });
-    if (!this.editMode()) this.views.stageWidgets(this.dashboard());
-  }
-
-  openFullscreen(index: number): void {
-    void this.router.navigate(['dashboard-item'], {
-      relativeTo: this.route.parent,
-      queryParams: { id: index },
+      const widgets = this.widgets();
+      const request = this.dashboard.selection();
+      untracked(() => {
+        for (const widget of widgets) this.layout?.setTitle(widget);
+        const target = request && widgets.find((w) => w.id === request.id);
+        if (target) {
+          this.dashboard.selection.set(null);
+          this.show(target);
+          if (request.snippetId)
+            afterNextRender(
+              () =>
+                this.scroll.select({
+                  widgetId: target.id,
+                  config: target.config,
+                  event: { id: request.snippetId },
+                }),
+              { injector: this.injector },
+            );
+        }
+      });
     });
   }
 
-  @HostListener('window:resize')
-  onResized(): void {
-    this.dashboardEdit.available.set(window.innerWidth >= 959);
+  private mount(mobile: boolean) {
+    const panels = this.widgets().filter((w) => w.config.general.type !== 'graph');
+    if (mobile) {
+      const first = panels.find((w) => w.config.general.type === 'logbook') ?? panels[0];
+      if (first) this.show(first);
+      return;
+    }
+    for (const item of panels) this.render(item);
+    const layout = new DockviewLayout(
+      this.dock.nativeElement,
+      (id) => this.mounted.get(id).rootNodes[0],
+      (group) => {
+        const element = document.createElement('div');
+        const view = this.container.createEmbeddedView(this.header, { $implicit: group });
+        element.append(...view.rootNodes);
+        return { element, init() {}, dispose: () => view.destroy() };
+      },
+      () => this.changeDetector.markForCheck(),
+      (snapshot) => this.views.updateLayout(snapshot),
+    );
+    this.layout = layout;
+    layout.restore(panels, this.suspendedLayout ?? this.views.view().configuration.dockviewLayout);
+    this.suspendedLayout = undefined;
+    this.dashboard.activeId.set(this.layout.visibleTasksId);
   }
 
-  ngOnDestroy(): void {
-    this.dashboardEdit.available.set(false);
-    this.dashboardEdit.editing.set(false);
+  private render(item: WidgetConfig): HTMLElement {
+    if (!this.mounted.has(item.id)) {
+      this.mounted.set(
+        item.id,
+        this.container.createEmbeddedView(this.widget, { $implicit: item }),
+      );
+    }
+    return this.mounted.get(item.id).rootNodes[0];
+  }
+
+  protected actionsFor(group: DockviewGroupPanel) {
+    return this.items().find((item) => item.widgetId() === group.activePanel?.id)?.actions;
+  }
+
+  private show(item: WidgetConfig) {
+    if (this.dashboard.mobile()) {
+      const phone = this.phone.nativeElement;
+      const widget = this.render(item);
+      // Reappending a mounted widget resets its virtual scroll position.
+      if (widget.parentElement !== phone) phone.append(widget);
+      this.dashboard.activeId.set(item.id);
+      return;
+    }
+    if (item.config.general.type === 'tasks') this.setTasksVisible(true);
+    else this.layout.panel(item.id)?.setActive();
+  }
+
+  protected setTasksVisible(visible: boolean) {
+    if (!this.layout || !!this.dashboard.activeId() === visible) return;
+    this.layout.setTasksVisible(visible);
+    this.dashboard.activeId.set(this.layout.visibleTasksId);
+    this.views.updateLayout(this.layout.snapshot());
+  }
+
+  async confirmRemoval(item: WidgetConfig) {
+    const confirmed = await confirmWith(this.dialog, {
+      title: 'Remove ' + (item.config.general.title || 'this widget') + '?',
+      message:
+        'This removes the widget from your dashboard. Saved entries and tasks stay in the logbook. Unsent drafts in this widget will be lost.',
+      confirmLabel: 'Remove widget',
+      danger: true,
+    });
+
+    if (!confirmed || !this.layout || !this.widgets().includes(item)) return;
+    this.layout.panel(item.id)?.close();
+    this.mounted.get(item.id)?.destroy();
+    this.mounted.delete(item.id);
+    this.views.updateAllWidgets(
+      this.widgets().filter((w) => w !== item),
+      this.layout.snapshot(),
+    );
+  }
+
+  private async addWidget(type: WidgetType) {
+    const view = this.views.selection();
+    if (!this.layout || !view) return;
+    const titles = {
+      logbook: 'Logbook',
+      tasks: 'Tasks',
+      snippetViewer: 'Single entry',
+      scicatViewer: 'SciCat datasets',
+    };
+    const existing = this.widgets().filter((item) => item.config.general.type === type);
+    if (type === 'tasks' && existing.length) return;
+    let suffix = existing.length + 1;
+    let title = existing.length ? titles[type] + ' ' + suffix : titles[type];
+    while (existing.some((item) => item.config.general.title === title)) {
+      title = titles[type] + ' ' + ++suffix;
+    }
+    const item = this.views.newWidget(type, title);
+    if (type === 'snippetViewer') {
+      const dialog = this.dialog.open(WidgetPreferencesComponent, {
+        autoFocus: false,
+        data: { config: item.config, addingEntry: true },
+      });
+      const config = await firstValueFrom(dialog.afterClosed());
+      if (!config || !this.layout || this.views.selection() !== view) return;
+      item.config = config;
+    }
+
+    this.render(item);
+    this.layout.add(item);
+    this.views.updateAllWidgets([...this.widgets(), item], this.layout.snapshot());
+    this.dashboard.activeId.set(this.layout.visibleTasksId);
   }
 
   @HostListener('window:beforeunload')

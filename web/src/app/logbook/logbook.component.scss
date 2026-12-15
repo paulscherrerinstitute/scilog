@@ -23,6 +23,17 @@
   scrollbar-width: none;
 }
 
+.rail__add {
+  margin-inline: -4px;
+  padding-inline: 0;
+  width: calc(100% + 8px);
+  color: var(--sl-primary);
+}
+
+.rail__add .sl-rail-item__icon {
+  border: 1px dashed var(--sl-border-control);
+}
+
 .rail__rule {
   flex: none;
   height: 1px;
@@ -36,6 +47,12 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+@media (min-width: 960px) {
+  .rail {
+    --sl-rail-bg: var(--sl-surface-2);
+  }
 }
 
 @media (max-width: 959px) {
