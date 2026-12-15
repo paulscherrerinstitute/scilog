@@ -65,12 +65,14 @@ export class ImportElnComponent implements OnInit {
   readonly maxFileSizeMb = MAX_FILE_SIZE_MB;
   readonly accept = ACCEPTED_EXTENSIONS.join(',');
 
+  locationsFailed = false;
+
   async ngOnInit(): Promise<void> {
     try {
       const locations = await firstValueFrom(this.logbookDataService.getLocations$());
       this.availLocations = locations?.[0]?.subsnippets ?? [];
-    } catch (error) {
-      console.error('Could not load import locations', error);
+    } catch {
+      this.locationsFailed = true;
     }
   }
 

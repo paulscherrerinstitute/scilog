@@ -57,6 +57,19 @@ describe('OverviewScrollComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('requests the current search when switching back to cards', async () => {
+    const cards = TestBed.createComponent(OverviewScrollComponent);
+    cards.componentRef.setInput('initialSearch', 'active');
+    let requested: string | undefined;
+    logbookDataSpy.getDataBuffer.mockImplementationOnce(() => {
+      requested = cards.componentInstance['dataService'].searchString;
+      return [];
+    });
+    cards.detectChanges();
+    await cards.whenStable();
+    expect(requested).toBe('active');
+  });
+
   it('should test itemsCount', () => {
     expect(component.itemSize).toEqual(176);
   });

@@ -1,9 +1,9 @@
 <article class="cover">
   <div class="cover__head">
     <span class="cover__tile" [attr.data-tone]="tone" aria-hidden="true">
-      @if (imageToShow) {
-        <img [src]="imageToShow" alt="" />
-      } @else if (!isImageLoading) {
+      @if (image.url()) {
+        <img [src]="image.url()" alt="" />
+      } @else if (!image.loading()) {
         {{ letter }}
       }
     </span>

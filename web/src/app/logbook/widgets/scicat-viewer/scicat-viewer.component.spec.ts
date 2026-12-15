@@ -2,10 +2,10 @@ import type { MockedObject } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ScicatViewerComponent } from './scicat-viewer.component';
 import { Dataset, ScicatService, ScicatUser } from '@shared/scicat.service';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ScicatAuthService } from '@shared/auth-services/scicat-auth.service';
-import { signal, WritableSignal } from '@angular/core';
+import { computed, signal, WritableSignal } from '@angular/core';
 import { Logbooks } from '@model/logbooks';
 
 describe('ScicatViewerComponent', () => {
@@ -21,6 +21,7 @@ describe('ScicatViewerComponent', () => {
       | 'getDatasetDetailPageUrl'
       | 'getProposalPageUrl'
       | 'getUserLinkedDatasetsSummary'
+      | 'linkLogbookToDataset'
       | 'unlinkLogbookFromDataset'
     >
   >;
@@ -37,6 +38,7 @@ describe('ScicatViewerComponent', () => {
       getDatasetDetailPageUrl: vi.fn().mockName('ScicatService.getDatasetDetailPageUrl'),
       getProposalPageUrl: vi.fn().mockName('ScicatService.getProposalPageUrl'),
       getUserLinkedDatasetsSummary: vi.fn().mockName('ScicatService.getUserLinkedDatasetsSummary'),
+      linkLogbookToDataset: vi.fn(),
       unlinkLogbookFromDataset: vi.fn().mockName('ScicatService.unlinkLogbookFromDataset'),
     };
 
@@ -49,7 +51,7 @@ describe('ScicatViewerComponent', () => {
     logbookInfoServiceSpy = {
       logbookInfo: undefined,
     };
-    logbookInfoServiceSpy.logbookInfo = { ownerGroup: 'group1' } as Logbooks;
+    logbookInfoServiceSpy.logbookInfo = { id: 'book', ownerGroup: 'group1' } as Logbooks;
 
     await TestBed.configureTestingModule({
       imports: [ScicatViewerComponent],
@@ -61,13 +63,54 @@ describe('ScicatViewerComponent', () => {
         },
         {
           provide: ScicatAuthService,
-          useValue: { loggedIn, connect: () => {}, markLoggedOut: () => {} },
+          useValue: {
+            loggedIn,
+            session: computed(() => (loggedIn() ? { isCurrent: () => true } : null)),
+            connect: () => {},
+            markLoggedOut: () => {},
+          },
         },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ScicatViewerComponent);
     component = fixture.componentInstance;
+  });
+
+  it('cancels A and keeps B selected when A finishes late', () => {
+    const first = new Subject<Dataset>();
+    scicatServiceSpy.getDataset
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(of({ pid: 'B' } as Dataset));
+    component.onDatasetSelect({ value: 'A' } as any);
+    TestBed.tick();
+    expect(first.observed).toBe(true);
+    component.onDatasetSelect({ value: 'B' } as any);
+    TestBed.tick();
+    expect(first.observed).toBe(false);
+    first.next({ pid: 'A' } as Dataset);
+    expect(component.selectedDataset?.pid).toBe('B');
+    expect(component.datasetFetching).toBe(false);
+  });
+  it('links the submitted PID after the selection changes', () => {
+    loggedIn.set(true);
+    const ack = new Subject<boolean>();
+    scicatServiceSpy.getDataset.mockImplementation((pid) => of({ pid } as Dataset));
+    scicatServiceSpy.linkLogbookToDataset.mockReturnValue(ack);
+    component.onDatasetSelect({ value: 'A' } as any);
+    TestBed.tick();
+    component.linkLogbook();
+    component.linkLogbook();
+    component.unlinkLogbook();
+    expect(scicatServiceSpy.linkLogbookToDataset).toHaveBeenCalledTimes(1);
+    expect(scicatServiceSpy.unlinkLogbookFromDataset).not.toHaveBeenCalled();
+    component.onDatasetSelect({ value: 'B' } as any);
+    TestBed.tick();
+    ack.next(true);
+    expect(scicatServiceSpy.linkLogbookToDataset).toHaveBeenCalledWith('book', 'A');
+    expect(component.isUserLinkedDataset('A')).toBe(true);
+    expect(component.isUserLinkedDataset('B')).toBe(false);
+    expect(component.selectedDataset?.pid).toBe('B');
   });
 
   it('should create', () => {
@@ -82,7 +125,7 @@ describe('ScicatViewerComponent', () => {
       ]),
     );
 
-    component.ngOnInit();
+    TestBed.tick();
 
     expect(scicatServiceSpy.getDatasetsSummary).toHaveBeenCalled();
     expect(component.datasetSummary().length).toBe(2);
@@ -103,10 +146,45 @@ describe('ScicatViewerComponent', () => {
       ]),
     );
 
-    component.ngOnInit();
+    TestBed.tick();
 
     expect(component.datasetSummary().length).toBe(3);
     expect(component.datasetSummary()[0].datasetName).toBe('Dataset 2');
+  });
+
+  it('retries a manually selected dataset when reselected', async () => {
+    const first = new Subject<Dataset>();
+    scicatServiceSpy.getDataset
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(of({ pid: 'A' } as Dataset));
+    component.onDatasetSelect({ value: 'A' } as Parameters<typeof component.onDatasetSelect>[0]);
+    TestBed.tick();
+    first.error(new Error('Offline'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.selectedDataset).toBeNull();
+    component.onDatasetSelect({ value: 'A' } as Parameters<typeof component.onDatasetSelect>[0]);
+    TestBed.tick();
+    expect(scicatServiceSpy.getDataset.mock.calls).toEqual([['A'], ['A']]);
+    expect(component.selectedDataset?.pid).toBe('A');
+  });
+
+  it('allows retrying the only automatic selection after a detail failure', async () => {
+    const dataset = { pid: 'A', datasetName: 'Measurement', creationTime: '2024-01-02' };
+    scicatServiceSpy.getProposalLinkedDatasets.mockReturnValue(of([dataset]));
+    const first = new Subject<Dataset>();
+    scicatServiceSpy.getDataset
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(of(dataset as Dataset));
+    TestBed.tick();
+    first.error(new Error('Offline'));
+    await fixture.whenStable();
+    TestBed.tick();
+    expect(component.selectedDataset).toBeNull();
+    component.onDatasetSelect({ value: 'A' } as Parameters<typeof component.onDatasetSelect>[0]);
+    TestBed.tick();
+    expect(scicatServiceSpy.getDataset.mock.calls).toEqual([['A'], ['A']]);
+    expect(component.selectedDataset?.pid).toBe('A');
   });
 
   it('selects the first proposal linked dataset on init', () => {
@@ -120,7 +198,7 @@ describe('ScicatViewerComponent', () => {
       of([{ pid: '2', datasetName: 'Dataset 2', creationTime: '2024-01-02' }]),
     );
 
-    component.ngOnInit();
+    TestBed.tick();
 
     expect(component.selectedDataset?.pid).toBe('2');
   });
@@ -137,7 +215,7 @@ describe('ScicatViewerComponent', () => {
       of([{ pid: '4', datasetName: 'Dataset 4', creationTime: '2024-01-03' }]),
     );
 
-    component.ngOnInit();
+    TestBed.tick();
 
     expect(component.selectedDataset?.pid).toBe('4');
   });
@@ -154,7 +232,7 @@ describe('ScicatViewerComponent', () => {
       scicatServiceSpy.getProposalLinkedDatasets.mockReturnValue(of([ds1, ds3]));
       scicatServiceSpy.getUserLinkedDatasetsSummary.mockReturnValue(of([ds2, ds3]));
       scicatServiceSpy.getDataset.mockReturnValue(of({ pid: '1' } as Dataset));
-      component.ngOnInit();
+      TestBed.tick();
     });
 
     const cases: {
@@ -199,7 +277,7 @@ describe('ScicatViewerComponent', () => {
     it('returns false when the scicat user is not available i.e. not logged in', () => {
       scicatServiceSpy.getMyself.mockReturnValue(of(null));
 
-      component.ngOnInit();
+      TestBed.tick();
 
       expect(component.hasWriteAccess(dataset)).toBe(false);
     });
@@ -210,7 +288,7 @@ describe('ScicatViewerComponent', () => {
         of({ profile: { accessGroups: ['group2', 'group1'] } } as ScicatUser),
       );
 
-      component.ngOnInit();
+      TestBed.tick();
 
       expect(component.hasWriteAccess(dataset)).toBe(true);
     });
@@ -220,7 +298,7 @@ describe('ScicatViewerComponent', () => {
       scicatServiceSpy.getMyself.mockReturnValue(
         of({ profile: { accessGroups: ['group1'] } } as ScicatUser),
       );
-      component.ngOnInit();
+      TestBed.tick();
 
       loggedIn.set(false);
 
@@ -233,7 +311,7 @@ describe('ScicatViewerComponent', () => {
         of({ profile: { accessGroups: ['group2'] } } as ScicatUser),
       );
 
-      component.ngOnInit();
+      TestBed.tick();
 
       expect(component.hasWriteAccess(dataset)).toBe(false);
     });
@@ -250,13 +328,14 @@ describe('ScicatViewerComponent', () => {
       scicatServiceSpy.getDataset.mockReturnValue(
         of({ pid: '5', datasetName: 'Dataset 5', creationTime: '2024-01-05' } as Dataset),
       );
+      loggedIn.set(true);
       scicatServiceSpy.unlinkLogbookFromDataset.mockReturnValue(of(true));
       logbookInfoServiceSpy.logbookInfo = { ownerGroup: 'group1', id: 'lb1' } as any;
 
-      component.ngOnInit();
+      TestBed.tick();
       expect(component.isUserLinkedDataset('5')).toBe(true);
 
-      component.selectedDataset = { pid: '5' } as Dataset;
+      expect(component.selectedDataset?.pid).toBe('5');
       component.unlinkLogbook();
 
       expect(scicatServiceSpy.unlinkLogbookFromDataset).toHaveBeenCalledWith('lb1', '5');

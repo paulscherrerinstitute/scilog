@@ -1,3 +1,5 @@
+import { rxResource, toObservable } from '@angular/core/rxjs-interop';
+import { Injector, computed, DestroyRef, inject } from '@angular/core';
 import {
   Component,
   OnInit,
@@ -34,7 +36,7 @@ import {
   MatDialogActions,
 } from '@angular/material/dialog';
 import { Tags } from '@model/metadata';
-import { Observable, Subscription } from 'rxjs';
+import { combineLatest, Observable, Subscription } from 'rxjs';
 import { Basesnippets } from '@model/basesnippets';
 import { map, startWith, take } from 'rxjs/operators';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -116,7 +118,18 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   removable = true;
   addOnBlur = true;
 
-  snippetViewerOptions: Basesnippets[];
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly optionsForBook = rxResource({
+    params: () => this.logbookInfo.logbookInfo?.id,
+    stream: ({ params }) => this.dataService.getSnippetsForLogbook$(params),
+  });
+  private readonly snippetViewerOptions = computed(() =>
+    this.optionsForBook.hasValue()
+      ? this.optionsForBook.value().filter((row) => row.dashboardName)
+      : [],
+  );
+
   subscriptions: Subscription[] = [];
   filteredOptions: Observable<Basesnippets[]>;
 
@@ -186,7 +199,15 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
       let orderTag = this.data.view.order[0].split(' ')[1];
       this.descendingOrder.setValue(this.orderTagToBoolean(orderTag));
     }
-    this.getSnippetViewerOptions();
+    this.filteredOptions = combineLatest([
+      toObservable(this.snippetViewerOptions, { injector: this.injector }),
+      this.snippetViewerControl.valueChanges.pipe(startWith('')),
+    ]).pipe(
+      map(([rows, value]) => {
+        const name = typeof value === 'string' ? value : value?.name;
+        return name ? this._filter(name) : rows;
+      }),
+    );
 
     // set up target logbook
     this.setUpTargetLogbook();
@@ -228,7 +249,10 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
       return;
     }
     const logs = await this.logbookDataService.getLogbooksInfo(this.data.filter.additionalLogbooks);
-    this.additionalLogbooks.push(...logs);
+    if (!this.destroyRef.destroyed)
+      this.additionalLogbooks.push(
+        ...logs.filter((row) => !this.additionalLogbooks.some((other) => other.id === row.id)),
+      );
   }
 
   private async setUpTargetLogbook() {
@@ -236,7 +260,8 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
       return;
     }
     const log = await this.logbookDataService.getLogbookInfo(this.data.filter.targetId);
-    this.filterBasics.get('logbook').setValue(log);
+    const control = this.filterBasics.get('logbook');
+    if (!this.destroyRef.destroyed && control.pristine && !control.value) control.setValue(log);
   }
 
   ngAfterViewInit() {
@@ -244,25 +269,9 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     this.setupLogbookSelection();
   }
 
-  async getSnippetViewerOptions() {
-    let data = await this.dataService.getSnippetsForLogbook(this.logbookInfo.logbookInfo.id);
-    // TODO this should be done in the backend, not here!
-    this.snippetViewerOptions = [];
-    data.forEach((snippet) => {
-      if (snippet?.dashboardName) {
-        this.snippetViewerOptions.push(snippet);
-      }
-    });
-    this.filteredOptions = this.snippetViewerControl.valueChanges.pipe(
-      startWith(''),
-      map((value) => (typeof value === 'string' ? value : value.name)),
-      map((name) => (name ? this._filter(name) : this.snippetViewerOptions.slice())),
-    );
-  }
-
   async setupLogbookSelection() {
     await this.logbookInfo.getAvailLogbooks();
-    // taget logbooks
+    if (this.destroyRef.destroyed) return;
     this.filteredLogbooks = this.filterBasics.get('logbook').valueChanges.pipe(
       startWith(''),
       map((value) => (typeof value === 'string' ? value : value.name)),
@@ -382,7 +391,7 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
 
   private _filter(value: string): Basesnippets[] {
     const filterValue = value.toLowerCase();
-    return this.snippetViewerOptions.filter(
+    return this.snippetViewerOptions().filter(
       (option) =>
         option?.dashboardName && option.dashboardName.toLowerCase().indexOf(filterValue) === 0,
     );

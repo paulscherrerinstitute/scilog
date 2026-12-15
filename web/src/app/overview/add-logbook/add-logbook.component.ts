@@ -1,3 +1,4 @@
+import { thumbnail } from '../thumbnail';
 import {
   Component,
   ElementRef,
@@ -114,7 +115,10 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   optionsFormGroup: UntypedFormGroup;
   fileId: string = '';
 
-  imageToShow: string | ArrayBuffer;
+  private readonly preview = thumbnail((key) => this.logbookItemDataService.getImage$(key));
+  get imageToShow(): string | undefined {
+    return this.preview.url();
+  }
   imageLoaded = false;
   customImageLoaded = false;
   subscriptions: Subscription[] = [];
@@ -241,25 +245,8 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     }
   }
 
-  createImageFromBlob(image: Blob) {
-    let reader = new FileReader();
-    reader.addEventListener(
-      'load',
-      () => {
-        this.imageToShow = reader.result;
-      },
-      false,
-    );
-
-    if (image) {
-      reader.readAsDataURL(image);
-    }
-  }
-
-  async getImageFromService() {
-    this.imageLoaded = false;
-    let data = await this.logbookItemDataService.getImage(this.fileId);
-    this.createImageFromBlob(data);
+  private getImageFromService(): void {
+    this.preview.key.set(this.fileId || undefined);
     this.showThumbnail();
     this.uploadThumbnailFile = null;
   }
@@ -350,7 +337,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
             this.getImageFromService();
           } else {
             // make sure to delete the image from previous selections
-            this.imageToShow = null;
+
             this.hideThumbnail();
           }
         }
@@ -405,7 +392,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     // If the user really decides to add the logbook, the upload of the image will be triggered
     this.uploadThumbnailFile = $event.target.files[0];
     this.fileId = this.uploadThumbnailFile.name;
-    this.createImageFromBlob(this.uploadThumbnailFile);
+    this.preview.key.set(this.uploadThumbnailFile);
     this.showThumbnail();
     this.customImageLoaded = true;
   }
@@ -421,7 +408,9 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     this.thumbnailText = 'Change image';
   }
 
-  hideThumbnail() {
+  hideThumbnail(): void {
+    this.fileId = '';
+    this.preview.key.set(undefined);
     this.imageLoaded = false;
     this.thumbnailText = 'Choose image';
   }

@@ -243,10 +243,6 @@ export class LogbookItemDataService extends BufferedDataService {
     });
   }
 
-  getFile(path: string): Promise<Blob> {
-    return firstValueFrom(this.getFile$(path));
-  }
-
   /** Download image content by image ID. */
   getImage$(id: string): Observable<Blob> {
     return this.getFile$('images/' + id);
@@ -472,10 +468,6 @@ export class WidgetPreferencesDataService extends RemoteDataService {
   /** List direct children for widget selection. */
   getSnippetsForLogbook$(id: string): Observable<Basesnippets[]> {
     return this.getJson<Basesnippets[]>('basesnippets', { where: { parentId: id } });
-  }
-
-  getSnippetsForLogbook(id: string): Promise<Basesnippets[]> {
-    return firstValueFrom(this.getSnippetsForLogbook$(id));
   }
 }
 

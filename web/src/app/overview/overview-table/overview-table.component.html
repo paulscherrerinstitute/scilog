@@ -90,6 +90,9 @@
         (dblclick)="openLogbook(row.id)"
       ></tr>
     </table>
+    @if (search && isLoaded && !dataSource.data.length && !isEmpty) {
+      <p class="sl-empty">No matches on this page.</p>
+    }
   </div>
 
   <mat-paginator

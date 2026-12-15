@@ -315,13 +315,9 @@ describe('Remote requests', () => {
       { where: { parentId: 'A', deleted: { neq: true } } },
       'application/json',
     );
-    await compare(
-      'basesnippets',
-      () => widgets.getSnippetsForLogbook('A'),
-      () => widgets.getSnippetsForLogbook$('A'),
-      rows,
-      { where: { parentId: 'A' } },
-    );
+    await compare('basesnippets', undefined, () => widgets.getSnippetsForLogbook$('A'), rows, {
+      where: { parentId: 'A' },
+    });
     await compare(
       'basesnippets',
       () => viewer.getSnippetViewerData('one'),
@@ -362,7 +358,7 @@ describe('Remote requests', () => {
     );
     await compare(
       'filesnippet/files/x',
-      () => items.getFile('filesnippet/files/x'),
+      undefined,
       () => items.getFile$('filesnippet/files/x'),
       blob,
       undefined,

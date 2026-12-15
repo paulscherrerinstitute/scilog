@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
-import { map, Observable, of, switchMap } from 'rxjs';
+import { inject, Injectable } from '@angular/core';
+import { ScicatAuthService } from './auth-services/scicat-auth.service';
+import { filter, map, Observable, of, switchMap } from 'rxjs';
 import { ServerSettingsService } from './config/server-settings.service';
 import {
   DatasetsService,
@@ -28,6 +29,7 @@ export class ScicatService {
     private usersService: UsersService,
     private proposalsService: ProposalsService,
   ) {}
+  private readonly auth = inject(ScicatAuthService);
   private readonly scicatFrontendBaseUrl = this.serverSettingsService.getScicatFrontendBaseUrl();
   private readonly scilogFrontendBaseUrl = this.serverSettingsService.getScilogFrontendBaseUrl();
 
@@ -88,8 +90,16 @@ export class ScicatService {
     return this.datasetsService.datasetsControllerFindAllV3(filter);
   }
 
-  linkLogbookToDataset(logbookId: string, pid: string): Observable<boolean> {
+  // Never patch relationships fetched for a previous account.
+  private datasetForUpdate(pid: string): Observable<Dataset> {
+    const session = this.auth.session();
     return this.getDataset(pid).pipe(
+      filter(() => session === this.auth.session() && !!session?.isCurrent()),
+    );
+  }
+
+  linkLogbookToDataset(logbookId: string, pid: string): Observable<boolean> {
+    return this.datasetForUpdate(pid).pipe(
       switchMap((dataset) => {
         const alreadyLinked = dataset.relationships?.some(
           (rel) => rel.relationship === 'Logbook' && rel.externalId === logbookId,
@@ -128,7 +138,7 @@ export class ScicatService {
   }
 
   unlinkLogbookFromDataset(logbookId: string, pid: string): Observable<boolean> {
-    return this.getDataset(pid).pipe(
+    return this.datasetForUpdate(pid).pipe(
       switchMap((dataset) => {
         const existing = ((dataset.relationships ?? []) as RelationshipSchema[]).map(
           ({ _id, ...rest }) => rest,

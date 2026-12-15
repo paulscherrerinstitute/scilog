@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { ServerSettingsService } from '@shared/config/server-settings.service';
 
 const SCICAT_TOKEN_KEY = 'scicat_token';
@@ -9,9 +9,16 @@ const SCICAT_TOKEN_KEY = 'scicat_token';
 @Injectable({ providedIn: 'root' })
 export class ScicatAuthService {
   private serverSettings = inject(ServerSettingsService);
-  private location = inject(DOCUMENT).location;
+  private readonly location = inject(DOCUMENT).location;
 
-  readonly loggedIn = signal(!!this.token);
+  private readonly credential = signal(this.token);
+
+  /** Identify the account without passing the credential into resource parameters. */
+  readonly session = computed(() => {
+    const token = this.credential();
+    return token ? { isCurrent: (): boolean => this.token === token } : null;
+  });
+  readonly loggedIn = computed(() => !!this.session());
 
   get token(): string | null {
     return localStorage.getItem(SCICAT_TOKEN_KEY);
@@ -26,11 +33,11 @@ export class ScicatAuthService {
 
   setToken(token: string): void {
     localStorage.setItem(SCICAT_TOKEN_KEY, token);
-    this.loggedIn.set(true);
+    this.credential.set(token);
   }
 
   markLoggedOut(): void {
     localStorage.removeItem(SCICAT_TOKEN_KEY);
-    this.loggedIn.set(false);
+    this.credential.set(null);
   }
 }

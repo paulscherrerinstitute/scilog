@@ -1,4 +1,13 @@
-import { Component, computed, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  computed,
+  linkedSignal,
+  inject,
+  DestroyRef,
+  effect,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { MatSelectChange, MatSelect, MatOption } from '@angular/material/select';
 import {
   type Dataset,
@@ -13,7 +22,8 @@ import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ScicatAuthService } from '@shared/auth-services/scicat-auth.service';
-import { switchMap } from 'rxjs/operators';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { finalize, of } from 'rxjs';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { FormsModule } from '@angular/forms';
@@ -40,7 +50,7 @@ import { fileSize } from '@shared/format/size';
     MatTooltip,
   ],
 })
-export class ScicatViewerComponent implements OnInit {
+export class ScicatViewerComponent {
   constructor(
     private scicatService: ScicatService,
     private logbookInfoService: LogbookInfoService,
@@ -48,12 +58,85 @@ export class ScicatViewerComponent implements OnInit {
     protected scicatAuth: ScicatAuthService,
   ) {}
 
-  scicatUser: ScicatUser | null = null;
-  datasetSummary = signal<DatasetSummary[]>([]);
-  selectedDataset: Dataset | null = null;
-  datasetFetching = false;
-  private proposalLinkedPids = new Set<string>();
-  private userLinkedPids = signal<Set<string>>(new Set());
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly session = computed(
+    () => ({
+      account: this.scicatAuth.session(),
+      id: this.logbookInfoService.logbookInfo?.id,
+      group: this.logbookInfoService.logbookInfo?.ownerGroup,
+    }),
+    { equal: (a, b) => a.account === b.account && a.id === b.id && a.group === b.group },
+  );
+  private readonly user = rxResource({
+    params: () => this.scicatAuth.session() ?? undefined,
+    stream: () => this.scicatService.getMyself(),
+  });
+  private readonly summaries = rxResource({
+    params: this.scicatAuth.session,
+    stream: () => this.scicatService.getDatasetsSummary(),
+  });
+  private readonly proposal = rxResource({
+    params: this.session,
+    stream: ({ params }) =>
+      params.group ? this.scicatService.getProposalLinkedDatasets(params.group) : of([]),
+  });
+  protected readonly linked = rxResource({
+    params: this.session,
+    stream: ({ params }) =>
+      params.id ? this.scicatService.getUserLinkedDatasetsSummary(params.id) : of([]),
+  });
+  private readonly proposalRows = computed(() =>
+    this.proposal.hasValue() ? this.proposal.value() : [],
+  );
+  private readonly linkedRows = computed(() => (this.linked.hasValue() ? this.linked.value() : []));
+  private readonly proposalLinkedPids = computed(
+    () => new Set(this.proposalRows().map((row) => row.pid)),
+  );
+  private readonly userLinkedPids = linkedSignal(
+    () => new Set(this.linkedRows().map((row) => row.pid)),
+  );
+  readonly datasetSummary = computed(() => {
+    const rows = this.summaries.hasValue() ? [...this.summaries.value()] : [];
+    const seen = new Set(rows.map((row) => row.pid));
+    for (const extra of [this.proposalRows(), this.linkedRows()]) {
+      const unique = extra.filter((row) => {
+        if (seen.has(row.pid)) return false;
+        seen.add(row.pid);
+        return true;
+      });
+      rows.unshift(...unique);
+    }
+    return rows;
+  });
+  private readonly selection = linkedSignal<string | undefined>(() => {
+    this.session();
+    return undefined;
+  });
+  private readonly pid = computed(
+    () =>
+      this.selection() ??
+      this.proposalRows()[0]?.pid ??
+      (!this.proposal.isLoading() ? this.linkedRows()[0]?.pid : undefined),
+  );
+  protected readonly detail = rxResource({
+    params: () => (this.pid() ? { pid: this.pid(), session: this.session() } : undefined),
+    stream: ({ params }) => this.scicatService.getDataset(params.pid),
+  });
+  get selectedDataset(): Dataset | null {
+    return this.detail.hasValue() ? this.detail.value() : null;
+  }
+  get datasetFetching(): boolean {
+    return this.detail.isLoading();
+  }
+  get scicatUser(): ScicatUser | null {
+    return this.user.hasValue() ? this.user.value() : null;
+  }
+  private readonly reportErrors = effect(() => {
+    if (this.detail.error())
+      this.snackbarService.showSnackbarMessage('The dataset could not be loaded', 'warning');
+    if (this.summaries.error() || this.proposal.error() || this.linked.error())
+      this.snackbarService.showSnackbarMessage('The datasets could not be loaded', 'warning');
+  });
 
   showProposalLinked = signal(false);
   showUserLinked = signal(false);
@@ -65,7 +148,7 @@ export class ScicatViewerComponent implements OnInit {
       return this.datasetSummary();
     }
     return this.datasetSummary().filter((ds) => {
-      if (showProposalLinked && this.proposalLinkedPids.has(ds.pid)) {
+      if (showProposalLinked && this.proposalLinkedPids().has(ds.pid)) {
         return true;
       }
       if (showUserLinked && this.userLinkedPids().has(ds.pid)) {
@@ -75,62 +158,8 @@ export class ScicatViewerComponent implements OnInit {
     });
   });
 
-  ngOnInit(): void {
-    this.scicatService.getMyself().subscribe({
-      next: (data: ScicatUser) => {
-        this.scicatUser = data;
-      },
-      error: (_err) => {
-        this.scicatUser = null;
-      },
-    });
-
-    const ownerGroup = this.logbookInfoService.logbookInfo.ownerGroup;
-    const logbookId = this.logbookInfoService.logbookInfo.id;
-
-    this.scicatService
-      .getDatasetsSummary()
-      .pipe(
-        switchMap((datasets: DatasetSummary[]) => {
-          this.datasetSummary.set(datasets);
-          return this.scicatService.getProposalLinkedDatasets(ownerGroup);
-        }),
-        switchMap((proposalDatasets: DatasetSummary[]) => {
-          if (proposalDatasets?.length) {
-            this.proposalLinkedPids = new Set(proposalDatasets.map((d) => d.pid));
-            this.addUniqueToDatasetSummary(proposalDatasets);
-            // select the first proposal-linked dataset by default
-            this.onDatasetSelect({ value: proposalDatasets[0].pid } as MatSelectChange);
-          }
-          return this.scicatService.getUserLinkedDatasetsSummary(logbookId);
-        }),
-      )
-      .subscribe({
-        next: (userLinkedDatasets: DatasetSummary[]) => {
-          if (!userLinkedDatasets?.length) return;
-          this.userLinkedPids.set(new Set(userLinkedDatasets.map((d) => d.pid)));
-          this.addUniqueToDatasetSummary(userLinkedDatasets);
-          // select the first user-linked dataset by default, if no proposal-linked dataset is selected
-          if (!this.selectedDataset) {
-            this.onDatasetSelect({ value: userLinkedDatasets[0].pid } as MatSelectChange);
-          }
-        },
-        error: (err) => {
-          console.error('Error fetching datasets or linked datasets', err);
-          this.snackbarService.showSnackbarMessage('The datasets could not be loaded', 'warning');
-        },
-      });
-  }
-
-  // prepend `datasets` to this.datasetSummary that are not already present
-  private addUniqueToDatasetSummary(datasets: DatasetSummary[]): void {
-    const existingPids = new Set(this.datasetSummary().map((d) => d.pid));
-    const datasetsToAdd = datasets.filter((ds) => !existingPids.has(ds.pid));
-    this.datasetSummary.set([...datasetsToAdd, ...this.datasetSummary()]);
-  }
-
   isProposalLinkedDataset(pid: string): boolean {
-    return this.proposalLinkedPids.has(pid);
+    return this.proposalLinkedPids().has(pid);
   }
 
   isUserLinkedDataset(pid: string): boolean {
@@ -154,54 +183,74 @@ export class ScicatViewerComponent implements OnInit {
     return this.scicatService.getProposalPageUrl(this.selectedDataset?.proposalId);
   }
 
+  /** Keep the explicit selection when the summary requests finish. */
   onDatasetSelect(event: MatSelectChange): void {
-    const selectedPid = event.value;
-    this.datasetFetching = true;
-    this.selectedDataset = null;
-    this.scicatService.getDataset(selectedPid).subscribe({
-      next: (data: Dataset) => {
-        this.selectedDataset = data;
-        this.datasetFetching = false;
-      },
-      error: () => {
-        this.snackbarService.showSnackbarMessage('The dataset could not be loaded', 'warning');
-        this.datasetFetching = false;
-      },
-    });
+    if (event.value === this.pid() && this.detail.error()) this.detail.reload();
+    this.selection.set(event.value);
   }
 
   linkLogbook(): void {
-    if (!this.selectedDataset) return;
-    const logbookId = this.logbookInfoService.logbookInfo.id;
-    this.scicatService.linkLogbookToDataset(logbookId, this.selectedDataset.pid).subscribe({
-      next: () => {
-        this.userLinkedPids.update((set) => new Set([...set, this.selectedDataset!.pid]));
-        this.snackbarService.showSnackbarMessage('Logbook linked to the dataset', 'resolved');
-      },
-      error: (err) => {
-        console.error('Error linking logbook to dataset', err?.message ?? String(err));
-        this.snackbarService.showSnackbarMessage('The logbook could not be linked', 'warning');
-      },
-    });
+    this.setLinked(true);
+  }
+  unlinkLogbook(): void {
+    this.setLinked(false);
   }
 
-  unlinkLogbook(): void {
-    if (!this.selectedDataset) return;
-    const logbookId = this.logbookInfoService.logbookInfo.id;
-    const pid = this.selectedDataset.pid;
-    this.scicatService.unlinkLogbookFromDataset(logbookId, pid).subscribe({
-      next: () => {
-        this.userLinkedPids.update((set) => {
-          const next = new Set(set);
-          next.delete(pid);
-          return next;
-        });
-        this.snackbarService.showSnackbarMessage('Logbook unlinked from the dataset', 'resolved');
-      },
-      error: (err) => {
-        console.error('Error unlinking logbook from dataset', err?.message ?? String(err));
-        this.snackbarService.showSnackbarMessage('The link could not be removed', 'warning');
-      },
-    });
+  protected readonly linking = linkedSignal(() => {
+    this.session();
+    return new Set<string>();
+  });
+
+  private setLinked(link: boolean): void {
+    const pid = this.selectedDataset?.pid;
+    const session = this.session();
+    const book = session.id;
+    if (
+      !pid ||
+      !book ||
+      !session.account?.isCurrent() ||
+      this.linked.isLoading() ||
+      this.linking().has(pid)
+    )
+      return;
+    const current = (): boolean =>
+      !this.destroyRef.destroyed && session === this.session() && session.account.isCurrent();
+    const command = link
+      ? this.scicatService.linkLogbookToDataset(book, pid)
+      : this.scicatService.unlinkLogbookFromDataset(book, pid);
+    this.linking.update((pending) => new Set(pending).add(pid));
+    command
+      .pipe(
+        finalize(() => {
+          if (!current()) return;
+          this.linking.update((pending) => {
+            const next = new Set(pending);
+            next.delete(pid);
+            return next;
+          });
+        }),
+      )
+      .subscribe({
+        next: () => {
+          if (!current()) return;
+          this.userLinkedPids.update((previous) => {
+            const next = new Set(previous);
+            if (link) next.add(pid);
+            else next.delete(pid);
+            return next;
+          });
+          this.snackbarService.showSnackbarMessage(
+            link ? 'Logbook linked to the dataset' : 'Logbook unlinked from the dataset',
+            'resolved',
+          );
+        },
+        error: () => {
+          if (current())
+            this.snackbarService.showSnackbarMessage(
+              link ? 'The logbook could not be linked' : 'The link could not be removed',
+              'warning',
+            );
+        },
+      });
   }
 }

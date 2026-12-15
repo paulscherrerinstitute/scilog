@@ -1,6 +1,7 @@
+import { thumbnail } from '../thumbnail';
 import {
   Component,
-  OnInit,
+  OnChanges,
   EventEmitter,
   Output,
   Input,
@@ -26,7 +27,7 @@ import { toneOf } from 'src/app/core/format/people';
   styleUrls: ['./logbook-cover.component.css'],
   imports: [MatTooltip, MatIcon, ActionsMenuComponent, RouterLink, TimeAgoPipe, FullDateTimePipe],
 })
-export class LogbookWidgetComponent implements OnInit, AfterViewInit {
+export class LogbookWidgetComponent implements OnChanges, AfterViewInit {
   @Output() logbookSelection = new EventEmitter<string>();
   @Output() logbookEdit = new EventEmitter<Logbooks>();
   @Output() logbookDelete = new EventEmitter<string>();
@@ -36,8 +37,8 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
 
   @ViewChild('cardHeader') cardHeader: ElementRef;
 
-  imageToShow: any;
-  isImageLoading: boolean;
+  protected readonly image = thumbnail((key) => this.logbookItemDataService.getImage$(key));
+
   isOverflowing = false;
   tone = 1;
   letter = '';
@@ -48,40 +49,16 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
     private router: Router,
   ) {}
 
-  ngOnInit(): void {
+  ngOnChanges(): void {
     this.tone = toneOf(this.logbook?.id ?? this.logbook?.name);
     this.letter = /[\p{L}\p{N}]/u.exec(this.logbook?.name ?? '')?.[0] ?? '·';
-    if (this.logbook?.thumbnail) {
-      this.getImageFromService();
-    }
+    this.image.key.set(this.logbook?.thumbnail);
   }
 
   ngAfterViewInit() {
     setTimeout(() => {
       this.isOverflowing = this.isOverflown(this.cardHeader);
     });
-  }
-
-  createImageFromBlob(image: Blob) {
-    let reader = new FileReader();
-    reader.addEventListener(
-      'load',
-      () => {
-        this.imageToShow = reader.result;
-      },
-      false,
-    );
-
-    if (image) {
-      reader.readAsDataURL(image);
-    }
-  }
-
-  async getImageFromService() {
-    this.isImageLoading = true;
-    let data = await this.logbookItemDataService.getImage(this.logbook.thumbnail);
-    this.createImageFromBlob(data);
-    this.isImageLoading = false;
   }
 
   selection() {
