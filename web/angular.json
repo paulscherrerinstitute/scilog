@@ -60,6 +60,10 @@
                 }
               ]
             },
+            "zoneless": {
+              "polyfills": [],
+              "define": { "SCILOG_ZONELESS": "true" }
+            },
             "development": {}
           },
           "defaultConfiguration": ""
@@ -83,6 +87,13 @@
         },
         "test": {
           "builder": "@angular/build:unit-test",
+          "configurations": {
+            "zoneless": {
+              "buildTarget": "scilog:build:zoneless",
+              "polyfills": [],
+              "setupFiles": ["src/test-setup.ts", "src/test-zoneless.ts"]
+            }
+          },
           "options": {
             "tsConfig": "tsconfig.spec.json",
             "buildTarget": "scilog:build:development",

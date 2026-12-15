@@ -1,6 +1,12 @@
 import { parseInertHtml } from '../../src/app/entries/parse-inert-html';
 import { test, expect } from './fixtures';
 
+test('the dashboard uses the requested scheduling mode', async ({ page, book }) => {
+  await page.goto('/logbooks/' + book.id + '/dashboard');
+  await expect(page.locator('app-dashboard')).toBeAttached();
+  expect(await page.evaluate(() => 'Zone' in globalThis)).toBe(process.env.SCILOG_ZONELESS !== '1');
+});
+
 test('HTML parsing stays inert in a real browser', async ({ page }) => {
   const container = await page.evaluateHandle(
     parseInertHtml,
