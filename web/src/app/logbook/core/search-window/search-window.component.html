@@ -30,10 +30,10 @@
     </button>
   </div>
 
-  @if (logbookId && searched) {
+  @if (logbookId && searched()) {
     <app-search [config]="config" (closed)="closeSearch()"></app-search>
   }
-  @if (!logbookId || !searched) {
+  @if (!logbookId || !searched()) {
     <div class="search__help">
       <section>
         <h2 class="sl-eyebrow">Narrow it down</h2>

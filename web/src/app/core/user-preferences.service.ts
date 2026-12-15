@@ -1,6 +1,6 @@
-import { Injectable, inject, OnDestroy } from '@angular/core';
+import { Injectable, inject, signal, OnDestroy, computed } from '@angular/core';
 import { AuthSessionService } from './auth-services/auth-session.service';
-import { BehaviorSubject, Subscription, firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { CollectionConfig, UserPreferences } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { UserPreferencesDataService } from '@shared/remote-data.service';
@@ -9,20 +9,14 @@ import { UserPreferencesDataService } from '@shared/remote-data.service';
   providedIn: 'root',
 })
 export class UserPreferencesService implements OnDestroy {
-  collectionConfigs: CollectionConfig[] = [];
-
-  private collectionConfigSource = new BehaviorSubject(this.collectionConfigs);
-  public currentCollectionsConfig = this.collectionConfigSource.asObservable();
+  private readonly preferences = signal<UserPreferences | undefined>(undefined);
+  private readonly identity = signal<UserInfo>({});
+  /** Collections available to the current account. */
+  readonly collectionConfigs = computed<CollectionConfig[]>(
+    () => this.preferences()?.collections ?? [],
+  );
 
   private userInfoRequest?: Promise<void>;
-  _userInfo: UserInfo = {};
-  private userInfoSource = new BehaviorSubject(this._userInfo);
-  public currentUserInfo = this.userInfoSource.asObservable();
-
-  public userPreferences: UserPreferences;
-  // public logbook: Logbooks = {};
-  // public lastView: Views;
-
   subscriptions: Subscription[] = [];
 
   private session = 0;
@@ -34,9 +28,7 @@ export class UserPreferencesService implements OnDestroy {
         this.session++;
         this.userInfoRequest = undefined;
         this.userInfo = {};
-        this.userPreferences = undefined;
-        this.collectionConfigs = [];
-        this.collectionConfigSource.next([]);
+        this.preferences.set(undefined);
         if (auth.token) this.load();
       }),
     );
@@ -49,24 +41,16 @@ export class UserPreferencesService implements OnDestroy {
       this.dataService.getUserPreferences$().subscribe({
         next: (data) => {
           if (session !== this.session) return;
-          if (data.length == 1) {
-            console.log('UserPreferences:', data);
-            this.userPreferences = data[0];
-            this.collectionConfigs = data[0].collections;
-          } else if (data.length > 1) {
-            console.warn('Found duplicate user preferences; deleting older entries');
-            this.userPreferences = data.pop();
-            this.collectionConfigs = this.userPreferences.collections;
-            for (const pref of data) {
-              this.deleteUserPreference(pref.id);
+          if (data.length) {
+            this.preferences.set(data.at(-1));
+            for (const pref of data.slice(0, -1)) {
+              void this.dataService
+                .deleteUserPreferences(pref.id)
+                .catch((error) => console.error('Could not delete duplicate preferences', error));
             }
           } else {
-            console.log('uploading default user preferences');
-            this.getDefaultUserPreferences();
-            this.postUserPreferences();
+            void this.createDefaults();
           }
-
-          this.collectionConfigSource.next(this.collectionConfigs);
         },
         error: (error) => {
           if (error?.statusText && error.statusText == 'Unauthorized') {
@@ -102,34 +86,26 @@ export class UserPreferencesService implements OnDestroy {
   }
 
   public set userInfo(data: UserInfo) {
-    this._userInfo = data;
-    this.userInfoSource.next(this.userInfo);
+    this.identity.set(data);
   }
 
+  /** Synchronous profile for guards, commands and templates. */
   public get userInfo(): UserInfo {
-    return this._userInfo;
+    return this.identity();
   }
 
-  private async postUserPreferences() {
-    const prefs = this.userPreferences;
-    const data = await this.dataService.postUserPreferences(prefs);
-    prefs.id = data.id;
-  }
-
-  private async deleteUserPreference(id: string) {
-    await this.dataService.deleteUserPreferences(id);
-  }
-
-  getDefaultUserPreferences(): void {
-    this.userPreferences = {
-      collections: [
-        {
-          name: 'All logbooks',
-          description: 'All logbooks',
-          filter: '',
-        },
-      ],
+  private async createDefaults(): Promise<void> {
+    const defaults: UserPreferences = {
+      collections: [{ name: 'All logbooks', description: 'All logbooks', filter: '' }],
     };
+    this.preferences.set(defaults);
+    try {
+      const { id } = await this.dataService.postUserPreferences(defaults);
+      if (this.preferences() === defaults) this.preferences.set({ ...defaults, id });
+    } catch (error) {
+      if (this.preferences() === defaults)
+        console.error('Could not save default preferences', error);
+    }
   }
 
   ngOnDestroy(): void {

@@ -45,11 +45,8 @@ export class SearchComponent implements OnInit {
     this.searchScrollService.initialize(this.config);
   }
 
-  selectedSnippet($event) {
-    this.scrollToElementService.selectedItem = {
-      event: $event,
-      config: this.config,
-    };
+  selectedSnippet(event: { id?: string }): void {
+    this.scrollToElementService.select({ event, config: this.config });
     this.closed.emit();
   }
 }

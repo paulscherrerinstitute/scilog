@@ -20,7 +20,7 @@
     @for (entry of container; track entry) {
       <button
         mat-menu-item
-        [class.is-current]="entry === activeIndex"
+        [class.is-current]="entry === activeIndex()"
         (click)="navigateToItem(entry)"
       >
         <span>{{ widgetConfigs[entry].config.general.title }}</span>

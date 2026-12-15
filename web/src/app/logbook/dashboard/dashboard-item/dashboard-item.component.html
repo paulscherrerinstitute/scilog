@@ -32,16 +32,18 @@
 </header>
 @switch (config?.general.type) {
   @case ('logbook') {
-    <app-logbook-item [config]="config" [configIndex]="configIndex"></app-logbook-item>
+    @for (destination of [configIndex + ':' + config.filter?.targetId]; track destination) {
+      <app-logbook-item #composer [config]="config"></app-logbook-item>
+    }
   }
   @case ('chat') {
-    <app-chat [configIndex]="configIndex"></app-chat>
+    <app-chat #composer [configIndex]="configIndex"></app-chat>
   }
   @case ('tasks') {
-    <app-todos></app-todos>
+    <app-todos #composer></app-todos>
   }
   @case ('snippetViewer') {
-    <app-snippet-viewer [configIndex]="configIndex"></app-snippet-viewer>
+    <app-snippet-viewer [config]="config"></app-snippet-viewer>
   }
   @case ('scicatViewer') {
     <app-scicat-viewer></app-scicat-viewer>

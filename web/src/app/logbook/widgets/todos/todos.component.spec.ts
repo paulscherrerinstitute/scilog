@@ -114,6 +114,33 @@ describe('TodosComponent', () => {
     expect(input.value).toBe('');
   });
 
+  it('protects a pending or failed task until the retry succeeds', async () => {
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('.new-task');
+    input.value = 'unfinished task';
+    input.dispatchEvent(new Event('input'));
+    let finishRetry: () => void;
+    const pendingRetry = new Promise<void>((resolve) => (finishRetry = resolve));
+    const addTask = vi
+      .spyOn(TestBed.inject(TasksService), 'addTask')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(pendingRetry);
+    const saving = component.addTasks();
+    expect(component.hasDraft()).toBe(true);
+    await saving;
+    expect(component.hasDraft()).toBe(true);
+    expect(addTask).toHaveBeenCalledTimes(1);
+    const submitted = structuredClone(addTask.mock.calls[0][0]);
+    expect(submitted.content).toBe('unfinished task');
+
+    const retry = component.addTasks();
+    expect(addTask).toHaveBeenCalledTimes(2);
+    expect(addTask).toHaveBeenNthCalledWith(2, submitted);
+    expect(component.hasDraft()).toBe(true);
+    finishRetry();
+    await retry;
+    expect(component.hasDraft()).toBe(false);
+  });
+
   it('submits the draft with the selected logbook permissions', async () => {
     await fixture.whenStable();
     const input: HTMLInputElement = fixture.nativeElement.querySelector('.new-task');

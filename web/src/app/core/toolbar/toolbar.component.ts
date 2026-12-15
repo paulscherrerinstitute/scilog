@@ -2,22 +2,19 @@ import {
   Component,
   EventEmitter,
   Input,
-  OnInit,
   Output,
-  OnDestroy,
   ElementRef,
   ViewChild,
-  ChangeDetectionStrategy,
+  linkedSignal,
   inject,
 } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
-import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth-services/auth.service';
 import { Hotkeys } from '../hotkeys.service';
 import { LogbookInfoService } from '../logbook-info.service';
 import { UserPreferencesService } from '../user-preferences.service';
 import { ViewsService } from '../views.service';
-import { UserInfo } from '@model/user-info';
 import { SettingsComponent } from '@shared/settings/settings.component';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
@@ -35,7 +32,6 @@ import { MatDivider } from '@angular/material/divider';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-toolbar',
   templateUrl: './toolbar.component.html',
   styleUrls: ['./toolbar.component.scss'],
@@ -53,7 +49,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
     CdkTrapFocus,
   ],
 })
-export class ToolbarComponent implements OnInit, OnDestroy {
+export class ToolbarComponent {
   private readonly location = inject(DOCUMENT).location;
   @Input()
   showMenuIcon: boolean;
@@ -62,12 +58,19 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   protected readonly dashboardEdit = inject(DashboardEditService);
 
   searched: string;
-  subscriptions: Subscription[] = [];
-  logbookName: string;
-  isLogbookOpen = false;
-  username: string;
-  showSearch = false;
-
+  get logbookName(): string {
+    return this.logbookService.logbookInfo?.name ?? '';
+  }
+  get isLogbookOpen(): boolean {
+    return !!this.logbookName;
+  }
+  get username(): string {
+    return this.userPreferences.userInfo?.username;
+  }
+  readonly showSearch = linkedSignal({
+    source: () => this.logbookService.logbookInfo?.id,
+    computation: () => false,
+  });
   @Output() openMenu = new EventEmitter<any>();
   @Output() overviewSearch = new EventEmitter<string>();
 
@@ -84,45 +87,22 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     protected readonly viewService: ViewsService,
     private hotkeys: Hotkeys,
     private cookie: CookiesService,
-  ) {}
-
-  ngOnInit(): void {
-    let searchBook: string | undefined;
-    this.subscriptions.push(
-      this.logbookService.currentLogbookInfo.subscribe((logbook) => {
-        if (logbook?.id !== searchBook) this.closeSearch();
-        searchBook = logbook?.id;
-        if (logbook != null && logbook.name != '') {
-          this.logbookName = logbook.name;
-          this.isLogbookOpen = true;
-        } else {
-          this.isLogbookOpen = false;
-        }
-      }),
-    );
-    this.subscriptions.push(
-      this.userPreferences.currentUserInfo.subscribe((userInfo: UserInfo) => {
-        this.username = userInfo.username;
-      }),
-    );
-    this.subscriptions.push(
-      this.hotkeys
-        .addShortcut({
-          keys: 'shift.control.f',
-          description: { label: 'Search this logbook', group: 'General' },
-        })
-        .subscribe(() => {
-          this.openSearch();
-        }),
-    );
+  ) {
+    this.hotkeys
+      .addShortcut({
+        keys: 'shift.control.f',
+        description: { label: 'Search this logbook', group: 'General' },
+      })
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.openSearch());
   }
 
-  setSearch(search: string) {
+  setSearch(search: string): void {
     this.searched = search;
     this.overviewSearch.emit(search);
   }
 
-  logout() {
+  logout(): void {
     const endpoint = this.appConfig.oAuth2Endpoint?.authURL;
     this.cookie.clearIdToken();
     if (endpoint) this.cookie.idToken = localStorage.getItem('id_token');
@@ -130,11 +110,11 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     this.location.href = endpoint ? `${this.appConfig.lbBaseURL}/${endpoint}/logout` : '/login';
   }
 
-  openSideMenu() {
+  openSideMenu(): void {
     this.openMenu.emit();
   }
 
-  openSettings(settingsType: 'profileSettings' | 'viewSettings') {
+  openSettings(settingsType: 'profileSettings' | 'viewSettings'): void {
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = false;
     dialogConfig.disableClose = true;
@@ -143,46 +123,37 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     this.dialog.open(SettingsComponent, dialogConfig);
   }
 
-  openSearch() {
+  openSearch(): void {
     if (!this.isLogbookOpen) {
       this.overviewInput?.nativeElement.focus();
       return;
     }
-    if (this.showSearch) return;
-    this.showSearch = true;
+    this.showSearch.set(true);
   }
 
-  resetSearch() {
+  resetSearch(): void {
     if (this.overviewInput) this.overviewInput.nativeElement.value = '';
     if (this.searched) this.setSearch('');
   }
 
-  get userInitials() {
+  get userInitials(): string {
     return initialsOf(this.username);
   }
 
-  get userTone() {
+  get userTone(): number {
     return toneOf(this.username);
   }
 
-  closeSearch() {
-    this.showSearch = false;
+  closeSearch(): void {
+    this.showSearch.set(false);
   }
 
-  loadView(index: number) {
+  loadView(index: number): void {
     this.viewService.setView(index);
   }
 
-  openHelp() {
+  openHelp(): void {
     // for now, just open the hotkey table
     this.hotkeys.openHelpModal();
-  }
-
-  ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
-    });
   }
 }

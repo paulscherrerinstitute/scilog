@@ -1,8 +1,7 @@
-import { Component, OnInit, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, viewChild, OnDestroy } from '@angular/core';
 import { Logbooks } from '@model/logbooks';
 import { Subscription } from 'rxjs';
-import { UserPreferencesService } from '@shared/user-preferences.service';
-import { CollectionConfig, WidgetItemConfig } from '@model/config';
+import { WidgetItemConfig } from '@model/config';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { AddCollectionComponent } from './add-collection/add-collection.component';
 import { AddLogbookComponent } from './add-logbook/add-logbook.component';
@@ -29,7 +28,6 @@ enum ContentType {
 export type MatCardType = 'logbook-module' | 'logbook-headline';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-overview',
   templateUrl: './overview.component.html',
   styleUrls: ['./overview.component.css'],
@@ -58,23 +56,30 @@ export type MatCardType = 'logbook-module' | 'logbook-headline';
   ],
 })
 export class OverviewComponent implements OnInit, OnDestroy {
-  config: WidgetItemConfig;
-
-  showViewSelection = false;
-  collections: CollectionConfig[];
-  viewMode: string;
-
-  fileToUpload: File = null;
+  readonly config: WidgetItemConfig = {
+    filter: {
+      targetId: '',
+    },
+    general: {
+      type: 'logbook',
+      title: '',
+      readonly: true,
+    },
+    view: {
+      order: ['touchedAt DESC'],
+      hideMetadata: false,
+      showSnippetHeader: false,
+    },
+  };
 
   subscriptions: Subscription[] = [];
-  @ViewChild(OverviewTableComponent) overviewTable: OverviewTableComponent;
-  @ViewChild(OverviewScrollComponent) overviewSroll: OverviewScrollComponent;
-  @ViewChild(ToolbarComponent) private toolbar?: ToolbarComponent;
+  readonly overviewTable = viewChild(OverviewTableComponent);
+  readonly overviewScroll = viewChild(OverviewScrollComponent);
+  private readonly toolbar = viewChild(ToolbarComponent);
   matCardType: MatCardType = 'logbook-module';
   search = '';
 
   constructor(
-    private userPreferences: UserPreferencesService,
     public dialog: MatDialog,
     private logbookInfo: LogbookInfoService,
     private cookie: CookiesService,
@@ -82,45 +87,21 @@ export class OverviewComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.logbookInfo.logbookInfo = null;
-    this.subscriptions.push(
-      this.userPreferences.currentCollectionsConfig.subscribe((data) => {
-        this.collections = data;
-
-        // if there is only one collection, select it! -- TODO: save last collection in userPreferences
-        if (this.collections.length == 1) {
-          this.collectionSelected(this.collections[0]);
-        }
-        this.config = this._prepareConfig();
-      }),
-    );
   }
 
-  get overviewComponent() {
-    return this.matCardType === 'logbook-module' ? this.overviewSroll : this.overviewTable;
+  get overviewComponent(): OverviewScrollComponent | OverviewTableComponent {
+    return this.matCardType === 'logbook-module' ? this.overviewScroll() : this.overviewTable();
   }
 
-  collectionSelected(collection: CollectionConfig) {
-    this.showViewSelection = true;
-  }
-
-  logbookSelected(logbookID: string) {
+  logbookSelected(logbookID: string): void {
     this.cookie.lastLogbook = logbookID;
   }
 
-  setView(view: string) {
-    this.viewMode = view;
-  }
-
-  handleFileInput(files: FileList) {
-    this.fileToUpload = files.item(0);
-  }
-
-  editLogbook(logbook: Logbooks) {
+  editLogbook(logbook: Logbooks): void {
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.data = logbook;
-    let dialogRef: any;
-    dialogRef = this.dialog.open(AddLogbookComponent, dialogConfig);
+    const dialogRef = this.dialog.open(AddLogbookComponent, dialogConfig);
 
     this.subscriptions.push(
       dialogRef.afterClosed().subscribe(async (result: Logbooks) => {
@@ -129,13 +110,13 @@ export class OverviewComponent implements OnInit, OnDestroy {
     );
   }
 
-  async reloadData(logbook: Logbooks, action: 'edit' | 'add') {
+  async reloadData(logbook: Logbooks, action: 'edit' | 'add'): Promise<void> {
     if (!logbook) return;
     if (action === 'edit') await this.overviewComponent.afterLogbookEdit(logbook);
     if (action === 'add') await this.overviewComponent.reloadLogbooks();
   }
 
-  addCollectionLogbook(contentType: string) {
+  addCollectionLogbook(contentType: string): void {
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     let dialogRef: any;
@@ -156,7 +137,7 @@ export class OverviewComponent implements OnInit, OnDestroy {
     );
   }
 
-  importEln() {
+  importEln(): void {
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.disableClose = true;
@@ -164,32 +145,12 @@ export class OverviewComponent implements OnInit, OnDestroy {
     this.dialog.open(ImportElnComponent, dialogConfig);
   }
 
-  private _prepareConfig() {
-    // let searchResult = this._parseSearchString();
-    let _config: WidgetItemConfig = {
-      filter: {
-        targetId: '',
-      },
-      general: {
-        type: 'logbook',
-        title: '',
-        readonly: true,
-      },
-      view: {
-        order: ['touchedAt DESC'],
-        hideMetadata: false,
-        showSnippetHeader: false,
-      },
-    };
-    return _config;
-  }
-
-  clearSearch() {
-    if (this.toolbar) this.toolbar.resetSearch();
+  clearSearch(): void {
+    if (this.toolbar()) this.toolbar().resetSearch();
     else this.setSearch('');
   }
 
-  async setSearch(search: string) {
+  async setSearch(search: string): Promise<void> {
     this.search = search ?? '';
     await this.overviewComponent.reloadLogbooks(true, search);
   }

@@ -52,7 +52,7 @@
       <mat-spinner
         [@spinner]
         class="spinner"
-        [class.spinner--more]="!!overviewSroll?.isAddingMore"
+        [class.spinner--more]="!!overviewScroll()?.isAddingMore"
         diameter="32"
         aria-label="Loading logbooks"
       ></mat-spinner>

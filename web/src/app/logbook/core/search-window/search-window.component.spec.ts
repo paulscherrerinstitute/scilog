@@ -96,6 +96,18 @@ describe('SearchWindowComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('mounts results when the Enter shortcut fires after typing has settled', async () => {
+    fixture.autoDetectChanges();
+    const input = fixture.nativeElement.querySelector('input');
+    input.value = 'measurement';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-search')).toBeNull();
+    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-search')).not.toBeNull();
+  });
+
   it('should submitSearch logbook', () => {
     const resetSpy = vi.spyOn(component['searchScrollService'], 'reset').mockReturnValue(undefined);
     const search = 'some';
@@ -103,7 +115,7 @@ describe('SearchWindowComponent', () => {
     component.submitSearch();
     expect(resetSpy).toHaveBeenCalledTimes(1);
     expect(resetSpy).toHaveBeenCalledWith(search);
-    expect(component.searched).toEqual(search);
+    expect(component.searched()).toEqual(search);
   });
 
   it('should submitSearch overview', () => {

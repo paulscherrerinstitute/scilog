@@ -1,5 +1,6 @@
 import {
   computed,
+  model,
   Component,
   OnInit,
   Output,
@@ -9,7 +10,6 @@ import {
   ViewChild,
   afterNextRender,
   OnDestroy,
-  ChangeDetectionStrategy,
 } from '@angular/core';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Subscription } from 'rxjs';
@@ -25,7 +25,6 @@ import { MatIcon } from '@angular/material/icon';
 import { SearchComponent } from '../search/search.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-search-window',
   providers: [SearchScrollService],
   templateUrl: './search-window.component.html',
@@ -36,8 +35,8 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   @Input()
   configsArray: WidgetConfig[];
 
-  @Input()
-  searched: string;
+  /** The submitted term controls whether the results viewport is mounted. */
+  readonly searched = model('');
 
   config: WidgetItemConfig;
 
@@ -69,7 +68,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.searchString = this.searched;
+    this.searchString = this.searched();
     this.logbookId = this.logbookInfo?.logbookInfo?.id;
     if (this.logbookId && this.tagService.error()) this.tagService.retry();
     this._initialize_help();
@@ -91,8 +90,9 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     );
   }
 
-  submitSearch() {
-    this.searched = this.searchString;
+  /** Run the current query from the toolbar or keyboard shortcut. */
+  submitSearch(): void {
+    this.searched.set(this.searchString);
     if (this.logbookId) {
       this.searchScrollService.reset(this.concatSearchStrings());
       return;
@@ -132,7 +132,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
 
   set searchString(searchString: string) {
     this._searchString = searchString;
-    if (!searchString) this.searched = searchString;
+    if (!searchString) this.searched.set(searchString);
   }
 
   get searchString() {

@@ -42,15 +42,21 @@ test('virtual timeline search navigates through real indexed API results', async
   });
   await expect(target).not.toBeInViewport();
   await page.locator('button.searchButton').click();
-  await page.getByPlaceholder('Search', { exact: true }).fill('uniqueFirstMeasurement');
-  await page
-    .locator('app-search-window button')
-    .filter({ has: page.locator('mat-icon', { hasText: /^search$/ }) })
-    .click();
+  const dialog = page.getByRole('dialog', { name: 'Search this logbook' });
+  const query = dialog.getByPlaceholder('Search', { exact: true });
+  const submit = dialog.getByRole('button', { name: 'Search', exact: true });
+  const empty = page.locator('app-search').getByText('No entries match');
+  await query.fill('missingMeasurement');
+  await submit.click();
+  await expect(empty).toBeVisible();
+
+  await query.fill('uniqueFirstMeasurement');
+  await submit.click();
   const result = page
     .locator('app-search app-snippet')
     .filter({ has: page.getByRole('heading', { name: 'Live measurement 1', exact: true }) });
   await expect(result).toBeVisible();
+  await expect(empty).toHaveCount(0);
   await result.click();
   await expect(page.locator('app-search')).toHaveCount(0);
   await expect(target).toBeInViewport();

@@ -1,10 +1,11 @@
 import { Basesnippets } from '@model/basesnippets';
+import { SearchSelection } from '../../core/scroll-to-element.service';
 import { deferred } from 'src/testing/deferred';
 import type { SnippetComponent } from '../../core/snippet/snippet.component';
 import type { MockInstance } from 'vitest';
 import { ResizedDirective } from '@shared/directives/resized.directive';
 import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
-import { QueryParams, ViewsServiceMock } from 'src/testing/logbook-mocks';
+import { QueryParams } from 'src/testing/logbook-mocks';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -13,14 +14,12 @@ import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { AddContentService } from '@shared/add-content.service';
 import { AddContentComponent } from '@shared/add-content/add-content.component';
-import { ViewsService } from '@shared/views.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { SnackbarService } from '@shared/snackbar.service';
 import { ActivatedRoute } from '@angular/router';
-import { Observable, BehaviorSubject, Subject, of, throwError } from 'rxjs';
-import { WidgetConfig } from '@model/config';
-import { Views } from '@model/views';
+import { Observable, Subject, of, throwError } from 'rxjs';
+import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Logbooks } from '@model/logbooks';
 import { IDatasource } from 'ngx-ui-scroll';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
@@ -81,12 +80,10 @@ describe('LogbookItemComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
-  let views: ViewsServiceMock;
   let component: LogbookItemComponent;
   let fixture: ComponentFixture<LogbookItemComponent>;
   const queryParams = new QueryParams();
   queryParams.set('type', '?');
-  let viewsSpy: any;
   let defaultConfig: WidgetConfig[] = [
     {
       cols: 1,
@@ -143,10 +140,6 @@ describe('LogbookItemComponent', () => {
     snapshot: { queryParams: { id: '1234' } },
   };
   beforeEach(async () => {
-    viewsSpy = {
-      setLogbook: vi.fn().mockName('ViewsService.setLogbook'),
-    };
-
     await TestBed.configureTestingModule({
       imports: [MatDialogModule, BrowserAnimationsModule, LogbookItemComponent],
       providers: [
@@ -156,7 +149,6 @@ describe('LogbookItemComponent', () => {
         { provide: ChangeStreamService, useClass: ChangeStreamServiceMock },
         { provide: AddContentService, useClass: AddContentService },
         { provide: LogbookInfoService, useClass: LogbookInfoServiceMock },
-        { provide: ViewsService, useValue: viewsSpy },
         { provide: SnackbarService, useClass: SnackbarServiceMock },
         { provide: ActivatedRoute, useValue: activatedRouteMock },
         { provide: AppConfigService, useValue: { getConfig } },
@@ -174,15 +166,48 @@ describe('LogbookItemComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(LogbookItemComponent);
     component = fixture.componentInstance;
-    component['views'].currentWidgetConfigs = of(defaultConfig);
-    component.config = defaultConfig[1].config;
-    component.configIndex = 1;
+    fixture.componentRef.setInput('config', defaultConfig[1].config);
     vi.spyOn(component.logbookScrollService, 'bufferedRows').mockResolvedValue([]);
     vi.spyOn(component.logbookScrollService, 'updateViewportEstimate').mockResolvedValue(undefined);
     component.feed.config = component.config;
     window.innerWidth = 2000;
     fixture.detectChanges();
     component.feed.count.set(10);
+  });
+
+  function setConfig(config: WidgetItemConfig = structuredClone(defaultConfig[1].config)): void {
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+  }
+
+  it('shows and hides Newest on a scroll within the same buffered page', async () => {
+    fixture.autoDetectChanges();
+    const viewport = fixture.nativeElement.querySelector('.logbook-content') as HTMLElement;
+    component.config = { ...component.config, view: { order: ['defaultOrder DESC'] } };
+    fixture.detectChanges();
+    const newest = () => fixture.nativeElement.querySelector('button.float');
+    expect(newest()).toBeNull();
+    viewport.scrollTop = 80;
+    viewport.dispatchEvent(new Event('scroll'));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(newest()).not.toBeNull();
+    viewport.scrollTop = 0;
+    viewport.dispatchEvent(new Event('scroll'));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(newest()).toBeNull();
+  });
+
+  it('hides Newest when the last tall entry disappears without a scroll event', async () => {
+    fixture.autoDetectChanges();
+    const viewport = fixture.nativeElement.querySelector('.logbook-content');
+    Object.defineProperty(viewport, 'scrollHeight', { value: 800, configurable: true });
+    component.feed.count.set(1);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(fixture.nativeElement.querySelector('button.float')).not.toBeNull();
+    Object.defineProperty(viewport, 'scrollHeight', { value: 0 });
+    component.feed.count.set(0);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(fixture.nativeElement.querySelector('button.float')).toBeNull();
   });
 
   it('catches up once after simultaneous joins and drops registrations on teardown', async () => {
@@ -395,9 +420,6 @@ describe('LogbookItemComponent', () => {
   });
 
   it('should create', () => {
-    // component['views'].currentView.subscribe((data)=>{
-    //   console.log(data);
-    // })
     fixture.detectChanges();
     expect(component).toBeTruthy();
   });
@@ -410,7 +432,6 @@ describe('LogbookItemComponent', () => {
 
     const secondFixture = TestBed.createComponent(LogbookItemComponent);
     const secondComponent = secondFixture.componentInstance;
-    secondComponent.configIndex = 1;
     secondComponent.config = structuredClone(defaultConfig[1].config);
     secondComponent.config.filter.additionalLogbooks = ['shared-logbook'];
     window.innerWidth = 2000;
@@ -449,10 +470,11 @@ describe('LogbookItemComponent', () => {
     };
     const owned = editorDialog(component.originId);
     const other = editorDialog('another-widget');
-    vi.spyOn(component.dialog, 'openDialogs', 'get').mockReturnValue([
-      owned,
-      other,
-    ] as unknown as MatDialogRef<AddContentComponent>[]);
+    const dialogs = vi.spyOn(component.dialog, 'openDialogs', 'get');
+    dialogs.mockReturnValue([other] as unknown as MatDialogRef<AddContentComponent>[]);
+    expect(component.hasDraft()).toBe(false);
+    dialogs.mockReturnValue([owned, other] as unknown as MatDialogRef<AddContentComponent>[]);
+    expect(component.hasDraft()).toBe(true);
 
     fixture.destroy();
 
@@ -522,45 +544,6 @@ describe('LogbookItemComponent', () => {
     expect(vi.mocked(log).mock.calls.some((args) => args.includes(children))).toBe(false);
     expect(component['logbookScrollService'].appendToEOF).not.toHaveBeenCalled();
     expect(reload).toHaveBeenCalledTimes(1);
-  });
-
-  it('retries a failed initial count before routing later retries through the feed', async () => {
-    const scroll = component.logbookScrollService;
-    const reset = vi.fn((next: IDatasource) => {
-      scroll.datasource.get = next.get;
-    });
-    scroll.datasource = {
-      adapter: { reset, reload: vi.fn().mockResolvedValue(undefined) },
-    } as unknown as IDatasource;
-    const error = new Error('count failed');
-    vi.spyOn(component['logbookItemDataService'], 'getCount$')
-      .mockReturnValueOnce(throwError(() => error))
-      .mockReturnValueOnce(of({ count: 8 }));
-    const start = vi.fn().mockReturnValue(new Subject());
-    component.feed['changes'].getNotification = start;
-    const apply = vi.spyOn(component.feed, 'apply').mockResolvedValue(undefined);
-    component.updateViewSubscription();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(component.feed.error()).toBe(error);
-    expect(start).not.toHaveBeenCalled();
-    const pending = new Subject<number>();
-    vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(pending);
-    component['scrollToElementService'].$selectedItem = of({
-      event: { id: 'old' },
-      config: component.config,
-    });
-    component['scrollToElement']();
-    expect(pending.observed).toBe(true);
-    component.retryFeed();
-    expect(pending.observed).toBe(false);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(component.feed.error()).toBeNull();
-    expect(component.feed.count()).toBe(8);
-    expect(reset.mock.lastCall[0].settings.startIndex).toBe(7);
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(apply).not.toHaveBeenCalled();
-    component.retryFeed();
-    expect(apply).toHaveBeenCalledExactlyOnceWith({ operationType: 'replace' });
   });
 
   it.each(['beam', 'other'])(
@@ -830,14 +813,11 @@ describe('LogbookItemComponent', () => {
   });
 
   it('clears pending children and their timers on view change and destruction', async () => {
-    const configs = new Subject<WidgetConfig[]>();
-    component['views'].currentWidgetConfigs = configs;
     vi.spyOn(component.feed, 'start').mockReturnValue(undefined);
     vi.spyOn(component['logbookItemDataService'], 'getCount$').mockReturnValue(of({ count: 0 }));
-    component.updateViewSubscription();
     const remove = vi.spyOn<any, any>(component.feed, 'removePendingSubsnippet');
     component.feed['bufferSubsnippet']({ id: 'old', parentId: 'missing' });
-    configs.next(defaultConfig);
+    setConfig();
     await vi.advanceTimersByTimeAsync(0);
     expect(component.feed['pendingSubsnippets'].size).toBe(0);
     component.feed['bufferSubsnippet']({ id: 'new', parentId: 'missing' });
@@ -910,8 +890,6 @@ describe('LogbookItemComponent', () => {
   });
 
   it('passes view freshness through the real scroll initialization', async () => {
-    const configs = new Subject<WidgetConfig[]>();
-    component['views'].currentWidgetConfigs = configs;
     const scroll = component.logbookScrollService;
     const reset = vi.fn((next: IDatasource) => {
       scroll.datasource.get = next.get;
@@ -924,18 +902,17 @@ describe('LogbookItemComponent', () => {
       .mockReturnValueOnce(countResponse)
       .mockReturnValueOnce(of({ count: 20 }));
     const start = vi.spyOn(component.feed, 'start').mockImplementation(() => undefined);
-    component.updateViewSubscription();
-    configs.next(defaultConfig);
+    setConfig();
     await vi.advanceTimersByTimeAsync(0);
     const newer = structuredClone(defaultConfig);
-    configs.next(newer);
+    setConfig(newer[1].config);
     await vi.advanceTimersByTimeAsync(0);
     expect(scroll.startIndex).toBe(19);
     expect(count).toHaveBeenCalledTimes(2);
     countResponse.next({ count: 10 });
     await vi.advanceTimersByTimeAsync(0);
     expect(scroll.startIndex).toBe(19);
-    expect(scroll.config).toBe(newer[component.configIndex].config);
+    expect(scroll.config).toBe(newer[1].config);
     expect(reset).toHaveBeenCalledTimes(3);
     expect(reload).toHaveBeenCalledTimes(3);
     expect(component.feed.count()).toBe(20);
@@ -943,8 +920,6 @@ describe('LogbookItemComponent', () => {
   });
 
   it('stops real scroll initialization when the owning component is destroyed', async () => {
-    const configs = new Subject<WidgetConfig[]>();
-    component['views'].currentWidgetConfigs = configs;
     const scroll = component.logbookScrollService;
     const reset = vi.fn((next: IDatasource) => {
       scroll.datasource.get = next.get;
@@ -955,8 +930,7 @@ describe('LogbookItemComponent', () => {
     const countResponse = new Subject<{ count: number }>();
     vi.spyOn(scroll['logbookItemDataService'], 'getCount$').mockReturnValue(countResponse);
     const start = vi.spyOn(component.feed, 'start').mockImplementation(() => undefined);
-    component.updateViewSubscription();
-    configs.next(defaultConfig);
+    setConfig();
     await vi.advanceTimersByTimeAsync(0);
     fixture.destroy();
     countResponse.next({ count: 40 });
@@ -967,9 +941,46 @@ describe('LogbookItemComponent', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it('retries a failed initial count before routing later retries through the feed', async () => {
+    const scroll = component.logbookScrollService;
+    const reset = vi.fn((next: IDatasource) => {
+      scroll.datasource.get = next.get;
+    });
+    scroll.datasource = {
+      adapter: { reset, reload: vi.fn().mockResolvedValue(undefined) },
+    } as unknown as IDatasource;
+    const error = new Error('count failed');
+    vi.spyOn(component['logbookItemDataService'], 'getCount$')
+      .mockReturnValueOnce(throwError(() => error))
+      .mockReturnValueOnce(of({ count: 8 }));
+    const start = vi.fn().mockReturnValue(new Subject());
+    component.feed['changes'].getNotification = start;
+    const apply = vi.spyOn(component.feed, 'apply').mockResolvedValue(undefined);
+    setConfig();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(component.feed.error()).toBe(error);
+    expect(start).not.toHaveBeenCalled();
+    const pending = new Subject<number>();
+    vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(pending);
+    component['scrollToElementService'].$selectedItem = of({
+      event: { id: 'old' },
+      config: component.config,
+    });
+    component['scrollToElement']();
+    expect(pending.observed).toBe(true);
+    component.retryFeed();
+    expect(pending.observed).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(component.feed.error()).toBeNull();
+    expect(component.feed.count()).toBe(8);
+    expect(reset.mock.lastCall[0].settings.startIndex).toBe(7);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(apply).not.toHaveBeenCalled();
+    component.retryFeed();
+    expect(apply).toHaveBeenCalledExactlyOnceWith({ operationType: 'replace' });
+  });
+
   it('does not register a destroyed timeline after initialization completes', async () => {
-    const configs = new Subject<WidgetConfig[]>();
-    component['views'].currentWidgetConfigs = configs;
     let finish: (position: { index: number; count: number }) => void;
     vi.spyOn(component['logbookScrollService'], 'initialize').mockReturnValue(
       new Promise<{ index: number; count: number }>((resolve) => {
@@ -977,8 +988,7 @@ describe('LogbookItemComponent', () => {
       }),
     );
     const start = vi.spyOn(component.feed, 'start').mockImplementation(() => undefined);
-    component.updateViewSubscription();
-    configs.next(defaultConfig);
+    setConfig();
     fixture.destroy();
     finish!({ index: 19, count: 20 });
     await vi.advanceTimersByTimeAsync(0);
@@ -1693,17 +1703,16 @@ describe('LogbookItemComponent', () => {
 
   it.each(['ASC', 'DESC'])(
     'hides Newest when the last row is deleted before the viewport shrinks (%s)',
-    (order) => {
+    async (order) => {
+      fixture.autoDetectChanges();
       component.config = { ...component.config, view: { order: [`defaultOrder ${order}`] } };
       vi.spyOn(component, 'isAt').mockReturnValue(false);
       const newest = () => fixture.nativeElement.querySelector('button.float');
       component.feed.count.set(1);
-      fixture.detectChanges();
-      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(50);
       expect(newest()?.classList.contains('float--top')).toBe(order === 'DESC');
       component.feed.count.set(0);
-      fixture.detectChanges();
-      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(50);
       expect(newest()).toBeNull();
     },
   );
@@ -1979,7 +1988,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('ignores a superseded search index lookup', async () => {
-    const selections = new Subject();
+    const selections = new Subject<SearchSelection>();
     component['scrollToElementService'].$selectedItem = selections;
     const older = new Subject<number>();
     vi.spyOn(component['logbookItemDataService'], 'getIndex$')
@@ -2005,7 +2014,7 @@ describe('LogbookItemComponent', () => {
 
   ['wheel', 'pointerdown', 'keydown', 'other timeline'].forEach((reason) => {
     it(`cancels a pending lookup on ${reason}`, async () => {
-      const selections = new Subject();
+      const selections = new Subject<SearchSelection>();
       component['scrollToElementService'].$selectedItem = selections;
       const pending = new Subject<number>();
       vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(pending);
@@ -2034,15 +2043,12 @@ describe('LogbookItemComponent', () => {
 
     const openFeed = async (order: string) => {
       const config = { ...defaultConfig[1].config, view: { order: [order] } };
-      const configs = new Subject<WidgetConfig[]>();
-      component['views'].currentWidgetConfigs = configs;
       vi.spyOn(component.feed, 'start').mockReturnValue(undefined);
       vi.spyOn(component['logbookScrollService'], 'initialize').mockResolvedValue({
         index: 1,
         count: 2,
       });
-      component.updateViewSubscription();
-      configs.next([defaultConfig[0], { ...defaultConfig[1], config }] as WidgetConfig[]);
+      setConfig(config);
       await vi.advanceTimersByTimeAsync(0);
     };
 
@@ -2098,7 +2104,7 @@ describe('LogbookItemComponent', () => {
 
     it('does not move the feed away from a search result', async () => {
       await openFeed('defaultOrder ASC');
-      const selections = new Subject();
+      const selections = new Subject<SearchSelection>();
       component['scrollToElementService'].$selectedItem = selections;
       vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(of(0));
       vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
@@ -2118,7 +2124,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('does not restore an anchor after interaction during a pending jump', async () => {
-    const selections = new Subject();
+    const selections = new Subject<SearchSelection>();
     component['scrollToElementService'].$selectedItem = selections;
     vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(of(119));
     let finish!: () => void;
@@ -2144,7 +2150,7 @@ describe('LogbookItemComponent', () => {
       .spyOn(component['logbookScrollService'], 'goToSnippetIndex')
       .mockResolvedValue(undefined);
     void component['scrollTo']('end');
-    const selections = new Subject();
+    const selections = new Subject<SearchSelection>();
     component['scrollToElementService'].$selectedItem = selections;
     vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(of(119));
     vi.spyOn(component['logbookScrollService'], 'anchorSearchResult').mockResolvedValue(undefined);
@@ -2183,7 +2189,7 @@ describe('LogbookItemComponent', () => {
   });
 
   it('does not restore an older anchor when its jump completes last', async () => {
-    const selections = new Subject();
+    const selections = new Subject<SearchSelection>();
     component['scrollToElementService'].$selectedItem = selections;
     vi.spyOn(component['logbookItemDataService'], 'getIndex$')
       .mockReturnValueOnce(of(248))

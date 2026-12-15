@@ -1,4 +1,6 @@
-import { Component, Inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, Inject, OnInit, signal, DestroyRef, inject } from '@angular/core';
 import {
   UntypedFormBuilder,
   UntypedFormGroup,
@@ -19,7 +21,6 @@ import { MatInput } from '@angular/material/input';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-login',
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.css'],
@@ -40,7 +41,9 @@ import { MatIcon } from '@angular/material/icon';
 export class LoginComponent implements OnInit {
   hide = true;
   form: UntypedFormGroup;
-  loginMessage = ' ';
+  readonly loginMessage = signal('');
+  readonly signingIn = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
   showLocal = false;
   appConfig: AppConfig = this.appConfigService.getConfig();
   oAuth2Endpoint: Oauth2Endpoint;
@@ -64,7 +67,7 @@ export class LoginComponent implements OnInit {
     if (this.authService.forceReload) {
       window.location.reload();
     }
-    this.route.queryParams.subscribe((params) => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       if (!!params.token) {
         this.authService.setSession({ token: params.token });
         this.returnToPage();
@@ -72,35 +75,41 @@ export class LoginComponent implements OnInit {
     });
   }
 
-  async login() {
+  async login(): Promise<void> {
     const val = this.form.value;
-    if (val.email && val.password) {
+    if (val.email && val.password && !this.signingIn()) {
+      this.signingIn.set(true);
       try {
-        await this.authService.login(val.email, val.password).toPromise();
-        this.returnToPage();
+        const result = await firstValueFrom(
+          this.authService.login(val.email, val.password).pipe(takeUntilDestroyed(this.destroyRef)),
+          { defaultValue: null },
+        );
+        if (result && !this.destroyRef.destroyed) this.returnToPage();
       } catch (error) {
         switch (error.statusText) {
           case 'Unknown Error':
-            this.loginMessage = 'Sign-in failed: the server cannot be reached.';
+            this.loginMessage.set('Sign-in failed: the server cannot be reached.');
             return;
           case 'Unauthorized':
-            this.loginMessage = 'User name or password is not correct.';
+            this.loginMessage.set('User name or password is not correct.');
             return;
           default:
-            this.loginMessage = 'Sign-in failed. Try again in a moment.';
+            this.loginMessage.set('Sign-in failed. Try again in a moment.');
             return;
         }
+      } finally {
+        this.signingIn.set(false);
       }
     }
   }
 
-  redirectOIDC(authURL: string) {
+  redirectOIDC(authURL: string): void {
     const returnUrl = safeReturnUrl(this.route.snapshot.queryParams.returnUrl);
     const query = returnUrl ? `?${new URLSearchParams({ returnUrl })}` : '';
     this.document.location.href = `${this.appConfig.lbBaseURL}/${authURL}/login${query}`;
   }
 
-  private returnToPage() {
+  private returnToPage(): void {
     this.router.navigateByUrl(afterLoginUrl(this.route.snapshot.queryParams.returnUrl), {
       replaceUrl: true,
     });

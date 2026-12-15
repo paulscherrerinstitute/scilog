@@ -1,18 +1,18 @@
-import { Component, Input, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
-import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Component, Input, OnInit } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, map, startWith } from 'rxjs';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { WidgetConfig } from '@model/config';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-navigation-button',
   templateUrl: './navigation-button.component.html',
   styleUrls: ['./navigation-button.component.scss'],
   imports: [MatMenuTrigger, MatIcon, MatMenu, MatMenuItem],
 })
-export class NavigationButtonComponent implements OnInit, OnDestroy {
+export class NavigationButtonComponent implements OnInit {
   @Input()
   widgetConfigs: WidgetConfig[];
 
@@ -30,33 +30,25 @@ export class NavigationButtonComponent implements OnInit, OnDestroy {
 
   iconName: string;
   iconTip: string;
-  urlPath: object;
-  activeIndex: number | null = null;
-  subscriptions: Subscription[] = [];
+  readonly activeIndex = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+      startWith(this.router.url),
+      map((url) => {
+        const [path, query = ''] = url.split('#')[0].split('?');
+        const id = new URLSearchParams(query).get('id');
+        return path.endsWith('/dashboard-item') && id !== null && /^\d+$/.test(id)
+          ? Number(id)
+          : null;
+      }),
+    ),
+    { requireSync: true },
+  );
 
-  constructor(
-    private router: Router,
-    private route: ActivatedRoute,
-  ) {}
+  constructor(private router: Router) {}
 
   ngOnInit(): void {
-    if (this.route.parent != null) {
-      this.subscriptions.push(
-        this.route.parent.url.subscribe((urlPath) => {
-          this.urlPath = urlPath;
-        }),
-      );
-    }
-
-    if (this.router.events) {
-      this.subscriptions.push(
-        this.router.events.subscribe((event) => {
-          if (event instanceof NavigationEnd) this.updateActive();
-        }),
-      );
-    }
-    this.updateActive();
-
     switch (this.type) {
       case 'logbook':
         this.iconName = 'menu_book';
@@ -80,29 +72,15 @@ export class NavigationButtonComponent implements OnInit, OnDestroy {
   }
 
   get isActive(): boolean {
-    return this.activeIndex !== null && !!this.container?.includes(this.activeIndex);
+    const index = this.activeIndex();
+    return index !== null && !!this.container?.includes(index);
   }
 
-  private updateActive() {
-    const [path, query = ''] = (this.router.url ?? '').split('?');
-    const id = new URLSearchParams(query).get('id');
-    this.activeIndex =
-      path.endsWith('/dashboard-item') && id !== null && /^\d+$/.test(id) ? Number(id) : null;
-  }
-
-  navigateToItem(index: number) {
-    if (typeof this.urlPath != 'undefined') {
-      this.router.navigate(['logbooks/' + this.logbookId + '/dashboard-item'], {
-        queryParams: { id: index },
-      });
-    }
-  }
-
-  ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
+  /** Open the selected tile in the current logbook. */
+  navigateToItem(index: number): void {
+    if (!this.logbookId) return;
+    void this.router.navigate(['/logbooks', this.logbookId, 'dashboard-item'], {
+      queryParams: { id: index },
     });
   }
 }

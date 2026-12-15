@@ -4,7 +4,7 @@ import { UserPreferencesService } from './user-preferences.service';
 import { UserPreferencesDataService } from '@shared/remote-data.service';
 import { AuthSessionService } from './auth-services/auth-session.service';
 import { deferred } from '../../testing/deferred';
-import { of, from, throwError } from 'rxjs';
+import { of, Subject, from, throwError } from 'rxjs';
 
 describe('UserPreferencesService', () => {
   let service: UserPreferencesService;
@@ -15,7 +15,7 @@ describe('UserPreferencesService', () => {
     getUserInfo$: vi.fn().mockName('UserPreferencesDataService.getUserInfo$'),
     postUserPreferences: vi.fn().mockName('UserPreferencesDataService.postUserPreferences'),
   };
-  dataServiceSpy.getUserPreferences$.mockReturnValue(of({}));
+  dataServiceSpy.getUserPreferences$.mockReturnValue(of([]));
   dataServiceSpy.getUserInfo$.mockReturnValue(of({ username: 'alice' }));
   dataServiceSpy.postUserPreferences.mockResolvedValue({ id: '1' });
 
@@ -27,6 +27,19 @@ describe('UserPreferencesService', () => {
       ],
     });
     dataServiceSpy.getUserInfo$.mockClear();
+  });
+
+  it('clears the account and ignores late collection reads after logout', () => {
+    const previous = new Subject();
+    dataServiceSpy.getUserPreferences$.mockReturnValueOnce(previous);
+    service = TestBed.inject(UserPreferencesService);
+    service.userInfo = { username: 'previous' };
+    previous.next([{ collections: [{ name: 'previous' }] }]);
+    expect(service.collectionConfigs()).toEqual([{ name: 'previous' }]);
+    TestBed.inject(AuthSessionService).end();
+    previous.next([{ collections: [{ name: 'stale' }] }]);
+    expect(service.collectionConfigs()).toEqual([]);
+    expect(service.userInfo).toEqual({});
   });
 
   it('ignores profile completion from a previous session', async () => {

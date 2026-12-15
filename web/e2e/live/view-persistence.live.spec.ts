@@ -243,6 +243,14 @@ test('removing a feed leaves no tag editor reading a missing widget', async ({ p
   expect(errors).toEqual([]);
 });
 
+test('dashboard editing opens directly with a task draft', async ({ page, book }) => {
+  await page.goto('/logbooks/' + book.id + '/dashboard');
+  const input = page.getByPlaceholder('Add task');
+  await input.fill('Unsent task');
+  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+});
+
 test('a failed view load recovers on reload', async ({ page, book }) => {
   await page.route(apiURL + 'views?*', async (route) => {
     const filter = JSON.parse(new URL(route.request().url()).searchParams.get('filter')!);

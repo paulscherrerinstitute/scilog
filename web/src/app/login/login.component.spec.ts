@@ -1,3 +1,4 @@
+import { Subject } from 'rxjs';
 import type { MockedObject } from 'vitest';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -112,6 +113,22 @@ describe('LoginComponent return address', () => {
     component.form.setValue({ email: 'a@b', password: 'secret' });
     await component.login();
   }
+
+  it('ignores repeated submits and a result after leaving the login page', async () => {
+    const pending = new Subject<{ token: string }>();
+    authService.login.mockReturnValue(pending);
+    const component = createComponent({});
+    component.form.setValue({ email: 'a@b', password: 'secret' });
+    const first = component.login();
+    await component.login();
+    expect(authService.login).toHaveBeenCalledTimes(1);
+    expect(pending.observed).toBe(true);
+    TestBed.resetTestingModule();
+    expect(pending.observed).toBe(false);
+    pending.next({ token: 'late' });
+    await first;
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+  });
 
   it('goes to the return address after a password login', async () => {
     await loginWithPassword({ returnUrl: '/logbooks/1/dashboard' });

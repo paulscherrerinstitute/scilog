@@ -1,12 +1,4 @@
-import {
-  Component,
-  signal,
-  Input,
-  OnInit,
-  DestroyRef,
-  inject,
-  ChangeDetectionStrategy,
-} from '@angular/core';
+import { Component, signal, input, ChangeDetectionStrategy } from '@angular/core';
 import {
   BehaviorSubject,
   tap,
@@ -23,11 +15,11 @@ import {
 } from 'rxjs';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
-import { ViewsService } from '@shared/views.service';
+import { WidgetItemConfig } from '@model/config';
 import { Basesnippets } from '@model/basesnippets';
 import { SnippetComponent } from '@shared/snippet/snippet.component';
 import { SnippetViewerDataService } from '@shared/remote-data.service';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 
 import { MatIcon } from '@angular/material/icon';
 
@@ -38,27 +30,21 @@ import { MatIcon } from '@angular/material/icon';
   styleUrls: ['./snippet-viewer.component.scss'],
   imports: [SnippetComponent, MatIcon],
 })
-export class SnippetViewerComponent implements OnInit {
-  @Input()
-  configIndex: number;
-
-  private readonly destroyRef = inject(DestroyRef);
+export class SnippetViewerComponent {
+  /** Settings of the pinned entry selected by the dashboard. */
+  readonly config = input<WidgetItemConfig>();
   readonly rows = signal<Basesnippets[]>([]);
   readonly loading = signal(false);
   readonly failed = signal(false);
 
   constructor(
-    private views: ViewsService,
     private dataService: SnippetViewerDataService,
     private logbookInfo: LogbookInfoService,
     private notificationService: ChangeStreamService,
-  ) {}
-
-  ngOnInit(): void {
-    this.views.currentWidgetConfigs
+  ) {
+    toObservable(this.config)
       .pipe(
-        switchMap((widgets) => {
-          const config = widgets?.[this.configIndex]?.config;
+        switchMap((config) => {
           const target =
             config?.general.type === 'snippetViewer' ? config.filter.targetId : undefined;
           this.rows.set([]);
@@ -111,7 +97,7 @@ export class SnippetViewerComponent implements OnInit {
             }),
           );
         }),
-        takeUntilDestroyed(this.destroyRef),
+        takeUntilDestroyed(),
       )
       .subscribe(({ data, snapshot }) => {
         if (snapshot !== null) {

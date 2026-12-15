@@ -48,25 +48,25 @@ describe('LogbookComponent', () => {
   it('should set mobile true', () => {
     window.innerWidth = 10;
     component['setMobileDependentOptions']();
-    expect(component.mobile).toEqual(true);
-    expect(component.sidenavOpened).toEqual(false);
+    expect(component.mobile()).toEqual(true);
+    expect(component.sidenavOpened()).toEqual(false);
     expect(component.sidenavOver).toEqual('over');
   });
 
   it('uses the phone menu from the same width as the layout', () => {
     window.innerWidth = 959;
     component['setMobileDependentOptions']();
-    expect(component.mobile).toBe(true);
+    expect(component.mobile()).toBe(true);
     window.innerWidth = 960;
     component['setMobileDependentOptions']();
-    expect(component.mobile).toBe(false);
+    expect(component.mobile()).toBe(false);
   });
 
   it('should set mobile false', () => {
     window.innerWidth = 2000;
     component['setMobileDependentOptions']();
-    expect(component.mobile).toEqual(false);
-    expect(component.sidenavOpened).toEqual(true);
+    expect(component.mobile()).toEqual(false);
+    expect(component.sidenavOpened()).toEqual(true);
     expect(component.sidenavOver).toEqual('side');
   });
 
@@ -106,6 +106,6 @@ describe('LogbookComponent', () => {
   it('should call touchLogbook on init', () => {
     const logbookDataServiceSpy = vi.spyOn(component['logbookDataService'], 'touchLogbook');
     component.ngOnInit();
-    expect(logbookDataServiceSpy).toHaveBeenCalledWith(component.logbookId);
+    expect(logbookDataServiceSpy).toHaveBeenCalledWith(component.logbookId());
   });
 });

@@ -71,10 +71,10 @@
               <mat-icon>{{ hide ? 'visibility' : 'visibility_off' }}</mat-icon>
             </button>
           </mat-form-field>
-          @if (loginMessage.trim()) {
+          @if (loginMessage().trim()) {
             <p class="errorText" role="alert">
               <mat-icon>error</mat-icon>
-              <span>{{ loginMessage }}</span>
+              <span>{{ loginMessage() }}</span>
             </p>
           }
           <button mat-flat-button type="submit" class="login__wide">Sign in</button>

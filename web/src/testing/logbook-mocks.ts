@@ -1,13 +1,11 @@
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import { signal } from '@angular/core';
 import { ParamMap } from '@angular/router';
 import { WidgetConfig } from '@model/config';
 import { Views } from '@model/views';
 import { Logbooks } from '@model/logbooks';
 
 export class ViewsServiceMock {
-  widgetConfigs: WidgetConfig[] = [];
-  private widgetConfigSource = new BehaviorSubject(this.widgetConfigs);
-  public currentWidgetConfigs: Observable<WidgetConfig[]>;
+  readonly widgetConfigs = signal<WidgetConfig[]>([]);
   public views: Views[] = [];
   private _currentView: Views = null;
   personalViewIndex: number = null;
@@ -55,8 +53,7 @@ export class ViewsServiceMock {
         },
       },
     ];
-    this.currentWidgetConfigs = of(this.defaultConfig);
-    this.widgetConfigSource.next(this.defaultConfig);
+    this.widgetConfigs.set(this.defaultConfig);
   }
 }
 
