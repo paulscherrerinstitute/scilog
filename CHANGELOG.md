@@ -1,3 +1,13 @@
+# [6.4.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.3.1...v6.4.0) (2026-12-15)
+
+### Bug Fixes
+
+* **web:** preserve form and widget state ([#1096](https://github.com/paulscherrerinstitute/scilog/issues/1096)) ([89b6f25](https://github.com/paulscherrerinstitute/scilog/commit/89b6f25ca58d5df3cc628a3950965f64546c1641)), references [#1095](https://github.com/paulscherrerinstitute/scilog/issues/1095)
+
+### Features
+
+* **web:** replace Gridster with Dockview ([#1085](https://github.com/paulscherrerinstitute/scilog/issues/1085)) ([3c76c8d](https://github.com/paulscherrerinstitute/scilog/commit/3c76c8d891fdf6efc53aa46ee20140ebec884ea6)), references [#1097](https://github.com/paulscherrerinstitute/scilog/issues/1097)
+
 ## [6.3.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.3.0...v6.3.1) (2026-12-15)
 
 ### Bug Fixes
