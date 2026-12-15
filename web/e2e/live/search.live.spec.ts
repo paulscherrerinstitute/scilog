@@ -146,7 +146,7 @@ test('search reveals a hidden tab and returns from Tasks on a phone', async ({ p
     const dialog = page.getByRole('dialog', { name: 'Search this logbook' });
     await dialog.getByPlaceholder('Search', { exact: true }).fill(text);
     await page.keyboard.press('Enter');
-    await page.locator('app-search app-snippet').filter({ hasText: text }).click();
+    await page.locator('app-search app-snippet').getByText(text, { exact: true }).click();
     await expect(dialog).toHaveCount(0);
   }
   await search();
