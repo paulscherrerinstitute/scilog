@@ -106,7 +106,7 @@ export class TagEditorComponent implements OnInit, OnChanges {
         this.currentViewSubscription.unsubscribe();
       }
       this.currentViewSubscription = this.views.currentWidgetConfigs.subscribe(async (config) => {
-        if (config != null) {
+        if (config?.[this.configIndex]?.config) {
           this.config = config[this.configIndex].config;
           this._syncWithTags();
         }

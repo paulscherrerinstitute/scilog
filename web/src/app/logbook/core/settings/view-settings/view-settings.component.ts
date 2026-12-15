@@ -21,7 +21,7 @@ import {
   MatChipRemove,
   MatChipInput,
 } from '@angular/material/chips';
-import { Observable, Subscription } from 'rxjs';
+import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { ViewsService } from '@shared/views.service';
@@ -126,7 +126,9 @@ export class ViewSettingsComponent implements OnInit {
     }
 
     this.logbook = this.logbookService.logbookInfo;
-    this.getData();
+    void this.getData().catch((error: unknown) =>
+      console.error('Could not load view settings', error),
+    );
 
     this.viewFormGroup = this.formBuilder.group({
       name: new UntypedFormControl('', [Validators.required]),
@@ -140,8 +142,8 @@ export class ViewSettingsComponent implements OnInit {
     });
   }
 
-  async getData() {
-    let data = await this.logbookDataService.getLocations();
+  async getData(): Promise<void> {
+    let data = await firstValueFrom(this.logbookDataService.getLocations$());
     if (typeof data[0].subsnippets != 'undefined') {
       this.availLocations = data[0].subsnippets;
       this.availLocations.forEach((loc) => {

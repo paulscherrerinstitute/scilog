@@ -1,5 +1,6 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Injectable } from '@angular/core';
+import { AuthSessionService } from './auth-services/auth-session.service';
+import { inject, Injectable } from '@angular/core';
 import { Basesnippets } from '@model/basesnippets';
 import { Filesnippet } from '@model/filesnippet';
 import { Logbooks } from '@model/logbooks';
@@ -11,7 +12,7 @@ import { UserPreferences, WidgetItemConfig } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { Views } from '@model/views';
 import { TagsStat } from '@model/tags';
-import { firstValueFrom, map, Observable } from 'rxjs';
+import { firstValueFrom, map, Observable, defer, share, takeUntil } from 'rxjs';
 
 /** One viewport range with an independent search term. */
 export interface BufferQuery {
@@ -415,17 +416,18 @@ export class LogbookDataService extends BufferedDataService<Logbooks> {
     return this.uploadFile(formData);
   }
 
-  /** List root locations with children in display order. */
-  getLocations$(): Observable<Basesnippets[]> {
-    return this.getJson<Basesnippets[]>('basesnippets', {
+  private readonly session = inject(AuthSessionService);
+  private readonly locations = defer(() =>
+    this.getJson<Basesnippets[]>('basesnippets', {
       order: ['defaultOrder ASC'],
       where: { snippetType: 'location', location: 'root' },
       include: [{ relation: 'subsnippets' }],
-    });
-  }
+    }),
+  ).pipe(takeUntil(this.session.changes), share());
 
-  getLocations(): Promise<Basesnippets[]> {
-    return firstValueFrom(this.getLocations$());
+  /** Share the pending location read until completion, session change or the last unsubscribe. */
+  getLocations$(): Observable<Basesnippets[]> {
+    return this.locations;
   }
 
   /** Read the metadata for one logbook. */
@@ -437,10 +439,6 @@ export class LogbookDataService extends BufferedDataService<Logbooks> {
     return firstValueFrom(this.getLogbookInfo$(id));
   }
 
-  _getLogbookInfo(id: string): Promise<Logbooks> {
-    return this.getLogbookInfo(id);
-  }
-
   /** Load metadata for the selected logbooks only. */
   getLogbooksInfo(ids: readonly string[]): Promise<Logbooks[]> {
     if (!ids.length) return Promise.resolve([]);
@@ -450,10 +448,6 @@ export class LogbookDataService extends BufferedDataService<Logbooks> {
   /** List all logbooks visible to the current user. */
   getAvailableLogbooks$(): Observable<Logbooks[]> {
     return this.getJson<Logbooks[]>('logbooks');
-  }
-
-  _getAvailLogbooks(): Promise<Logbooks[]> {
-    return firstValueFrom(this.getAvailableLogbooks$());
   }
 
   protected _prepareFilters(
@@ -596,10 +590,6 @@ export class UserPreferencesDataService extends RemoteDataService {
   /** Load the profile for the authenticated session. */
   getUserInfo$(): Observable<UserInfo> {
     return this.getJson<UserInfo>('users/me', undefined, json);
-  }
-
-  getUserInfo(): Promise<UserInfo> {
-    return firstValueFrom(this.getUserInfo$());
   }
 
   /** Create preferences for the current account. */

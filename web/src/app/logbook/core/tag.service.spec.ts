@@ -1,3 +1,4 @@
+import { deferred } from 'src/testing/deferred';
 import { TestBed } from '@angular/core/testing';
 
 import { TagService } from './tag.service';
@@ -28,6 +29,20 @@ describe('TagService', () => {
       ],
     });
     service = TestBed.inject(TagService);
+  });
+
+  it('keeps suggestions scoped to the selected book', async () => {
+    const previous = deferred<{ name: string }[]>();
+    dataserviceSpy.getTags
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValueOnce([{ name: 'new' }]);
+    const old = service.updateTags();
+    TestBed.inject(LogbookInfoService).logbookInfo = { id: 'B' };
+    await service.updateTags();
+    expect(dataserviceSpy.getTags.mock.calls).toEqual([['1234'], ['B']]);
+    previous.resolve([{ name: 'old' }]);
+    await old;
+    expect(await service.getTags()).toEqual(['new']);
   });
 
   it('should be created', () => {

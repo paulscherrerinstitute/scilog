@@ -1,15 +1,13 @@
-import type { MockedObject } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 
 import { LogbookInfoService } from './logbook-info.service';
 import { ViewsService } from './views.service';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { Logbooks } from '@model/logbooks';
 import { LogbookDataService } from '@shared/remote-data.service';
 
 describe('LogbookInfoService', () => {
   let service: LogbookInfoService;
-  let viewsMock: MockedObject<ViewsService>;
   let logbookMock: Logbooks[] = [
     {
       name: 'LogbookName',
@@ -22,15 +20,14 @@ describe('LogbookInfoService', () => {
   let viewsSpy: any;
 
   beforeEach(() => {
-    // dataServiceMock = new DataServiceMock();
     dataserviceSpy = {
-      _getAvailLogbooks: vi.fn().mockName('LogbookDataService._getAvailLogbooks'),
-      _getLogbookInfo: vi.fn().mockName('LogbookDataService._getLogbookInfo'),
+      getAvailableLogbooks$: vi.fn().mockName('LogbookDataService.getAvailableLogbooks$'),
+      getLogbookInfo$: vi.fn().mockReturnValue(of(logbookMock[0])),
     };
-    dataserviceSpy._getAvailLogbooks.mockReturnValue(logbookMock);
+    dataserviceSpy.getAvailableLogbooks$.mockReturnValue(of(logbookMock));
 
     viewsSpy = {
-      getLogbookViews: vi.fn().mockName('ViewsService.getLogbookViews'),
+      setLogbook: vi.fn().mockName('ViewsService.setLogbook'),
     };
 
     TestBed.configureTestingModule({
@@ -42,50 +39,68 @@ describe('LogbookInfoService', () => {
     service = TestBed.inject(LogbookInfoService);
   });
 
-  it('should update availLogbooks', () => {
-    service.availLogbooks = logbookMock;
-    expect(service['_availLogbooks']).toEqual(logbookMock);
+  it('keeps a loaded empty list without fetching in the getter', async () => {
+    expect(service.availLogbooks).toEqual([]);
+    await service.getAvailLogbooks();
+    expect(service.availLogbooks).toEqual(logbookMock);
+    dataserviceSpy.getAvailableLogbooks$.mockReturnValue(of([]));
+    await service.getAvailLogbooks();
+    expect(service.availLogbooks).toEqual([]);
+    expect(dataserviceSpy.getAvailableLogbooks$).toHaveBeenCalledTimes(2);
   });
 
-  it('should return logbook', () => {
-    expect(service.logbookInfo).toEqual(service['logbook']);
-  });
-
-  it('should request logbooks if no logbooks are available', () => {
-    vi.spyOn(service, 'getAvailLogbooks').mockReturnValue(undefined);
-
-    service.availLogbooks;
-    expect(service['_availLogbooks'].length).toEqual(0);
-    expect(service.getAvailLogbooks).toHaveBeenCalled();
+  it('cancels both pending routes when the user selects a different logbook', async () => {
+    const a = new Subject<Logbooks>();
+    const b = new Subject<Logbooks>();
+    dataserviceSpy.getLogbookInfo$.mockReturnValueOnce(a).mockReturnValueOnce(b);
+    const first = service.getLogbookInfo('a');
+    expect(a.observed).toBe(true);
+    const second = service.getLogbookInfo('b');
+    expect(a.observed).toBe(false);
+    expect(b.observed).toBe(true);
+    service.logbookInfo = { id: 'c' };
+    expect(b.observed).toBe(false);
+    a.next({ id: 'a' });
+    b.next({ id: 'b' });
+    await Promise.all([first, second]);
+    expect(service.logbookInfo.id).toBe('c');
+    expect(viewsSpy.setLogbook).toHaveBeenCalledExactlyOnceWith({ id: 'c' });
   });
 
   it('should update logbook info', () => {
-    vi.spyOn(service, 'updateViews').mockReturnValue(undefined);
-
-    expect(service['logbook']).toBeNull();
-    expect(service['oldLogbookId']).toBeNull();
+    expect(service.logbookInfo).toBeNull();
 
     service.logbookInfo = logbookMock[0];
-    expect(service['logbook'].id).toEqual('abc123');
-    expect(service['logbook']).toEqual(logbookMock[0]);
-    expect(service['logbook']).not.toBeNull();
+    expect(service.logbookInfo.id).toEqual('abc123');
+    expect(service.logbookInfo).toEqual(logbookMock[0]);
+    expect(service.logbookInfo).not.toBeNull();
 
-    expect(service.updateViews).toHaveBeenCalled();
+    expect(viewsSpy.setLogbook).toHaveBeenCalledExactlyOnceWith(logbookMock[0]);
   });
 
   it('should get available logbooks', () => {
     service.getAvailLogbooks();
-    expect(service['dataService']._getAvailLogbooks).toHaveBeenCalled();
+    expect(service['dataService'].getAvailableLogbooks$).toHaveBeenCalled();
   });
 
-  it('should get logbook info', () => {
-    service.getLogbookInfo('123');
-    expect(service['dataService']._getLogbookInfo).toHaveBeenCalledWith('123');
+  it('publishes the loaded logbook to both the toolbar and views', async () => {
+    const current = vi.fn();
+    const sub = service.currentLogbookInfo.subscribe(current);
+    await service.getLogbookInfo('abc123');
+    expect(dataserviceSpy.getLogbookInfo$).toHaveBeenCalledWith('abc123');
+    expect(current).toHaveBeenLastCalledWith(logbookMock[0]);
+    expect(viewsSpy.setLogbook).toHaveBeenCalledExactlyOnceWith(logbookMock[0]);
+    sub.unsubscribe();
   });
 
-  it('should update views', () => {
-    service.updateViews();
-    expect(service['views'].getLogbookViews).toHaveBeenCalledWith(service['logbook']);
+  it('refreshes views on a location change but preserves edits across a rename', () => {
+    service.logbookInfo = logbookMock[0];
+    service.logbookInfo = { ...logbookMock[0], name: 'Renamed' };
+    expect(viewsSpy.setLogbook).toHaveBeenCalledTimes(1);
+    const moved = { ...logbookMock[0], location: 'another' };
+    service.logbookInfo = moved;
+    expect(viewsSpy.setLogbook).toHaveBeenCalledTimes(2);
+    expect(viewsSpy.setLogbook).toHaveBeenLastCalledWith(moved);
   });
 
   it('should be created', () => {

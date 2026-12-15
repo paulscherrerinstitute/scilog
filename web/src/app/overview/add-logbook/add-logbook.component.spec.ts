@@ -8,7 +8,7 @@ import {
 } from '@angular/material/autocomplete';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { LogbookDataService, LogbookItemDataService } from '@shared/remote-data.service';
-import { of } from 'rxjs';
+import { of, ReplaySubject } from 'rxjs';
 import { MatChipInputEvent } from '@angular/material/chips';
 import { SnackbarService } from 'src/app/core/snackbar.service';
 import { IsAllowedService } from '../is-allowed.service';
@@ -39,12 +39,12 @@ describe('AddLogbookComponent', () => {
   logbookItemDataServiceSpy.getFile.mockReturnValue([]);
 
   logbookDataSpy = {
-    getLocations: vi.fn().mockName('LogbookDataService.getLocations'),
+    getLocations$: vi.fn().mockName('LogbookDataService.getLocations$'),
     patchLogbook: vi.fn().mockName('LogbookDataService.patchLogbook'),
     postLogbook: vi.fn().mockName('LogbookDataService.postLogbook'),
     uploadLogbookThumbnail: vi.fn().mockName('LogbookDataService.uploadLogbookThumbnail'),
   };
-  logbookDataSpy.getLocations.mockReturnValue(of([{}]));
+  logbookDataSpy.getLocations$.mockReturnValue(of([{}]));
   snackBarSpy = {
     showSnackbarMessage: vi.fn().mockName('SnackbarService.showSnackbarMessage'),
   };
@@ -77,16 +77,11 @@ describe('AddLogbookComponent', () => {
   });
 
   describe('the list of locations', () => {
-    let answer: (data: unknown[]) => void;
-    let refuse: (error: unknown) => void;
+    let locations: ReplaySubject<unknown[]>;
 
     beforeEach(() => {
-      logbookDataSpy.getLocations.mockReturnValue(
-        new Promise((resolve, reject) => {
-          answer = resolve;
-          refuse = reject;
-        }),
-      );
+      locations = new ReplaySubject(1);
+      logbookDataSpy.getLocations$.mockReturnValue(locations);
       fixture = TestBed.createComponent(AddLogbookComponent);
       component = fixture.componentInstance;
       fixture.detectChanges();
@@ -94,7 +89,7 @@ describe('AddLogbookComponent', () => {
 
     afterEach(() => {
       list().close();
-      logbookDataSpy.getLocations.mockReturnValue(of([{}]));
+      logbookDataSpy.getLocations$.mockReturnValue(of([{}]));
     });
 
     const list = () =>
@@ -114,7 +109,7 @@ describe('AddLogbookComponent', () => {
 
     it('offers the locations in the open list once they are there', async () => {
       list().open();
-      answer([
+      locations.next([
         {
           subsnippets: [
             { id: 'a', location: 'PX I' },
@@ -131,14 +126,14 @@ describe('AddLogbookComponent', () => {
     });
 
     it('says so when no location is set up', async () => {
-      answer([]);
+      locations.next([]);
       await settle();
       expect(lines()).toEqual([{ text: 'No location is set up yet.', disabled: true }]);
     });
 
     it('says so when the locations could not be loaded', async () => {
       vi.spyOn(console, 'error').mockReturnValue(undefined);
-      refuse(new Error('no answer'));
+      locations.error(new Error('no answer'));
       await settle();
       expect(lines()).toEqual([{ text: 'The locations could not be loaded.', disabled: true }]);
     });

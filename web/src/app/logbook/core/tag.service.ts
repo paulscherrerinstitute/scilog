@@ -8,7 +8,8 @@ import _ from 'lodash';
   providedIn: 'root',
 })
 export class TagService {
-  private _retrievedFromDB = false;
+  private loadedFor?: string;
+  private pending?: { book: object; result: Promise<void> };
   private tags: string[] = [];
   private tagStat: TagsStat[] = [];
   private tagReport: TagsReport = {
@@ -22,15 +23,28 @@ export class TagService {
     private logbookInfoService: LogbookInfoService,
   ) {}
 
-  private async _getTagsFromDB() {
-    this.tagStat = await this.tagDataService.getTags(this.logbookInfoService.logbookInfo.id);
-    this._retrievedFromDB = true;
+  private async _getTagsFromDB(): Promise<void> {
+    const book = this.logbookInfoService.logbookInfo;
+    if (book && this.pending?.book === book) return this.pending.result;
+    this.loadedFor = undefined;
+    this.tagStat = [];
+    if (!book) return;
+    const result = this.tagDataService.getTags(book.id).then((tags) => {
+      if (this.logbookInfoService.logbookInfo !== book) return;
+      this.tagStat = tags;
+      this.loadedFor = book.id;
+    });
+    this.pending = { book, result };
+    try {
+      await result;
+    } finally {
+      if (this.pending?.result === result) this.pending = undefined;
+    }
   }
 
   async getTags() {
     console.log(this.tags);
-    if (!this._retrievedFromDB) {
-      this._retrievedFromDB = true;
+    if (!this.loadedFor || this.loadedFor !== this.logbookInfoService.logbookInfo?.id) {
       await this.updateTags();
     }
     this.tags = [];

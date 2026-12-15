@@ -65,7 +65,6 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     this.searchString = this.searched;
     this.logbookId = this.logbookInfo?.logbookInfo?.id;
-    await this._initialize_help();
     this.config = this._prepareConfig();
 
     this.subscriptions.push(
@@ -82,6 +81,8 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
           this.submitSearch();
         }),
     );
+    await this._initialize_help();
+    this._prepareTags(this._extractConfig() ?? {});
   }
 
   submitSearch() {
@@ -104,7 +105,11 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
       this._sample_user = 'p12345';
     }
     if (!this.logbookId) return;
-    this.tags = await this.tagService?.getTags();
+    try {
+      this.tags = (await this.tagService?.getTags()) ?? [];
+    } catch {
+      this.tags = [];
+    }
     if (this.tags?.length === 0) {
       this.tags = ['alignment'];
     }

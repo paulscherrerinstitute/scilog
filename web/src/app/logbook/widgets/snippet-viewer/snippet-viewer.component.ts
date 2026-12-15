@@ -50,8 +50,14 @@ export class SnippetViewerComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.subscriptions.push(
       this.views.currentWidgetConfigs.subscribe((config) => {
+        this.config = config?.[this.configIndex]?.config;
+        if (!this.config || this.config.filter?.targetId !== this.snippetId) this.snippetData = [];
+        if (!this.config) {
+          this.notificationSubscription?.unsubscribe();
+          this.snippetId = null;
+          return;
+        }
         this.getSnippetData(config);
-        this.config = config[this.configIndex].config;
         this.startNotificationManager();
       }),
     );
@@ -102,7 +108,9 @@ export class SnippetViewerComponent implements OnInit, OnDestroy {
       this.configIndex < config.length
     ) {
       this.snippetId = config[this.configIndex].config.filter.targetId;
-      this.snippetData = await this.dataService.getSnippetViewerData(this.snippetId);
+      const current = this.config;
+      const rows = await this.dataService.getSnippetViewerData(this.snippetId);
+      if (this.config === current) this.snippetData = rows;
     }
   }
 
