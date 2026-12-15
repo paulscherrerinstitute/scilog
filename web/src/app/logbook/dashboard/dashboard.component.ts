@@ -154,7 +154,10 @@ export class DashboardComponent implements ComponentCanDeactivate {
 
   private show(item: WidgetConfig) {
     if (this.dashboard.mobile()) {
-      this.phone.nativeElement.append(this.render(item));
+      const phone = this.phone.nativeElement;
+      const widget = this.render(item);
+      // Reappending a mounted widget resets its virtual scroll position.
+      if (widget.parentElement !== phone) phone.append(widget);
       this.dashboard.activeId.set(item.id);
       return;
     }

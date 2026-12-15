@@ -120,6 +120,30 @@ test('the last checkbox intent survives a delayed save and a reload', async ({ p
   await expect(toggle).not.toBeChecked();
 });
 
+test('reselecting the current phone logbook keeps the newest entry in view', async ({
+  page,
+  book,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const entry = await book.api.post('basesnippets', {
+    data: {
+      parentId: book.id,
+      ownerGroup: 'admin',
+      snippetType: 'paragraph',
+      textcontent: '<p>Reading</p>'.repeat(80) + '<p>Last reading</p>',
+    },
+  });
+  expect(entry.ok()).toBeTruthy();
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const last = page.getByText('Last reading', { exact: true });
+  await expect(last).toBeInViewport();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: 'Logbook sections' });
+  await nav.getByRole('button', { name: 'Logbook', exact: true }).click();
+  await expect(nav).toBeHidden();
+  await expect(last).toBeInViewport();
+});
+
 test('phone menu switches single widgets without loading Dockview', async ({ page, book }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/logbooks/${book.id}/dashboard`);
