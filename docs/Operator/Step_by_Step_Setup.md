@@ -1,156 +1,70 @@
-# Step-by-Step Manual to Set Up SciLog without Containers
+---
+render_macros: true
+---
 
-## Set Up the Backend
+<div id="step-by-step-manual-to-set-up-scilog-without-containers"></div>
 
-### Mongo
+# Run without containers
 
-The first part is to set up MongoDB if it is not already installed. You will need at least version 4.4. In the simplest case,
-```
-yum install mongodb-server
-```
-(on RedHat systems) or similar will suffice.
+Use this setup to run both development servers on one machine. For an automatic database setup, use [Docker Compose](Step_by_Step_Setup_Docker.md).
 
-A production-ready setup, however, may require a replicated database server. Follow the MongoDB manuals in this case. For example, at PSI we operate a three-node replicated MongoDB server. A convenient option is to use the [Percona distribution](https://www.percona.com).
+<div id="set-up-the-backend"></div><div id="prerequisites"></div><div id="get-code"></div>
 
-The needed database will be created automatically when the API server starts.
+## Before you begin
 
-### API Server
+- Start with a fresh checkout of the [SciLog repository](https://github.com/paulscherrerinstitute/scilog). Start each terminal in the repository root.
+- Install Node.js with npm. The API supports Node.js {{ api.engines.node | replace(" || ", " or ") }}. To match the version tested in CI, use the Node.js release pinned in `api/Dockerfile`.
+- Have `mongosh` and a running MongoDB replica set available. The commands below assume a writable member on `127.0.0.1:27017` and an empty `scilog` database. Use an isolated test database.
+- For PDF exports, install Chromium and set `CHROME_BIN` to its executable path in the API terminal.
 
-#### Prerequisites
+<div id="mongo"></div><div id="add-mongo-indices"></div>
 
-First, install Node.js and npm by following the instructions at https://nodejs.org/en/download/
+## Prepare the database
 
-```
-npm version 6 or higher
-Node version 14 or higher
-```
+Create the sample locations, including `test`, then create the indexes.
 
-#### Get code
-```
-git clone https://github.com/paulscherrerinstitute/scilog.git
-cd scilog
-git checkout main
+```sh
+mongosh mongodb://127.0.0.1:27017/scilog --file api/init/seed.js
+mongosh mongodb://127.0.0.1:27017/scilog
 ```
 
-#### Start Backend
-```
-# adjust configuration if needed (functionalAccounts.json), see section below
+In the MongoDB shell, run the `db.Basesnippet.createIndex` commands from `api/createIndexCommands.txt`, then exit the shell.
+
+<div id="set-up-configuration"></div><div id="backend"></div><div id="frontend"></div>
+
+## Configuration
+
+Review the [configuration files and environment variables](index.md#configuration-reference) before starting the services.
+
+<div id="api-server"></div><div id="start-backend"></div>
+
+## Start the API
+
+The API defaults to the local `scilog` database. If you have an existing `api/datasource.json`, check its settings first. The Compose example uses the container hostname `mongo`.
+
+```sh
 cd api
-npm install
-npm run test
-export SESSION_SECRET=<a long random string>
-npm run start
+cp -i functionalAccounts.example.json functionalAccounts.json
+npm ci
+export BASE_PATH=/api/v1
+export SESSION_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+export JWT_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+npm run dev
 ```
 
-After that, the API server is running on http://localhost:3000. You can check that it is working by navigating to the [API explorer](http://localhost:3000/explorer)
+The generated values last for this shell session. Leave the API running and check that the [API explorer](http://localhost:3000/api/v1/explorer) opens.
 
-#### Add Mongo indices
+<div id="start-frontend"></div>
 
-Just execute the commands in the file api/createIndexCommands.txt in a Mongo shell connected to your scilog repository.
+## Start the web app
 
-#### Start Frontend
-In a separate terminal, type the following commands
-```
-# you may want to adjust the configuration before (web/src/assets/config.json), see below
+In a second terminal, put the configuration directly in the directory served by Angular.
+
+```sh
 cd web
-npm install
-npm run test
-npm run start
+cp -i config.example.json src/assets/config.json
+npm ci
+npm start
 ```
 
-After that, the frontend can be reached at http://localhost:4200
-
-### Set Up Configuration
-
-The following configuration files need to be adjusted for your environment.
-
-#### Backend
-
-1. `api/functionalAccounts.json` : defines the functional accounts, such as admin, beamline accounts etc
-2. `api/datasource.json` : defines the connection to the MongoDB, default settings are in the code
-3. `oidc.json` : TODO
-4. `SESSION_SECRET` environment variable : required, signs the session cookies used during OIDC login
-
-```
-# Example functionalAccounts.json with admin and one beamline account
-[{
-        "username": "scilog-admin",
-        "firstName": "Admin",
-        "lastName": "Scilog",
-        "password": "...",
-        "email": "scilog-admin@gmail.com",
-        "roles": [
-            "admin",
-            "any-authenticated-user"
-        ]
-    },
-    {
-        "username": "swissfelaramis-alvra",
-        "firstName": "Aramis",
-        "lastName": "Alvra",
-        "password": "...",
-        "email": "swissfelaramis-alvra@gmail.com",
-        "roles": [
-            "swissfelaramis-alvra",
-            "any-authenticated-user"
-        ]
-        "location": "/PSI/SWISSFEL/ARAMIS-ALVRA
-    },
-
-]
-
-
-# Example datasource.json for connection to replica set cluster ()
-{
-    "name": "mongo",
-    "connector": "mongodb",
-    "url":"mongodb://scilogMaster:your-PWo@my-cluster-name-rs0.mongo.svc.cluster.local/scilog-development?replicaSet=rs0&authSource=scilog-development",
-    "host": "",
-    "port": "",
-    "user": "",
-    "password": "",
-    "database": "scilog-development",
-    "useNewUrlParser": true,
-    "useUnifiedTopology": true
-}
-
-
-### Example OIDC configuration oidc.json
-{
-    "session": false,
-    "provider": "oidc",
-    "authScheme": "openid connect",
-    "module": "passport-openidconnect",
-    "failureFlash": true,
-    "issuer": "https://kc.development.psi.ch/auth/realms/awi",
-    "authorizationURL": "https://kc.development.psi.ch/auth/realms/awi/protocol/openid-connect/auth",
-    "tokenURL": "https://kc.development.psi.ch/auth/realms/awi/protocol/openid-connect/token",
-    "userInfoURL": "https://kc.development.psi.ch/auth/realms/awi/protocol/openid-connect/userinfo",
-    "clientID": "scilog",
-    "clientSecret": "yourSecretHere",
-    "callbackURL": "http://localhost:3000/auth/keycloak/callback/",
-    "scope": ["email", "profile", "openid"],
-    "successRedirect": "http://localhost:4200/login",
-    "skipUserProfile": false
-}
-```
-#### Frontend
-
-1. `web/src/assets/config.json` : defines the API server endpoint and OIDC connection details
-
-```
-# Example config.json file
-{
-    "lbBaseURL": "http://localhost:3000/",
-    "oAuth2Endpoint": {
-        "authURL": "auth/thirdparty/keycloak",
-        "displayText": "keycloak IDP"
-    }
-}
-```
-
-The optional `logo` replaces the SciLog mark in the toolbar and on the sign-in page with your own image, given as a web address or a path on the web server, such as `"logo": "assets/logo.png"`. To change the icon in the browser tab, replace `favicon.png`.
-
-
-
-
+Once the build finishes, [create a test logbook](Step_by_Step_Setup_Docker.md#create-a-test-logbook) and [verify live updates](index.md#check-a-running-instance). Stop each development server with Ctrl+C.

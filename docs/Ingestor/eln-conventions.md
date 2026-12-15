@@ -1,7 +1,6 @@
 # ELN Conventions
 
-SciLog can export a logbook to an `.eln` archive and re-import such an archive.
-Both directions use the format described here.
+SciLog exports logbooks as `.eln` archives using the conventions below. It can also [import archives](#importing) from SciLog and openBIS.
 
 - The structure roughly follows the [ELN File format](https://github.com/TheELNConsortium/TheELNFileFormat/blob/master/SPECIFICATION.md) (i.e. a zipped RO-Crate with an `.eln` extension).
 - More informative types than `Dataset` (e.g. `Book` and `Message`) are used instead of the `genre` property to distinguish between ELN concepts.
@@ -76,12 +75,11 @@ Again, we follow the ELN file format: a `Message` or a `Comment` will have an `@
 
 ## Importing
 
-An archive following the conventions above can be re-imported to recreate the logbook, its messages, comments, and attached files under a chosen location.
+To create a logbook at a chosen location, send a SciLog `.eln` archive or an openBIS `.zip` export to `POST /logbooks/import/eln?location-id=<id>`. Upload the archive in the `file` field of a `multipart/form-data` request.
 
-- Endpoint: `POST /logbooks/import/eln?location-id=<id>`, a `multipart/form-data` upload with the archive in the `file` field.
-- Only archives published by SciLog are accepted. Archives from other ELN tools are rejected (HTTP 422), because their RO-Crate conventions differ enough that a partial mapping could silently corrupt data.
-- The archive is validated for structure, RO-Crate metadata, and per-file `sha256` checksums. Failures are returned as a list of errors (HTTP 422) rather than a single message, so all problems surface together.
-- Original authorship and timestamps from the archive are preserved as tags on the imported records.
+- SciLog checks the archive structure, RO-Crate metadata and presence of referenced files. Unsupported formats and validation errors return HTTP 422 with a list of errors.
+- SciLog verifies each declared `sha256` checksum. SciLog archives require a checksum for each file. For openBIS files without one, SciLog computes it during import.
+- When available, the original author and creation date become tags on imported records. The `eln:created:YYYY-MM-DD` tag uses the UTC calendar date and omits the time of day.
 - A partial import is not rolled back automatically; a half-imported logbook can be deleted manually.
 
 For importing from the web UI, see the [User Guide](../Users/Dashboard.md#importing-from-an-eln-archive).

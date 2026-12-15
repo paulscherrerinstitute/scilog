@@ -1,16 +1,11 @@
-# Login
+<div id="login"></div>
 
-To view data for which you have read access, you first have to log in.
+# Sign in to SciLog
 
-![Login to SciLog](img/login.png)
+Open SciLog in your browser and sign in with your personal account. If your organization provides single sign-on, choose the **Continue with…** button for your provider. Your group memberships help determine which logbooks you can open.
 
-There are two types of accounts associated with SciLog: *User* and *Functional*.
+![SciLog sign-in options](img/login.png)
 
-In most cases you log in with your personal *User* account. *User* accounts are tied into the login system that is used by your institution, for example, Active Directory or an OIDC identity provider. You are able to log into the system using the same credentials you use on that account. This process is called *authentication* in IT tech terminology.
+For a local trial or a functional account used for automation, enter the account email and password. If the form is hidden, select **Use a functional or admin account** first.
 
-A *functional* account will primarily be used by instrument managers or beamline managers for automated tasks and ingests. The general "admin" user is also a functional account. Functional accounts and their passwords are stored within SciLog itself and are defined when the application starts.
-
-When you log in, your user management system will assign groups (think of them as *roles*) to the logged-in user. These roles are the basis of authorization decisions, i.e. they define which parts of the logbooks and snippet data are visible to the authenticated user. The logic that defines which parts of the data you can see, is called "authorization" in IT terminology.
-
-
-
+Once signed in, [find your experiment’s logbook](Dashboard.md). If a colleague can see a logbook that you can’t, [check which group has access](Sharing.md).

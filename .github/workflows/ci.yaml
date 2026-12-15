@@ -52,6 +52,11 @@ jobs:
               - *ci
               - docs/**
               - zensical.toml
+              - docs_macros.py
+              - sdk/python/pyproject.toml
+              - web/package.json
+              - api/package.json
+              - api/compose.yaml
               - compose.docs.yaml
               - compose.e2e.yaml
               - compose.yaml
@@ -264,7 +269,7 @@ jobs:
       needs.detect-changes.outputs.api == 'true'
     permissions:
       contents: read
-    uses: $/.github/workflows/docs-screenshots.yaml
+    uses: ./.github/workflows/docs-screenshots.yaml
 
   build-docs:
     name: Build docs

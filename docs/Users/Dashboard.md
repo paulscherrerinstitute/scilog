@@ -1,36 +1,34 @@
-## Dashboard
+<div id="dashboard"></div>
 
-The dashboard is the first page that you see after logging in. It contains an overview of all logbooks that you have access to.
+# Find or create a logbook
 
-![dashboard](img/dashboard.png)
+<div id="searching"></div><div id="view-details"></div>
 
-## Searching
+Search the logbook overview for part of a title or description. If several logbooks have similar names, check the owner group before opening one.
 
-You can search among the logbooks based on the ownerGroup or the text content of the abstracts.
+![Logbook overview](img/dashboard.png)
 
-## View Details
+If you can’t find the logbook, clear the search and [check your access](Sharing.md) before creating another one.
 
-To navigate to a specific logbook, just click on the image or the open button of the corresponding logbook card.
+<div id="adding-a-logbook"></div>
 
-## Adding a logbook
+## Create a logbook
 
-Use the **Add logbook** control at the top of the dashboard:
+1. Select **Add logbook → New logbook**.
+2. Enter a title, such as `Sample preparation`, and choose a location from the list.
+3. Choose a group you belong to as the owner group. Add any other groups that need [read access](Sharing.md).
+4. Confirm the form, then open the new logbook to [add an entry](index.md#add-a-note).
 
-- **New logbook** creates an empty logbook, where you enter the title, location, owner group, and so on.
-- **Import from .eln** creates a logbook from a previously exported `.eln` archive.
+If there are no locations to choose from, ask your SciLog administrator to set one up.
 
-### Importing from an `.eln` archive
+## Importing from an ELN archive
 
-Select **Add logbook ▾ → Import from .eln**, then in the dialog:
+You can import a SciLog `.eln` file or an openBIS `.zip` export up to 100 MB. Each import creates a new logbook.
 
-1. Choose the `.eln` file — drag it onto the drop area, or click to browse.
-2. Select the target **location** (beamline or instrument).
-3. Click **Import**.
+1. Select **Add logbook → Import from ELN**.
+2. Drop the archive into the dialog or browse for it.
+3. Choose the destination location and select **Import**.
 
-On success, you are taken straight to the newly created logbook. Only `.eln` archives previously exported by SciLog are accepted (up to 100 MB); if an archive cannot be imported, the dialog lists the reasons so you can correct it.
+SciLog opens the new logbook when the import finishes. Where available, tags show the original author and creation date in UTC. The date tag omits the time of day.
 
-
-
-
-
-
+If an import fails, check the overview for a partially imported logbook before trying again. See [ELN import details](../Ingestor/eln-conventions.md#importing) for validation and recovery limits.

@@ -1,45 +1,66 @@
-# Overview
+---
+render_macros: true
+---
 
-This chapter outlines the steps needed to install and operate a SciLog instance at your site.
+<div id="overview"></div>
 
-Getting SciLog up and running at your site should be straightforward for a test deployment; see the chapter [Step by Step Setup](Step_by_Step_Setup.md). However, turning it into a production-ready system may involve a bit more work, because different existing systems will need to be interfaced with SciLog.
+# Administer SciLog
 
+<div id="underlying-infrastructure"></div>
 
-## Understanding the Components
+Choose a setup based on what you need to run.
 
-For the subsequent sections it will be useful to have a "helicopter" overview of the various components that need to play together seamlessly.
+| Goal | Start here |
+| --- | --- |
+| Try SciLog or test an integration with sample data | [Run locally with Docker Compose](Step_by_Step_Setup_Docker.md) |
+| Run the API and web app separately against a local MongoDB replica set | [Run without containers](Step_by_Step_Setup.md) |
+| Run SciLog on a Kubernetes cluster | [Plan a Kubernetes deployment](Step_by_Step_Setup_Kubernetes.md) |
 
+<div id="understanding-the-components"></div><div id="backend"></div><div id="frontend"></div>
 
-### Backend
+## How the services fit together
 
-At the heart of the SciLog architecture is the [REST API server](https://github.com/paulscherrerinstitute/scilog/tree/main/api). This is a Node.js application that uses the LoopBack 4 framework to generate RESTful APIs.
+- **Web app** — SciLog uses Angular {{ web.dependencies["@angular/core"] }} with [zoneless change detection](https://angular.dev/guide/zoneless).
+- **REST API** — SciLog uses LoopBack 4 on Node.js {{ api.engines.node | replace(" || ", " or ") }} to serve both the web app and the Python SDK.
+- **[Python SDK](../Ingestor/PythonSDK.md)** — Scripts can read and post entries using Python `{{ sdk["requires-python"] }}`.
+- **Database** — MongoDB stores [logbooks and entries](../Ingestor/index.md#how-entries-relate-to-logbooks). Live updates require change streams, so use a replica set. The local Compose setup runs a single node with MongoDB {{ compose.services.mongo.image.split("@")[0].split(":")[1] }}.
 
-The persistence layer behind this API server is a [MongoDB](https://www.mongodb.com/) instance, i.e. an open-source, NoSQL, document-based database solution. The API server handles all bidirectional communication between the REST interface and the database.
+When someone posts an entry, the API writes it to MongoDB. The API then forwards the change stream event to connected browsers over WebSockets. By the time the entry appears in the live timeline, MongoDB has already recorded it.
 
-These two components together comprise the "backend" of the architecture.
+<div id="external-systems"></div>
 
+Set up at least one location before creating logbooks. A location can represent a lab, a shared instrument or a beamline. The Compose setup creates a `test` location.
 
-### Frontend
+You can create logbooks manually or automate their creation. For example, the Paul Scherrer Institut (PSI) uses a [synchronization workflow](https://github.com/paulscherrerinstitute/scilog-ci/blob/main/.github/workflows/proposal-sync.yml) to create logbooks from proposals in DUO.
 
-An arbitrary number of "clients" (frontends) can be connected to the REST server. One of the most important clients is the [web-based GUI frontend](https://github.com/paulscherrerinstitute/scilog/tree/main/web). The functionality of the GUI is described in the [User manual](../Users/index.md). This allows users to communicate with the SciLog backend in a user-friendly way. It is based on the Angular (9+) technology.
+## Configuration reference
 
-In addition to the GUI, other clients exist, such as command-line (CLI) clients (including examples written in Python). The CLI tools are especially useful for automated workflows, e.g. to get the data into the electronic logbook from external processes. This process is termed "ingestion" of the data.
+Use the linked templates as starting points. The API reads its configuration files at startup. The browser loads `/assets/config.json`.
 
-### External systems
+| Setting | Purpose |
+| --- | --- |
+| [`functionalAccounts.json`](https://github.com/paulscherrerinstitute/scilog/blob/main/api/functionalAccounts.example.json) | Local accounts for administration and automation, and their roles |
+| [`datasource.json`](https://github.com/paulscherrerinstitute/scilog/blob/main/api/datasource.example.json) | MongoDB connection and database |
+| [`oidc.json`](https://github.com/paulscherrerinstitute/scilog/blob/main/api/oidc.example.json) | Institutional login, callback URL and group claims |
+| [`config.json`](https://github.com/paulscherrerinstitute/scilog/blob/main/web/config.example.json) | Public API URL, sign-in options and branding |
+| `BASE_PATH` | API route prefix, such as `/api/v1` |
+| `SESSION_SECRET` | Signs session cookies |
+| `JWT_SECRET` | Signs API tokens |
 
-The most important external system that you want to connect to is likely your local identity management (IDM) system, e.g. an LDAP/AD or OIDC based solution. This is usually the source of both the authentication and the authorization information, the latter being implemented through user group membership.
+To customize the logo in the toolbar and on the sign-in page, set `"logo": "assets/logo.png"` in the web configuration and serve the image at that path. Replace `favicon.png` separately for the browser tab.
 
-Another important external system that you may want to connect, is your local proposal handling system (such as DUO at PSI). You can use this information to pre-create logbook instances ready to be used by people joining a specific experiment or measurement time.
+## Entry expiration
 
-If you do not have such a system, you can also fill in the proposal information by hand or leave it empty. If you have such a system, you need to write scripts which synchronize the data in these systems with the corresponding tables in the SciCat Database, i.e. the *Proposal* collection. Examples of such scripts are provided in [proposal-sync.yml](https://github.com/paulscherrerinstitute/scilog-ci/blob/main/.github/workflows/proposal-sync.yml)
+The [editing deadline](../Users/Logbook.md#when-does-editing-expire) controls changes to an entry’s content. Expiration leaves the entry in the database and preserves read access. The API sets the three-day default in `api/src/repositories/autoadd.repository.base.ts` when an entry is created without [`expiresAt`](../Ingestor/RestAPI.md#check-the-editing-deadline). Changing the default leaves existing deadlines in place.
 
-### Underlying Infrastructure
+## Check a running instance
 
-You may or may not run the infrastructure as part of a Kubernetes cluster. For example, at PSI, the API server, the GUI application and the Mongo cluster are all deployed within a Kubernetes cluster. Kubernetes is optional, but it can simplify deployment considerably.
+Use the API base URL configured for your deployment. The local examples use `http://localhost:3000/api/v1`.
 
+| Check | Expected result |
+| --- | --- |
+| `GET /health/live` | HTTP 200 when the API process is running |
+| `GET /health` | HTTP 200 when MongoDB responds, HTTP 503 if the database check fails |
+| Open the same logbook in two browser windows and send an entry in one | The entry appears in the other window without a refresh |
 
-
-
-
-
-
+If the health checks pass but live updates fail, check MongoDB replica set status and WebSocket forwarding through your reverse proxy.

@@ -1,42 +1,44 @@
 [project]
 site_name = "SciLog Documentation"
 site_url = "https://paulscherrerinstitute.github.io/scilog/"
-site_description = "User, ingestor, and operator guides for SciLog"
+site_description = "Record experiments, connect instruments and run SciLog"
 repo_url = "https://github.com/paulscherrerinstitute/scilog"
 edit_uri = "edit/main/docs/"
 docs_dir = "docs"
 site_dir = "site"
+extra_javascript = ["assets/scans.js"]
 extra_css = ["stylesheets/extra.css"]
 exclude_docs = "requirements.txt"
 nav = [
-  { "SciLog Overview and Concepts" = "index.md" },
-  { "User Guide" = [
+  { "Home" = "index.md" },
+  { "User guide" = [
     "Users/index.md",
-    { "Login" = "Users/Login.md" },
-    { "Overview Dashboard" = "Users/Dashboard.md" },
-    { "Logbook" = "Users/Logbook.md" },
-    { "Sharing" = "Users/Sharing.md" },
-    { "Smartphone" = "Users/SmartphoneUsage.md" },
+    { "Sign in" = "Users/Login.md" },
+    { "Find or create a logbook" = "Users/Dashboard.md" },
+    { "Work with entries" = "Users/Logbook.md" },
+    { "Sharing and access" = "Users/Sharing.md" },
+    { "Add photos from a phone" = "Users/SmartphoneUsage.md" },
   ] },
-  { "Ingestor Guide" = [
+  { "Integrations" = [
     "Ingestor/index.md",
-    { "REST API Examples" = "Ingestor/RestAPI.md" },
-    { "Python SDK Usage" = "Ingestor/PythonSDK.md" },
-    { "ELN Conventions" = "Ingestor/eln-conventions.md" },
+    { "Python SDK" = "Ingestor/PythonSDK.md" },
+    { "REST API" = "Ingestor/RestAPI.md" },
+    { "ELN file format" = "Ingestor/eln-conventions.md" },
   ] },
-  { "Operator Guide" = [
+  { "Administration" = [
     "Operator/index.md",
-    { "Step by Step Setup" = "Operator/Step_by_Step_Setup.md" },
-    { "Deploy with Docker Compose" = "Operator/Step_by_Step_Setup_Docker.md" },
-    { "Deploy with Kubernetes" = "Operator/Step_by_Step_Setup_Kubernetes.md" },
+    { "Try Docker Compose" = "Operator/Step_by_Step_Setup_Docker.md" },
+    { "Run without containers" = "Operator/Step_by_Step_Setup.md" },
+    { "Plan a Kubernetes deployment" = "Operator/Step_by_Step_Setup_Kubernetes.md" },
   ] },
-  { "Example of API Documentation" = "https://scilog.psi.ch/api/v1/explorer" },
+  { "API explorer at PSI" = "https://scilog.psi.ch/api/v1/explorer" },
 ]
 
 [project.theme]
-logo = "assets/scilog_logo.png"
-favicon = "assets/scilog_logo.png"
+logo = "assets/scilog-mark.svg"
+favicon = "assets/scilog-mark.svg"
 features = [
+  "navigation.tabs",
   "navigation.indexes",
   "navigation.footer",
   "navigation.top",
@@ -73,3 +75,19 @@ permalink = true
 custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
 ]
+
+[project.markdown_extensions.md_in_html]
+
+[project.markdown_extensions.admonition]
+
+[project.plugins.macros]
+render_by_default = false
+on_undefined = "strict"
+on_error_fail = true
+module_name = "docs_macros"
+
+[project.plugins.macros.include_yaml]
+web = "web/package.json"
+api = "api/package.json"
+compose = "api/compose.yaml"
+ci = ".github/workflows/ci.yaml"
