@@ -1,4 +1,3 @@
-import type { MockInstance } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   MatDialogModule,
@@ -13,35 +12,22 @@ import { LogbookItemDataService } from '@shared/remote-data.service';
 import { of } from 'rxjs';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { WidgetItemConfig } from '@model/config';
 import { AppConfigService } from 'src/app/app-config.service';
 import { By } from '@angular/platform-browser';
-import { SnippetContentComponent } from './snippet-content/snippet-content.component';
+import { ChangeStreamService } from '../change-stream.service';
+import { LogbookFeed } from '../logbook-feed';
+import { LogbookScrollService } from '../logbook-scroll.service';
+import { AddContentComponent } from '../add-content/add-content.component';
 
 describe('SnippetComponent', () => {
   let component: SnippetComponent;
   let fixture: ComponentFixture<SnippetComponent>;
-  let logbookItemDataServiceSpy: any;
-  let userPreferencesServiceSpy: any;
-
-  logbookItemDataServiceSpy = {
-    deleteLogbookItem: vi.fn().mockName('LogbookItemDataService.deleteLogbookItem'),
-    getBasesnippet$: vi.fn().mockName('LogbookItemDataService.getBasesnippet$'),
+  const logbookItemDataServiceSpy = {
+    getBasesnippet$: vi.fn().mockReturnValue(of({ parentId: 'comment-logbook' })),
   };
-  logbookItemDataServiceSpy.deleteLogbookItem.mockReturnValue(of({}));
-  logbookItemDataServiceSpy.getBasesnippet$.mockReturnValue(
-    of({ parentId: '602d438ddaa91a637da2181a' }),
-  );
+  const userPreferencesServiceSpy = { userInfo: { roles: ['editor'] } };
 
-  userPreferencesServiceSpy = {
-    userInfo: vi.fn().mockName('UserPreferencesService.userInfo'),
-  };
-  userPreferencesServiceSpy.userInfo.mockReturnValue({
-    username: 'test_username',
-    roles: ['roles'],
-  });
-
-  let snippetMock: Paragraphs = {
+  const snippetMock: Paragraphs = {
     id: '6058c1dbd9574d6f51e4b650',
     ownerGroup: 'p17642',
     accessGroups: ['slscsaxs'],
@@ -58,11 +44,15 @@ describe('SnippetComponent', () => {
     deleted: false,
     textcontent: '<p>test</p>',
   };
+  const bufferedRows = vi.fn();
   const returnEmpty = () => ({});
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [MatDialogModule, MatMenuModule, BrowserAnimationsModule, SnippetComponent],
       providers: [
+        LogbookFeed,
+        { provide: ChangeStreamService, useValue: {} },
+        { provide: LogbookScrollService, useValue: { bufferedRows } },
         { provide: MAT_DIALOG_DATA, useValue: {} },
         { provide: MatDialogRef, useValue: {} },
         { provide: LogbookItemDataService, useValue: logbookItemDataServiceSpy },
@@ -78,166 +68,180 @@ describe('SnippetComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(SnippetComponent);
     component = fixture.componentInstance;
-    component['snippet'] = snippetMock;
+    fixture.componentRef.setInput('entry', snippetMock);
     component.originId = 'widget-1';
-    component['snippetContainerRef'] = {
-      nativeElement: {
-        parentElement: {
-          parentElement: {
-            parentElement: {
-              parentElement: {
-                scrollHeight: 400,
-              },
-            },
-          },
-        },
-      },
-    };
     fixture.detectChanges();
   });
 
+  it('hides tags and actions on a pin and its replies', () => {
+    const entry = { ...snippetMock, tags: ['tag'] };
+    fixture.componentRef.setInput('entry', {
+      ...entry,
+      subsnippets: [{ ...entry, id: 'child', linkType: 'comment' }],
+    });
+    fixture.componentRef.setInput('showEditButtonsMenu', false);
+    fixture.componentRef.setInput('config', { view: { hideMetadata: true } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.entry')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelector('.entry__more')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.entry__tags')).toBeNull();
+    fixture.componentRef.setInput('config', { view: { hideMetadata: false } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.entry__tags')).toHaveLength(2);
+  });
+
+  it('keeps entry actions in the read-only timeline menu', () => {
+    fixture.componentRef.setInput('config', { general: { readonly: true }, view: {} });
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.entry__more').click();
+    fixture.detectChanges();
+    const actions = document.querySelectorAll('button[mat-menu-item]');
+    expect(Array.from(actions, (action) => action.querySelector('span').textContent)).toEqual([
+      'Info',
+      'Edit',
+      'Name on the dashboard',
+      'Add comment',
+      'Reply',
+      'Delete',
+    ]);
+  });
+
+  it('refreshes a comment with a stable ID and preserves its siblings', () => {
+    const comment = {
+      ...snippetMock,
+      id: 'comment1',
+      linkType: LinkType.COMMENT,
+      textcontent: '<p>first-text</p>',
+    };
+    const sibling = { ...comment, id: 'comment2', textcontent: '<p>other-text</p>' };
+    const render = (child: typeof comment): void => {
+      fixture.componentRef.setInput('entry', { ...snippetMock, subsnippets: [child, sibling] });
+      fixture.detectChanges();
+    };
+    render(comment);
+    expect(fixture.nativeElement.textContent).toContain('first-text');
+    render({
+      ...comment,
+      textcontent: '<p>second-text</p>',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+    });
+    expect(fixture.nativeElement.textContent).toContain('second-text');
+    expect(fixture.nativeElement.textContent).not.toContain('first-text');
+    expect(fixture.nativeElement.textContent).toContain('other-text');
+  });
   it('should create', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should add citation from comment', async () => {
-    fixture.detectChanges();
-    let snippet_input = {
-      snippetType: 'paragraph',
-      isPrivate: false,
-      expiresAt: '2023-02-11T18:22:07.609Z',
-      createACL: ['p20216'],
-      readACL: ['p20216'],
-      updateACL: ['p20216'],
-      deleteACL: ['slspollux-nanoxas'],
-      shareACL: ['slspollux-nanoxas', 'p20216'],
-      adminACL: ['slspollux-nanoxas'],
-      tags: [],
-      versionable: true,
-      deleted: false,
-      linkType: 'comment',
-      textcontent: '<p>test</p><p>&nbsp;</p>',
-      files: [],
-      ownerGroup: 'p20216',
-      accessGroups: ['p20216'],
-      parentId: '6058c1dbd9574d6f51e4b650',
-      id: '7058c1dbd9574d6f51e4b65c',
-    };
-    component['snippet'] = snippet_input;
+  it.each([LinkType.COMMENT, LinkType.PARAGRAPH])(
+    'quotes a %s in its logbook',
+    async (linkType) => {
+      const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+      const parentId = linkType === LinkType.COMMENT ? 'comment-parent' : snippetMock.parentId;
+      const source = { ...snippetMock, linkType, parentId, tags: ['source-tag'] };
+      fixture.componentRef.setInput('entry', source);
 
-    await fixture.whenStable().then(async () => {
-      vi.spyOn(component, 'openAddContentComponent').mockReturnValue(undefined);
       await component.addCitation();
-      const dialogConfig = new MatDialogConfig();
-      dialogConfig.autoFocus = true;
-      let snippet: Paragraphs = {
-        parentId: '602d438ddaa91a637da2181a',
-        linkType: LinkType.QUOTE,
-        subsnippets: [snippet_input],
-      };
-      let config: WidgetItemConfig = {
-        general: {},
-        filter: {},
-        view: {},
-      };
-      dialogConfig.data = {
-        snippet: snippet,
-        defaultTags: snippet_input.tags,
-        config: config,
-        originId: 'widget-1',
-        referenceEntry: {
-          ownerGroup: snippet_input.ownerGroup,
-          accessGroups: snippet_input.accessGroups,
-          isPrivate: snippet_input.isPrivate,
+
+      if (linkType === LinkType.COMMENT)
+        expect(logbookItemDataServiceSpy.getBasesnippet$).toHaveBeenCalledWith(parentId);
+      else expect(logbookItemDataServiceSpy.getBasesnippet$).not.toHaveBeenCalled();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledWith(AddContentComponent, {
+        autoFocus: true,
+        data: {
+          snippet: {
+            parentId: linkType === LinkType.COMMENT ? 'comment-logbook' : snippetMock.parentId,
+            linkType: LinkType.QUOTE,
+            subsnippets: [source],
+          },
+          defaultTags: ['source-tag'],
+          config: { general: {}, filter: {}, view: {} },
+          originId: 'widget-1',
+          referenceEntry: { ownerGroup: 'p17642', accessGroups: ['slscsaxs'], isPrivate: false },
         },
-      };
+      });
+    },
+  );
 
-      expect(component.openAddContentComponent).toHaveBeenCalledTimes(1);
+  it.each(['replacement', 'deletion', 'new visit'])(
+    'checks the pending reply target after a row remount (%s)',
+    async (change) => {
+      const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+      const comment = { ...snippetMock, linkType: LinkType.COMMENT };
+      const updated = { ...comment, tags: ['updated'] };
+      bufferedRows.mockResolvedValue([
+        { id: comment.parentId, subsnippets: change === 'deletion' ? [] : [updated] },
+      ]);
+      fixture.componentRef.setInput('entry', comment);
+      const lookup = component.addCitation();
+      fixture.destroy();
+      if (change === 'new visit') await TestBed.inject(LogbookFeed).initialize(undefined);
+      await lookup;
+      if (change === 'replacement') {
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(open.mock.lastCall![1].data).toMatchObject({
+          snippet: { parentId: 'comment-logbook', subsnippets: [updated] },
+          defaultTags: ['updated'],
+        });
+      } else {
+        expect(open).not.toHaveBeenCalled();
+      }
+    },
+  );
 
-      expect(component.openAddContentComponent).toHaveBeenCalledWith(dialogConfig);
+  it('ignores a comment parent lookup after the row changes', async () => {
+    const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+    fixture.componentRef.setInput('entry', {
+      ...snippetMock,
+      id: 'comment',
+      linkType: LinkType.COMMENT,
     });
+    const lookup = component.addCitation();
+    fixture.componentRef.setInput('entry', snippetMock);
+    await lookup;
+    expect(open).not.toHaveBeenCalled();
   });
 
-  it('should add citation from paragraph', async () => {
-    fixture.detectChanges();
-    let snippet_input = {
-      snippetType: 'paragraph',
-      isPrivate: false,
-      expiresAt: '2023-02-11T18:22:07.609Z',
-      createACL: ['p20216'],
-      readACL: ['p20216'],
-      updateACL: ['p20216'],
-      deleteACL: ['slspollux-nanoxas'],
-      shareACL: ['slspollux-nanoxas', 'p20216'],
-      adminACL: ['slspollux-nanoxas'],
-      tags: [],
-      versionable: true,
-      deleted: false,
-      linkType: 'paragraph',
-      textcontent: '<p>test</p><p>&nbsp;</p>',
-      files: [],
-      ownerGroup: 'p20216',
-      accessGroups: ['p20216'],
-      parentId: '6058c1dbd9574d6f51e4b650',
-      id: '7058c1dbd9574d6f51e4b65c',
+  it('passes the originating widget and rendered content to the editor', () => {
+    const entry = {
+      ...snippetMock,
+      textcontent: '<p><a class="fileLink" href="file:hash">notes.txt</a></p>',
+      files: [{ fileHash: 'hash', fileId: 'attachment-id' }],
     };
-    component['snippet'] = snippet_input;
-
-    await fixture.whenStable().then(async () => {
-      vi.spyOn(component, 'openAddContentComponent').mockReturnValue(undefined);
-      await component.addCitation();
-      const dialogConfig = new MatDialogConfig();
-      dialogConfig.autoFocus = true;
-      let snippet: Paragraphs = {
-        parentId: snippet_input.parentId,
-        linkType: LinkType.QUOTE,
-        subsnippets: [snippet_input],
-      };
-      let config: WidgetItemConfig = {
-        general: {},
-        filter: {},
-        view: {},
-      };
-      dialogConfig.data = {
-        snippet: snippet,
-        defaultTags: snippet_input.tags,
-        config: config,
-        originId: 'widget-1',
-        referenceEntry: {
-          ownerGroup: snippet_input.ownerGroup,
-          accessGroups: snippet_input.accessGroups,
-          isPrivate: snippet_input.isPrivate,
-        },
-      };
-
-      expect(component.openAddContentComponent).toHaveBeenCalledTimes(1);
-
-      expect(component.openAddContentComponent).toHaveBeenCalledWith(dialogConfig);
-    });
-  });
-
-  it('should include the originating widget when editing a snippet', () => {
-    const dialogOpenSpy = vi
-      .spyOn(component.dialog, 'open')
-      .mockReturnValue({ afterClosed: () => of(undefined) } as any);
-
+    fixture.componentRef.setInput('entry', entry);
+    fixture.detectChanges();
+    const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
     component.editSnippet();
-
-    const dialogConfig = dialogOpenSpy.mock.lastCall![1] as MatDialogConfig<any>;
-    expect(dialogConfig.data.originId).toBe('widget-1');
+    expect(open).toHaveBeenCalledWith(
+      AddContentComponent,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          originId: 'widget-1',
+          content: expect.stringContaining(`href="${document.baseURI}download/attachment-id"`),
+          snippet: entry,
+        }),
+      }),
+    );
   });
 
-  it('should include the originating widget when adding a comment', () => {
-    component.snippet = { id: 'parent-id', tags: [] };
-    const openEditorSpy = vi.spyOn(component, 'openAddContentComponent');
-
+  it('opens a comment for the originating widget and parent', () => {
+    fixture.componentRef.setInput('entry', { id: 'parent-id', tags: [] });
+    const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
     component.addComment();
-
-    expect(openEditorSpy.mock.lastCall![0].data.originId).toBe('widget-1');
+    expect(open).toHaveBeenCalledWith(
+      AddContentComponent,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          originId: 'widget-1',
+          snippet: { parentId: 'parent-id', linkType: LinkType.COMMENT },
+        }),
+      }),
+    );
   });
 
   it('should propagate the originating widget to nested snippet editors', () => {
-    component.snippet = {
+    fixture.componentRef.setInput('entry', {
       ...snippetMock,
       subsnippets: [
         {
@@ -246,7 +250,7 @@ describe('SnippetComponent', () => {
           linkType: LinkType.COMMENT,
         },
       ],
-    };
+    });
     fixture.detectChanges();
 
     const nestedSnippet = fixture.debugElement.query(By.directive(SnippetComponent))
@@ -266,7 +270,7 @@ describe('SnippetComponent', () => {
 
   it('should open editors with source permissions without a widget origin', async () => {
     component.originId = undefined;
-    component.snippet = {
+    fixture.componentRef.setInput('entry', {
       id: 'source-entry',
       parentId: 'source-logbook',
       linkType: LinkType.PARAGRAPH,
@@ -274,7 +278,7 @@ describe('SnippetComponent', () => {
       ownerGroup: 'source-group',
       accessGroups: ['source-access'],
       isPrivate: false,
-    };
+    });
 
     const dialogOpenSpy = vi.spyOn(component.dialog, 'open').mockReturnValue({
       afterClosed: () => of(undefined),
@@ -297,48 +301,60 @@ describe('SnippetComponent', () => {
       });
     }
   });
-  it('should release the lock', async () => {
-    component._enableEdit = { update: false, delete: false };
-    component.snippetIsAccessedByAnotherUser = true;
-    vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(true);
-    vi.spyOn(component['isActionAllowed'], 'canDelete').mockReturnValue(true);
-    vi.spyOn(component['isActionAllowed'], 'isNotExpired').mockReturnValue(true);
-    await component.releaseLock();
-    expect(component.enableEdit).toEqual({ update: true, delete: true });
-    expect(component.snippetIsAccessedByAnotherUser).toEqual(false);
-  });
 
-  it('should add the lock', () => {
-    vi.spyOn(component, 'releaseLock').mockReturnValue(undefined);
-    vi.spyOn(window, 'clearTimeout').mockReturnValue(undefined);
-    component.snippetIsAccessedByAnotherUser = false;
-    component.timerId = 123;
-    component._enableEdit = { update: true, delete: true };
-    component.lockEdit();
-    expect(component.enableEdit).toEqual({ update: false, delete: false });
-    expect(component.snippetIsAccessedByAnotherUser).toEqual(true);
-    expect(window.clearTimeout).toHaveBeenCalledTimes(1);
-    expect(window.clearTimeout).toHaveBeenCalledWith(123);
-  });
+  const editableSnippet = {
+    ...snippetMock,
+    expiresAt: '2099-01-01',
+    updateACL: ['editor'],
+    deleteACL: ['editor'],
+  };
+  const openMenu = (): void => {
+    fixture.nativeElement.querySelector('.entry__more').click();
+    fixture.detectChanges();
+  };
+  const disabled = (label: string): boolean => {
+    const buttons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('button[mat-menu-item]'),
+    );
+    return buttons.find((button) => button.textContent.includes(label))!.disabled;
+  };
 
-  it('should set the editing timeout', () => {
-    vi.spyOn(window, 'setTimeout').mockReturnValue(undefined);
-    component.timerId = null;
-    component.setEditTimeout(123);
-    expect(component.timerId).not.toEqual(null);
-    expect(window.setTimeout).toHaveBeenCalledTimes(1);
-    expect(window.setTimeout).toHaveBeenCalledWith(expect.any(Function), 123);
-  });
-
-  it('should lock the edit timeout and set by', () => {
-    const editingBy = 'aTestUserForlockEditUntilTimeout';
-    vi.spyOn(component, 'lockEdit').mockReturnValue(undefined);
-    vi.spyOn(component, 'setEditTimeout').mockReturnValue(undefined);
-    component.lockEditUntilTimeout(editingBy);
-    expect(component.editingBy).toEqual(editingBy);
-    expect(component.lockEdit).toHaveBeenCalledTimes(1);
-    expect(component.setEditTimeout).toHaveBeenCalledTimes(1);
-  });
+  it.each([true, false])(
+    'keeps the lock until the latest heartbeat expires (remount %s)',
+    (remount) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      try {
+        const heartbeat = (age: number): void => {
+          const createdAt = new Date(Date.now() - age).toISOString();
+          fixture.componentRef.setInput('entry', {
+            ...editableSnippet,
+            subsnippets: [{ snippetType: 'edit', createdAt, updatedBy: 'alice' }],
+          });
+          fixture.detectChanges();
+        };
+        heartbeat(299_000);
+        vi.advanceTimersByTime(500);
+        if (remount) {
+          fixture.destroy();
+          fixture = TestBed.createComponent(SnippetComponent);
+        }
+        heartbeat(298_000);
+        openMenu();
+        vi.advanceTimersByTime(1999);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('alice is editing');
+        expect(disabled('Edit')).toBe(true);
+        expect(disabled('Delete')).toBe(true);
+        vi.advanceTimersByTime(1);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).not.toContain('is editing');
+        expect(disabled('Edit')).toBe(false);
+        expect(disabled('Delete')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   describe('header', () => {
     const editedSnippet = {
@@ -350,93 +366,195 @@ describe('SnippetComponent', () => {
       fixture.nativeElement.querySelector('.entry__meta').textContent as string;
 
     it('should show "edited" when nobody is editing', () => {
-      component.snippet = editedSnippet;
+      fixture.componentRef.setInput('entry', editedSnippet);
       fixture.detectChanges();
       expect(subtitle()).toContain('· edited');
       expect(subtitle()).not.toContain('is editing');
     });
 
     it('should show who is editing instead of "edited"', () => {
-      component.snippet = editedSnippet;
-      component.editingBy = 'alice@psi.ch';
-      component.snippetIsAccessedByAnotherUser = true;
+      fixture.componentRef.setInput('entry', {
+        ...editedSnippet,
+        subsnippets: [
+          { snippetType: 'edit', updatedBy: 'alice@psi.ch', createdAt: new Date().toISOString() },
+        ],
+      });
       fixture.detectChanges();
       expect(subtitle()).toContain('alice@psi.ch is editing');
       expect(subtitle()).not.toContain('edited');
     });
   });
 
-  it('should set locked', () => {
-    vi.spyOn(component, 'getLastEditedSnippet').mockReturnValue({
-      createdAt: '2023-01-01',
-      updatedBy: 'aUser',
+  it('keeps a retained release unlocked across content updates', () => {
+    const marker = {
+      id: 'finished',
+      snippetType: 'edit',
+      toDelete: true,
+      createdAt: new Date().toISOString(),
+      updatedBy: 'alice',
+    };
+    fixture.componentRef.setInput('entry', {
+      ...editableSnippet,
+      subsnippets: [{ ...marker, toDelete: false }],
     });
-    vi.spyOn(Date.prototype, 'getTime').mockReturnValue(1672531200001);
-    vi.spyOn(component, 'lockEditUntilTimeout').mockReturnValue(undefined);
-    component.setLocked();
-    expect(component.lockEditUntilTimeout).toHaveBeenCalledTimes(1);
-    expect(component.lockEditUntilTimeout).toHaveBeenCalledWith(
-      'aUser',
-      component._timeoutMilliseconds - 1,
-    );
+    fixture.detectChanges();
+    openMenu();
+    expect(disabled('Edit')).toBe(true);
+    expect(disabled('Delete')).toBe(true);
+    for (const textcontent of ['one', 'two']) {
+      fixture.componentRef.setInput('entry', {
+        ...editableSnippet,
+        textcontent,
+        subsnippets: [marker],
+      });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('is editing');
+      expect(disabled('Edit')).toBe(false);
+      expect(disabled('Delete')).toBe(false);
+    }
   });
 
-  it('should release old lock', () => {
-    vi.spyOn(component, 'getLastEditedSnippet').mockReturnValue({
-      createdAt: '2023-01-01',
-      updatedBy: 'aUser',
+  it('keeps actions enabled for an already expired heartbeat', () => {
+    fixture.componentRef.setInput('entry', {
+      ...editableSnippet,
+      subsnippets: [{ snippetType: 'edit', createdAt: '2023-01-01', updatedBy: 'aUser' }],
     });
-    vi.spyOn(Date.prototype, 'getTime').mockReturnValue(16725312000000);
-    vi.spyOn(component, 'releaseLock').mockReturnValue(undefined);
-    component.setLocked();
-    expect(component.releaseLock).toHaveBeenCalledTimes(1);
+    fixture.detectChanges();
+    openMenu();
+    expect(fixture.nativeElement.textContent).not.toContain('is editing');
+    expect(disabled('Edit')).toBe(false);
+    expect(disabled('Delete')).toBe(false);
   });
 
-  it('should get undefined from last edited snippet', () => {
-    const subs = [{ snippetType: 'paragraph' }, { snippetType: 'paragraph' }];
-    expect(component.getLastEditedSnippet(subs)).toEqual(undefined);
-  });
+  it.each([true, false])(
+    'uses the newest edit even when a stale release remains (reverse %s)',
+    (reverse) => {
+      const edit = (age: number, updatedBy: string, toDelete = false) => ({
+        snippetType: 'edit',
+        createdAt: new Date(Date.now() - age).toISOString(),
+        updatedBy,
+        toDelete,
+      });
+      const subsnippets = [edit(3000, 'alice'), edit(2000, 'alice', true), edit(1000, 'bob')];
+      fixture.componentRef.setInput('entry', {
+        ...snippetMock,
+        subsnippets: reverse ? subsnippets.reverse() : subsnippets,
+      });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('bob is editing');
+      fixture.componentRef.setInput('entry', {
+        ...snippetMock,
+        subsnippets: [edit(0, 'bob', true), ...subsnippets],
+      });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('is editing');
+    },
+  );
 
-  it('keeps a newer heartbeat when an earlier release is still present', () => {
-    const release = { snippetType: 'edit', toDelete: true, createdAt: '2026-01-01' };
-    const heartbeat = { snippetType: 'edit', createdAt: '2026-01-02' };
-    expect(component.getLastEditedSnippet([release, heartbeat])).toBe(heartbeat);
-  });
-
-  it('should get last snippet from last edited snippet', () => {
-    const subs = [
-      { snippetType: 'edit', createdAt: '2023-01-02' },
-      { snippetType: 'edit', createdAt: '2023-01-01' },
-    ];
-    expect(component.getLastEditedSnippet(subs)).toEqual(subs[0]);
-  });
-
-  it('should call setLocked after subsnippets change', () => {
-    vi.spyOn(component, 'setLocked').mockReturnValue(undefined);
-    component.subsnippets = [{ parentId: '123' }];
-    expect(component.setLocked).toHaveBeenCalledTimes(1);
-  });
-
-  [
-    { input: { v: true, canUpdate: true }, output: true },
-    { input: { v: true, canUpdate: false }, output: false },
-    { input: { v: false, canUpdate: false }, output: false },
-    { input: { v: false, canUpdate: true }, output: false },
-  ].forEach((t, i) => {
-    it(`should test enableEdit ${i}`, () => {
-      vi.spyOn(component['isActionAllowed'], 'canUpdate').mockReturnValue(t.input.canUpdate);
-      vi.spyOn(component['isActionAllowed'], 'canDelete').mockReturnValue(true);
-      component.enableEdit = t.input.v;
-      expect(component._enableEdit.update).toEqual(t.output);
+  it('clears a nested lock and its timer when the comment is replaced without it', async () => {
+    fixture.autoDetectChanges();
+    const lock = {
+      snippetType: 'edit',
+      updatedBy: 'alice@psi.ch',
+      createdAt: new Date().toISOString(),
+    };
+    const comment = { ...snippetMock, id: 'comment', linkType: LinkType.COMMENT };
+    const editing = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector('.entry__comments .entry__state--editing');
+    fixture.componentRef.setInput('entry', {
+      ...snippetMock,
+      subsnippets: [{ ...comment, subsnippets: [lock] }],
     });
+    fixture.detectChanges();
+    expect(editing()?.textContent).toContain('alice@psi.ch is editing');
+    const nested: SnippetComponent = fixture.debugElement.query(
+      By.directive(SnippetComponent),
+    ).componentInstance;
+    const timer = nested['editTimer'];
+    expect(timer).toBeDefined();
+    const cancel = vi.spyOn(window, 'clearTimeout');
+    fixture.componentRef.setInput('entry', { ...snippetMock, subsnippets: [comment] });
+    await fixture.whenStable();
+    expect(editing()).toBeNull();
+    expect(cancel).toHaveBeenCalledWith(timer);
   });
+
+  it('checks roles again when opening actions after the profile loads', () => {
+    fixture.componentRef.setInput('entry', {
+      ...snippetMock,
+      expiresAt: '2099-01-01',
+      updateACL: ['staff'],
+    });
+    fixture.detectChanges();
+    const previous = userPreferencesServiceSpy.userInfo;
+    try {
+      userPreferencesServiceSpy.userInfo = { roles: ['staff'] };
+      fixture.nativeElement.querySelector('.entry__more').click();
+      fixture.detectChanges();
+      const edit = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('button[mat-menu-item]'),
+      ).find((button) => button.textContent.includes('Edit'));
+      expect(edit?.disabled).toBe(false);
+    } finally {
+      userPreferencesServiceSpy.userInfo = previous;
+    }
+  });
+
+  it('checks expiry when opening the menu on an unchanged row', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      fixture.componentRef.setInput('entry', {
+        ...snippetMock,
+        expiresAt: new Date(Date.now() + 1000).toISOString(),
+        updateACL: ['editor'],
+      });
+      fixture.detectChanges();
+      vi.setSystemTime(Date.now() + 2000);
+      fixture.nativeElement.querySelector('.entry__more').click();
+      fixture.detectChanges();
+      const edit = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('button[mat-menu-item]'),
+      ).find((button) => button.textContent.includes('Edit'));
+      expect(edit?.disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gates menu actions by the current permissions and edit lock', () => {
+    const lock = { snippetType: 'edit', updatedBy: 'Alice', createdAt: new Date().toISOString() };
+    const render = (locked: boolean, update: boolean, remove: boolean): void => {
+      fixture.componentRef.setInput('entry', {
+        ...snippetMock,
+        expiresAt: '2099-01-01',
+        updateACL: update ? ['editor'] : [],
+        deleteACL: remove ? ['editor'] : [],
+        subsnippets: locked ? [lock] : [],
+      });
+      fixture.detectChanges();
+    };
+    render(false, true, false);
+    openMenu();
+    expect(disabled('Edit')).toBe(false);
+    expect(disabled('Delete')).toBe(true);
+    render(true, true, true);
+    expect(disabled('Edit')).toBe(true);
+    expect(disabled('Delete')).toBe(true);
+    render(false, false, true);
+    expect(disabled('Edit')).toBe(true);
+    expect(disabled('Delete')).toBe(false);
+  });
+
   [
     { updatedAt: '2021-03-29T11:55:20.128Z', id_session: '438', edited: false },
     { updatedAt: '2021-03-29T12:43:20.630Z', id_session: '438', edited: true },
     { updatedAt: '2021-03-29T12:43:20.630Z', id_session: '', edited: false },
   ].forEach(({ edited, ...fields }, i) => {
     it(`should tell whether the entry was edited ${i}`, () => {
-      component.snippet = { createdAt: '2021-03-29T11:55:20.128Z', ...fields };
+      fixture.componentRef.setInput('entry', {
+        createdAt: '2021-03-29T11:55:20.128Z',
+        ...fields,
+      });
       expect(component.isEdited).toEqual(edited);
     });
   });

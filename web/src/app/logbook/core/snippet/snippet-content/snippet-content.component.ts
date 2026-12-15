@@ -4,9 +4,6 @@ import {
   Input,
   OnChanges,
   Output,
-  ViewChild,
-  ElementRef,
-  AfterViewInit,
   AfterViewChecked,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -24,22 +21,16 @@ import { parseInertHtml } from '../../../../entries/parse-inert-html';
   templateUrl: './snippet-content.component.html',
   styleUrls: ['./snippet-content.component.css'],
 })
-export class SnippetContentComponent implements OnChanges, AfterViewInit, AfterViewChecked {
+export class SnippetContentComponent implements OnChanges, AfterViewChecked {
   @Input()
   snippet: ChangeStreamNotification;
 
   @Output() htmlContent = new EventEmitter<string>();
 
-  @Output() isLoading = new EventEmitter<boolean>();
-
   _content: string;
   html: SafeHtml;
   span: any;
-  files: string[] = [];
-  contentWidth = null;
   _prismed = false;
-
-  @ViewChild('contentDiv') contentRef: ElementRef;
 
   constructor(
     private appConfigService: AppConfigService,
@@ -50,10 +41,6 @@ export class SnippetContentComponent implements OnChanges, AfterViewInit, AfterV
   ngOnChanges(): void {
     if (this.snippet) this.prepareContent();
     else this.content = '';
-  }
-
-  ngAfterViewInit(): void {
-    this.contentWidth = this.contentRef.nativeElement.parentElement.offsetWidth;
   }
 
   ngAfterViewChecked(): void {

@@ -1,4 +1,4 @@
-import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
+import { Component, input, signal, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CdkCopyToClipboard } from '@angular/cdk/clipboard';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -26,14 +26,13 @@ const DATE_FIELDS = ['createdAt', 'updatedAt'];
   styleUrls: ['./snippet-info-section.component.scss'],
   imports: [CdkCopyToClipboard, MatIcon, MatTooltip],
 })
-export class SnippetInfoSectionComponent {
-  @Input()
-  infoSnippets: string[];
+export class SnippetInfoSectionComponent implements OnDestroy {
+  readonly infoSnippets = input<string[]>([]);
 
-  @Input()
-  data: Basesnippets;
+  readonly data = input<Basesnippets>();
 
-  copied = false;
+  readonly copied = signal(false);
+  private copyTimer: ReturnType<typeof setTimeout>;
 
   labelFor(field: string): string {
     return LABELS[field] ?? field;
@@ -44,16 +43,21 @@ export class SnippetInfoSectionComponent {
   }
 
   valueOf(field: string): string {
-    const value = this.data?.[field];
+    const value = this.data()?.[field];
     if (value == null || value === '') return '';
     if (Array.isArray(value)) return value.join(', ');
     if (DATE_FIELDS.includes(field)) return fullDateTime(value);
     return String(value);
   }
 
-  markCopied(done: boolean) {
+  markCopied(done: boolean): void {
     if (!done) return;
-    this.copied = true;
-    setTimeout(() => (this.copied = false), 1600);
+    clearTimeout(this.copyTimer);
+    this.copied.set(true);
+    this.copyTimer = setTimeout(() => this.copied.set(false), 1600);
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.copyTimer);
   }
 }
