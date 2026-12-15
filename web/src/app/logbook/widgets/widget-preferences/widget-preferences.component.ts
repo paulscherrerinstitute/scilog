@@ -128,6 +128,10 @@ export class WidgetPreferencesComponent implements OnInit {
   scicatWidgetEnabled: boolean;
   readonly addingEntry: boolean;
 
+  get logbookControl() {
+    return this.filterBasics.get('logbook') as UntypedFormControl;
+  }
+
   constructor(
     fb: UntypedFormBuilder,
     private dialogRef: MatDialogRef<WidgetPreferencesComponent>,

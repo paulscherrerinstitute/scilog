@@ -1,7 +1,7 @@
 <form class="edit" [formGroup]="editFormGroup" (submit)="$event.preventDefault()">
   <mat-form-field>
     <mat-label>View to edit</mat-label>
-    <mat-select [formControl]="editFormGroup.get('views')" (selectionChange)="selectView($event)">
+    <mat-select formControlName="views" (selectionChange)="selectView($event)">
       @for (view of viewService.editableViews(); track view.id) {
         <mat-option [value]="view.id">{{ view.name }}</mat-option>
       }
@@ -14,7 +14,7 @@
   <div class="edit__group" [class.is-idle]="!selectedView">
     <mat-form-field>
       <mat-label>Name</mat-label>
-      <input matInput autocomplete="off" [formControl]="editFormGroup.get('name')" />
+      <input matInput autocomplete="off" formControlName="name" />
       @if (editFormGroup.get('name').hasError('required')) {
         <mat-error>Give the view a name.</mat-error>
       } @else if (editFormGroup.get('name').hasError('forbiddenName')) {
@@ -25,9 +25,9 @@
     </mat-form-field>
     <mat-form-field>
       <mat-label>Location</mat-label>
-      <mat-select [formControl]="editFormGroup.get('location')">
+      <mat-select formControlName="location">
         @for (location of availLocations; track location) {
-          <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
+          <mat-option [value]="location.id">{{ location?.location }}</mat-option>
         }
       </mat-select>
       @if (editFormGroup.get('location').hasError('required')) {
@@ -42,7 +42,7 @@
         autocapitalize="off"
         spellcheck="false"
         [matAutocomplete]="autoOwnerGroup"
-        [formControl]="editFormGroup.get('ownerGroup')"
+        formControlName="ownerGroup"
       />
       @if (editFormGroup.get('ownerGroup').hasError('required')) {
         <mat-error>Name the group that owns the view.</mat-error>
@@ -65,11 +65,7 @@
         [disabled]="editFormGroup.get('accessGroupsCtrl').disabled"
       >
         @for (group of accessGroupsSelected; track group) {
-          <mat-chip-row
-            [selectable]="selectable"
-            [removable]="removable"
-            (removed)="removeAccessGroup(group)"
-          >
+          <mat-chip-row [removable]="removable" (removed)="removeAccessGroup(group)">
             {{ group }}
             @if (removable) {
               <button matChipRemove [attr.aria-label]="'Remove ' + group">
@@ -84,7 +80,7 @@
           autocapitalize="off"
           spellcheck="false"
           #accessGroupsInput
-          [formControl]="editFormGroup.get('accessGroupsCtrl')"
+          formControlName="accessGroupsCtrl"
           [matAutocomplete]="autoAccessGroups"
           [matChipInputFor]="accessGroupsChipList"
           [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
@@ -105,11 +101,7 @@
         }
       </mat-autocomplete>
     </mat-form-field>
-    <mat-slide-toggle
-      class="sl-switch"
-      labelPosition="before"
-      [formControl]="editFormGroup.get('applyCurrentView')"
-    >
+    <mat-slide-toggle class="sl-switch" labelPosition="before" formControlName="applyCurrentView">
       <span class="sl-switch__name">Replace its layout with the current dashboard</span>
       <span class="sl-switch__hint">Otherwise only the name and the sharing change.</span>
     </mat-slide-toggle>

@@ -1,5 +1,6 @@
 import angular from 'angular-eslint';
 import prettier from 'eslint-config-prettier';
+import tseslint from 'typescript-eslint';
 
 export default [
   { ignores: ['dist/**', 'coverage/**', 'test-results/**', 'playwright-report/**', '.angular/**'] },
@@ -24,6 +25,20 @@ export default [
       '@angular-eslint/prefer-on-push-component-change-detection': 'off',
     },
   },
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.spec.ts'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    plugins: { '@typescript-eslint': tseslint.plugin },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      // Without strictNullChecks, `if (pending)` on an optional promise looks always true.
+      '@typescript-eslint/no-misused-promises': ['error', { checksConditionals: false }],
+    },
+  },
   ...angular.configs.templateRecommended.map((config) => ({ ...config, files: ['**/*.html'] })),
+  ...angular.configs.templateAccessibility.map((config) => ({ ...config, files: ['**/*.html'] })),
   prettier,
 ];
