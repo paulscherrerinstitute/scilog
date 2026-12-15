@@ -10,10 +10,38 @@ import { Tasks } from '@model/tasks';
 import { UserPreferences, WidgetItemConfig } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { Views } from '@model/views';
-import { Images } from '@model/images';
-import _ from 'lodash';
 import { TagsStat } from '@model/tags';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map, Observable } from 'rxjs';
+
+/** One viewport range with an independent search term. */
+export interface BufferQuery {
+  readonly index: number;
+  readonly count: number;
+  readonly config: WidgetItemConfig;
+  readonly search?: string;
+}
+
+const json = 'application/json';
+const utf8 = json + '; charset=utf-8';
+
+// Deletion notifications can arrive before the API removes or reparents the document.
+function activeChildren(parentId: string): { parentId: string; deleted: { neq: boolean } } {
+  return { parentId, deleted: { neq: true } };
+}
+
+interface SnippetFilter {
+  order: string[] | string;
+  where: { and: object[] };
+  include?: object[];
+  skip?: number;
+  limit?: number;
+}
+
+function pageRange(index: number, count: number): { limit?: number; skip?: number } {
+  return { ...(count < Infinity ? { limit: count } : {}), ...(index > 0 ? { skip: index } : {}) };
+}
+
+type UploadedFile = Filesnippet & { id: string };
 
 interface Count {
   count: number;
@@ -23,7 +51,7 @@ interface Count {
   providedIn: 'root',
 })
 export class RemoteDataService {
-  get imagesLocation() {
+  get imagesLocation(): string {
     return `${this.serverSettings.getServerAddress()}/images`;
   }
 
@@ -32,104 +60,91 @@ export class RemoteDataService {
     protected serverSettings: ServerSettingsService,
   ) {}
 
-  protected deleteSnippet(snippetPath: string, snippetId: string) {
-    return this.httpClient.delete(
-      this.serverSettings.getServerAddress() + snippetPath + '/' + snippetId,
+  protected postJson<T>(path: string, payload: object, contentType = json): Promise<T> {
+    return firstValueFrom(
+      this.httpClient.post<T>(
+        this.serverSettings.getServerAddress() + path,
+        JSON.stringify(payload),
+        { headers: { 'Content-Type': contentType } },
+      ),
     );
   }
 
-  protected patchSnippet<T>(
+  protected patchJson(path: string, payload: object, contentType = json): Promise<void> {
+    return firstValueFrom(
+      this.httpClient.patch<void>(
+        this.serverSettings.getServerAddress() + path,
+        JSON.stringify(payload),
+        { headers: { 'Content-Type': contentType } },
+      ),
+    );
+  }
+
+  protected deleteSnippet(path: string, id: string): Promise<void> {
+    return firstValueFrom(
+      this.httpClient.delete<void>(this.serverSettings.getServerAddress() + path + '/' + id),
+    );
+  }
+
+  protected uploadFile(formData: FormData): Promise<UploadedFile> {
+    return firstValueFrom(
+      this.httpClient.post<UploadedFile>(
+        this.serverSettings.getServerAddress() + 'filesnippet/files',
+        formData,
+        { headers: { accept: json } },
+      ),
+    );
+  }
+
+  protected getSnippets<T>(
     snippetPath: string,
-    snippetId: string,
-    payload: any,
-    headers: HttpHeaders,
-  ) {
-    return this.httpClient.patch<T>(
-      this.serverSettings.getServerAddress() + snippetPath + '/' + snippetId,
-      payload,
-      { headers },
-    );
-  }
-
-  protected postSnippet<T>(snippetPath: string, payload: any, headers: HttpHeaders) {
-    return this.httpClient.post<T>(this.serverSettings.getServerAddress() + snippetPath, payload, {
-      headers,
-    });
-  }
-
-  protected uploadFile(formData: any, header: HttpHeaders = null) {
-    if (header == null) {
-      header = new HttpHeaders().append('accept', 'application/json');
-    }
-    return this.httpClient.post(
-      this.serverSettings.getServerAddress() + 'filesnippet/files',
-      formData,
-      { headers: header },
-    );
-  }
-
-  protected getSnippets<T>(snippetPath: string, options: Object) {
+    options: { headers?: HttpHeaders; params?: HttpParams },
+  ): Observable<T> {
     return this.httpClient.get<T>(this.serverSettings.getServerAddress() + snippetPath, options);
   }
 
-  protected async postImage(payloadImage: Images) {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    let data = await this.postSnippet<Images>(
-      'images',
-      JSON.stringify(payloadImage),
-      headers,
-    ).toPromise();
-    return data;
+  protected getJson<T>(path: string, filter?: object, contentType = utf8): Observable<T> {
+    return this.getSnippets<T>(path, {
+      headers: new HttpHeaders().set('Content-Type', contentType),
+      params: filter ? new HttpParams().set('filter', JSON.stringify(filter)) : undefined,
+    });
   }
 
-  protected async postFilesnippet(payload: Filesnippet, file: File) {
-    let formData = new FormData();
-    let headersFile = new HttpHeaders();
-    headersFile = headersFile.append('accept', 'application/json');
+  protected postFilesnippet(payload: Filesnippet, file: File): Promise<UploadedFile> {
+    const formData = new FormData();
     formData.append('file', file);
     formData.append('fields', JSON.stringify(payload));
-    return this.postSnippet<Filesnippet>('filesnippet/files', formData, headersFile).toPromise();
+    return this.uploadFile(formData);
   }
 
   protected _prepareParams(
     config: WidgetItemConfig,
     index: number = 0,
     count: number = Infinity,
+    search?: string,
   ): HttpParams {
-    let params = new HttpParams();
-    params = params.set('filter', JSON.stringify(this._prepareFilters(config, index, count)));
-    return params;
+    const filter = this._prepareFilters(config, index, count, search);
+    return new HttpParams().set('filter', JSON.stringify(filter));
   }
 
   protected _prepareFilters(
     config: WidgetItemConfig,
     index: number = 0,
     count: number = Infinity,
-  ): Object {
-    let httpFilter: Object = {};
-    if (typeof config.view.order != 'undefined') {
-      httpFilter['order'] = config.view.order;
-    } else {
-      httpFilter['order'] = ['defaultOrder ASC'];
-    }
-
-    httpFilter['include'] = [{ relation: 'subsnippets', ...this.addIncludeScope(config.filter) }];
-    httpFilter['where'] = {
-      and: [
-        ...this.staticFilters(),
-        ...this.tagsFilter(config.filter),
-        ...this.parentFilter(config.filter),
-      ],
+    _search?: string,
+  ): SnippetFilter {
+    return {
+      order: config.view.order === undefined ? ['defaultOrder ASC'] : config.view.order,
+      include: [{ relation: 'subsnippets', ...this.addIncludeScope(config.filter) }],
+      where: {
+        and: [
+          ...this.staticFilters(),
+          ...this.tagsFilter(config.filter),
+          ...this.parentFilter(config.filter),
+        ],
+      },
+      ...pageRange(index, count),
     };
-
-    if (count < Infinity) {
-      httpFilter['limit'] = count;
-    }
-    if (index > 0) {
-      httpFilter['skip'] = index;
-    }
-    return httpFilter;
   }
 
   private staticFilters() {
@@ -170,50 +185,48 @@ export class RemoteDataService {
     };
   }
 
-  async getCount(config: any) {
-    let filter = this._prepareFilters(config);
-    console.log(filter);
-    let params = new HttpParams();
-    params = params.set('where', JSON.stringify(filter['where']));
-    return this.getSnippets<Count>('basesnippets/count', { params: params }).toPromise();
+  /** Count rows matching the filter. Free-text search uses a separate endpoint. */
+  getCount$(config: WidgetItemConfig): Observable<Count> {
+    const where = this._prepareFilters(config).where;
+    return this.getSnippets<Count>('basesnippets/count', {
+      params: new HttpParams().set('where', JSON.stringify(where)),
+    });
+  }
+
+  async getCount(config: WidgetItemConfig): Promise<Count> {
+    return firstValueFrom(this.getCount$(config));
   }
 }
 
-@Injectable({
-  providedIn: 'root',
-})
-export class LogbookItemDataService extends RemoteDataService {
+abstract class BufferedDataService<
+  T extends Basesnippets = Basesnippets,
+> extends RemoteDataService {
   private _searchString = '';
-
-  public get searchString(): string {
+  get searchString(): string {
     return this._searchString;
   }
-  public set searchString(value: string) {
-    this._searchString = value;
+  set searchString(value: string) {
+    this._searchString = value ?? '';
   }
 
-  getDataBuffer(index: number, count: number, config: WidgetItemConfig) {
-    console.log(index, count);
-
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    this._searchString = this._searchString.trim();
-    if (this._searchString.length == 0) {
-      return this.getSnippets<any[]>('basesnippets', {
-        headers: headers,
-        params: this._prepareParams(config, index, count),
-      }).toPromise();
-    } else {
-      return this.getSnippets<any[]>(
-        `basesnippets/search=${encodeURIComponent(this._searchString)}`,
-        {
-          headers: headers,
-          params: this._prepareParams(config, index, count),
-        },
-      ).toPromise();
-    }
+  /** Read one range without changing the search term of other callers. */
+  getDataBuffer$({ index, count, config, search }: BufferQuery): Observable<T[]> {
+    const term = search?.trim() ?? '';
+    const path = term ? 'basesnippets/search=' + encodeURIComponent(term) : 'basesnippets';
+    return this.getSnippets<T[]>(path, {
+      headers: new HttpHeaders().set('Content-Type', utf8),
+      params: this._prepareParams(config, index, count, term),
+    });
   }
 
+  getDataBuffer(index: number, count: number, config: WidgetItemConfig): Promise<T[]> {
+    this.searchString = this.searchString.trim();
+    return firstValueFrom(this.getDataBuffer$({ index, count, config, search: this.searchString }));
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class LogbookItemDataService extends BufferedDataService {
   protected addIncludeScope(configFilter: { tags?: string[]; excludeTags?: string[] }): Object {
     const scope = super.addIncludeScope() as { scope: { where?: {} } };
     const tags = this.tagsFilter(configFilter);
@@ -222,203 +235,169 @@ export class LogbookItemDataService extends RemoteDataService {
     return scope;
   }
 
-  getFile(imageSnippetUrl: string): Promise<Blob> {
-    return this.getSnippets<Blob>(imageSnippetUrl, { responseType: 'blob' }).toPromise();
-  }
-
-  getImage(id: string) {
-    // first retrieve image snippet, then filesnippet and then file
-    // let fileSnippet = await this.getFilesnippet(id);
-    // console.log(fileSnippet)
-    // let headers = new HttpHeaders();
-    // headers = headers.set('Accept', 'application/json');
-    return this.getSnippets<Blob>('images/' + id, { responseType: 'blob' }).toPromise();
-  }
-
-  getFilesnippet(id: string) {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.getSnippets<Filesnippet>('filesnippet/' + id, { headers: headers }).toPromise();
-  }
-
-  deleteLogbookItem(snippetId: string): Promise<any> {
-    // const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    // let payload: ChangeStreamNotification = {
-    //   tags: ["_delete_" + snippetId]
-    // };
-    return this.deleteSnippet('basesnippets', snippetId).toPromise();
-  }
-
-  getBasesnippet(id: string) {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    let httpFilter: Object = {};
-    httpFilter['include'] = [{ relation: 'subsnippets' }];
-
-    let params = new HttpParams();
-    params = params.set('filter', JSON.stringify(httpFilter));
-
-    return this.getSnippets<Basesnippets>('basesnippets/' + id, {
-      headers: headers,
-      params: params,
-    }).toPromise();
-  }
-
-  async getIndex(id: string, config: any) {
-    let filter = this._prepareFilters(config);
-    console.log(filter);
-    let params = new HttpParams();
-    params = params.set('filter', JSON.stringify(filter));
-    return this.getSnippets<number>('basesnippets/index=' + id, { params: params }).toPromise();
-  }
-
-  private async _uploadImageFile(
-    payload: ChangeStreamNotification,
-  ): Promise<ChangeStreamNotification> {
-    if (payload.files) {
-      console.log(payload);
-      await Promise.all(
-        payload.files.map(async (file) => {
-          if (file.file) {
-            // first upload filesnippet then set file id for basesnippet
-            // let imgPayload: Images = _.pick(payload, ['ownerGroup', 'accessGroups', 'isPrivate']);
-            let filePayload: Filesnippet = _.pick(payload, [
-              'ownerGroup',
-              'accessGroups',
-              'isPrivate',
-            ]);
-            filePayload.fileExtension = file.fileExtension.split('/')[1];
-            let dataFile = await this.postFilesnippet(filePayload, file.file);
-            console.log(filePayload);
-            delete file.file;
-
-            console.log(file);
-
-            file.fileId = dataFile.id;
-            file.accessHash = dataFile.accessHash; // TODO: remove this static assignment and instead retrieve the accessHash dynamically
-          }
-        }),
-      );
-    }
-    console.log(payload);
-    return payload;
-  }
-
-  async uploadParagraph(payload: ChangeStreamNotification, id?: string) {
-    // let files: FilesSnippet[] = [];
-    let subsnippet: ChangeStreamNotification = null;
-    if (payload?.subsnippets && payload.subsnippets.length > 0) {
-      subsnippet = JSON.parse(JSON.stringify(payload.subsnippets[0]));
-    }
-    delete payload.subsnippets;
-
-    if (id) {
-      // patch existing snippet
-      console.log('PATCH', payload);
-      payload = await this._uploadImageFile(payload);
-
-      let headers = new HttpHeaders();
-      headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-      await this.patchSnippet('basesnippets', id, JSON.stringify(payload), headers).toPromise();
-    } else {
-      payload = await this._uploadImageFile(payload);
-
-      let headers = new HttpHeaders();
-      headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-      console.log(payload);
-      let data = await this.postSnippet<Basesnippets>(
-        'basesnippets',
-        JSON.stringify(payload),
-        headers,
-      ).toPromise();
-      if (subsnippet != null) {
-        subsnippet.parentId = data.id;
-        subsnippet.linkType = LinkType.QUOTE;
-        await this.postSnippet<Basesnippets>(
-          'basesnippets',
-          JSON.stringify(subsnippet),
-          headers,
-        ).toPromise();
-      }
-    }
-  }
-
-  deleteAllInProgressEditing(editId: string): void {
-    this.deleteSnippet('edits/paragraphs-to-delete', editId).toPromise();
-  }
-
-  exportLogbook(exportType: string, config: any, skip: number, limit: number): Promise<Blob> {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json');
-    return this.getSnippets<Blob>('basesnippets/export=' + exportType + '', {
-      headers: headers,
+  /** Download binary content from an API-relative path. */
+  getFile$(path: string): Observable<Blob> {
+    return this.httpClient.get(this.serverSettings.getServerAddress() + path, {
       responseType: 'blob',
-      params: this._prepareParams(config, skip, limit),
-    }).toPromise();
+    });
   }
 
+  getFile(path: string): Promise<Blob> {
+    return firstValueFrom(this.getFile$(path));
+  }
+
+  /** Download image content by image ID. */
+  getImage$(id: string): Observable<Blob> {
+    return this.getFile$('images/' + id);
+  }
+
+  getImage(id: string): Promise<Blob> {
+    return firstValueFrom(this.getImage$(id));
+  }
+
+  /** Read attachment metadata without downloading the file. */
+  getFilesnippet$(id: string): Observable<Filesnippet> {
+    return this.getJson<Filesnippet>('filesnippet/' + id);
+  }
+
+  getFilesnippet(id: string): Promise<Filesnippet> {
+    return firstValueFrom(this.getFilesnippet$(id));
+  }
+
+  /** Delete an entry by ID. */
+  deleteLogbookItem(snippetId: string): Promise<void> {
+    return this.deleteSnippet('basesnippets', snippetId);
+  }
+
+  /** Fetch one snippet with its immediate children. */
+  getBasesnippet$(id: string): Observable<Basesnippets> {
+    return this.getJson<Basesnippets>('basesnippets/' + id, {
+      include: [{ relation: 'subsnippets' }],
+    });
+  }
+
+  getBasesnippet(id: string): Promise<Basesnippets> {
+    return firstValueFrom(this.getBasesnippet$(id));
+  }
+
+  /** Find the snippet position in the filtered and ordered feed. */
+  getIndex$(id: string, config: WidgetItemConfig): Observable<number> {
+    return this.getSnippets<number>('basesnippets/index=' + id, {
+      params: this._prepareParams(config),
+    });
+  }
+
+  async getIndex(id: string, config: WidgetItemConfig): Promise<number> {
+    return firstValueFrom(this.getIndex$(id, config));
+  }
+
+  private async uploadAttachments({
+    files,
+    ownerGroup,
+    accessGroups,
+    isPrivate,
+  }: ChangeStreamNotification): Promise<void> {
+    if (!files?.length) return;
+    await Promise.all(
+      files.map(async (attachment) => {
+        if (!attachment.file) return;
+        const uploaded = await this.postFilesnippet(
+          {
+            ownerGroup,
+            accessGroups,
+            isPrivate,
+            fileExtension: attachment.fileExtension.split('/')[1],
+          },
+          attachment.file,
+        );
+        delete attachment.file;
+        attachment.fileId = uploaded.id;
+        attachment.accessHash = uploaded.accessHash;
+      }),
+    );
+  }
+
+  /** Upload attachments before writing the entry and any quoted child. */
+  async uploadParagraph(payload: ChangeStreamNotification, id?: string): Promise<void> {
+    const quote = payload.subsnippets?.[0] && structuredClone(payload.subsnippets[0]);
+    delete payload.subsnippets;
+    await this.uploadAttachments(payload);
+    if (id) return this.patchJson('basesnippets/' + id, payload, utf8);
+    const parent = await this.postJson<Basesnippets>('basesnippets', payload, utf8);
+    if (quote)
+      await this.postJson(
+        'basesnippets',
+        { ...quote, parentId: parent.id, linkType: LinkType.QUOTE },
+        utf8,
+      );
+  }
+
+  /** Remove expired locks without blocking the renderer. */
+  deleteAllInProgressEditing(editId: string): void {
+    void this.deleteSnippet('edits/paragraphs-to-delete', editId).catch((error: unknown) =>
+      console.error('Failed to remove expired edit locks', error),
+    );
+  }
+
+  /** Export a filtered range as a document. */
+  exportLogbook(
+    exportType: string,
+    config: WidgetItemConfig,
+    skip: number,
+    limit: number,
+  ): Promise<Blob> {
+    return firstValueFrom(
+      this.httpClient.get(
+        this.serverSettings.getServerAddress() + 'basesnippets/export=' + exportType,
+        {
+          headers: { 'Content-Type': json },
+          responseType: 'blob',
+          params: this._prepareParams(config, skip, limit),
+        },
+      ),
+    );
+  }
+
+  /** Download the logbook as an ELN archive. */
   exportELN(logbookId: string): Promise<Blob> {
-    return this.httpClient
-      .get(`${this.serverSettings.getServerAddress()}logbooks/export/${logbookId}/eln`, {
-        responseType: 'blob',
-      })
-      .toPromise();
+    return firstValueFrom(this.getFile$('logbooks/export/' + logbookId + '/eln'));
   }
 
+  /** Export a SciCat archive with the selected datasets. */
   exportScicatRoCrate(logbookId: string, linkedDatasetPids: string[] = []): Promise<Blob> {
-    return this.httpClient
-      .post(
-        `${this.serverSettings.getServerAddress()}logbooks/export/${logbookId}/scicat-rocrate`,
+    return firstValueFrom(
+      this.httpClient.post(
+        this.serverSettings.getServerAddress() + 'logbooks/export/' + logbookId + '/scicat-rocrate',
         { linkedDatasets: linkedDatasetPids },
         { responseType: 'blob' },
-      )
-      .toPromise();
+      ),
+    );
   }
 }
 
-@Injectable({
-  providedIn: 'root',
-})
-export class LogbookDataService extends RemoteDataService {
-  private _searchString = '';
-
-  public get searchString(): string {
-    return this._searchString;
-  }
-  public set searchString(value: string) {
-    this._searchString = value;
+@Injectable({ providedIn: 'root' })
+export class LogbookDataService extends BufferedDataService<Logbooks> {
+  /** Delete the selected logbook. */
+  deleteLogbook(logbookId: string): Promise<void> {
+    return this.deleteSnippet('logbooks', logbookId);
   }
 
-  deleteLogbook(logbookId: string): Promise<any> {
-    return this.deleteSnippet('logbooks', logbookId).toPromise();
+  /** Update only the supplied logbook fields. */
+  patchLogbook(logbookId: string, payload: Partial<Logbooks>): Promise<void> {
+    return this.patchJson('logbooks/' + logbookId, payload);
   }
 
-  patchLogbook(logbookId: string, payload: any): Promise<Logbooks> {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.patchSnippet<Logbooks>(
-      'logbooks',
-      logbookId,
-      JSON.stringify(payload),
-      headers,
-    ).toPromise();
-  }
-
+  /** Record a visit without changing the logbook content. */
   touchLogbook(logbookId: string): Promise<void> {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.httpClient
-      .patch<void>(
-        this.serverSettings.getServerAddress() + 'logbooks/' + logbookId + '/touch',
-        {},
-        { headers },
-      )
-      .toPromise();
+    return this.patchJson('logbooks/' + logbookId + '/touch', {});
   }
 
-  postLogbook(payload: any): Promise<Logbooks> {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.postSnippet<Logbooks>('logbooks', JSON.stringify(payload), headers).toPromise();
+  /** Create a logbook and return its server record. */
+  postLogbook(payload: Logbooks): Promise<Logbooks> {
+    return this.postJson('logbooks', payload);
   }
 
+  /** Import an ELN file at the selected location. */
   importELN(file: File, locationId: string): Promise<Logbooks> {
     const formData = new FormData();
     formData.append('file', file);
@@ -431,106 +410,64 @@ export class LogbookDataService extends RemoteDataService {
     );
   }
 
-  uploadLogbookThumbnail(formData: any, header: HttpHeaders = null): Promise<any> {
-    return this.uploadFile(formData, header).toPromise();
+  /** Upload the thumbnail as multipart data. */
+  uploadLogbookThumbnail(formData: FormData): Promise<UploadedFile> {
+    return this.uploadFile(formData);
   }
 
-  getLocations() {
-    let params = new HttpParams();
-    let httpFilter: Object = {};
-    httpFilter['order'] = ['defaultOrder ASC'];
-    httpFilter['where'] = { snippetType: 'location', location: 'root' };
-    httpFilter['include'] = [{ relation: 'subsnippets' }];
-    // console.log(JSON.stringify(httpFilter));
-    params = params.set('filter', JSON.stringify(httpFilter));
-    // console.log(params);
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.getSnippets<Basesnippets[]>('basesnippets', {
-      headers: headers,
-      params: params,
-    }).toPromise();
+  /** List root locations with children in display order. */
+  getLocations$(): Observable<Basesnippets[]> {
+    return this.getJson<Basesnippets[]>('basesnippets', {
+      order: ['defaultOrder ASC'],
+      where: { snippetType: 'location', location: 'root' },
+      include: [{ relation: 'subsnippets' }],
+    });
   }
 
-  _getLogbookInfo(id: string): Promise<Logbooks> {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.getSnippets<Logbooks>('logbooks/' + id, { headers: headers }).toPromise();
+  getLocations(): Promise<Basesnippets[]> {
+    return firstValueFrom(this.getLocations$());
+  }
+
+  /** Read the metadata for one logbook. */
+  getLogbookInfo$(id: string): Observable<Logbooks> {
+    return this.getJson<Logbooks>('logbooks/' + id);
   }
 
   getLogbookInfo(id: string): Promise<Logbooks> {
-    return this._getLogbookInfo(id);
+    return firstValueFrom(this.getLogbookInfo$(id));
   }
 
-  getLogbooksInfo(ids: string[]): Promise<Logbooks[]> {
-    if (ids.length === 0) return Promise.resolve([]);
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    let params = new HttpParams();
-    params = params.set('filter', JSON.stringify({ where: { id: { inq: ids } } }));
-    return this.getSnippets<Logbooks[]>('logbooks', {
-      headers: headers,
-      params: params,
-    }).toPromise();
+  _getLogbookInfo(id: string): Promise<Logbooks> {
+    return this.getLogbookInfo(id);
+  }
+
+  /** Load metadata for the selected logbooks only. */
+  getLogbooksInfo(ids: readonly string[]): Promise<Logbooks[]> {
+    if (!ids.length) return Promise.resolve([]);
+    return firstValueFrom(this.getJson<Logbooks[]>('logbooks', { where: { id: { inq: ids } } }));
+  }
+
+  /** List all logbooks visible to the current user. */
+  getAvailableLogbooks$(): Observable<Logbooks[]> {
+    return this.getJson<Logbooks[]>('logbooks');
   }
 
   _getAvailLogbooks(): Promise<Logbooks[]> {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.getSnippets<Logbooks[]>('logbooks', { headers: headers }).toPromise();
-  }
-
-  getDataBuffer(index: number, count: number, config: WidgetItemConfig) {
-    console.log(index, count);
-
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    this._searchString = this._searchString.trim();
-
-    let httpFilter: Object = this._prepareFilters(config, index, count);
-    let params = new HttpParams();
-    params = params.set('filter', JSON.stringify(httpFilter));
-
-    if (this._searchString.length == 0) {
-      return this.getSnippets<any[]>('basesnippets', {
-        headers: headers,
-        params: params,
-      }).toPromise();
-    } else {
-      return this.getSnippets<any[]>(
-        `basesnippets/search=${encodeURIComponent(this._searchString)}`,
-        {
-          headers: headers,
-          params: params,
-        },
-      ).toPromise();
-    }
+    return firstValueFrom(this.getAvailableLogbooks$());
   }
 
   protected _prepareFilters(
     config: WidgetItemConfig,
     index: number = 0,
     count: number = Infinity,
-  ): Object {
-    let httpFilter: Object = {};
-    httpFilter['order'] = [...(config.view.order ?? ['defaultOrder DESC']), 'id DESC'];
-
-    let whereFilter: Object[] = [];
-    whereFilter.push({ snippetType: 'logbook', deleted: false });
-
-    httpFilter['where'] = { and: whereFilter };
-
-    if (count < Infinity) {
-      httpFilter['limit'] = count;
-    }
-    if (index > 0) {
-      httpFilter['skip'] = index;
-    }
-
-    if (this._searchString.length > 0) {
-      httpFilter['include'] = [{ relation: 'subsnippets' }];
-    }
-    return httpFilter;
+    search = this.searchString,
+  ): SnippetFilter {
+    return {
+      order: [...(config.view.order ?? ['defaultOrder DESC']), 'id DESC'],
+      where: { and: [{ snippetType: 'logbook', deleted: false }] },
+      ...pageRange(index, count),
+      ...(search.length ? { include: [{ relation: 'subsnippets' }] } : {}),
+    };
   }
 }
 
@@ -538,17 +475,13 @@ export class LogbookDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class WidgetPreferencesDataService extends RemoteDataService {
-  getSnippetsForLogbook(logbookId: string): Promise<Basesnippets[]> {
-    let params = new HttpParams();
-    let httpFilter: Object = {};
-    httpFilter['where'] = { parentId: logbookId };
-    params = params.set('filter', JSON.stringify(httpFilter));
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.getSnippets<Basesnippets[]>('basesnippets', {
-      headers: headers,
-      params: params,
-    }).toPromise();
+  /** List direct children for widget selection. */
+  getSnippetsForLogbook$(id: string): Observable<Basesnippets[]> {
+    return this.getJson<Basesnippets[]>('basesnippets', { where: { parentId: id } });
+  }
+
+  getSnippetsForLogbook(id: string): Promise<Basesnippets[]> {
+    return firstValueFrom(this.getSnippetsForLogbook$(id));
   }
 }
 
@@ -556,17 +489,13 @@ export class WidgetPreferencesDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class SnippetViewerDataService extends RemoteDataService {
-  getSnippetViewerData(snippetId: string): Promise<Basesnippets[]> {
-    let params = new HttpParams();
-    let httpFilter: Object = {};
-    httpFilter['where'] = { id: snippetId };
-    params = params.set('filter', JSON.stringify(httpFilter));
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.getSnippets<Basesnippets[]>('basesnippets', {
-      headers: headers,
-      params: params,
-    }).toPromise();
+  /** Look up a pinned snippet, returning an empty list if absent. */
+  getSnippetViewerData$(id: string): Observable<Basesnippets[]> {
+    return this.getJson<Basesnippets[]>('basesnippets', { where: { id } });
+  }
+
+  getSnippetViewerData(id: string): Promise<Basesnippets[]> {
+    return firstValueFrom(this.getSnippetViewerData$(id));
   }
 }
 
@@ -574,10 +503,13 @@ export class SnippetViewerDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class AuthDataService extends RemoteDataService {
-  login(principal: string, password: string) {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    return this.postSnippet<{ token: string }>('users/login', { principal, password }, headers);
+  /** Authenticate the user and emit the session token. */
+  login(principal: string, password: string): Observable<{ token: string }> {
+    return this.httpClient.post<{ token: string }>(
+      this.serverSettings.getServerAddress() + 'users/login',
+      { principal, password },
+      { headers: { 'Content-Type': utf8 } },
+    );
   }
 }
 
@@ -585,27 +517,28 @@ export class AuthDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class TaskDataService extends RemoteDataService {
+  /** List active tasks for one logbook. */
+  getTasks$(id: string): Observable<Tasks[]> {
+    return this.getJson<Tasks[]>('tasks', { where: activeChildren(id) }, json);
+  }
+
   getTasksData(id: string): Promise<Tasks[]> {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    let httpFilter: Object = {};
-    httpFilter['where'] = { parentId: id };
-    let params = new HttpParams();
-    params = params.set('filter', JSON.stringify(httpFilter));
-    return this.getSnippets<Tasks[]>('tasks', { headers: headers, params: params }).toPromise();
+    return firstValueFrom(this.getTasks$(id));
   }
 
-  addTask(task: Tasks): Promise<any> {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.postSnippet<any>('tasks', JSON.stringify(task), headers).toPromise();
+  /** Create a task in its parent logbook. */
+  addTask(task: Tasks): Promise<Tasks> {
+    return this.postJson('tasks', task);
   }
 
-  patchTask(task: Object, id: string): Promise<any> {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.patchSnippet<any>('tasks', id, JSON.stringify(task), headers).toPromise();
+  /** Apply a partial task update. */
+  patchTask(task: Partial<Tasks>, id: string): Promise<void> {
+    return this.patchJson('tasks/' + id, task);
   }
 
-  deleteTask(id: string): Promise<any> {
-    return this.deleteSnippet('tasks', id).toPromise();
+  /** Delete the selected task. */
+  deleteTask(id: string): Promise<void> {
+    return this.deleteSnippet('tasks', id);
   }
 }
 
@@ -613,61 +546,41 @@ export class TaskDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class TagDataService extends RemoteDataService {
-  private isValidTag(tag: string) {
-    if (tag.includes('_delete_')) {
-      return false;
-    }
-    return true;
+  /** Count active tags by frequency, preserving first occurrence for ties. */
+  getTags$(id: string): Observable<TagsStat[]> {
+    return this.getJson<Basesnippets[]>(
+      'basesnippets/',
+      { where: activeChildren(id), fields: { tags: true } },
+      json,
+    ).pipe(map(this.tagCounts));
   }
+
   async getTags(id: string): Promise<TagsStat[]> {
-    let httpFilter: Object = {};
-    httpFilter['where'] = { parentId: id };
-    httpFilter['fields'] = { tags: true };
-    let params = new HttpParams();
-    params = params.set('filter', JSON.stringify(httpFilter));
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    let data = await this.getSnippets<Basesnippets[]>('basesnippets/', {
-      headers: headers,
-      params: params,
-    }).toPromise();
-    let tags = _.compact(
-      data.map((x) => {
-        if (x.tags && x.tags.length > 0) {
-          return x.tags.filter((tag) => {
-            return this.isValidTag(tag);
-          });
-        } else {
-          return null;
-        }
-      }),
-    );
-
-    let res: TagsStat[] = [];
-
-    tags.forEach((snippet) => {
-      snippet.forEach((tag) => {
-        let entry = res.find((e) => e.name == tag);
-        typeof entry == 'undefined' ? res.push({ name: tag, count: 1 }) : (entry.count += 1);
-      });
-    });
-    return _.orderBy(res, ['count'], ['desc']);
+    return firstValueFrom(this.getTags$(id));
   }
-  getLastEntry(config: WidgetItemConfig) {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    console.log(config);
-    let _config = JSON.parse(JSON.stringify(config));
-    if (typeof _config.view.order != 'undefined') {
-      let order = _config.view.order[0].split(' ');
-      _config.view.order = order[0] + ' DESC';
-    } else {
-      _config.view.order = ['defaultOrder DESC'];
+
+  private tagCounts(data: Basesnippets[]): TagsStat[] {
+    const counts = new Map<string, number>();
+    for (const snippet of data) {
+      for (const tag of snippet.tags ?? []) {
+        if (!tag.includes('_delete_')) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
     }
-    console.log(_config);
-    return this.getSnippets<any[]>('basesnippets', {
-      headers: headers,
-      params: this._prepareParams(_config, 0, 1),
-    }).toPromise();
+    return Array.from(counts, ([name, count]) => ({ name, count })).sort(
+      (a, b) => b.count - a.count,
+    );
+  }
+
+  /** Read at most one matching entry in descending order. */
+  getLastEntry$(config: WidgetItemConfig): Observable<Basesnippets[]> {
+    const filter = this._prepareFilters(config, 0, 1);
+    const order = config.view.order?.[0];
+    filter.order = order ? order.split(' ')[0] + ' DESC' : ['defaultOrder DESC'];
+    return this.getJson<Basesnippets[]>('basesnippets', filter);
+  }
+
+  getLastEntry(config: WidgetItemConfig): Promise<Basesnippets[]> {
+    return firstValueFrom(this.getLastEntry$(config));
   }
 }
 
@@ -675,23 +588,28 @@ export class TagDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class UserPreferencesDataService extends RemoteDataService {
-  getUserPreferences() {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.getSnippets<UserPreferences[]>('user-preferences', { headers: headers });
+  /** List preferences visible to the current user. */
+  getUserPreferences$(): Observable<UserPreferences[]> {
+    return this.getJson<UserPreferences[]>('user-preferences', undefined, json);
   }
 
-  getUserInfo() {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.getSnippets<UserInfo>('users/me', { headers: headers }).toPromise();
+  /** Load the profile for the authenticated session. */
+  getUserInfo$(): Observable<UserInfo> {
+    return this.getJson<UserInfo>('users/me', undefined, json);
   }
 
-  postUserPreferences(payload: Object): Promise<any> {
-    const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.postSnippet<any>('user-preferences', JSON.stringify(payload), headers).toPromise();
+  getUserInfo(): Promise<UserInfo> {
+    return firstValueFrom(this.getUserInfo$());
   }
 
-  deleteUserPreferences(id: string): Promise<any> {
-    return this.deleteSnippet('user-preferences', id).toPromise();
+  /** Create preferences for the current account. */
+  postUserPreferences(payload: UserPreferences): Promise<UserPreferences> {
+    return this.postJson('user-preferences', payload);
+  }
+
+  /** Remove a preference record. */
+  deleteUserPreferences(id: string): Promise<void> {
+    return this.deleteSnippet('user-preferences', id);
   }
 }
 
@@ -699,62 +617,31 @@ export class UserPreferencesDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class ViewDataService extends RemoteDataService {
+  /** List views belonging to a logbook or location. */
+  getViews$(id: string): Observable<Views[]> {
+    return this.getJson<Views[]>('views', { where: { parentId: id } });
+  }
+
   getViews(id: string): Promise<Views[]> {
-    let params = new HttpParams();
-    let httpFilter: Object = {};
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    httpFilter['where'] = { parentId: id };
-    params = params.set('filter', JSON.stringify(httpFilter));
-    return this.getSnippets<Views[]>('views', { headers: headers, params: params }).toPromise();
+    return firstValueFrom(this.getViews$(id));
   }
 
-  postView(payload: any): Promise<Views> {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json');
-    return this.postSnippet<Views>('views', JSON.stringify(payload), headers).toPromise();
+  /** Create a dashboard view and return its assigned ID and metadata. */
+  postView(payload: Views): Promise<Views> {
+    return this.postJson('views', payload);
   }
 
-  patchView(payload: any, id: string): Promise<Views> {
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json');
-    return this.patchSnippet<Views>('views', id, JSON.stringify(payload), headers).toPromise();
+  /** Apply a partial update to a saved view. */
+  patchView(payload: Partial<Views>, id: string): Promise<void> {
+    return this.patchJson('views/' + id, payload);
   }
 }
 
 @Injectable({
   providedIn: 'root',
 })
-export class SearchDataService extends RemoteDataService {
-  private _searchString = '';
-
-  public get searchString(): string {
-    return this._searchString;
-  }
-  public set searchString(value: string) {
-    this._searchString = value ?? '';
-  }
-
+export class SearchDataService extends BufferedDataService {
   protected addIncludeScope(): Object {
     return {};
-  }
-
-  getDataBuffer(index: number, count: number, config: WidgetItemConfig) {
-    console.log(index, count);
-
-    let headers = new HttpHeaders();
-    headers = headers.set('Content-Type', 'application/json; charset=utf-8');
-    this._searchString = this._searchString.trim();
-    if (this._searchString.length == 0) {
-      return this.getSnippets<any[]>('basesnippets', {
-        headers: headers,
-        params: this._prepareParams(config, index, count),
-      }).toPromise();
-    } else {
-      return this.getSnippets<any[]>(
-        `basesnippets/search=${encodeURIComponent(this._searchString)}`,
-        { headers: headers, params: this._prepareParams(config, index, count) },
-      ).toPromise();
-    }
   }
 }

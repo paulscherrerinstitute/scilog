@@ -9,11 +9,11 @@ describe('UserPreferencesService', () => {
   let dataServiceSpy: any;
 
   dataServiceSpy = {
-    getUserPreferences: vi.fn().mockName('UserPreferencesDataService.getUserPreferences'),
+    getUserPreferences$: vi.fn().mockName('UserPreferencesDataService.getUserPreferences$'),
     getUserInfo: vi.fn().mockName('UserPreferencesDataService.getUserInfo'),
     postUserPreferences: vi.fn().mockName('UserPreferencesDataService.postUserPreferences'),
   };
-  dataServiceSpy.getUserPreferences.mockReturnValue(of({}));
+  dataServiceSpy.getUserPreferences$.mockReturnValue(of({}));
   dataServiceSpy.postUserPreferences.mockResolvedValue({ id: '1' });
 
   beforeEach(() => {

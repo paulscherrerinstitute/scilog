@@ -25,7 +25,7 @@ export class UserPreferencesService implements OnDestroy {
 
   constructor(private dataService: UserPreferencesDataService) {
     this.subscriptions.push(
-      this.dataService.getUserPreferences().subscribe({
+      this.dataService.getUserPreferences$().subscribe({
         next: (data) => {
           if (data.length == 1) {
             console.log('UserPreferences:', data);

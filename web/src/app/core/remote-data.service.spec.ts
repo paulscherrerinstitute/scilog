@@ -1,16 +1,32 @@
 import { TestBed } from '@angular/core/testing';
 
-import { RemoteDataService } from '@shared/remote-data.service';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import { AppConfigService } from '../app-config.service';
 import {
   LogbookDataService,
   LogbookItemDataService,
+  RemoteDataService,
   SearchDataService,
+  SnippetViewerDataService,
+  TagDataService,
+  TaskDataService,
+  UserPreferencesDataService,
+  WidgetPreferencesDataService,
+  ViewDataService,
 } from './remote-data.service';
-import { of } from 'rxjs';
+import { firstValueFrom, Observable, of } from 'rxjs';
 import { WidgetItemConfig } from './model/config';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { AuthInterceptor } from './auth-services/auth.interceptor';
+import {
+  HTTP_INTERCEPTORS,
+  HttpRequest,
+  provideHttpClient,
+  withInterceptorsFromDi,
+} from '@angular/common/http';
 
 const getConfig = () => ({});
 
@@ -66,6 +82,387 @@ describe('RemoteDataService', () => {
     expect(
       service['parentFilter']({ targetId: 'target', additionalLogbooks: ['add1', 'add2'] }),
     ).toEqual([{ parentId: { inq: ['target', 'add1', 'add2'] } }]);
+  });
+});
+
+describe('Remote requests', () => {
+  const base = 'https://scilog.example/api/v1/';
+  let service: ViewDataService;
+  let previousToken: string | null;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: AppConfigService,
+          useValue: { getConfig: () => ({ lbBaseURL: base }), getScicatSettings: () => undefined },
+        },
+        { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true },
+        provideHttpClient(withInterceptorsFromDi()),
+        provideHttpClientTesting(),
+      ],
+    });
+    previousToken = localStorage.getItem('id_token');
+    service = TestBed.inject(ViewDataService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    if (previousToken === null) localStorage.removeItem('id_token');
+    else localStorage.setItem('id_token', previousToken);
+    // Report unexpected requests without preventing Angular's test teardown.
+    expect.soft(http.match(() => true).map((req) => req.request.urlWithParams)).toEqual([]);
+  });
+
+  it('serializes dashboard writes once and propagates failures', async () => {
+    localStorage.setItem('id_token', 'write-token');
+    const view = { name: 'Shift', configuration: { widgetConfig: [], isTemplate: false } };
+    const created = service.postView(view);
+    const post = http.expectOne({ method: 'POST', url: base + 'views' });
+    expect(post.request.headers.get('Authorization')).toBe('Bearer write-token');
+    expect(post.request.headers.get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(post.request.body)).toEqual(view);
+    post.flush({ ...view, id: 'new' });
+    expect(await created).toEqual({ ...view, id: 'new' });
+
+    const saving = service.patchView({ name: 'Night' }, 'new');
+    const patch = http.expectOne({ method: 'PATCH', url: base + 'views/new' });
+    expect(JSON.parse(patch.request.body)).toEqual({ name: 'Night' });
+    patch.flush('offline', { status: 503, statusText: 'Unavailable' });
+    await expect(saving).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('sends false in a task patch and accepts a no-content response', async () => {
+    const tasks = TestBed.inject(TaskDataService);
+    const complete = vi.fn();
+    const saved = tasks.patchTask({ isDone: false }, 'task').then(complete);
+    const patch = http.expectOne({ method: 'PATCH', url: base + 'tasks/task' });
+    expect(JSON.parse(patch.request.body)).toEqual({ isDone: false });
+    await Promise.resolve();
+    expect(complete).not.toHaveBeenCalled();
+    patch.flush(null, { status: 204, statusText: 'No Content' });
+    await saved;
+    expect(complete).toHaveBeenCalledTimes(1);
+
+    const rejected = tasks.patchTask({ isDone: true }, 'task');
+    http
+      .expectOne({ method: 'PATCH', url: base + 'tasks/task' })
+      .flush('offline', { status: 503, statusText: 'Unavailable' });
+    await expect(rejected).rejects.toMatchObject({ status: 503 });
+  });
+
+  function expectRead(id: string): TestRequest {
+    const filter = JSON.stringify({ where: { parentId: id } });
+    return http.expectOne(
+      (req) =>
+        req.method === 'GET' && req.url === base + 'views' && req.params.get('filter') === filter,
+      'views for ' + id,
+    );
+  }
+
+  it('uses the same URL, filter and authenticated client as the Promise API', async () => {
+    localStorage.setItem('id_token', 'test-token');
+    const id = 'book + &/ä';
+    const data = [{ id: 'one', name: 'Day' }];
+    const result = service.getViews(id);
+    const legacy = expectRead(id);
+    legacy.flush(data);
+    expect(await result).toEqual(data);
+
+    const views = service.getViews$(id);
+    http.expectNone(() => true);
+    const response = firstValueFrom(views);
+    const read = expectRead(id);
+    expect(read.request.urlWithParams).toBe(legacy.request.urlWithParams);
+    for (const { request } of [legacy, read]) {
+      expect(request.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
+      expect(request.headers.get('Authorization')).toBe('Bearer test-token');
+    }
+    read.flush(data);
+    expect(await response).toEqual(data);
+  });
+
+  it('keeps subscriptions independent and propagates HTTP errors', async () => {
+    const views = service.getViews$('A');
+    const sub = views.subscribe();
+    const first = expectRead('A');
+    const second = firstValueFrom(views);
+    const next = expectRead('A');
+    sub.unsubscribe();
+    expect(first.cancelled).toBe(true);
+    expect(next.cancelled).toBe(false);
+    next.flush('offline', { status: 503, statusText: 'Unavailable' });
+    await expect(second).rejects.toMatchObject({ status: 503 });
+  });
+
+  const config: WidgetItemConfig = {
+    general: {},
+    filter: { targetId: 'book', tags: ['red'] },
+    view: { order: ['createdAt ASC'] },
+  };
+
+  // Check each transport independently against the endpoint contract as well as each other.
+  async function compare(
+    path: string,
+    legacy: () => Promise<unknown>,
+    reactive: () => Observable<unknown>,
+    body: object | number,
+    filter?: object,
+    contentType: string | null = 'application/json; charset=utf-8',
+    result: unknown = body,
+  ): Promise<HttpRequest<unknown>> {
+    const original = legacy();
+    const first = http.expectOne((req) => req.url === base + path);
+    first.flush(body);
+    if (body instanceof Blob) expect(await original).toBe(body);
+    else expect(await original).toEqual(result);
+    const response = firstValueFrom(reactive());
+    const second = http.expectOne((req) => req.url === base + path);
+    for (const { request } of [first, second]) {
+      expect(request.method).toBe('GET');
+      expect(request.headers.get('Content-Type')).toBe(contentType);
+      expect(request.responseType).toBe(body instanceof Blob ? 'blob' : 'json');
+      if (filter) expect(JSON.parse(request.params.get('filter'))).toEqual(filter);
+      else if (path !== 'basesnippets/count') expect(request.params.keys()).toEqual([]);
+    }
+    expect(second.request.urlWithParams).toBe(first.request.urlWithParams);
+    second.flush(body);
+    if (body instanceof Blob) expect(await response).toBe(body);
+    else expect(await response).toEqual(result);
+    return second.request;
+  }
+
+  it('preserves metadata paths and root location ordering', async () => {
+    const books = TestBed.inject(LogbookDataService);
+    const data = [{ id: 'A' }, { id: 'B' }];
+    await compare(
+      'logbooks/A',
+      () => books.getLogbookInfo('A'),
+      () => books.getLogbookInfo$('A'),
+      data[0],
+    );
+    await compare(
+      'logbooks',
+      () => books._getAvailLogbooks(),
+      () => books.getAvailableLogbooks$(),
+      data,
+    );
+    await compare(
+      'basesnippets',
+      () => books.getLocations(),
+      () => books.getLocations$(),
+      data,
+      {
+        where: { snippetType: 'location', location: 'root' },
+        order: ['defaultOrder ASC'],
+        include: [{ relation: 'subsnippets' }],
+      },
+    );
+  });
+
+  it('only requests explicitly selected logbooks and skips HTTP for an empty selection', async () => {
+    const books = TestBed.inject(LogbookDataService);
+    expect(await books.getLogbooksInfo([])).toEqual([]);
+    http.expectNone(() => true);
+    const result = books.getLogbooksInfo(['A', 'B']);
+    const read = http.expectOne((req) => req.url === base + 'logbooks');
+    expect(read.request.method).toBe('GET');
+    expect(read.request.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
+    expect(JSON.parse(read.request.params.get('filter'))).toEqual({
+      where: { id: { inq: ['A', 'B'] } },
+    });
+    read.flush([{ id: 'B' }]);
+    expect(await result).toEqual([{ id: 'B' }]);
+  });
+
+  it('keeps task, widget and pinned-snippet filters distinct', async () => {
+    const tasks = TestBed.inject(TaskDataService);
+    const widgets = TestBed.inject(WidgetPreferencesDataService);
+    const viewer = TestBed.inject(SnippetViewerDataService);
+    const rows = [{ id: 'one' }];
+    await compare(
+      'tasks',
+      () => tasks.getTasksData('A'),
+      () => tasks.getTasks$('A'),
+      rows,
+      { where: { parentId: 'A', deleted: { neq: true } } },
+      'application/json',
+    );
+    await compare(
+      'basesnippets',
+      () => widgets.getSnippetsForLogbook('A'),
+      () => widgets.getSnippetsForLogbook$('A'),
+      rows,
+      { where: { parentId: 'A' } },
+    );
+    await compare(
+      'basesnippets',
+      () => viewer.getSnippetViewerData('one'),
+      () => viewer.getSnippetViewerData$('one'),
+      rows,
+      { where: { id: 'one' } },
+    );
+  });
+
+  it('retains the observable preferences contract and the profile endpoint', async () => {
+    const prefs = TestBed.inject(UserPreferencesDataService);
+    const prefsResult = firstValueFrom(prefs.getUserPreferences$());
+    const request = http.expectOne(base + 'user-preferences');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.headers.get('Content-Type')).toBe('application/json');
+    request.flush([{ id: 'p' }]);
+    expect(await prefsResult).toEqual([{ id: 'p' }]);
+    await compare(
+      'users/me',
+      () => prefs.getUserInfo(),
+      () => prefs.getUserInfo$(),
+      { username: 'alice' },
+      undefined,
+      'application/json',
+    );
+  });
+
+  it('keeps binary content separate from file metadata and snippet relations', async () => {
+    const items = TestBed.inject(LogbookItemDataService);
+    const blob = new Blob(['abc'], { type: 'image/png' });
+    await compare(
+      'images/one',
+      () => items.getImage('one'),
+      () => items.getImage$('one'),
+      blob,
+      undefined,
+      null,
+    );
+    await compare(
+      'filesnippet/files/x',
+      () => items.getFile('filesnippet/files/x'),
+      () => items.getFile$('filesnippet/files/x'),
+      blob,
+      undefined,
+      null,
+    );
+    await compare(
+      'filesnippet/x',
+      () => items.getFilesnippet('x'),
+      () => items.getFilesnippet$('x'),
+      { id: 'x' },
+    );
+    await compare(
+      'basesnippets/one',
+      () => items.getBasesnippet('one'),
+      () => items.getBasesnippet$('one'),
+      { id: 'one' },
+      { include: [{ relation: 'subsnippets' }] },
+    );
+  });
+
+  it('counts tags, excludes deletion markers and preserves first-seen order for ties', async () => {
+    const tags = TestBed.inject(TagDataService);
+    await compare(
+      'basesnippets/',
+      () => tags.getTags('A'),
+      () => tags.getTags$('A'),
+      [{ tags: ['z', 'red', '_delete_old'] }, {}, { tags: ['red', 'a'] }],
+      { where: { parentId: 'A', deleted: { neq: true } }, fields: { tags: true } },
+      'application/json',
+      [
+        { name: 'red', count: 2 },
+        { name: 'z', count: 1 },
+        { name: 'a', count: 1 },
+      ],
+    );
+    const filter = tags['_prepareFilters'](config, 0, 1);
+    await compare(
+      'basesnippets',
+      () => tags.getLastEntry(config),
+      () => tags.getLastEntry$(config),
+      [{ id: 'last' }],
+      { ...filter, order: 'createdAt DESC', limit: 1 },
+    );
+    expect(config.view.order).toEqual(['createdAt ASC']);
+  });
+
+  it('uses the where clause for counts and the full filter for index zero', async () => {
+    const items = TestBed.inject(LogbookItemDataService);
+    const filter = { ...items['_prepareFilters'](config), order: ['createdAt ASC'] };
+    const count = await compare(
+      'basesnippets/count',
+      () => items.getCount(config),
+      () => items.getCount$(config),
+      { count: 3 },
+      undefined,
+      null,
+    );
+    expect(JSON.parse(count.params.get('where'))).toEqual({
+      and: [
+        { snippetType: { inq: ['paragraph', 'image'] } },
+        { deleted: false },
+        { tags: { inq: ['red'] } },
+        { parentId: { inq: ['book'] } },
+      ],
+    });
+    await compare(
+      'basesnippets/index=one',
+      () => items.getIndex('one', config),
+      () => items.getIndex$('one', config),
+      0,
+      filter,
+      null,
+    );
+  });
+
+  for (const Service of [LogbookDataService, LogbookItemDataService, SearchDataService]) {
+    it('preserves encoded paths and scoped pages for ' + Service.name, async () => {
+      const data = TestBed.inject<LogbookDataService | LogbookItemDataService | SearchDataService>(
+        Service,
+      );
+      data.searchString = ' 50 % A/B? ';
+      const request = await compare(
+        'basesnippets/search=50%20%25%20A%2FB%3F',
+        () => data.getDataBuffer(3, 7, config),
+        () => data.getDataBuffer$({ index: 3, count: 7, config, search: ' 50 % A/B? ' }),
+        [{ id: 'one' }],
+        data['_prepareFilters'](config, 3, 7),
+      );
+      const filter = JSON.parse(request.params.get('filter'));
+      expect(filter).toMatchObject({ skip: 3, limit: 7 });
+      if (Service !== LogbookDataService) {
+        expect(filter.order).toEqual(['createdAt ASC']);
+        expect(filter.where).toEqual({
+          and: [
+            { snippetType: { inq: ['paragraph', 'image'] } },
+            { deleted: false },
+            { tags: { inq: ['red'] } },
+            { parentId: { inq: ['book'] } },
+          ],
+        });
+      }
+      if (Service === LogbookDataService) {
+        expect(filter.order).toEqual(['createdAt ASC', 'id DESC']);
+        expect(filter.where).toEqual({ and: [{ snippetType: 'logbook', deleted: false }] });
+      }
+    });
+  }
+
+  it('isolates simultaneous queries from each other and legacy searches', async () => {
+    const books = TestBed.inject(LogbookDataService);
+    books.searchString = 'legacy';
+    const query = { index: 0, count: 5, config };
+    const search = books.getDataBuffer$({ ...query, search: 'red' }).subscribe();
+    const plain = firstValueFrom(books.getDataBuffer$(query));
+    const first = http.expectOne((req) => req.url === base + 'basesnippets/search=red');
+    const other = http.expectOne((req) => req.url === base + 'basesnippets');
+    expect(JSON.parse(first.request.params.get('filter')).include).toEqual([
+      { relation: 'subsnippets' },
+    ]);
+    expect(JSON.parse(other.request.params.get('filter'))).not.toHaveProperty('include');
+    search.unsubscribe();
+    expect(first.cancelled).toBe(true);
+    expect(other.cancelled).toBe(false);
+    other.flush([{ id: 'plain' }]);
+    expect(await plain).toEqual([{ id: 'plain' }]);
+    expect(books.searchString).toBe('legacy');
   });
 });
 
@@ -253,12 +650,13 @@ describe('LogbookItemDataService', () => {
     expect(filter['where'].and[3]).toEqual({ tags: { nin: config.filter.excludeTags } });
   });
 
-  it('should delete all edit snippets', () => {
-    const spyDeleteSnippet = vi
-      .spyOn<LogbookItemDataService, any>(service, 'deleteSnippet')
-      .mockReturnValue(of([]));
+  it('deletes expired locks for the selected entry', () => {
     service.deleteAllInProgressEditing('1');
-    expect(vi.mocked(spyDeleteSnippet).mock.lastCall).toEqual(['edits/paragraphs-to-delete', '1']);
+    const request = TestBed.inject(HttpTestingController).expectOne({
+      method: 'DELETE',
+      url: 'http://[::1]:3000/edits/paragraphs-to-delete/1',
+    });
+    request.flush(null, { status: 204, statusText: 'No Content' });
   });
 
   [
@@ -326,24 +724,6 @@ describe('LogbookDataService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
-  });
-
-  it('should call getSnippet with id', () => {
-    const spyGetSnippets = vi
-      .spyOn<LogbookDataService, any>(service, 'getSnippets')
-      .mockReturnValue(of([]));
-    service.getLogbookInfo('1');
-    expect(vi.mocked(spyGetSnippets).mock.lastCall[0]).toEqual('logbooks/1');
-  });
-
-  it('should call getSnippets with list of ids', () => {
-    const spyGetSnippets = vi
-      .spyOn<LogbookDataService, any>(service, 'getSnippets')
-      .mockReturnValue(of([]));
-    service.getLogbooksInfo(['1', '2', '3']);
-    expect(vi.mocked(spyGetSnippets).mock.lastCall[1]['params'].toString()).toEqual(
-      'filter=%7B%22where%22:%7B%22id%22:%7B%22inq%22:%5B%221%22,%222%22,%223%22%5D%7D%7D%7D',
-    );
   });
 
   it('should test _prepareFilters', () => {
@@ -447,9 +827,7 @@ describe('SearchDataService', () => {
   ].forEach((t) => {
     it(`should test getDataBuffer ${t[0]}`, () => {
       service.searchString = t[0];
-      const getSnippetSpy = vi.spyOn<any, any>(service, 'getSnippets').mockReturnValue({
-        toPromise: () => {},
-      });
+      const getSnippetSpy = vi.spyOn<any, any>(service, 'getSnippets').mockReturnValue(of([]));
       vi.spyOn<any, any>(service, '_prepareParams').mockReturnValue(undefined);
       service.getDataBuffer(0, 0, {} as WidgetItemConfig);
       expect(vi.mocked(getSnippetSpy).mock.lastCall[0]).toEqual(`basesnippets/search=${t[1]}`);
