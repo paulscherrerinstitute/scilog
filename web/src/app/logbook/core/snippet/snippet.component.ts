@@ -1,6 +1,7 @@
 import {
   Component,
   OnInit,
+  OnChanges,
   Input,
   ElementRef,
   ViewChild,
@@ -15,17 +16,17 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
-import { MatDialogConfig, MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { MatDialogConfig, MatDialog } from '@angular/material/dialog';
 import { AddContentComponent } from '../add-content/add-content.component';
 import { Paragraphs, LinkType } from '@model/paragraphs';
-import { BehaviorSubject, Subscription } from 'rxjs';
+import { BehaviorSubject, Subscription, firstValueFrom } from 'rxjs';
 import { SnippetContentComponent } from './snippet-content/snippet-content.component';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { SnippetDashboardNameComponent } from './snippet-dashboard-name/snippet-dashboard-name.component';
 import { SnippetInfoComponent } from './snippet-info/snippet-info.component';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { WidgetItemConfig } from '@model/config';
-import { Edits } from 'src/app/core/model/edits';
+import { Edits, latestEdit } from 'src/app/core/model/edits';
 import { Basesnippets } from 'src/app/core/model/basesnippets';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
 import { MatIcon } from '@angular/material/icon';
@@ -54,7 +55,9 @@ import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
     SnippetContentComponent,
   ],
 })
-export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChecked, OnDestroy {
+export class SnippetComponent
+  implements OnChanges, OnInit, AfterContentInit, AfterViewChecked, OnDestroy
+{
   @Input()
   snippet: ChangeStreamNotification;
 
@@ -117,7 +120,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   figures: any;
   subscriptions: Subscription[] = [];
   _timeoutMilliseconds = 300000;
-  _editDialog: MatDialogRef<AddContentComponent, any>;
 
   @ViewChild('snippetContainer', { read: ElementRef }) snippetContainerRef: ElementRef;
   @ViewChild('snippetContent') snippetContentRef: SnippetContentComponent;
@@ -136,6 +138,10 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     private userPreferences: UserPreferencesService,
     protected isActionAllowed: IsAllowedService,
   ) {}
+
+  ngOnChanges(): void {
+    if (this._subsnippets) this.subsnippets = this.snippet?.subsnippets;
+  }
 
   ngOnInit(): void {
     this.authorName = localPart(this.snippet.createdBy);
@@ -282,8 +288,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
         isPrivate: this.snippet.isPrivate,
       },
     };
-    const dialogRef = this.dialog.open(AddContentComponent, dialogConfig);
-    this._editDialog = dialogRef;
+    this.dialog.open(AddContentComponent, dialogConfig);
   }
 
   selectSnippet($event) {
@@ -311,14 +316,12 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   setEditTimeout(timeOut: number) {
     this.timerId = setTimeout(async () => {
       await this.releaseLock();
-      this._editDialog?.close();
     }, timeOut);
   }
 
   async releaseLock() {
     this.enableEdit = true;
     this.snippetIsAccessedByAnotherUser = false;
-    await this.logbookItemDataService.deleteAllInProgressEditing(this.snippet.id);
   }
 
   lockEdit() {
@@ -370,7 +373,9 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
     let parentId = this.snippet.parentId;
     if (this.snippet.linkType == LinkType.COMMENT) {
-      let parent_snippet = await this.logbookItemDataService.getBasesnippet(this.snippet.parentId);
+      let parent_snippet = await firstValueFrom(
+        this.logbookItemDataService.getBasesnippet$(this.snippet.parentId),
+      );
       parentId = parent_snippet.parentId;
     }
 
@@ -410,26 +415,17 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   getLastEditedSnippet(subSnippets: Edits[]) {
-    let out: Edits;
-    let maxCreatedAt = 0;
-    for (let i = 0; i < subSnippets?.length; i++) {
-      if (subSnippets[i].snippetType !== 'edit') continue;
-      if (subSnippets[i].toDelete) {
-        out = subSnippets[i];
-        break;
-      }
-      const createdAt = Date.parse(subSnippets[i].createdAt);
-      if (createdAt > maxCreatedAt) {
-        maxCreatedAt = createdAt;
-        out = subSnippets[i];
-      }
-    }
-    return out;
+    return latestEdit(subSnippets);
   }
 
   setLocked() {
     const lastEdited = this.getLastEditedSnippet(this.subsnippets);
-    if (!lastEdited) return;
+    if (!lastEdited) {
+      clearTimeout(this.timerId);
+      this.enableEdit = true;
+      this.snippetIsAccessedByAnotherUser = false;
+      return;
+    }
     const timeFromLock = new Date().getTime() - Date.parse(lastEdited.createdAt);
     if (!lastEdited.toDelete && timeFromLock < this._timeoutMilliseconds) {
       this.lockEditUntilTimeout(lastEdited.updatedBy, this._timeoutMilliseconds - timeFromLock);
@@ -439,6 +435,7 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.timerId);
     this.subscriptions.forEach((subscription) => subscription.unsubscribe());
   }
 }

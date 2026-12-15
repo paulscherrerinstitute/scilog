@@ -198,6 +198,25 @@ describe('AddContentComponent', () => {
     expect(setFromLocalStorageSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('expires an editor without a mounted row only after the last heartbeat', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const dialog = TestBed.inject(MatDialogRef);
+      dialog.close = vi.fn();
+      component.originId = 'editor-origin-73';
+      component.message = { id: 'snippet-1' };
+      component.setupComponent();
+      vi.advanceTimersByTime(1000);
+      component.changeChain('<p>new</p>');
+      vi.advanceTimersByTime(299999);
+      expect(dialog.close).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(dialog.close).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('should route the initial edit lock and autosave using the originating widget ID', () => {
     component.originId = 'editor-origin-73';
     component.message = { id: 'snippet-1' };
@@ -673,6 +692,7 @@ describe('AddContentComponent without a widget origin', () => {
 
     component.sendEditDelitionMessage();
     component.sendEditDelitionMessage();
+    component.changeChain('queued autosave');
 
     expect(submitSpy).toHaveBeenCalledTimes(1);
     expect(submitSpy).toHaveBeenCalledWith(

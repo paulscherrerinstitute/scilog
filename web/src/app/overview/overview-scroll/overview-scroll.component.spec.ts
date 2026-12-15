@@ -1,3 +1,4 @@
+import { from } from 'rxjs';
 import { ResizedStubDirective } from 'src/testing/resized-stub.directive';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LogbookDataService } from 'src/app/core/remote-data.service';
@@ -16,6 +17,8 @@ describe('OverviewScrollComponent', () => {
   let component: OverviewScrollComponent;
   let fixture: ComponentFixture<OverviewScrollComponent>;
   const logbookDataSpy = {
+    getDataBuffer$: ({ index, count }: { index: number; count: number }) =>
+      from(Promise.resolve(logbookDataSpy.getDataBuffer(index, count))),
     getDataBuffer: vi.fn().mockName('LogbookDataService.getDataBuffer'),
     deleteLogbook: vi
       .fn()
@@ -58,16 +61,12 @@ describe('OverviewScrollComponent', () => {
   });
 
   it('requests the current search when switching back to cards', async () => {
+    const request = vi.spyOn(logbookDataSpy, 'getDataBuffer$');
     const cards = TestBed.createComponent(OverviewScrollComponent);
     cards.componentRef.setInput('initialSearch', 'active');
-    let requested: string | undefined;
-    logbookDataSpy.getDataBuffer.mockImplementationOnce(() => {
-      requested = cards.componentInstance['dataService'].searchString;
-      return [];
-    });
     cards.detectChanges();
     await cards.whenStable();
-    expect(requested).toBe('active');
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ search: 'active' }));
   });
 
   it('should test itemsCount', () => {
@@ -356,9 +355,9 @@ describe('OverviewScrollComponent', () => {
       const scrollToOffset = vi
         .spyOn(component.viewPort, 'scrollToOffset')
         .mockReturnValue(undefined);
-      component['dataService'].searchString = 'before';
+      component['search'] = 'before';
       await component.reloadLogbooks(t && true, typeof t === 'string' ? t : undefined);
-      expect(component['dataService'].searchString).toBe(typeof t === 'string' ? t : 'before');
+      expect(component['search']).toBe(typeof t === 'string' ? t : 'before');
       expect(scrollToOffset).toHaveBeenCalledTimes(1);
     });
   });

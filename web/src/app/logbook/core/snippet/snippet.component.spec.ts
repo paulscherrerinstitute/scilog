@@ -26,15 +26,12 @@ describe('SnippetComponent', () => {
 
   logbookItemDataServiceSpy = {
     deleteLogbookItem: vi.fn().mockName('LogbookItemDataService.deleteLogbookItem'),
-    getBasesnippet: vi.fn().mockName('LogbookItemDataService.getBasesnippet'),
-    deleteAllInProgressEditing: vi
-      .fn()
-      .mockName('LogbookItemDataService.deleteAllInProgressEditing'),
+    getBasesnippet$: vi.fn().mockName('LogbookItemDataService.getBasesnippet$'),
   };
   logbookItemDataServiceSpy.deleteLogbookItem.mockReturnValue(of({}));
-  logbookItemDataServiceSpy.getBasesnippet.mockReturnValue({
-    parentId: '602d438ddaa91a637da2181a',
-  });
+  logbookItemDataServiceSpy.getBasesnippet$.mockReturnValue(
+    of({ parentId: '602d438ddaa91a637da2181a' }),
+  );
 
   userPreferencesServiceSpy = {
     userInfo: vi.fn().mockName('UserPreferencesService.userInfo'),
@@ -309,10 +306,6 @@ describe('SnippetComponent', () => {
     await component.releaseLock();
     expect(component.enableEdit).toEqual({ update: true, delete: true });
     expect(component.snippetIsAccessedByAnotherUser).toEqual(false);
-    expect(component['logbookItemDataService'].deleteAllInProgressEditing).toHaveBeenCalledTimes(1);
-    expect(component['logbookItemDataService'].deleteAllInProgressEditing).toHaveBeenCalledWith(
-      snippetMock.id,
-    );
   });
 
   it('should add the lock', () => {
@@ -404,12 +397,10 @@ describe('SnippetComponent', () => {
     expect(component.getLastEditedSnippet(subs)).toEqual(undefined);
   });
 
-  it('should get first toDelete from last edited snippet', () => {
-    const subs = [
-      { snippetType: 'edit', toDelete: true, id: '1' },
-      { snippetType: 'edit', toDelete: true, id: '2' },
-    ];
-    expect(component.getLastEditedSnippet(subs)).toEqual(subs[0]);
+  it('keeps a newer heartbeat when an earlier release is still present', () => {
+    const release = { snippetType: 'edit', toDelete: true, createdAt: '2026-01-01' };
+    const heartbeat = { snippetType: 'edit', createdAt: '2026-01-02' };
+    expect(component.getLastEditedSnippet([release, heartbeat])).toBe(heartbeat);
   });
 
   it('should get last snippet from last edited snippet', () => {

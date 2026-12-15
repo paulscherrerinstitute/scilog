@@ -24,7 +24,7 @@ import {
   CdkFixedSizeVirtualScroll,
   CdkVirtualForOf,
 } from '@angular/cdk/scrolling';
-import { Subscription } from 'rxjs';
+import { firstValueFrom, Subject, takeUntil, Subscription } from 'rxjs';
 import { ResizedDirective } from '../../core/directives/resized.directive';
 
 type Sizes = {
@@ -88,7 +88,7 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   }
 
   async ngAfterViewInit() {
-    this.dataService.searchString = this.initialSearch.trim();
+    this.search = this.initialSearch.trim();
     this.setGroupSize(this.elementSize(this.viewPort.elementRef));
     await this.startOver();
     this.renderedRangeSubscription = this.viewPort.renderedRangeStream.subscribe(
@@ -144,7 +144,11 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     return this.splitIntoGroups([...this.logbooks.flat()]);
   }
 
-  private async startOver() {
+  private search = '';
+  private readonly cancelPages = new Subject<void>();
+
+  private async startOver(): Promise<void> {
+    this.cancelPages.next();
     this.generation++;
     this.asked = 0;
     this.endOfData = false;
@@ -166,7 +170,12 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
         if (this.pendingDeletions) await this.deleting;
         if (generation !== this.generation) return;
         const deletions = this.deletions;
-        page = await this.dataService.getDataBuffer(this.asked, count, this.config);
+        page = await firstValueFrom(
+          this.dataService
+            .getDataBuffer$({ index: this.asked, count, config: this.config, search: this.search })
+            .pipe(takeUntil(this.cancelPages)),
+          { defaultValue: [] },
+        );
         if (generation !== this.generation) return;
         if (deletions === this.deletions) break;
       }
@@ -188,7 +197,7 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
   }
 
   async reloadLogbooks(resetSort = true, search?: string) {
-    if (search !== null && search !== undefined) this.dataService.searchString = search;
+    if (search !== null && search !== undefined) this.search = search;
     this.viewPort.scrollToOffset(0);
     await this.startOver();
   }
@@ -255,7 +264,10 @@ export class OverviewScrollComponent implements AfterViewInit, OnDestroy {
     this.logbookSelection.emit(logbookId);
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
+    this.generation++;
+    this.cancelPages.next();
+    this.cancelPages.complete();
     if (this.renderedRangeSubscription) {
       this.renderedRangeSubscription.unsubscribe();
     }

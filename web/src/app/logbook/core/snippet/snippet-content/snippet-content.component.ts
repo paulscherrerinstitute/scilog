@@ -2,7 +2,7 @@ import {
   Component,
   EventEmitter,
   Input,
-  OnInit,
+  OnChanges,
   Output,
   ViewChild,
   ElementRef,
@@ -24,7 +24,7 @@ import { parseInertHtml } from '../../../../entries/parse-inert-html';
   templateUrl: './snippet-content.component.html',
   styleUrls: ['./snippet-content.component.css'],
 })
-export class SnippetContentComponent implements OnInit, AfterViewInit, AfterViewChecked {
+export class SnippetContentComponent implements OnChanges, AfterViewInit, AfterViewChecked {
   @Input()
   snippet: ChangeStreamNotification;
 
@@ -47,28 +47,23 @@ export class SnippetContentComponent implements OnInit, AfterViewInit, AfterView
     private htmlSanitizer: HtmlSanitizerService,
   ) {}
 
-  ngOnInit(): void {
-    if (this.snippet) {
-      this.prepareContent();
-    }
+  ngOnChanges(): void {
+    if (this.snippet) this.prepareContent();
+    else this.content = '';
   }
 
   ngAfterViewInit(): void {
-    //Called after ngAfterContentInit when the component's view has been initialized. Applies to components only.
-    //Add 'implements AfterViewInit' to the class.
     this.contentWidth = this.contentRef.nativeElement.parentElement.offsetWidth;
   }
 
   ngAfterViewChecked(): void {
-    //Called after every check of the component's view. Applies to components only.
-    //Add 'implements AfterViewChecked' to the class.
     if (!this._prismed) {
       this.prismservice.highlightAll();
       this._prismed = true;
     }
   }
 
-  prepareContent() {
+  prepareContent(): void {
     if (!this.snippet.files || this.snippet.files.length == 0) {
       this.content = this.snippet?.textcontent;
       return;

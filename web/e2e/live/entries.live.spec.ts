@@ -1,4 +1,14 @@
-import { test, expect, openTimeline, submitEntry, signInAsAdmin, reloadTimeline } from './fixtures';
+import type { Page } from '@playwright/test';
+import {
+  test,
+  expect,
+  openTimeline,
+  isBufferRequest,
+  submitEntry,
+  signInAsAdmin,
+  reloadTimeline,
+  reloadTimelineForEdit,
+} from './fixtures';
 import { richTextEditor, entryCard } from './rich-text-editor';
 
 test('entry creation, live delivery to another browser, persistence, edit and deletion', async ({
@@ -17,7 +27,7 @@ test('entry creation, live delivery to another browser, persistence, edit and de
     'Author sees entry before reload',
   ).toBeVisible();
   await expect(observer.getByText(message, { exact: true })).toBeVisible();
-  await reloadTimeline(page);
+  await reloadTimelineForEdit(page);
   await expect(page.getByText(message, { exact: true })).toBeVisible();
   const card = entryCard(page, entry.id);
   await card.getByRole('button', { name: 'Entry actions' }).click();
@@ -58,17 +68,32 @@ test('entry creation, live delivery to another browser, persistence, edit and de
   await expect(observer.getByText(modified, { exact: true })).toHaveCount(0);
 });
 
-test('timeline readiness waits until the server processes its join', async ({ page, book }) => {
-  let acknowledged = false;
-  page.on('websocket', (socket) => {
-    socket.on('framereceived', ({ payload }) => {
-      if (
-        JSON.parse(String(payload)).type === 'joined' &&
-        JSON.parse(String(payload)).logbookId === book.id
-      )
-        acknowledged = true;
-    });
-  });
+test('a reader can click Jump to the newest entry after scrolling away', async ({ page, book }) => {
+  for (const textcontent of [
+    '<p>Earlier measurement</p>'.repeat(80),
+    '<p>Latest measurement</p>',
+  ]) {
+    await expect(
+      await book.api.post('basesnippets', {
+        data: { parentId: book.id, ownerGroup: 'admin', snippetType: 'paragraph', textcontent },
+      }),
+    ).toBeOK();
+  }
+  await openTimeline(page, book);
+  const feed = page.locator('app-logbook-item');
+  const latest = feed.getByText('Latest measurement', { exact: true });
+  const jump = feed.getByRole('button', { name: 'Jump to the newest entry' });
+  await expect(latest).toBeInViewport();
+  await feed.locator('.logbook-content').hover();
+  await page.mouse.wheel(0, -900);
+  await expect(jump).toBeVisible();
+  await expect(latest).not.toBeInViewport();
+  await jump.click();
+  await expect(latest).toBeInViewport();
+  await expect(jump).toBeHidden();
+});
+
+async function holdJoins(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const send = WebSocket.prototype.send;
     const pending: (() => void)[] = [];
@@ -85,6 +110,61 @@ test('timeline readiness waits until the server processes its join', async ({ pa
       }
     };
   });
+}
+
+test('an unchanged websocket join and an unrelated deletion keep the entry menu usable', async ({
+  page,
+  book,
+}) => {
+  const add = async (text: string): Promise<string> => {
+    const response = await book.api.post('basesnippets', {
+      data: {
+        snippetType: 'paragraph',
+        parentId: book.id,
+        ownerGroup: 'admin',
+        textcontent: '<p>' + text + '</p>',
+        linkType: 'paragraph',
+      },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return (await response.json()).id;
+  };
+  const other = await add('Remove this entry');
+  await add('Menu test');
+  await holdJoins(page);
+  await page.goto('/logbooks/' + book.id + '/dashboard-item?id=0');
+  const card = page.locator('app-snippet').filter({ hasText: 'Menu test' });
+  await card.getByRole('button', { name: 'Entry actions' }).click();
+  const edit = page.getByRole('menuitem', { name: 'Edit', exact: true });
+  await expect(edit).toBeVisible();
+  const read = page.waitForEvent('requestfinished', isBufferRequest);
+  await page.evaluate(() => window.dispatchEvent(new Event('release-test-join')));
+  expect((await (await read).response())?.ok()).toBe(true);
+  await expect(edit).toBeVisible();
+  const removed = page.getByText('Remove this entry', { exact: true });
+  await expect(removed).toBeVisible();
+  await expect(await book.api.delete('basesnippets/' + other)).toBeOK();
+  await expect(removed).toHaveCount(0);
+  // A later delta must reach the feed before we exercise the original menu.
+  await add('After join');
+  await expect(page.getByText('After join', { exact: true })).toBeVisible();
+  await expect(edit).toBeVisible();
+  await edit.click();
+  await expect(richTextEditor(page.getByRole('dialog')).editable).toHaveText('Menu test');
+});
+
+test('timeline readiness waits until the server processes its join', async ({ page, book }) => {
+  let acknowledged = false;
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      if (
+        JSON.parse(String(payload)).type === 'joined' &&
+        JSON.parse(String(payload)).logbookId === book.id
+      )
+        acknowledged = true;
+    });
+  });
+  await holdJoins(page);
   let ready = false;
   const opening = openTimeline(page, book).then(() => (ready = true));
   try {

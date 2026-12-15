@@ -1,3 +1,4 @@
+import { of, Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 
 import { IDatasource } from 'ngx-ui-scroll';
@@ -17,11 +18,11 @@ describe('LogbookScrollService', () => {
 
   logbookItemDataServiceSpy = {
     getDataBuffer: vi.fn().mockName('LogbookItemDataService.getDataBuffer'),
-    getCount: vi.fn().mockName('LogbookItemDataService.getCount'),
+    getCount$: vi.fn().mockName('LogbookItemDataService.getCount$'),
   };
 
   beforeEach(() => {
-    logbookItemDataServiceSpy = { getDataBuffer: vi.fn(), getCount: vi.fn() };
+    logbookItemDataServiceSpy = { getDataBuffer: vi.fn(), getCount$: vi.fn() };
     TestBed.configureTestingModule({
       teardown: { destroyAfterEach: true },
       providers: [
@@ -32,17 +33,52 @@ describe('LogbookScrollService', () => {
     service = TestBed.inject(LogbookScrollService);
   });
 
-  it('releases completed entry loading records', () => {
-    for (let index = 0; index < 1000; index++) {
-      service.setItemStatus(String(index), true);
-      service.setItemStatus(String(index), false);
-    }
-    expect(service.itemsLoading()).toBe(false);
-    expect(service['itemsStatus'].size).toBe(0);
-  });
-
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('cancels following the head when the reader scrolls during prepend', async () => {
+    const viewport = document.createElement('div');
+    service.containerRef = { nativeElement: viewport };
+    service.datasource = { adapter: { bof: true } } as unknown as IDatasource;
+    vi.spyOn(service, 'prependToBOF').mockResolvedValue(undefined);
+    const follow = service.prependEntry({ id: 'new' }, true);
+    service.clearSearchAnchor();
+    viewport.scrollTop = 400;
+    expect(await follow).toBe(false);
+  });
+
+  it.each([false, true])('keeps the reader offset across a prepend (search %s)', async (search) => {
+    const viewport = document.createElement('div');
+    viewport.scrollTop = 400;
+    const element = document.createElement('div');
+    let top = 356;
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: top - viewport.scrollTop }) as DOMRect,
+    );
+    const firstVisible = { data: { id: 'reading' }, element };
+    const adapter = {
+      bof: false,
+      firstVisible,
+      relax: vi.fn(),
+      check: vi.fn(),
+      fix: vi.fn(({ updater }) => updater(firstVisible)),
+      reload: vi.fn(() => {
+        top += 230;
+      }),
+    };
+    service.datasource = { adapter } as unknown as IDatasource;
+    service.containerRef = { nativeElement: viewport };
+    if (search) await service.anchorSearchResult('reading');
+    const initial = element.getBoundingClientRect().top;
+    expect(await service.prependEntry({ id: 'new' }, true)).toBe(false);
+    expect(adapter.reload).toHaveBeenCalledOnce();
+    expect(element.getBoundingClientRect().top).toBe(initial);
+    service.clearSearchAnchor();
+    top += 50;
+    service.onEntryResized();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element.getBoundingClientRect().top).toBe(initial + 50);
   });
 
   it('runs one trailing alignment for resize events during an active alignment', async () => {
@@ -131,7 +167,9 @@ describe('LogbookScrollService', () => {
     let reload: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
-      reset = vi.fn().mockName('reset');
+      reset = vi.fn((next: IDatasource) => {
+        service.datasource.get = next.get;
+      });
       reload = vi.fn().mockName('reload').mockResolvedValue(undefined);
       service.datasource = { adapter: { reset, reload } } as unknown as IDatasource;
       service.startIndex = 123;
@@ -146,11 +184,11 @@ describe('LogbookScrollService', () => {
       let current: WidgetItemConfig = firstConfig;
       const older = service.initialize(firstConfig, () => current === firstConfig);
       current = nextConfig;
-      logbookItemDataServiceSpy.getCount.mockResolvedValue({ count: 20 });
+      logbookItemDataServiceSpy.getCount$.mockReturnValue(of({ count: 20 }));
       await service.initialize(nextConfig, () => current === nextConfig);
       finishReload();
       await older;
-      expect(logbookItemDataServiceSpy.getCount).toHaveBeenCalledExactlyOnceWith(nextConfig);
+      expect(logbookItemDataServiceSpy.getCount$).toHaveBeenCalledExactlyOnceWith(nextConfig);
       expect(reset).toHaveBeenCalledTimes(3);
       expect(reload).toHaveBeenCalledTimes(3);
       expect(service.startIndex).toBe(19);
@@ -158,17 +196,17 @@ describe('LogbookScrollService', () => {
     });
 
     it('keeps the current position when a superseded count completes last', async () => {
-      let finishCount!: (value: { count: number }) => void;
-      logbookItemDataServiceSpy.getCount
-        .mockReturnValueOnce(new Promise((resolve) => (finishCount = resolve)))
-        .mockReturnValueOnce(Promise.resolve({ count: 20 }));
+      const countResponse = new Subject<{ count: number }>();
+      logbookItemDataServiceSpy.getCount$
+        .mockReturnValueOnce(countResponse)
+        .mockReturnValueOnce(of({ count: 20 }));
       let current: WidgetItemConfig = firstConfig;
       const older = service.initialize(firstConfig, () => current === firstConfig);
       await Promise.resolve();
-      expect(logbookItemDataServiceSpy.getCount).toHaveBeenCalledExactlyOnceWith(firstConfig);
+      expect(logbookItemDataServiceSpy.getCount$).toHaveBeenCalledExactlyOnceWith(firstConfig);
       current = nextConfig;
       await service.initialize(nextConfig, () => current === nextConfig);
-      finishCount({ count: 10 });
+      countResponse.next({ count: 10 });
       await older;
       expect(service.startIndex).toBe(19);
       expect(service.config).toBe(nextConfig);
@@ -185,23 +223,21 @@ describe('LogbookScrollService', () => {
       service.ngOnDestroy();
       finishReload();
       await initializing;
-      expect(logbookItemDataServiceSpy.getCount).not.toHaveBeenCalled();
+      expect(logbookItemDataServiceSpy.getCount$).not.toHaveBeenCalled();
       expect(reset).toHaveBeenCalledTimes(1);
       expect(reload).toHaveBeenCalledTimes(1);
       expect(service.startIndex).toBe(123);
     });
 
     it('does not publish a position when the owning view is destroyed during its count', async () => {
-      let finishCount!: (value: { count: number }) => void;
-      logbookItemDataServiceSpy.getCount.mockReturnValue(
-        new Promise((resolve) => (finishCount = resolve)),
-      );
+      const countResponse = new Subject<{ count: number }>();
+      logbookItemDataServiceSpy.getCount$.mockReturnValue(countResponse);
       let active = true;
       const initializing = service.initialize(firstConfig, () => active);
       await Promise.resolve();
       active = false;
       service.ngOnDestroy();
-      finishCount({ count: 40 });
+      countResponse.next({ count: 40 });
       await initializing;
       expect(service.startIndex).toBe(123);
       expect(reset).toHaveBeenCalledTimes(1);

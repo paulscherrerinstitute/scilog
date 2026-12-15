@@ -153,6 +153,26 @@ describe('Remote requests', () => {
     await expect(rejected).rejects.toMatchObject({ status: 503 });
   });
 
+  it('leaves the release available for live delivery until cleanup is requested', async () => {
+    const entries = TestBed.inject(LogbookItemDataService);
+    const release = entries.uploadParagraph({
+      snippetType: 'edit',
+      parentId: 'entry',
+      toDelete: true,
+    });
+    const cleanup = { method: 'DELETE', url: base + 'edits/paragraphs-to-delete/entry' };
+    const marker = await vi.waitFor(() =>
+      http.expectOne({ method: 'POST', url: base + 'basesnippets' }),
+    );
+    http.expectNone(cleanup);
+    marker.flush({ id: 'release' });
+    await release;
+    http.expectNone(cleanup);
+    const removal = entries.deleteAllInProgressEditing('entry');
+    http.expectOne(cleanup).flush(null);
+    await removal;
+  });
+
   function expectRead(id: string): TestRequest {
     const filter = JSON.stringify({ where: { parentId: id } });
     return http.expectOne(
@@ -318,13 +338,9 @@ describe('Remote requests', () => {
     await compare('basesnippets', undefined, () => widgets.getSnippetsForLogbook$('A'), rows, {
       where: { parentId: 'A' },
     });
-    await compare(
-      'basesnippets',
-      () => viewer.getSnippetViewerData('one'),
-      () => viewer.getSnippetViewerData$('one'),
-      rows,
-      { where: { id: 'one' } },
-    );
+    await compare('basesnippets', undefined, () => viewer.getSnippetViewerData$('one'), rows, {
+      where: { id: 'one' },
+    });
   });
 
   it('retains the observable preferences contract and the profile endpoint', async () => {
@@ -372,10 +388,31 @@ describe('Remote requests', () => {
     );
     await compare(
       'basesnippets/one',
-      () => items.getBasesnippet('one'),
+      undefined,
       () => items.getBasesnippet$('one'),
       { id: 'one' },
       { include: [{ relation: 'subsnippets' }] },
+    );
+    await compare(
+      'basesnippets/one',
+      undefined,
+      () => items.getBasesnippet$('one', { tags: ['red'] }),
+      { id: 'one' },
+      {
+        include: [
+          {
+            relation: 'subsnippets',
+            scope: {
+              include: [{ relation: 'subsnippets', scope: { where: { snippetType: 'edit' } } }],
+              where: {
+                deleted: { neq: true },
+                snippetType: { nin: ['history', 'updated'] },
+                or: [{ snippetType: 'edit' }, { and: [{ tags: { inq: ['red'] } }] }],
+              },
+            },
+          },
+        ],
+      },
     );
   });
 
@@ -408,7 +445,7 @@ describe('Remote requests', () => {
     const filter = { ...items['_prepareFilters'](config), order: ['createdAt ASC'] };
     const count = await compare(
       'basesnippets/count',
-      () => items.getCount(config),
+      undefined,
       () => items.getCount$(config),
       { count: 3 },
       undefined,
@@ -424,7 +461,7 @@ describe('Remote requests', () => {
     });
     await compare(
       'basesnippets/index=one',
-      () => items.getIndex('one', config),
+      undefined,
       () => items.getIndex$('one', config),
       0,
       filter,
@@ -437,13 +474,14 @@ describe('Remote requests', () => {
       const data = TestBed.inject<LogbookDataService | LogbookItemDataService | SearchDataService>(
         Service,
       );
-      data.searchString = ' 50 % A/B? ';
+
       const request = await compare(
         'basesnippets/search=50%20%25%20A%2FB%3F',
-        () => data.getDataBuffer(3, 7, config),
+        () =>
+          firstValueFrom(data.getDataBuffer$({ index: 3, count: 7, config, search: '50 % A/B?' })),
         () => data.getDataBuffer$({ index: 3, count: 7, config, search: ' 50 % A/B? ' }),
         [{ id: 'one' }],
-        data['_prepareFilters'](config, 3, 7),
+        data['_prepareFilters'](config, 3, 7, '50 % A/B?'),
       );
       const filter = JSON.parse(request.params.get('filter'));
       expect(filter).toMatchObject({ skip: 3, limit: 7 });
@@ -461,13 +499,14 @@ describe('Remote requests', () => {
       if (Service === LogbookDataService) {
         expect(filter.order).toEqual(['createdAt ASC', 'id DESC']);
         expect(filter.where).toEqual({ and: [{ snippetType: 'logbook', deleted: false }] });
+        expect(filter.include).toEqual([{ relation: 'subsnippets' }]);
       }
     });
   }
 
-  it('isolates simultaneous queries from each other and legacy searches', async () => {
+  it('isolates simultaneous queries from each other when search is omitted', async () => {
     const books = TestBed.inject(LogbookDataService);
-    books.searchString = 'legacy';
+
     const query = { index: 0, count: 5, config };
     const search = books.getDataBuffer$({ ...query, search: 'red' }).subscribe();
     const plain = firstValueFrom(books.getDataBuffer$(query));
@@ -482,7 +521,6 @@ describe('Remote requests', () => {
     expect(other.cancelled).toBe(false);
     other.flush([{ id: 'plain' }]);
     expect(await plain).toEqual([{ id: 'plain' }]);
-    expect(books.searchString).toBe('legacy');
   });
 });
 
@@ -565,6 +603,8 @@ describe('LogbookItemDataService', () => {
         relation: 'subsnippets',
         scope: {
           where: {
+            deleted: { neq: true },
+            snippetType: { nin: ['history', 'updated'] },
             or: [
               { snippetType: 'edit' },
               { and: [{ tags: { inq: ['a', 'b'] } }, { tags: { nin: ['c', 'd'] } }] },
@@ -670,20 +710,12 @@ describe('LogbookItemDataService', () => {
     expect(filter['where'].and[3]).toEqual({ tags: { nin: config.filter.excludeTags } });
   });
 
-  it('deletes expired locks for the selected entry', () => {
-    service.deleteAllInProgressEditing('1');
-    const request = TestBed.inject(HttpTestingController).expectOne({
-      method: 'DELETE',
-      url: 'http://[::1]:3000/edits/paragraphs-to-delete/1',
-    });
-    request.flush(null, { status: 204, statusText: 'No Content' });
-  });
-
   [
     {
       input: undefined,
       expected: {
         scope: {
+          where: { deleted: { neq: true }, snippetType: { nin: ['history', 'updated'] } },
           include: [{ relation: 'subsnippets', scope: { where: { snippetType: 'edit' } } }],
         },
       },
@@ -694,6 +726,8 @@ describe('LogbookItemDataService', () => {
         scope: {
           include: [{ relation: 'subsnippets', scope: { where: { snippetType: 'edit' } } }],
           where: {
+            deleted: { neq: true },
+            snippetType: { nin: ['history', 'updated'] },
             or: [
               { snippetType: 'edit' },
               { and: [{ tags: { inq: ['a', 'b'] } }, { tags: { nin: ['c', 'd'] } }] },
@@ -707,7 +741,11 @@ describe('LogbookItemDataService', () => {
       expected: {
         scope: {
           include: [{ relation: 'subsnippets', scope: { where: { snippetType: 'edit' } } }],
-          where: { or: [{ snippetType: 'edit' }, { and: [{ tags: { inq: ['a', 'b'] } }] }] },
+          where: {
+            deleted: { neq: true },
+            snippetType: { nin: ['history', 'updated'] },
+            or: [{ snippetType: 'edit' }, { and: [{ tags: { inq: ['a', 'b'] } }] }],
+          },
         },
       },
     },
@@ -716,7 +754,11 @@ describe('LogbookItemDataService', () => {
       expected: {
         scope: {
           include: [{ relation: 'subsnippets', scope: { where: { snippetType: 'edit' } } }],
-          where: { or: [{ snippetType: 'edit' }, { and: [{ tags: { nin: ['c', 'd'] } }] }] },
+          where: {
+            deleted: { neq: true },
+            snippetType: { nin: ['history', 'updated'] },
+            or: [{ snippetType: 'edit' }, { and: [{ tags: { nin: ['c', 'd'] } }] }],
+          },
         },
       },
     },
@@ -757,9 +799,15 @@ describe('LogbookDataService', () => {
   });
 
   it('should keep a search with special characters in one piece', () => {
-    service.searchString = '50 % A/B?';
     const getSnippetSpy = vi.spyOn<any, any>(service, 'getSnippets').mockReturnValue(of([]));
-    service.getDataBuffer(0, 20, { general: {}, filter: {}, view: {} });
+    service
+      .getDataBuffer$({
+        index: 0,
+        count: 20,
+        config: { general: {}, filter: {}, view: {} },
+        search: '50 % A/B?',
+      })
+      .subscribe();
     expect(getSnippetSpy.mock.lastCall[0]).toEqual('basesnippets/search=50%20%25%20A%2FB%3F');
   });
 
@@ -846,10 +894,11 @@ describe('SearchDataService', () => {
     ['search', 'search'],
   ].forEach((t) => {
     it(`should test getDataBuffer ${t[0]}`, () => {
-      service.searchString = t[0];
       const getSnippetSpy = vi.spyOn<any, any>(service, 'getSnippets').mockReturnValue(of([]));
       vi.spyOn<any, any>(service, '_prepareParams').mockReturnValue(undefined);
-      service.getDataBuffer(0, 0, {} as WidgetItemConfig);
+      service
+        .getDataBuffer$({ index: 0, count: 0, config: {} as WidgetItemConfig, search: t[0] })
+        .subscribe();
       expect(vi.mocked(getSnippetSpy).mock.lastCall[0]).toEqual(`basesnippets/search=${t[1]}`);
     });
   });

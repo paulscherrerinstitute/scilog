@@ -27,6 +27,7 @@ import { SearchComponent } from '../search/search.component';
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-search-window',
+  providers: [SearchScrollService],
   templateUrl: './search-window.component.html',
   styleUrls: ['./search-window.component.css'],
   imports: [FormsModule, MatTooltip, MatButton, MatIconButton, MatIcon, SearchComponent],

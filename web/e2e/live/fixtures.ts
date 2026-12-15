@@ -219,11 +219,15 @@ export async function waitForTimelineSubscription(
   });
   await expect(async () => {
     await withTimelineBuffers(page, async () => {
-      if (await newestEntries.isVisible()) {
-        await newestEntries.click();
-        await expect(newestEntries).toBeHidden();
-      }
+      const clicked = await newestEntries.filter({ visible: true }).evaluateAll((buttons) => {
+        if (buttons.length !== 1 || !(buttons[0] instanceof HTMLButtonElement)) return false;
+        buttons[0].click();
+        return true;
+      });
+      if (clicked) await expect(newestEntries).toBeHidden();
     });
+    // A reconnect can reveal the button during buffer rendering. Recheck before sending a probe.
+    expect(await newestEntries.isVisible()).toBe(false);
     const text = `Subscription readiness ${randomUUID()}`;
     const content = `<p>${text}</p>`;
     let delivered = false;
@@ -259,7 +263,8 @@ export async function waitForTimelineSubscription(
   }).toPass({ timeout: 15_000 });
 }
 
-function isBufferRequest(request: Request) {
+/** Identify timeline page reads independently of metadata and tag queries. */
+export function isBufferRequest(request: Request): boolean {
   const url = new URL(request.url());
   if (request.method() !== 'GET' || url.href.split('?')[0] !== `${apiURL}basesnippets`) {
     return false;
@@ -272,8 +277,11 @@ function isBufferRequest(request: Request) {
 /** Open a timeline and wait for the initial entries and editor to settle. */
 export async function loadTimeline(page: Page, url: string): Promise<void> {
   await withTimelineBuffers(page, async () => {
-    const initialBuffer = page.waitForResponse((response) => isBufferRequest(response.request()));
-    const [, response] = await Promise.all([page.goto(url), initialBuffer]);
+    // A replacement page read can cancel the first buffer after its headers arrive.
+    const initialBuffer = page.waitForEvent('requestfinished', isBufferRequest);
+    const [, request] = await Promise.all([page.goto(url), initialBuffer]);
+    const response = await request.response();
+    if (!response) throw new Error('Missing timeline buffer response');
     expect(response.ok(), 'Initial timeline buffer loaded').toBeTruthy();
     const snippets = await response.json();
     if (snippets.length) {
@@ -357,6 +365,44 @@ export async function submitEntry(page: Page, content: string) {
   const response = await saved;
   expect(response.ok(), await response.text()).toBeTruthy();
   return response.json();
+}
+
+/**
+ * Wait for the post-registration buffer before opening a row menu.
+ * A changed buffer replaces the row that owns the menu.
+ */
+export async function reloadTimelineForEdit(page: Page): Promise<void> {
+  let joined = false;
+  // A pre-join buffer can finish late and the first post-join read can be cancelled.
+  const refreshes = new Set<Request>();
+  const track = (request: Request): void => {
+    if (joined && isBufferRequest(request)) refreshes.add(request);
+  };
+  const observe = (socket: WebSocket): void => {
+    let timeline: string | undefined;
+    socket.on('framesent', ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (message.type === 'subscribe' && message.config.general?.type === 'logbook')
+        timeline = message.subscriptionId;
+    });
+    socket.on('framereceived', ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (timeline && message.type === 'joined' && message.subscriptionId === timeline)
+        joined = true;
+    });
+  };
+  page.once('websocket', observe);
+  page.on('request', track);
+  try {
+    await withTimelineBuffers(page, async () => {
+      const refresh = page.waitForEvent('requestfinished', (request) => refreshes.has(request));
+      const [, request] = await Promise.all([reloadTimeline(page), refresh]);
+      expect((await request.response())?.ok()).toBe(true);
+    });
+  } finally {
+    page.off('request', track);
+    page.off('websocket', observe);
+  }
 }
 
 // Stop checking the departing document at teardown; resume at navigation commit.

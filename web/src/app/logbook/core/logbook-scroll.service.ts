@@ -1,5 +1,6 @@
 import { Injectable, ElementRef, OnDestroy } from '@angular/core';
-import { Subscription, Subject, auditTime, concatMap, filter } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, Subject, auditTime, concatMap, filter, firstValueFrom } from 'rxjs';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { ScrollBaseService } from './scroll-base.service';
 import { Basesnippets } from '@model/basesnippets';
@@ -9,53 +10,90 @@ import { WidgetItemConfig } from '@model/config';
 export class LogbookScrollService extends ScrollBaseService implements OnDestroy {
   // Tall entries should retain their measured heights without skewing the estimate for unseen entries.
   protected override readonly preserveItemSizesOnJump = true;
-  private searchAnchor: { id: string } | null = null;
+  private searchAnchor: { id: string; offset: number } | null = null;
+  private navigation = 0;
   private resizeAlignmentQueued = false;
   private readonly entryResized = new Subject<void>();
-  currentViewSubscription: Subscription = null;
-  private itemsStatus = new Map();
-  isLoadedSubject: Subject<void> = new Subject();
-  subscriptions: Subscription[] = [];
-  containerRef: ElementRef = null;
-  scrollToEnd = false;
-  targetPosition = null;
+  containerRef: ElementRef<HTMLElement> = null;
 
   constructor(private logbookItemDataService: LogbookItemDataService) {
     super();
-    this.subscriptions.push(
-      this.entryResized
-        .pipe(
-          auditTime(0),
-          filter(() => {
-            if (this.resizeAlignmentQueued) return false;
-            this.resizeAlignmentQueued = true;
-            return true;
-          }),
-          concatMap(() => {
-            this.resizeAlignmentQueued = false;
-            return this.alignSearchAnchor().catch((error) => {
-              console.error('Failed to align search result', error);
-            });
-          }),
-        )
-        .subscribe(),
-    );
+    this.entryResized
+      .pipe(
+        auditTime(0),
+        filter(() => {
+          if (this.resizeAlignmentQueued) return false;
+          this.resizeAlignmentQueued = true;
+          return true;
+        }),
+        concatMap(() => {
+          this.resizeAlignmentQueued = false;
+          return this.alignSearchAnchor().catch((error) => {
+            console.error('Failed to align search result', error);
+          });
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
   }
 
-  getDataBuffer(index: number, count: number, config: any) {
-    return this.logbookItemDataService.getDataBuffer(index, count, config);
+  protected override loadRange(
+    index: number,
+    count: number,
+    config: WidgetItemConfig,
+  ): Observable<Basesnippets[]> {
+    return this.logbookItemDataService.getDataBuffer$({ index, count, config });
   }
 
-  async anchorSearchResult(id: string) {
-    this.searchAnchor = { id };
+  /** Inspect the virtual buffer, including rows without a mounted component. */
+  async bufferedRows(): Promise<Basesnippets[]> {
+    const rows: Basesnippets[] = [];
+    const adapter = this.datasource?.adapter;
+    if (!adapter?.init) return rows;
+    await adapter.relax();
+    if (adapter !== this.datasource?.adapter) return rows;
+    await adapter.fix({
+      updater: ({ data }) => {
+        rows.push(data as Basesnippets);
+      },
+    });
+    return rows;
+  }
+
+  /** Keep the reader's row and pixel offset unless they were following the head. */
+  async prependEntry(entry: Basesnippets, hasRows: boolean): Promise<boolean> {
+    const viewport = this.containerRef?.nativeElement;
+    const navigation = this.navigation;
+    const buffered = !hasRows || this.isBOF;
+    const follow = buffered && !this.searchAnchor && (viewport?.scrollTop ?? 0) <= 1;
+    if (!follow && !this.searchAnchor && viewport) {
+      const first = this.datasource?.adapter.firstVisible;
+      const id = (first?.data as Basesnippets)?.id;
+      if (id && first.element) {
+        const offset =
+          first.element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+        this.searchAnchor = { id, offset: offset - viewport.clientTop };
+      }
+    }
+    const anchor = this.searchAnchor;
+    if (buffered) await this.prependToBOF(entry);
+    // A concurrent page fetch may already include the new offset outside the buffer.
+    else await this.reload();
+    if (anchor && anchor === this.searchAnchor) await this.alignSearchAnchor();
+    return follow && navigation === this.navigation && !this.searchAnchor;
+  }
+
+  async anchorSearchResult(id: string): Promise<void> {
+    this.searchAnchor = { id, offset: 0 };
     await this.alignSearchAnchor();
   }
 
-  clearSearchAnchor() {
+  clearSearchAnchor(): void {
+    ++this.navigation;
     this.searchAnchor = null;
   }
 
-  onEntryResized() {
+  onEntryResized(): void {
     if (this.searchAnchor) this.entryResized.next();
   }
 
@@ -75,46 +113,41 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
         if (!element || (data as Basesnippets).id !== anchor.id || this.searchAnchor !== anchor)
           return;
         const offset = element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-        viewport.scrollTop += offset - viewport.clientTop;
+        viewport.scrollTop += offset - viewport.clientTop - anchor.offset;
       },
     });
   }
 
-  protected override async calculateStartIndex(config: WidgetItemConfig): Promise<number> {
-    const descending: boolean = config.view.order?.[0]?.split(' ')[1] === 'DESC';
-    if (descending) return 0;
-
-    const { count } = await this.logbookItemDataService.getCount(config);
-
-    return count - 1;
+  protected override async initialPosition(
+    config: WidgetItemConfig,
+  ): Promise<{ index: number; count?: number }> {
+    if (isDescending(config)) return { index: 0 };
+    const { count } = await firstValueFrom(this.logbookItemDataService.getCount$(config));
+    return { index: Math.max(0, count - 1), count };
   }
 
-  setItemStatus(id: string, isLoading: boolean) {
-    if (isLoading) this.itemsStatus.set(id, true);
-    else this.itemsStatus.delete(id);
-
-    if (!isLoading) {
-      this.isLoadedSubject.next();
-    }
-  }
-
-  itemsLoading() {
-    // this.itemsStatus
-    let _isLoading = false;
-    if (typeof this.itemsStatus != 'undefined') {
-      this.itemsStatus.forEach((val, key) => {
-        // console.log(val, key);
-        if (val) {
-          _isLoading = true;
-        }
-      });
-    }
-    return _isLoading;
-  }
-  ngOnDestroy() {
-    this.clearSearchAnchor();
-    this.subscriptions.forEach((element) => {
-      element.unsubscribe();
+  /** Remove the entry by identity, even if a page loaded since the notification. */
+  async removeRow(id: string): Promise<void> {
+    await this.datasource.adapter.remove({
+      predicate: ({ data }) => (data as Basesnippets).id === id,
     });
   }
+
+  /** Replace a buffered row without changing its position. */
+  async replaceRow(row: Basesnippets): Promise<void> {
+    await this.datasource.adapter.replace({
+      predicate: ({ data }) => (data as Basesnippets).id === row.id,
+      items: [row],
+    });
+  }
+
+  override ngOnDestroy(): void {
+    super.ngOnDestroy();
+    this.clearSearchAnchor();
+  }
+}
+
+/** Whether the newest entry is at the beginning of the feed. */
+export function isDescending(config: WidgetItemConfig): boolean {
+  return config?.view?.order?.[0]?.split(' ')[1] === 'DESC';
 }

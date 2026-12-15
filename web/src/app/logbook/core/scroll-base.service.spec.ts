@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { ScrollBaseService } from './scroll-base.service';
 import { IDatasource } from 'ngx-ui-scroll';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { WidgetItemConfig } from '@model/config';
 
 class StartsAt extends ScrollBaseService {
@@ -11,32 +11,36 @@ class StartsAt extends ScrollBaseService {
     super();
   }
 
-  protected override async calculateStartIndex() {
-    return this.start;
+  protected override async initialPosition() {
+    return { index: this.start };
   }
 
-  override getDataBuffer() {
-    return Promise.resolve([]) as never;
+  override loadRange() {
+    return of([]);
   }
 }
 
 class StartsLater extends ScrollBaseService {
   readonly fetched: number[] = [];
   know: () => void = () => {};
-  private readonly known = new Promise<void>((resolve) => (this.know = resolve));
+  fail: (error: Error) => void;
+  private readonly known = new Promise<void>((resolve, reject) => {
+    this.know = resolve;
+    this.fail = reject;
+  });
 
   constructor(private readonly start: number) {
     super();
   }
 
-  protected override async calculateStartIndex() {
+  protected override async initialPosition() {
     await this.known;
-    return this.start;
+    return { index: this.start };
   }
 
-  override getDataBuffer(index: number) {
+  override loadRange(index: number) {
     this.fetched.push(index);
-    return Promise.resolve([{ id: `entry ${index}` }]) as never;
+    return of([{ id: `entry ${index}` }]);
   }
 }
 
@@ -62,6 +66,7 @@ describe('ScrollBaseService', () => {
     let adapter: {
       relax: Mock;
       fix: Mock;
+      replace: Mock;
       append: Mock;
       prepend: Mock;
       reset: Mock;
@@ -76,6 +81,7 @@ describe('ScrollBaseService', () => {
           calls.push('relax');
           held = [...held, ...arriving];
         }),
+        replace: vi.fn(),
         fix: vi.fn().mockImplementation(async ({ updater }) => {
           calls.push('fix');
           held.forEach((data, $index) => updater({ $index, data, element: null }));
@@ -101,13 +107,59 @@ describe('ScrollBaseService', () => {
       listWith([{ id: 'a' }]);
       await service.prependToBOF({ id: 'b' });
       expect(calls).toEqual(['relax', 'fix', 'prepend']);
-      expect(adapter.prepend).toHaveBeenCalledExactlyOnceWith({ items: [{ id: 'b' }], bof: true });
+      expect(adapter.prepend).toHaveBeenCalledExactlyOnceWith({
+        items: [{ id: 'b' }],
+        bof: true,
+        increase: true,
+      });
     });
 
     it('is added to a list that holds nothing', async () => {
       listWith([]);
       await service.appendToEOF({ id: 'b' });
       expect(adapter.append).toHaveBeenCalledTimes(1);
+    });
+
+    it('restarts a refreshed range at the current visible index', async () => {
+      listWith([{ id: 'a' }]);
+      Object.assign(adapter, { firstVisible: { $index: 500 } });
+      await service.reload();
+      expect(adapter.reload).toHaveBeenCalledExactlyOnceWith(500);
+    });
+
+    function pendingJump(previous?: number) {
+      Object.defineProperty(service, 'preserveItemSizesOnJump', { value: true });
+      listWith([{ id: 'a' }]);
+      Object.assign(adapter, { firstVisible: { $index: 500 } });
+      const earlier = previous === undefined ? undefined : service.goToSnippetIndex(previous);
+      let finish!: () => void;
+      adapter.reload.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+      const jump = service.goToSnippetIndex(3);
+      return { earlier, jump, finish };
+    }
+
+    it.each([undefined, 3, 7])(
+      'keeps the active jump during a refresh (prior target %s)',
+      async (previous) => {
+        const { earlier, jump, finish } = pendingJump(previous);
+        await earlier;
+        adapter.reload.mockClear();
+        await service.reload();
+        expect(adapter.reload).toHaveBeenCalledExactlyOnceWith(3);
+        finish();
+        await jump;
+        await service.reload();
+        expect(adapter.reload).toHaveBeenLastCalledWith(500);
+      },
+    );
+
+    it('drops a pending jump target when the query resets', async () => {
+      const { jump, finish } = pendingJump();
+      service.reset();
+      await service.reload();
+      expect(adapter.reload).toHaveBeenLastCalledWith(500);
+      finish();
+      await jump;
     });
 
     it('is not added at the end again when the list holds it', async () => {
@@ -192,10 +244,17 @@ describe('ScrollBaseService', () => {
 
     it('brings the replies that arrived before it to the copy the list holds', async () => {
       const entry: Held & { subsnippets?: Held[] } = { id: 'b', subsnippets: [{ id: 'r1' }] };
-      listWith([entry]);
+      listWith([entry, { id: 'other' }]);
+      adapter.replace.mockImplementation(({ predicate, items }) => {
+        held = held.flatMap((data) => (predicate({ data }) ? items : [data]));
+      });
       await service.appendToEOF({ id: 'b', subsnippets: [{ id: 'r1' }, { id: 'r2' }] });
       expect(adapter.append).not.toHaveBeenCalled();
-      expect(entry.subsnippets).toEqual([{ id: 'r1' }, { id: 'r2' }]);
+      expect(entry.subsnippets).toEqual([{ id: 'r1' }]);
+      expect(held).toEqual([
+        { id: 'b', subsnippets: [{ id: 'r1' }, { id: 'r2' }] },
+        { id: 'other' },
+      ]);
     });
 
     it('is added when it cannot be told apart, for want of an id', async () => {
@@ -210,17 +269,13 @@ describe('ScrollBaseService', () => {
     expect(service).toBeTruthy();
   });
 
-  it('should decorate with isLoadedDecorator', async () => {
-    const toDecorate = async (index, count, config) => index + count + config;
-    const decorated = await service.isLoadedDecorator(toDecorate)(1, 2, 3);
-    expect(decorated).toEqual(6);
-  });
-
-  it('should reset isLoaded flag after reset', async () => {
-    service.datasource = { adapter: { reset: async () => ({}) } } as IDatasource;
-    service.isLoaded = true;
-    service.reset();
-    expect(service.isLoaded).toEqual(false);
+  it('clears loaded state on reset after a completed range', async () => {
+    const list = new StartsAt(0);
+    await list.initialize(null);
+    await page(list, 0);
+    expect(list.isLoaded).toBe(true);
+    list.reset();
+    expect(list.isLoaded).toBe(false);
   });
 
   describe('the place a list starts at', () => {
@@ -367,7 +422,7 @@ describe('ScrollBaseService', () => {
       init$.next(true);
       await vi.advanceTimersByTimeAsync(0);
       expect(adapter.reset.mock.calls.length).toBe(resets + 1);
-      const asked = vi.spyOn(list, 'getDataBuffer');
+      const asked = vi.spyOn(list, 'loadRange');
       await page(list, 0);
       expect(asked).toHaveBeenCalledWith(0, 50, second);
       expect(init$.observed).toBe(false);
@@ -427,28 +482,27 @@ describe('ScrollBaseService', () => {
       expect(list.fetched).toEqual([0]);
     });
 
-    it('does not keep pages back when it cannot be found out', async () => {
-      class Fails extends StartsLater {
-        protected override async calculateStartIndex(): Promise<number> {
-          throw new Error('no count');
-        }
-      }
-      const list = new Fails(0);
-      let failed = false;
-      void list.initialize(null).catch(() => (failed = true));
+    it('releases queued pages without fetching when the initial count fails and permits retry', async () => {
+      const list = new StartsLater(0);
+      const error = new Error('no count');
+      const failed = expect(list.initialize(null)).rejects.toBe(error);
       await vi.advanceTimersByTimeAsync(0);
-      expect(failed).toBe(true);
-      void page(list, 0);
-      await vi.advanceTimersByTimeAsync(0);
+      const waiting = page(list, 0);
+      list.fail(error);
+      await failed;
+      expect(await waiting).toEqual([]);
+      expect(list.fetched).toEqual([]);
+
+      await page(list, 0);
       expect(list.fetched).toEqual([0]);
     });
 
     it('does not keep a view that replaces another waiting for the first one', async () => {
       class FirstNeverKnown extends StartsLater {
         private asked = 0;
-        protected override async calculateStartIndex(): Promise<number> {
-          if (this.asked++ === 0) return new Promise<number>(() => {});
-          return 451;
+        protected override async initialPosition(): Promise<{ index: number }> {
+          if (this.asked++ === 0) return new Promise<{ index: number }>(() => {});
+          return { index: 451 };
         }
       }
       const list = new FirstNeverKnown(0);
