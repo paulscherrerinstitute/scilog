@@ -1,21 +1,11 @@
-import { rxResource, toObservable } from '@angular/core/rxjs-interop';
-import { Injector, computed, DestroyRef, inject } from '@angular/core';
-import {
-  Component,
-  OnInit,
-  Inject,
-  ViewChild,
-  NgZone,
-  ElementRef,
-  ChangeDetectorRef,
-  AfterViewInit,
-  OnDestroy,
-  ChangeDetectionStrategy,
-} from '@angular/core';
+import { rxResource, takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { Injector, computed, effect, DestroyRef, inject, signal } from '@angular/core';
+import { Component, OnInit, Inject, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import {
   UntypedFormArray,
   UntypedFormBuilder,
   UntypedFormControl,
+  Validators,
   UntypedFormGroup,
   FormsModule,
   ReactiveFormsModule,
@@ -36,15 +26,14 @@ import {
   MatDialogActions,
 } from '@angular/material/dialog';
 import { Tags } from '@model/metadata';
-import { combineLatest, Observable, Subscription } from 'rxjs';
+import { combineLatest, merge, Observable } from 'rxjs';
 import { Basesnippets } from '@model/basesnippets';
-import { map, startWith, take } from 'rxjs/operators';
+import { map, startWith } from 'rxjs/operators';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { ownerGroupMemberValidator } from '@shared/settings/view-settings/view-validators';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { Logbooks } from '@model/logbooks';
-import { CdkTextareaAutosize } from '@angular/cdk/text-field';
-import { WidgetPreferencesDataService, LogbookDataService } from '@shared/remote-data.service';
+import { WidgetPreferencesDataService } from '@shared/remote-data.service';
 import { WidgetItemConfig } from '@model/config';
 import { AppConfigService } from 'src/app/app-config.service';
 import { CdkScrollable } from '@angular/cdk/scrolling';
@@ -60,7 +49,6 @@ import { MatButton } from '@angular/material/button';
 import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-widget-preferences',
   templateUrl: './widget-preferences.component.html',
   styleUrls: ['./widget-preferences.component.scss'],
@@ -95,7 +83,7 @@ import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
     AsyncPipe,
   ],
 })
-export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDestroy {
+export class WidgetPreferencesComponent implements OnInit {
   data: WidgetItemConfig;
   filters = new UntypedFormArray([]);
   options: UntypedFormGroup;
@@ -130,7 +118,7 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
       : [],
   );
 
-  subscriptions: Subscription[] = [];
+  protected readonly books = signal<'loading' | 'ready' | 'failed'>('loading');
   filteredOptions: Observable<Basesnippets[]>;
 
   filteredLogbooks: Observable<Logbooks[]>;
@@ -139,7 +127,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   logbookUpdate: Observable<Logbooks[]>;
   ownerGroupsAvail: string[] = [];
 
-  @ViewChild('autosize') autosize: CdkTextareaAutosize;
   @ViewChild('logbookInput') logbookInput: ElementRef<HTMLInputElement>;
 
   readonly separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
@@ -151,9 +138,7 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     private logbookInfo: LogbookInfoService,
     private userPreferences: UserPreferencesService,
     private dataService: WidgetPreferencesDataService,
-    private logbookDataService: LogbookDataService,
     @Inject(MAT_DIALOG_DATA) data,
-    private _ngZone: NgZone,
     protected changeDetectorRef: ChangeDetectorRef,
     private appConfigService: AppConfigService,
   ) {
@@ -166,7 +151,6 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     this.filterBasics = fb.group({
       ownerGroup: new UntypedFormControl(''),
       logbook: new UntypedFormControl(''),
-      description: new UntypedFormControl({ value: '', disabled: true }),
     });
     this.scicatWidgetEnabled =
       this.appConfigService.getScicatSettings()?.scicatWidgetEnabled || false;
@@ -175,6 +159,19 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   ngOnInit(): void {
     this.title.setValue(this.data.general.title);
     this.widgetType.setValue(this.data.general.type);
+    if (this.data.general.type === 'snippetViewer' && this.data.filter.targetId) {
+      const id = this.data.filter.targetId;
+      const fallback = { id, dashboardName: id };
+      this.snippetViewerControl.setValue(fallback);
+      effect(
+        () => {
+          const pin = this.snippetViewerOptions().find((row) => row.id === id);
+          if (pin && this.snippetViewerControl.value === fallback)
+            this.snippetViewerControl.setValue(pin);
+        },
+        { injector: this.injector },
+      );
+    }
 
     if (this.data.filter.tags?.length > 0) {
       this.data.filter.tags.forEach((tag: string) => {
@@ -209,25 +206,22 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
       }),
     );
 
-    // set up target logbook
-    this.setUpTargetLogbook();
-
-    // set up additional logbooks
-    this.setUpAdditionalLogbooks();
-
-    // target logbook description
-    this.subscriptions.push(
-      this.filterBasics.get('logbook').valueChanges.subscribe((logbook) => {
-        if (logbook && logbook.description) {
-          this.filterBasics.get('description').setValue(logbook.description);
-        } else {
-          this.filterBasics.get('description').setValue('');
-        }
-      }),
+    const target = this.filterBasics.get('logbook');
+    target.addValidators((control) =>
+      this.widgetType.value === 'logbook' && !this.readOnlyLogbook.value
+        ? Validators.required(control)
+        : null,
     );
+    merge(this.widgetType.valueChanges, this.readOnlyLogbook.valueChanges)
+      .pipe(startWith(null), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => target.updateValueAndValidity());
+    this.filterBasics.events
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.changeDetectorRef.markForCheck());
+    void this.setupLogbookSelection();
 
     // ownerGroups
-    this.ownerGroupsAvail = this.userPreferences.userInfo?.roles;
+    this.ownerGroupsAvail = this.userPreferences.userInfo?.roles ?? [];
     this.filteredOwnerGroups = this.filterBasics.get('ownerGroup').valueChanges.pipe(
       startWith(null),
       map((ownerGroup: string | null) =>
@@ -237,44 +231,33 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     this.filterBasics
       .get('ownerGroup')
       .setValidators([ownerGroupMemberValidator(this.ownerGroupsAvail)]);
-    this.changeDetectorRef.detectChanges();
-    // let ownerGroupIndex = Object.keys(this.data.filters).find(k => this.data.filters[k].name == 'ownerGroup');
-    // if (typeof ownerGroupIndex != 'undefined') {
-    //   this.filterBasics.get('ownerGroup').setValue(this.data.filters[ownerGroupIndex].value);
-    // }
+    this.filterBasics.get('ownerGroup').updateValueAndValidity();
   }
 
-  private async setUpAdditionalLogbooks() {
-    if (!this.data.filter.additionalLogbooks) {
+  private async setupLogbookSelection(): Promise<void> {
+    try {
+      await this.logbookInfo.getAvailLogbooks();
+    } catch {
+      this.books.set('failed');
       return;
     }
-    const logs = await this.logbookDataService.getLogbooksInfo(this.data.filter.additionalLogbooks);
-    if (!this.destroyRef.destroyed)
-      this.additionalLogbooks.push(
-        ...logs.filter((row) => !this.additionalLogbooks.some((other) => other.id === row.id)),
-      );
-  }
-
-  private async setUpTargetLogbook() {
-    if (!this.data.filter.targetId) {
-      return;
-    }
-    const log = await this.logbookDataService.getLogbookInfo(this.data.filter.targetId);
-    const control = this.filterBasics.get('logbook');
-    if (!this.destroyRef.destroyed && control.pristine && !control.value) control.setValue(log);
-  }
-
-  ngAfterViewInit() {
-    // basic filter forms
-    this.setupLogbookSelection();
-  }
-
-  async setupLogbookSelection() {
-    await this.logbookInfo.getAvailLogbooks();
     if (this.destroyRef.destroyed) return;
+    const books = new Map(this.logbookInfo.availLogbooks.map((book) => [book.id, book]));
+    const resolve = (id: string): Logbooks => books.get(id) ?? { id, name: id };
+    const target = this.filterBasics.get('logbook');
+    const { targetId, additionalLogbooks } = this.data.filter;
+    const type = this.data.general.type;
+    const isBook = type === 'logbook' || (type !== 'snippetViewer' && books.has(targetId));
+
+    const selected = new Set(this.additionalLogbooks.map((book) => book.id));
+    this.additionalLogbooks.push(
+      ...(additionalLogbooks ?? []).filter((id) => !selected.has(id)).map(resolve),
+    );
+    if (target.pristine && !target.value && isBook && targetId) target.setValue(resolve(targetId));
+    this.books.set('ready');
     this.filteredLogbooks = this.filterBasics.get('logbook').valueChanges.pipe(
       startWith(''),
-      map((value) => (typeof value === 'string' ? value : value.name)),
+      map((value) => (typeof value === 'string' ? value : value?.name)),
       map((name) => (name ? this._filterLogbooks(name) : this.logbookInfo.availLogbooks.slice())),
     );
     // additional logbooks
@@ -318,14 +301,14 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
 
   _getAvailAdditionalLogbooks() {
     let availLogbooks = this.logbookInfo.availLogbooks;
-    if (this.filterBasics.get('logbook').value.id) {
+    if (this.filterBasics.get('logbook').value?.id) {
       availLogbooks = availLogbooks.filter((log) => {
-        return log.id != this.filterBasics.get('logbook').value.id;
+        return log.id != this.filterBasics.get('logbook').value?.id;
       });
     }
     if (this.additionalLogbooks.length > 0) {
       availLogbooks = availLogbooks.filter((log) => {
-        return this.additionalLogbooks.indexOf(log) < 0;
+        return !this.additionalLogbooks.some((other) => other.id === log.id);
       });
     }
     if (this.additionalLogbooksCtrl.value != null && this.additionalLogbooksCtrl.value?.id) {
@@ -337,13 +320,7 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
   }
 
   addLogbook($event: any): void {
-    const input = $event.input;
-    const value = $event.value;
-
-    // if ((value || '').trim()) {
     this.additionalLogbooks.push($event.option.value);
-    // }
-
     this.logbookInput.nativeElement.value = '';
   }
 
@@ -413,8 +390,8 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
         if (log?.name) {
           return (
             log?.name.toLowerCase().includes(value.toLowerCase()) ||
-            log?.description.toLowerCase().includes(value.toLowerCase()) ||
-            log?.ownerGroup.toLowerCase().includes(value.toLowerCase())
+            log.description?.toLowerCase().includes(value.toLowerCase()) ||
+            log.ownerGroup?.toLowerCase().includes(value.toLowerCase())
           );
         }
         return false;
@@ -434,35 +411,52 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
     });
   }
 
-  displayFnSnippetSelection(snippet: Basesnippets): string {
+  displayFnSnippetSelection(snippet: Basesnippets | string): string {
+    if (typeof snippet === 'string') return snippet;
     return snippet && snippet.dashboardName ? snippet.dashboardName : '';
   }
 
-  displayFnLogbookSelection(logbook: Logbooks): string {
+  displayFnLogbookSelection(logbook: Logbooks | string): string {
+    if (typeof logbook === 'string') return logbook;
     return logbook && logbook.name ? logbook.name : '';
   }
 
-  triggerResize() {
-    // Wait for changes to be applied, then trigger textarea resize.
-    this._ngZone.onStable.pipe(take(1)).subscribe(() => this.autosize.resizeToFitContent(true));
+  protected get canSave(): boolean {
+    if (this.widgetType.value === 'snippetViewer') {
+      const pin = this.snippetViewerControl.value;
+      return !pin || !!pin.id;
+    }
+    if (this.widgetType.value !== 'logbook') return true;
+    const target = this.filterBasics.get('logbook');
+    return (
+      this.books() === 'ready' &&
+      !target.pending &&
+      !target.invalid &&
+      (this.readOnlyLogbook.value || !!target.value?.id)
+    );
   }
 
-  applyChanges($event) {
+  /** Save only after the persisted logbook selection has been restored. */
+  applyChanges(): void {
+    if (!this.canSave) return;
     this.data.general.title = this.title.value;
     this.data.general.type = this.widgetType.value;
 
     switch (this.data.general.type) {
-      case 'logbook':
-        this.data.filter.targetId = this.filterBasics.get('logbook').value.id;
-        this.data.filter.additionalLogbooks = this.additionalLogbooks.map((log) => log.id);
+      case 'logbook': {
+        const destination = this.filterBasics.get('logbook').value;
+        if (!destination || destination.id) this.data.filter.targetId = destination?.id;
+        this.data.filter.additionalLogbooks = this.additionalLogbooks
+          .map((log) => log.id)
+          .filter((id) => id !== this.data.filter.targetId);
         break;
+      }
       case 'snippetViewer':
         this.data.filter.targetId = this.snippetViewerControl.value?.id;
         break;
       default:
         break;
     }
-    // this.data.filter.targetId = this.filterBasics.get('logbook').value.id;
     this.data.filter.tags = this.tag.map((tag) => tag.name);
     this.data.filter.excludeTags = this.excludeTag.map((tag) => tag.name);
     this.data.view.hideMetadata = this.hideMetadata.value;
@@ -478,13 +472,5 @@ export class WidgetPreferencesComponent implements OnInit, AfterViewInit, OnDest
 
   orderTagToBoolean(orderTag: string) {
     return orderTag == 'DESC' ? true : false;
-  }
-
-  ngOnDestroy(): void {
-    //Called once, before the instance is destroyed.
-    //Add 'implements OnDestroy' to the class.
-    this.subscriptions.forEach((sub) => {
-      sub.unsubscribe();
-    });
   }
 }

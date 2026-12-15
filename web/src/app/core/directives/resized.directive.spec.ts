@@ -6,7 +6,7 @@ import { By } from '@angular/platform-browser';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
-  template: `<div style="width: 10px" (appResized)="hasBeenResized()"></div>`,
+  template: `<div style="width: 10px" (appResized)="hasBeenResized()">{{ isResized }}</div>`,
   imports: [ResizedDirective],
 })
 class TestComponent {
@@ -42,14 +42,16 @@ describe('resizedDirective', () => {
     }).createComponent(TestComponent);
     component = fixture.componentInstance;
     divElement = fixture.debugElement.query(By.css('div'));
-    fixture.detectChanges();
+    fixture.autoDetectChanges();
   });
 
-  it('should respond to resize event', () => {
+  it('should respond to resize event', async () => {
     expect(component.isResized).toEqual(false);
     expect(observer.observe).toHaveBeenCalledWith(divElement.nativeElement);
     resize([{ contentRect: new DOMRect(0, 0, 20, 10) } as ResizeObserverEntry], observer);
     expect(component.isResized).toEqual(true);
+    await fixture.whenStable();
+    expect(divElement.nativeElement.textContent).toBe('true');
     fixture.destroy();
     expect(observer.disconnect).toHaveBeenCalledOnce();
   });

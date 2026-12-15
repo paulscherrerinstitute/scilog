@@ -165,7 +165,7 @@ describe('AddLogbookComponent', () => {
       logbookDataSpy.getLocations$.mockReturnValue(locations);
       fixture = TestBed.createComponent(AddLogbookComponent);
       component = fixture.componentInstance;
-      fixture.detectChanges();
+      fixture.autoDetectChanges();
     });
 
     afterEach(() => {
@@ -179,7 +179,6 @@ describe('AddLogbookComponent', () => {
       list().options.map((option) => ({ text: option.viewValue, disabled: option.disabled }));
     const settle = async () => {
       await fixture.whenStable();
-      fixture.detectChanges();
     };
 
     it('opens while the locations are on their way, and says so', () => {

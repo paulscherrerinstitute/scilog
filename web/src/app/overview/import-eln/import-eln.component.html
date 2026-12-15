@@ -31,14 +31,14 @@
   <mat-form-field class="import__field">
     <mat-label>Location</mat-label>
     <mat-select [(value)]="locationId" required>
-      @for (location of availLocations; track location.id) {
+      @for (location of availLocations(); track location.id) {
         <mat-option [value]="location.id">{{ location.location }}</mat-option>
       }
     </mat-select>
     <mat-hint>The beamline or instrument the logbook belongs to</mat-hint>
   </mat-form-field>
 
-  @if (inProgress) {
+  @if (inProgress()) {
     <div class="import__busy" role="status">
       <mat-progress-bar mode="query" aria-label="Importing the archive"></mat-progress-bar>
       <span>Importing. A large archive can take a minute.</span>
@@ -58,7 +58,7 @@
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
-  <button mat-button type="button" mat-dialog-close>Cancel</button>
+  <button mat-button type="button" mat-dialog-close [disabled]="inProgress()">Cancel</button>
   <button mat-flat-button type="button" (click)="importEln()" [disabled]="!canImport">
     Import
   </button>

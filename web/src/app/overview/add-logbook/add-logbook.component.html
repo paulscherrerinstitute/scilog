@@ -23,10 +23,10 @@
         (selectionChange)="selectLocation($event)"
         [matTooltip]="isActionAllowed.tooltips.expired"
       >
-        @for (location of availLocations; track location) {
+        @for (location of availLocations(); track location) {
           <mat-option [value]="location.id">{{ location?.location }}</mat-option>
         } @empty {
-          <mat-option disabled>{{ locationsNote }}</mat-option>
+          <mat-option disabled>{{ locationsNote() }}</mat-option>
         }
       </mat-select>
       <mat-hint>The beamline or instrument it belongs to</mat-hint>

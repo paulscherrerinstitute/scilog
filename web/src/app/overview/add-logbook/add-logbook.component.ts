@@ -1,8 +1,10 @@
+import { rxResource } from '@angular/core/rxjs-interop';
 import { AuthSessionService } from '@shared/auth-services/auth-session.service';
 import { thumbnail } from '../thumbnail';
 import {
   Component,
   signal,
+  computed,
   inject,
   ElementRef,
   Inject,
@@ -28,7 +30,7 @@ import {
   MatDialogContent,
   MatDialogActions,
 } from '@angular/material/dialog';
-import { firstValueFrom, Observable } from 'rxjs';
+import { Observable } from 'rxjs';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import {
   MatAutocompleteSelectedEvent,
@@ -135,8 +137,19 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
     this.closed = true;
     this.dialogRef.close();
   });
-  availLocations: any[] = [];
-  locationsNote = 'Loading locations…';
+  private readonly locations = rxResource({
+    stream: () => this.logbookDataService.getLocations$(),
+  });
+  protected readonly availLocations = computed(() =>
+    this.locations.hasValue() ? (this.locations.value()[0]?.subsnippets ?? []) : [],
+  );
+  protected readonly locationsNote = computed(() =>
+    this.locations.isLoading()
+      ? 'Loading locations…'
+      : this.locations.error()
+        ? 'The locations could not be loaded.'
+        : 'No location is set up yet.',
+  );
   selectedLocation: any;
 
   thumbnailText = 'Choose image';
@@ -182,7 +195,6 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.getLocations();
     this.setDefaults();
   }
 
@@ -245,17 +257,6 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
         accessGroup ? this._filter(accessGroup) : this.accessGroupsAvail.slice(),
       ),
     );
-  }
-
-  async getLocations() {
-    try {
-      const data = await firstValueFrom(this.logbookDataService.getLocations$());
-      this.availLocations = data?.[0]?.subsnippets ?? [];
-      this.locationsNote = 'No location is set up yet.';
-    } catch (error) {
-      this.locationsNote = 'The locations could not be loaded.';
-      console.error('Loading the locations failed', error);
-    }
   }
 
   private getImageFromService(): void {
@@ -361,7 +362,7 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
   }
 
   selectLocation(id: any) {
-    this.availLocations.forEach((loc) => {
+    this.availLocations().forEach((loc) => {
       if (loc.id == id.value) {
         this.selectedLocation = loc;
         if (!this.customImageLoaded) {

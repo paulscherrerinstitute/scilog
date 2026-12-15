@@ -260,69 +260,41 @@ describe('Remote requests', () => {
     view: { order: ['createdAt ASC'] },
   };
 
-  // Check each transport independently against the endpoint contract as well as each other.
-  async function compare(
+  async function expectGet(
     path: string,
-    legacy: (() => Promise<unknown>) | undefined,
-    reactive: () => Observable<unknown>,
+    source: Observable<unknown>,
     body: object | number,
     filter?: object,
     contentType: string | null = 'application/json; charset=utf-8',
     result: unknown = body,
   ): Promise<HttpRequest<unknown>> {
-    const original = legacy?.();
-    const first = legacy ? http.expectOne((req) => req.url === base + path) : undefined;
-    if (first) {
-      first.flush(body);
-      if (body instanceof Blob) expect(await original).toBe(body);
-      else expect(await original).toEqual(result);
-    }
-    const response = firstValueFrom(reactive());
-    const second = http.expectOne((req) => req.url === base + path);
-    for (const { request } of first ? [first, second] : [second]) {
-      expect(request.method).toBe('GET');
-      expect(request.headers.get('Content-Type')).toBe(contentType);
-      expect(request.responseType).toBe(body instanceof Blob ? 'blob' : 'json');
-      if (filter) expect(JSON.parse(request.params.get('filter'))).toEqual(filter);
-      else if (path !== 'basesnippets/count') expect(request.params.keys()).toEqual([]);
-    }
-    if (first) expect(second.request.urlWithParams).toBe(first.request.urlWithParams);
-    second.flush(body);
+    http.expectNone(() => true);
+    const response = firstValueFrom(source);
+    const read = http.expectOne((req) => req.url === base + path);
+    const { request } = read;
+    expect(request.method).toBe('GET');
+    expect(request.headers.get('Content-Type')).toBe(contentType);
+    expect(request.responseType).toBe(body instanceof Blob ? 'blob' : 'json');
+    expect(request.params.keys()).toEqual(
+      filter ? ['filter'] : path === 'basesnippets/count' ? ['where'] : [],
+    );
+    if (filter) expect(JSON.parse(request.params.get('filter'))).toEqual(filter);
+    read.flush(body);
     if (body instanceof Blob) expect(await response).toBe(body);
     else expect(await response).toEqual(result);
-    return second.request;
+    return request;
   }
 
   it('preserves metadata paths and root location ordering', async () => {
     const books = TestBed.inject(LogbookDataService);
     const data = [{ id: 'A' }, { id: 'B' }];
-    await compare(
-      'logbooks/A',
-      () => books.getLogbookInfo('A'),
-      () => books.getLogbookInfo$('A'),
-      data[0],
-    );
-    await compare('logbooks', undefined, () => books.getAvailableLogbooks$(), data);
-    await compare('basesnippets', undefined, () => books.getLocations$(), data, {
+    await expectGet('logbooks/A', books.getLogbookInfo$('A'), data[0]);
+    await expectGet('logbooks', books.getAvailableLogbooks$(), data);
+    await expectGet('basesnippets', books.getLocations$(), data, {
       where: { snippetType: 'location', location: 'root' },
       order: ['defaultOrder ASC'],
       include: [{ relation: 'subsnippets' }],
     });
-  });
-
-  it('only requests explicitly selected logbooks and skips HTTP for an empty selection', async () => {
-    const books = TestBed.inject(LogbookDataService);
-    expect(await books.getLogbooksInfo([])).toEqual([]);
-    http.expectNone(() => true);
-    const result = books.getLogbooksInfo(['A', 'B']);
-    const read = http.expectOne((req) => req.url === base + 'logbooks');
-    expect(read.request.method).toBe('GET');
-    expect(read.request.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
-    expect(JSON.parse(read.request.params.get('filter'))).toEqual({
-      where: { id: { inq: ['A', 'B'] } },
-    });
-    read.flush([{ id: 'B' }]);
-    expect(await result).toEqual([{ id: 'B' }]);
   });
 
   it('keeps task, widget and pinned-snippet filters distinct', async () => {
@@ -330,34 +302,33 @@ describe('Remote requests', () => {
     const widgets = TestBed.inject(WidgetPreferencesDataService);
     const viewer = TestBed.inject(SnippetViewerDataService);
     const rows = [{ id: 'one' }];
-    await compare(
+    await expectGet(
       'tasks',
-      undefined,
-      () => tasks.getTasks$('A'),
+      tasks.getTasks$('A'),
       rows,
       { where: { parentId: 'A', deleted: { neq: true } } },
       'application/json',
     );
-    await compare('basesnippets', undefined, () => widgets.getSnippetsForLogbook$('A'), rows, {
+    await expectGet('basesnippets', widgets.getSnippetsForLogbook$('A'), rows, {
       where: { parentId: 'A' },
     });
-    await compare('basesnippets', undefined, () => viewer.getSnippetViewerData$('one'), rows, {
+    await expectGet('basesnippets', viewer.getSnippetViewerData$('one'), rows, {
       where: { id: 'one' },
     });
   });
 
   it('retains the observable preferences contract and the profile endpoint', async () => {
     const prefs = TestBed.inject(UserPreferencesDataService);
-    const prefsResult = firstValueFrom(prefs.getUserPreferences$());
-    const request = http.expectOne(base + 'user-preferences');
-    expect(request.request.method).toBe('GET');
-    expect(request.request.headers.get('Content-Type')).toBe('application/json');
-    request.flush([{ id: 'p' }]);
-    expect(await prefsResult).toEqual([{ id: 'p' }]);
-    await compare(
-      'users/me',
+    await expectGet(
+      'user-preferences',
+      prefs.getUserPreferences$(),
+      [{ id: 'p' }],
       undefined,
-      () => prefs.getUserInfo$(),
+      'application/json',
+    );
+    await expectGet(
+      'users/me',
+      prefs.getUserInfo$(),
       { username: 'alice' },
       undefined,
       'application/json',
@@ -367,39 +338,24 @@ describe('Remote requests', () => {
   it('keeps binary content separate from file metadata and snippet relations', async () => {
     const items = TestBed.inject(LogbookItemDataService);
     const blob = new Blob(['abc'], { type: 'image/png' });
-    await compare(
-      'images/one',
-      () => items.getImage('one'),
-      () => items.getImage$('one'),
-      blob,
-      undefined,
-      null,
-    );
-    await compare(
+    await expectGet('images/one', items.getImage$('one'), blob, undefined, null);
+    await expectGet(
       'filesnippet/files/x',
-      undefined,
-      () => items.getFile$('filesnippet/files/x'),
+      items.getFile$('filesnippet/files/x'),
       blob,
       undefined,
       null,
     );
-    await compare(
-      'filesnippet/x',
-      () => items.getFilesnippet('x'),
-      () => items.getFilesnippet$('x'),
-      { id: 'x' },
-    );
-    await compare(
+    await expectGet('filesnippet/x', items.getFilesnippet$('x'), { id: 'x' });
+    await expectGet(
       'basesnippets/one',
-      undefined,
-      () => items.getBasesnippet$('one'),
+      items.getBasesnippet$('one'),
       { id: 'one' },
       { include: [{ relation: 'subsnippets' }] },
     );
-    await compare(
+    await expectGet(
       'basesnippets/one',
-      undefined,
-      () => items.getBasesnippet$('one', { tags: ['red'] }),
+      items.getBasesnippet$('one', { tags: ['red'] }),
       { id: 'one' },
       {
         include: [
@@ -421,10 +377,9 @@ describe('Remote requests', () => {
 
   it('counts tags, excludes deletion markers and preserves first-seen order for ties', async () => {
     const tags = TestBed.inject(TagDataService);
-    await compare(
+    await expectGet(
       'basesnippets/',
-      undefined,
-      () => tags.getTags$('A'),
+      tags.getTags$('A'),
       [{ tags: ['z', 'red', '_delete_old'] }, {}, { tags: ['red', 'a'] }],
       { where: { parentId: 'A', deleted: { neq: true } }, fields: { tags: true } },
       'application/json',
@@ -435,7 +390,7 @@ describe('Remote requests', () => {
       ],
     );
     const filter = tags['_prepareFilters'](config, 0, 1);
-    await compare('basesnippets', undefined, () => tags.getLastEntry$(config), [{ id: 'last' }], {
+    await expectGet('basesnippets', tags.getLastEntry$(config), [{ id: 'last' }], {
       ...filter,
       order: 'createdAt DESC',
       limit: 1,
@@ -446,10 +401,9 @@ describe('Remote requests', () => {
   it('uses the where clause for counts and the full filter for index zero', async () => {
     const items = TestBed.inject(LogbookItemDataService);
     const filter = { ...items['_prepareFilters'](config), order: ['createdAt ASC'] };
-    const count = await compare(
+    const count = await expectGet(
       'basesnippets/count',
-      undefined,
-      () => items.getCount$(config),
+      items.getCount$(config),
       { count: 3 },
       undefined,
       null,
@@ -462,14 +416,7 @@ describe('Remote requests', () => {
         { parentId: { inq: ['book'] } },
       ],
     });
-    await compare(
-      'basesnippets/index=one',
-      undefined,
-      () => items.getIndex$('one', config),
-      0,
-      filter,
-      null,
-    );
+    await expectGet('basesnippets/index=one', items.getIndex$('one', config), 0, filter, null);
   });
 
   for (const Service of [LogbookDataService, LogbookItemDataService, SearchDataService]) {
@@ -478,11 +425,9 @@ describe('Remote requests', () => {
         Service,
       );
 
-      const request = await compare(
+      const request = await expectGet(
         'basesnippets/search=50%20%25%20A%2FB%3F',
-        () =>
-          firstValueFrom(data.getDataBuffer$({ index: 3, count: 7, config, search: '50 % A/B?' })),
-        () => data.getDataBuffer$({ index: 3, count: 7, config, search: ' 50 % A/B? ' }),
+        data.getDataBuffer$({ index: 3, count: 7, config, search: ' 50 % A/B? ' }),
         [{ id: 'one' }],
         data['_prepareFilters'](config, 3, 7, '50 % A/B?'),
       );

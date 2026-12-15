@@ -60,7 +60,11 @@ export class SnippetViewerComponent {
               return merge(
                 ready,
                 this.notificationService
-                  .getNotification(id, config, { onReady: () => ready.next(null) })
+                  .getNotification(
+                    id,
+                    { ...config, filter: { targetId: target } },
+                    { onReady: () => ready.next(null) },
+                  )
                   .pipe(filter((event) => event.id === target)),
               ).pipe(
                 catchError((error) => {

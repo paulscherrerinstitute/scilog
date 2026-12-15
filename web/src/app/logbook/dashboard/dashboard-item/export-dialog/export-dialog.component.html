@@ -5,7 +5,7 @@
 } @else {
   <h2 mat-dialog-title>Export logbook</h2>
   <mat-dialog-content class="export">
-    <ul class="export__list" [class.is-busy]="inProgress">
+    <ul class="export__list" [class.is-busy]="inProgress()">
       <li class="export__item">
         <mat-icon>picture_as_pdf</mat-icon>
         <div class="export__text">
@@ -15,7 +15,7 @@
         <button
           mat-stroked-button
           type="button"
-          [disabled]="inProgress"
+          [disabled]="inProgress()"
           (click)="exportData('pdf')"
         >
           Export to PDF
@@ -30,7 +30,7 @@
         <button
           mat-stroked-button
           type="button"
-          [disabled]="inProgress"
+          [disabled]="inProgress()"
           (click)="exportData('eln')"
         >
           Export to ELN
@@ -46,7 +46,7 @@
           <button
             mat-stroked-button
             type="button"
-            [disabled]="inProgress"
+            [disabled]="inProgress()"
             (click)="showScicatExport = true"
           >
             Export to SciCat
@@ -54,14 +54,14 @@
         </li>
       }
     </ul>
-    @if (inProgress) {
+    @if (inProgress()) {
       <div class="export__busy" role="status">
         <mat-progress-bar mode="query" aria-label="Preparing the export"></mat-progress-bar>
         <span>Preparing the export. A large logbook can take a minute.</span>
       </div>
     }
-    @if (errMessage) {
-      <p class="error-message" role="alert">{{ errMessage }}</p>
+    @if (errMessage()) {
+      <p class="error-message" role="alert">{{ errMessage() }}</p>
     }
   </mat-dialog-content>
   <mat-dialog-actions align="end">

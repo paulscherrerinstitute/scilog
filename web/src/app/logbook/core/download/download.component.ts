@@ -1,4 +1,13 @@
-import { Component, OnInit, ViewChild, ElementRef, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  inject,
+  effect,
+  ViewChild,
+  ElementRef,
+  ChangeDetectionStrategy,
+} from '@angular/core';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { map, switchMap } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatAnchor } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -11,31 +20,31 @@ import { LogbookItemDataService } from '@shared/remote-data.service';
   styleUrls: ['./download.component.scss'],
   imports: [MatAnchor, MatIcon, RouterLink],
 })
-export class DownloadComponent implements OnInit {
-  @ViewChild('downloadLink') private downloadLink: ElementRef;
+export class DownloadComponent {
+  @ViewChild('downloadLink', { static: true }) private downloadLink: ElementRef<HTMLAnchorElement>;
+  private readonly data = inject(LogbookItemDataService);
+  protected readonly fileId = toSignal(
+    inject(ActivatedRoute).params.pipe(map((params) => params.fileId as string)),
+  );
+  protected readonly download = rxResource({
+    params: this.fileId,
+    stream: ({ params: id }) =>
+      this.data
+        .getFilesnippet$(id)
+        .pipe(switchMap((file) => this.data.getImage$(id).pipe(map((blob) => ({ file, blob }))))),
+  });
 
-  constructor(
-    public route: ActivatedRoute,
-    private logbookItemDataService: LogbookItemDataService,
-  ) {}
-
-  ngOnInit(): void {
-    this.exportData();
-  }
-
-  async exportData() {
-    let fileSnippet = await this.logbookItemDataService.getFilesnippet(
-      this.route.snapshot.params.fileId,
-    );
-    const blob = await this.logbookItemDataService.getImage(this.route.snapshot.params.fileId);
-    if (typeof blob != undefined && blob != null) {
-      const url = window.URL.createObjectURL(blob);
-      const link = this.downloadLink.nativeElement;
+  private readonly save = effect(() => {
+    if (!this.download.hasValue()) return;
+    const { file, blob } = this.download.value();
+    const link = this.downloadLink.nativeElement;
+    const url = window.URL.createObjectURL(blob);
+    try {
       link.href = url;
-      link.download = fileSnippet.id + '.' + fileSnippet.fileExtension;
+      link.download = file.id + '.' + file.fileExtension;
       link.click();
-
+    } finally {
       window.URL.revokeObjectURL(url);
     }
-  }
+  });
 }

@@ -69,7 +69,7 @@ describe('ImportElnComponent', () => {
 
   it('loads the selectable locations on init', async () => {
     await fixture.whenStable();
-    expect(component.availLocations).toEqual([{ id: 'loc1', location: 'Beamline 1' }] as any);
+    expect(component.availLocations()).toEqual([{ id: 'loc1', location: 'Beamline 1' }] as any);
   });
 
   it('keeps import unavailable if locations fail to load', async () => {
@@ -113,6 +113,25 @@ describe('ImportElnComponent', () => {
     expect(component.canImport).toBe(true);
   });
 
+  it('guards against repeated import while a request is pending', async () => {
+    let fail!: (reason: Error) => void;
+    logbookDataSpy.importELN.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    selectFile(component, elnFile());
+    component.locationId = 'loc1';
+    const cancel = fixture.nativeElement.querySelector('button[mat-dialog-close]');
+    const pending = component.importEln();
+    fixture.detectChanges();
+    expect(component.canImport).toBe(false);
+    expect(cancel.disabled).toBe(true);
+    await component.importEln();
+    expect(logbookDataSpy.importELN).toHaveBeenCalledTimes(1);
+    fail(new Error('offline'));
+    await pending;
+    fixture.detectChanges();
+    expect(component.canImport).toBe(true);
+    expect(cancel.disabled).toBe(false);
+  });
+
   it('imports, closes, and navigates to the new logbook on success', async () => {
     logbookDataSpy.importELN.mockResolvedValue({ id: 'lb1' } as any);
     const file = elnFile();
@@ -143,7 +162,7 @@ describe('ImportElnComponent', () => {
     ]);
     expect(mockDialogRef.close).not.toHaveBeenCalled();
     expect(routerSpy.navigateByUrl).not.toHaveBeenCalled();
-    expect(component.inProgress).toBe(false);
+    expect(component.inProgress()).toBe(false);
   });
 
   it('shows a generic warning for a non-structured error', async () => {
@@ -156,6 +175,6 @@ describe('ImportElnComponent', () => {
     expect(component.errors).toEqual([]);
     expect(mockDialogRef.close).not.toHaveBeenCalled();
     expect(snackBarSpy.showSnackbarMessage).toHaveBeenCalledWith(expect.any(String), 'warning');
-    expect(component.inProgress).toBe(false);
+    expect(component.inProgress()).toBe(false);
   });
 });

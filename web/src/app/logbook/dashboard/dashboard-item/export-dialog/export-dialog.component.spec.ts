@@ -1,7 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ExportDialogComponent } from './export-dialog.component';
-import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import {
+  MatDialogModule,
+  MatDialogRef,
+  MatDialogState,
+  MAT_DIALOG_DATA,
+} from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { LogbookItemDataService } from '@shared/remote-data.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -9,6 +14,7 @@ import { of } from 'rxjs';
 import { AppConfigService } from 'src/app/app-config.service';
 
 const mockDialogRef = {
+  getState: vi.fn(() => MatDialogState.OPEN),
   close: vi.fn().mockName('close'),
 };
 
@@ -62,7 +68,7 @@ describe('ExportDialogComponent', () => {
     appConfigServiceSpy.getScicatSettings.mockReturnValue(enabledScicatSettings);
     fixture = TestBed.createComponent(ExportDialogComponent);
     component = fixture.componentInstance;
-    fixture.detectChanges();
+    fixture.autoDetectChanges();
   });
 
   afterEach(() => {
@@ -125,8 +131,8 @@ describe('ExportDialogComponent', () => {
     );
     component.config = { filter: { targetId: 'logbook-123' } };
     await component.exportData('eln');
-    expect(component.errMessage).toBe(`Export failed (404): ${message}`);
-    expect(component.inProgress).toBe(false);
+    expect(component.errMessage()).toBe(`Export failed (404): ${message}`);
+    expect(component.inProgress()).toBe(false);
     expect(mockDialogRef.close).not.toHaveBeenCalled();
   });
 
@@ -139,8 +145,8 @@ describe('ExportDialogComponent', () => {
     logbookItemDataSpy.exportELN.mockRejectedValue(error);
     component.config = { filter: { targetId: 'logbook-123' } };
     await component.exportData('eln');
-    expect(component.errMessage).toBe('Export failed: contact support if the problem persists.');
-    expect(component.inProgress).toBe(false);
+    expect(component.errMessage()).toBe('Export failed: contact support if the problem persists.');
+    expect(component.inProgress()).toBe(false);
     expect(mockDialogRef.close).not.toHaveBeenCalled();
   });
 
@@ -154,10 +160,10 @@ describe('ExportDialogComponent', () => {
     );
     component.config = { filter: { targetId: 'logbook-123' } };
     await component.exportData('eln');
-    expect(component.errMessage).toBe(
+    expect(component.errMessage()).toBe(
       'Export failed (504): contact support if the problem persists.',
     );
-    expect(component.inProgress).toBe(false);
+    expect(component.inProgress()).toBe(false);
     expect(mockDialogRef.close).not.toHaveBeenCalled();
   });
 
@@ -194,17 +200,48 @@ describe('ExportDialogComponent', () => {
     expect(component.scicatEnabled).toBe(false);
   });
 
-  it('should render the error message in the template when an export fails', () => {
-    component.errMessage = 'Export failed (404): something went wrong';
-    fixture.detectChanges();
+  it('should render the error message in the template when an export fails', async () => {
+    logbookItemDataSpy.exportELN.mockRejectedValueOnce('something went wrong');
+    await component.exportData('eln');
+    await fixture.whenStable();
     const errorMessage: HTMLElement = fixture.nativeElement.querySelector('.error-message');
     expect(errorMessage).not.toBeNull();
-    expect(errorMessage.textContent!.trim()).toBe('Export failed (404): something went wrong');
+    expect(errorMessage.textContent!.trim()).toBe('Export failed: something went wrong');
   });
 
-  it('should disable the export buttons while an export is in progress', () => {
-    component.inProgress = true;
+  it('keeps export options visible for a legacy feed without a primary book', async () => {
+    fixture.destroy();
+    fixture = TestBed.createComponent(ExportDialogComponent);
+    component = fixture.componentInstance;
+    component.config = { ...component.config, filter: { additionalLogbooks: ['B', 'C'] } };
     fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Export to PDF');
+    expect(text).toContain('Export to ELN');
+    expect(text).toContain('Export to SciCat');
+    await component.exportData('eln');
+    expect(logbookItemDataSpy.exportELN).not.toHaveBeenCalled();
+  });
+
+  it('does not download while the dialog is closing', async () => {
+    const pending = component.exportData('pdf');
+    mockDialogRef.getState.mockReturnValueOnce(MatDialogState.CLOSING);
+    await pending;
+    expect(mockDialogRef.getState).toHaveBeenCalled();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+    expect(mockDialogRef.close).not.toHaveBeenCalled();
+  });
+
+  it('disables export buttons and ignores duplicate requests until completion', async () => {
+    let finish: (blob: Blob) => void;
+    logbookItemDataSpy.exportELN.mockReturnValueOnce(
+      new Promise<Blob>((resolve) => (finish = resolve)),
+    );
+    const pending = component.exportData('eln');
+    await component.exportData('pdf');
+    await fixture.whenStable();
+    expect(logbookItemDataSpy.exportLogbook).not.toHaveBeenCalled();
     const buttons: HTMLButtonElement[] = Array.from(
       fixture.nativeElement.querySelectorAll('button'),
     );
@@ -213,5 +250,11 @@ describe('ExportDialogComponent', () => {
     );
     expect(exportButtons.length).toBe(3);
     exportButtons.forEach((b) => expect(b.disabled).toBe(true));
+    fixture.destroy();
+    finish(new Blob());
+    await pending;
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+    expect(mockDialogRef.close).not.toHaveBeenCalled();
   });
 });
