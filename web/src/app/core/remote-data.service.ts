@@ -516,10 +516,6 @@ export class TaskDataService extends RemoteDataService {
     return this.getJson<Tasks[]>('tasks', { where: activeChildren(id) }, json);
   }
 
-  getTasksData(id: string): Promise<Tasks[]> {
-    return firstValueFrom(this.getTasks$(id));
-  }
-
   /** Create a task in its parent logbook. */
   addTask(task: Tasks): Promise<Tasks> {
     return this.postJson('tasks', task);
@@ -549,10 +545,6 @@ export class TagDataService extends RemoteDataService {
     ).pipe(map(this.tagCounts));
   }
 
-  async getTags(id: string): Promise<TagsStat[]> {
-    return firstValueFrom(this.getTags$(id));
-  }
-
   private tagCounts(data: Basesnippets[]): TagsStat[] {
     const counts = new Map<string, number>();
     for (const snippet of data) {
@@ -571,10 +563,6 @@ export class TagDataService extends RemoteDataService {
     const order = config.view.order?.[0];
     filter.order = order ? order.split(' ')[0] + ' DESC' : ['defaultOrder DESC'];
     return this.getJson<Basesnippets[]>('basesnippets', filter);
-  }
-
-  getLastEntry(config: WidgetItemConfig): Promise<Basesnippets[]> {
-    return firstValueFrom(this.getLastEntry$(config));
   }
 }
 

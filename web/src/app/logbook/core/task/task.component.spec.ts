@@ -25,7 +25,7 @@ describe('TaskComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(TaskComponent);
     component = fixture.componentInstance;
-    component.task = { isDone: false, id: '123' } as Tasks;
+    fixture.componentRef.setInput('task', { isDone: false, id: '123' } as Tasks);
     fixture.detectChanges();
   });
 
@@ -37,18 +37,9 @@ describe('TaskComponent', () => {
     const updateTaskSpy = vi
       .spyOn(component['tasksService'], 'updateTask')
       .mockReturnValue(undefined);
-    component.toggleTaskIsDone();
+    component.toggleTaskIsDone(true);
     expect(updateTaskSpy).toHaveBeenCalledTimes(1);
     expect(updateTaskSpy).toHaveBeenCalledWith({ isDone: true }, '123');
-  });
-
-  it('should deleteTask', () => {
-    const deleteTaskSpy = vi
-      .spyOn(component['tasksService'], 'deleteTask')
-      .mockReturnValue(undefined);
-    component.deleteTask();
-    expect(deleteTaskSpy).toHaveBeenCalledTimes(1);
-    expect(deleteTaskSpy).toHaveBeenCalledWith('123');
   });
 
   it('should deleteTask', () => {

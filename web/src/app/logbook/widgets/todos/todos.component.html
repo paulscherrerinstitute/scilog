@@ -8,15 +8,22 @@
       autocomplete="off"
       enterkeyhint="done"
       autofocus=""
-      (keydown.shift.enter)="addTasks()"
-      (keydown.enter)="addTasks()"
-      [(ngModel)]="newTask"
+      (keydown.shift.enter)="$event.isComposing || addTasks()"
+      (keydown.enter)="$event.isComposing || addTasks()"
+      #taskInput
+      [value]="draft().content"
+      (input)="taskInput.value === draft().content || draft.set({ content: taskInput.value })"
     />
-    @if (newTask.trim()) {
+    @if (draft().content.trim()) {
       <button mat-button type="button" (click)="addTasks()">Add</button>
     }
   </label>
 
+  @let tasks = tasksService.tasks();
+  @let numTasks = tasksService.numTasks();
+  @if (tasksService.error()) {
+    <p role="alert">Could not load tasks.</p>
+  }
   @if (tasks.length > 0) {
     <p class="tasks__count">
       <strong>{{ numTasks }}</strong> open
@@ -25,13 +32,13 @@
       }
     </p>
     <ul class="tasks__list">
-      @for (task of tasks; track task) {
+      @for (task of tasks; track task.id) {
         <li>
           <app-task [task]="task"></app-task>
         </li>
       }
     </ul>
-  } @else {
+  } @else if (!tasksService.loading() && !tasksService.error()) {
     <div class="sl-empty">
       <mat-icon>checklist</mat-icon>
       <p class="sl-empty__title">No tasks yet</p>

@@ -269,7 +269,8 @@ function isBufferRequest(request: Request) {
   return !!filter && Array.isArray(JSON.parse(filter).order);
 }
 
-async function loadTimeline(page: Page, url: string) {
+/** Open a timeline and wait for the initial entries and editor to settle. */
+export async function loadTimeline(page: Page, url: string): Promise<void> {
   await withTimelineBuffers(page, async () => {
     const initialBuffer = page.waitForResponse((response) => isBufferRequest(response.request()));
     const [, response] = await Promise.all([page.goto(url), initialBuffer]);
