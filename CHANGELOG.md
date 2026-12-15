@@ -1,3 +1,12 @@
+## [6.3.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.3.0...v6.3.1) (2026-12-15)
+
+### Bug Fixes
+
+* **web:** isolate live feed updates by widget ([#1092](https://github.com/paulscherrerinstitute/scilog/issues/1092)) ([b446a85](https://github.com/paulscherrerinstitute/scilog/commit/b446a850ebb15299cd1e822e1df14b5e3e6b03f0)), references [#1091](https://github.com/paulscherrerinstitute/scilog/issues/1091)
+* **web:** keep widgets and navigation in sync ([#1095](https://github.com/paulscherrerinstitute/scilog/issues/1095)) ([c8422c9](https://github.com/paulscherrerinstitute/scilog/commit/c8422c9b0c386057c995f72c8aeae8336871ab65)), references [#1094](https://github.com/paulscherrerinstitute/scilog/issues/1094)
+* **web:** preserve drafts through editor failures ([#1094](https://github.com/paulscherrerinstitute/scilog/issues/1094)) ([179aeb0](https://github.com/paulscherrerinstitute/scilog/commit/179aeb0b6480b2a7362108a73362e2bdfc4442ea)), references [#1093](https://github.com/paulscherrerinstitute/scilog/issues/1093)
+* **web:** respect snippet display and edit permissions ([#1093](https://github.com/paulscherrerinstitute/scilog/issues/1093)) ([5bff30f](https://github.com/paulscherrerinstitute/scilog/commit/5bff30f5366d15f63037d3e9898dd93e824d9b37)), references [#1092](https://github.com/paulscherrerinstitute/scilog/issues/1092)
+
 # [6.3.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.2.7...v6.3.0) (2026-12-15)
 
 ### Bug Fixes
