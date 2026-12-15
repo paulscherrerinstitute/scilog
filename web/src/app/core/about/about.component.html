@@ -1,0 +1,25 @@
+<button mat-icon-button mat-dialog-close class="about__close" aria-label="Close About SciLog">
+  <mat-icon>close</mat-icon>
+</button>
+<div class="about__body">
+  <app-brand-mark aria-hidden="true" />
+  <h2>SciLog</h2>
+  <p class="about__version" role="status">{{ version() }}</p>
+  <p class="about__description">The electronic logbook<br />for scientific work.</p>
+  <p class="about__license">Open source · GPL-3.0-or-later</p>
+  <nav class="about__links" aria-label="SciLog resources">
+    <a class="sl-reach" [href]="documentation" target="_blank" rel="noopener noreferrer">
+      <mat-icon aria-hidden="true">menu_book</mat-icon>
+      Documentation
+    </a>
+    <a
+      class="sl-reach"
+      href="https://github.com/paulscherrerinstitute/scilog"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <span class="about__github" aria-hidden="true"></span>
+      Source code
+    </a>
+  </nav>
+</div>

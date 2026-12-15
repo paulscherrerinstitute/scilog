@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   EventEmitter,
   Input,
   Output,
@@ -8,6 +9,7 @@ import {
   linkedSignal,
   inject,
 } from '@angular/core';
+import { AboutComponent } from '../about/about.component';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth-services/auth.service';
@@ -50,6 +52,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 })
 export class ToolbarComponent {
   private readonly location = inject(DOCUMENT).location;
+  private readonly destroyRef = inject(DestroyRef);
   @Input()
   showMenuIcon: boolean;
   @Input() menuOpen = false;
@@ -71,6 +74,7 @@ export class ToolbarComponent {
   @Output() openMenu = new EventEmitter<any>();
   @Output() overviewSearch = new EventEmitter<string>();
 
+  @ViewChild('accountButton') private accountButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('overviewInput') private overviewInput?: ElementRef<HTMLInputElement>;
 
   appConfig: AppConfig = this.appConfigService.getConfig();
@@ -118,6 +122,22 @@ export class ToolbarComponent {
     dialogConfig.data = settingsType;
     dialogConfig.panelClass = 'app-full-bleed-dialog';
     this.dialog.open(SettingsComponent, dialogConfig);
+  }
+
+  openAbout() {
+    if (this.dialog.getDialogById('scilog-about')) return;
+    const ref = this.dialog.open(AboutComponent, {
+      id: 'scilog-about',
+      ariaLabel: 'About SciLog',
+      width: '336px',
+      maxWidth: 'calc(100vw - 32px)',
+      restoreFocus: false,
+    });
+    // The menu item is removed when its menu closes. Return focus to the avatar.
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.accountButton?.nativeElement.focus());
   }
 
   openSearch(): void {
