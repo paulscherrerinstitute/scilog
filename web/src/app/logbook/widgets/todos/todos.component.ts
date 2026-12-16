@@ -51,7 +51,7 @@ export class TodosComponent {
         isPrivate: book.isPrivate,
         parentId: book.id,
         snippetType: 'task',
-        content: draft.content,
+        content: draft.content.trim(),
         isDone: false,
       });
       if (this.draft() === draft) this.draft.set({ content: '' });
