@@ -1,3 +1,9 @@
+## [6.5.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.5.0...v6.5.1) (2026-12-16)
+
+### Bug Fixes
+
+* **web:** say when a saved view could not be saved ([#1074](https://github.com/paulscherrerinstitute/scilog/issues/1074)) ([58c116a](https://github.com/paulscherrerinstitute/scilog/commit/58c116aeae9fabccd4b80e9bff0af280bd26bec9))
+
 # [6.5.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.4.0...v6.5.0) (2026-12-15)
 
 ### Features
