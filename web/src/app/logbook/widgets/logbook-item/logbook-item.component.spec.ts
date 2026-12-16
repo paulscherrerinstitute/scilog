@@ -195,6 +195,28 @@ describe('LogbookItemComponent', () => {
     expect(fixture.nativeElement.querySelector('button.float')).toBeNull();
   });
 
+  it('subscribes to a superset of matching tags and checks precise conditions locally', () => {
+    const join = vi.fn().mockReturnValue(new Subject<ChangeStreamNotification>());
+    component.feed['changes'].getNotification = join;
+    component.feed.config = {
+      ...component.config,
+      filter: {
+        targetId: 'a',
+        tags: ['old'],
+        tagConditions: [
+          { mode: 'none', tags: ['test'] },
+          { mode: 'exactlyOne', tags: ['red', 'blue'] },
+        ],
+      },
+    };
+    component.feed.start();
+    expect(join.mock.calls[0][1].filter.tags).toEqual(['red', 'blue']);
+    const filter = component.feed.config.filter;
+    expect(matchesFeed(filter, { parentId: 'a', tags: ['red', 'blue'] })).toBe(false);
+    expect(matchesFeed(filter, { parentId: 'a', tags: ['blue'] })).toBe(true);
+    expect(matchesFeed(filter, { parentId: 'a', tags: ['blue', 'test'] })).toBe(false);
+  });
+
   it('catches up once after simultaneous joins and drops registrations on teardown', async () => {
     const stream = new Subject<ChangeStreamNotification>();
     const join = vi.fn().mockReturnValue(stream);

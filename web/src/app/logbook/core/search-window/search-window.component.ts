@@ -1,4 +1,4 @@
-import { matchesTags, tagClauses } from '@shared/tag-filter';
+import { tagConditions, tagModeLabels } from '@shared/tag-filter';
 import {
   computed,
   model,
@@ -154,17 +154,22 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   }
 
   private _prepareConfig() {
+    // Preserve widget constraints in the query, independent of user-entered #tags.
     const config = structuredClone(this._extractConfig() ?? this.defaultConfig);
-    this.searchStringFromConfig = tagClauses(config.filter)
-      .map(({ tags }) =>
-        'inq' in tags ? 'Any of #' + tags.inq.join(' #') : 'None of #' + tags.nin.join(' #'),
-      )
+    this.searchStringFromConfig = tagConditions(config.filter)
+      .map(({ mode, tags }) => tagModeLabels[mode] + ' #' + tags.join(' #'))
       .join(' · ');
     return config;
   }
 
   private _prepareTags(config: Partial<WidgetItemConfig>, names: string[]): string[] {
-    return names.filter((name) => matchesTags(config.filter, [name]));
+    // A suggestion can be part of a match even when it cannot satisfy a whole group alone.
+    const conditions = tagConditions(config.filter);
+    const included = conditions.filter((rule) => rule.mode !== 'none').flatMap((rule) => rule.tags);
+    const excluded = conditions.filter((rule) => rule.mode === 'none').flatMap((rule) => rule.tags);
+    return names.filter(
+      (name) => (!included.length || included.includes(name)) && !excluded.includes(name),
+    );
   }
 
   protected get targetWidget() {
