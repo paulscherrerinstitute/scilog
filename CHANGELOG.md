@@ -1,3 +1,9 @@
+## [6.6.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.6.1...v6.6.2) (2026-12-16)
+
+### Bug Fixes
+
+* **web:** load a feed page again after it failed ([#1076](https://github.com/paulscherrerinstitute/scilog/issues/1076)) ([c55e4dc](https://github.com/paulscherrerinstitute/scilog/commit/c55e4dcbd368c8fd281181e03477997483471d49)), references [#1075](https://github.com/paulscherrerinstitute/scilog/issues/1075)
+
 ## [6.6.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.6.0...v6.6.1) (2026-12-16)
 
 ### Bug Fixes
