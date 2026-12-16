@@ -1,0 +1,70 @@
+<h3>Tag filters</h3>
+<p>
+  {{
+    rules().length
+      ? 'Show entries that match all conditions.'
+      : 'Show entries with or without tags.'
+  }}
+</p>
+@for (rule of rules(); track $index; let i = $index) {
+  @if (i) {
+    <div class="join">AND</div>
+  }
+  <div class="condition">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Match</mat-label>
+      <mat-select
+        [value]="rule.mode"
+        (selectionChange)="update(i, { mode: $event.value })"
+        [attr.aria-label]="'Match mode for condition ' + (i + 1)"
+      >
+        @for (option of modes; track option[0]) {
+          <mat-option [value]="option[0]">{{ option[1] }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="tags" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Tags</mat-label>
+      <mat-chip-grid #grid [attr.aria-label]="'Tags for condition ' + (i + 1)">
+        @for (tag of rule.tags; track tag) {
+          <mat-chip-row (removed)="removeTag(i, tag)"
+            >{{ tag }}
+            <button type="button" matChipRemove [attr.aria-label]="'Remove tag ' + tag">
+              <mat-icon>close</mat-icon>
+            </button>
+          </mat-chip-row>
+        }
+        <input
+          placeholder="Add a tag"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          [matChipInputFor]="grid"
+          [matChipInputSeparatorKeyCodes]="separators"
+          [matChipInputAddOnBlur]="true"
+          (matChipInputTokenEnd)="addTags(i, $event)"
+        />
+      </mat-chip-grid>
+      @if (rule.mode === 'exactlyOne') {
+        <mat-hint>
+          @if (rule.tags.length > maxExactlyOneTags) {
+            <span role="alert"
+              >Remove tags to keep at most {{ maxExactlyOneTags }} or change the match mode.</span
+            >
+          } @else {
+            Up to {{ maxExactlyOneTags }} tags
+          }
+        </mat-hint>
+      }
+    </mat-form-field>
+    <button
+      mat-icon-button
+      type="button"
+      [attr.aria-label]="'Remove condition ' + (i + 1)"
+      (click)="removeRule(i)"
+    >
+      <mat-icon>delete_outline</mat-icon>
+    </button>
+  </div>
+}
+<button type="button" mat-button (click)="addRule()"><mat-icon>add</mat-icon>Add condition</button>

@@ -309,6 +309,52 @@ describe('WidgetPreferencesComponent', () => {
       await fixture.whenStable();
     };
 
+    it('blocks saving an oversized exactly-one group until corrected', async () => {
+      const tags = ['a', 'b', 'c', 'd', 'e', 'f'];
+      component.rules.set([{ mode: 'any', tags }]);
+      await open('Entries shown');
+      const save = page().querySelector<HTMLButtonElement>('button[mat-flat-button]');
+      expect(save.disabled).toBe(false);
+      component.rules.set([{ mode: 'exactlyOne', tags }]);
+      await fixture.whenStable();
+      expect(page().querySelector('[role="alert"]').textContent).toContain('at most 5');
+      expect(save.disabled).toBe(true);
+      component.applyChanges();
+      expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
+      page().querySelector<HTMLButtonElement>('[aria-label="Remove tag f"]').click();
+      await fixture.whenStable();
+      expect(save.disabled).toBe(false);
+      expect(page().textContent).toContain('Up to 5 tags');
+      save.click();
+      expect(component.data.filter.tagConditions).toEqual([
+        { mode: 'exactlyOne', tags: ['a', 'b', 'c', 'd', 'e'] },
+      ]);
+    });
+
+    it('edits a legacy view without mutating it before Save', async () => {
+      fixture.destroy();
+      const { config } = TestBed.inject(MAT_DIALOG_DATA);
+      config.filter.tags = ['motor', 'detector'];
+      config.filter.excludeTags = ['test'];
+      fixture = TestBed.createComponent(WidgetPreferencesComponent);
+      component = fixture.componentInstance;
+      fixture.autoDetectChanges();
+      await fixture.whenStable();
+      await open('Entries shown');
+      expect(page().textContent).toContain('None of');
+      page().querySelector<HTMLButtonElement>('[aria-label="Remove tag motor"]').click();
+      await fixture.whenStable();
+      expect(config.filter.tags).toEqual(['motor', 'detector']);
+      await open('Display');
+      component.applyChanges();
+      expect(config.filter.tags).toBeUndefined();
+      expect(config.filter.excludeTags).toBeUndefined();
+      expect(config.filter.tagConditions).toEqual([
+        { mode: 'any', tags: ['detector'] },
+        { mode: 'none', tags: ['test'] },
+      ]);
+    });
+
     it('are sorted into tabs, under the title and the type', async () => {
       expect(tabs().map((tab) => tab.textContent.trim())).toEqual([
         'Display',

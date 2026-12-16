@@ -101,59 +101,7 @@
                 <mat-hint>Their entries are listed together with this logbook's.</mat-hint>
               </mat-form-field>
 
-              <mat-form-field appearance="outline">
-                <mat-label>Show only entries tagged</mat-label>
-                <mat-chip-grid #chipList1 aria-label="Tags an entry needs">
-                  @for (tagItem of tag; track tagItem) {
-                    <mat-chip-row [removable]="removable" (removed)="removeTag(tagItem)">
-                      {{ tagItem.name }}
-                      @if (removable) {
-                        <button matChipRemove [attr.aria-label]="'Remove tag ' + tagItem.name">
-                          <mat-icon>close</mat-icon>
-                        </button>
-                      }
-                    </mat-chip-row>
-                  }
-                  <input
-                    placeholder="Add a tag"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    [matChipInputFor]="chipList1"
-                    [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-                    [matChipInputAddOnBlur]="addOnBlur"
-                    (matChipInputTokenEnd)="addTag($event)"
-                  />
-                </mat-chip-grid>
-                <mat-hint>An entry needs at least one of these tags.</mat-hint>
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Hide entries tagged</mat-label>
-                <mat-chip-grid #chipList2 aria-label="Tags that hide an entry">
-                  @for (tagItem of excludeTag; track tagItem) {
-                    <mat-chip-row [removable]="removable" (removed)="removeExcludeTag(tagItem)">
-                      {{ tagItem.name }}
-                      @if (removable) {
-                        <button matChipRemove [attr.aria-label]="'Remove tag ' + tagItem.name">
-                          <mat-icon>close</mat-icon>
-                        </button>
-                      }
-                    </mat-chip-row>
-                  }
-                  <input
-                    placeholder="Add a tag"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    [matChipInputFor]="chipList2"
-                    [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-                    [matChipInputAddOnBlur]="addOnBlur"
-                    (matChipInputTokenEnd)="addExcludeTag($event)"
-                  />
-                </mat-chip-grid>
-                <mat-hint>An entry with any of these tags is left out.</mat-hint>
-              </mat-form-field>
+              <app-tag-filter-editor [(rules)]="rules" />
             </div>
           </mat-tab>
 
@@ -255,7 +203,7 @@
     mat-flat-button
     type="button"
     (click)="applyChanges()"
-    [disabled]="addingEntry ? !canSave : filterBasics.get('logbook').invalid"
+    [disabled]="addingEntry ? !canSave : exceedsTagLimit || filterBasics.get('logbook').invalid"
   >
     {{ addingEntry ? 'Add widget' : 'Save' }}
   </button>
