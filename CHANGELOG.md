@@ -1,3 +1,12 @@
+# [6.7.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.6.2...v6.7.0) (2026-12-16)
+
+### Features
+
+* **web:** follow the newest entry until the reader scrolls ([#1077](https://github.com/paulscherrerinstitute/scilog/issues/1077)) ([d359ec7](https://github.com/paulscherrerinstitute/scilog/commit/d359ec77cb63d1c0c1ddf3f9fa5393d9180f655b)), references [#1076](https://github.com/paulscherrerinstitute/scilog/issues/1076)
+* **web:** make finding, opening and deleting logbooks quicker ([#1079](https://github.com/paulscherrerinstitute/scilog/issues/1079)) ([7d71fd6](https://github.com/paulscherrerinstitute/scilog/commit/7d71fd61851eb813c2c8a5045eca4d20fcb58ecc)), references [#1078](https://github.com/paulscherrerinstitute/scilog/issues/1078)
+* **web:** show a simpler entry box and editor toolbar ([#1078](https://github.com/paulscherrerinstitute/scilog/issues/1078)) ([e2bb61f](https://github.com/paulscherrerinstitute/scilog/commit/e2bb61f1e4401f7ae7939637d3645a40455ff795)), references [#1077](https://github.com/paulscherrerinstitute/scilog/issues/1077)
+* **web:** tighten forms, dialogs and the sign-in ([#1080](https://github.com/paulscherrerinstitute/scilog/issues/1080)) ([c9d3852](https://github.com/paulscherrerinstitute/scilog/commit/c9d3852277a7c767782c82a986b5be7ed7a98d2b)), references [#1079](https://github.com/paulscherrerinstitute/scilog/issues/1079)
+
 ## [6.6.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.6.1...v6.6.2) (2026-12-16)
 
 ### Bug Fixes
