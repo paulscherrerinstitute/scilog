@@ -10,7 +10,7 @@ export class NavigationGuardService {
   canDeactivate(component: ComponentCanDeactivate): boolean | Observable<boolean> {
     return (
       component.canDeactivate() ||
-      confirm('You are about to leave the page. Do you want to continue?')
+      confirm('Leave this page? What you have not sent or saved yet will be lost.')
     );
   }
 }

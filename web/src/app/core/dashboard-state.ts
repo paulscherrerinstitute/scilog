@@ -11,6 +11,8 @@ export class DashboardState {
   readonly mobile = toSignal(fromEvent(window, 'resize').pipe(map(isPhone)), {
     initialValue: isPhone(),
   });
+  /** Whether another view may replace what is open. The mounted dashboard decides. */
+  mayChangeView = (): boolean => true;
   readonly toggleTasks = new Subject<void>();
   readonly selection = signal<{ id: string; snippetId?: string } | null>(null);
   readonly activeId = signal<string | null>(null);

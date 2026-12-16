@@ -4,8 +4,10 @@ import {
   afterNextRender,
   ChangeDetectorRef,
   effect,
+  inject,
   untracked,
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   TemplateRef,
@@ -60,6 +62,11 @@ export class DashboardComponent implements ComponentCanDeactivate {
     protected dashboard: DashboardState,
     private container: ViewContainerRef,
   ) {
+    const anyView = this.dashboard.mayChangeView;
+    this.dashboard.mayChangeView = () =>
+      !this.hasDraft() || confirm('Change the view? What you have not sent yet will be lost.');
+    inject(DestroyRef).onDestroy(() => (this.dashboard.mayChangeView = anyView));
+
     this.dashboard.addWidget.pipe(takeUntilDestroyed()).subscribe((type) => this.addWidget(type));
 
     this.dashboard.toggleTasks.pipe(takeUntilDestroyed()).subscribe(() => {
@@ -224,8 +231,18 @@ export class DashboardComponent implements ComponentCanDeactivate {
     this.dashboard.activeId.set(this.layout.visibleTasksId);
   }
 
+  private hasDraft(): boolean {
+    return this.items().some((item) => item.hasDraft());
+  }
+
+  /** Closing the page also stops the save of a named view, which another page does not. */
   @HostListener('window:beforeunload')
+  protected mayUnload(): boolean {
+    return this.canDeactivate() && !this.views.savingView();
+  }
+
+  /** Ask only when an entry or a layout save would be lost. */
   canDeactivate(): boolean {
-    return false;
+    return !this.hasDraft() && !this.views.dirty();
   }
 }

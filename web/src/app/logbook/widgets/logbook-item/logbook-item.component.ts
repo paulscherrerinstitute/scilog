@@ -301,6 +301,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.disableClose = true;
+    dialogConfig.closeOnNavigation = false;
     dialogConfig.data = {
       defaultTags: newest?.tags,
       referenceEntry: structuredClone(this.logbookInfo.logbookInfo),
@@ -477,7 +478,6 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   hasDraft(): boolean {
     return (
       this.sending() ||
-      !!this.tagEditorRef?.tagsCtrl?.dirty ||
       !!this.editorContentRef?.editorInstance?.getData() ||
       this.ownedEditors().length > 0
     );
