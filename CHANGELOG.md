@@ -1,3 +1,10 @@
+# [6.6.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.5.1...v6.6.0) (2026-12-16)
+
+### Features
+
+* **web:** edit tag conditions in widget settings ([#1104](https://github.com/paulscherrerinstitute/scilog/issues/1104)) ([d1329b2](https://github.com/paulscherrerinstitute/scilog/commit/d1329b23452df029d85bc171f798a9479652d245)), references [#1103](https://github.com/paulscherrerinstitute/scilog/issues/1103)
+* **web:** support grouped logbook tag conditions ([#1103](https://github.com/paulscherrerinstitute/scilog/issues/1103)) ([daa057f](https://github.com/paulscherrerinstitute/scilog/commit/daa057f15169653cf85ab6ff677fa25770415966)), references [#1102](https://github.com/paulscherrerinstitute/scilog/issues/1102)
+
 ## [6.5.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.5.0...v6.5.1) (2026-12-16)
 
 ### Bug Fixes
