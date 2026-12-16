@@ -22,6 +22,8 @@ const getConfig = () => ({ lbBaseURL: 'https://api.example/api/v1/' });
 class SearchWindowStubComponent {
   @Input() configsArray: unknown;
   @Input() searched: string;
+  @Input() query: string;
+  @Input() feed: unknown;
   @Output() closed = new EventEmitter<void>();
   @Output() overviewSearch = new EventEmitter<string>();
 }
@@ -249,6 +251,66 @@ describe('ToolbarComponent', () => {
       component.closeSearch();
       fixture.detectChanges();
       expect(document.activeElement).toBe(button);
+    });
+  });
+
+  describe('search asked for from the page', () => {
+    const search = (): SearchWindowStubComponent | undefined =>
+      fixture.debugElement.query(By.css('app-search-window'))?.componentInstance;
+
+    beforeEach(() => {
+      component['logbookService'].logbookInfo = { name: 'Book' };
+      Object.assign(component['viewService'], {
+        view: () => ({ configuration: { widgetConfig: [] } }),
+      });
+      fixture.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+    });
+
+    const feed = { general: { title: 'Shift' }, filter: {}, view: {} };
+
+    it('opens the search with what to look for and the feed to look in', () => {
+      expect(search()).toBeUndefined();
+
+      TestBed.inject(DashboardState).searchRequests.next({ query: '#handover', feed });
+      fixture.detectChanges();
+
+      expect(search().query).toBe('#handover');
+      expect(search().feed).toBe(feed);
+    });
+
+    const button = (): HTMLElement =>
+      fixture.nativeElement.querySelector('.bar__search[aria-label="Search this logbook"]');
+    const shortcut = () =>
+      document.dispatchEvent(
+        new KeyboardEvent('keyup', { key: 'F', shiftKey: true, ctrlKey: true }),
+      );
+
+    for (const [name, press] of [
+      ['button', () => button().click()],
+      ['shortcut', shortcut],
+    ] as const) {
+      it(`opens the search empty again, in no feed of its own, for its ${name}`, () => {
+        TestBed.inject(DashboardState).searchRequests.next({ query: '#handover', feed });
+        fixture.detectChanges();
+        search().closed.emit();
+        fixture.detectChanges();
+        expect(search()).toBeUndefined();
+
+        press();
+        fixture.detectChanges();
+
+        expect(search().query).toBe('');
+        expect(search().feed).toBeUndefined();
+      });
+    }
+
+    it('does not listen any more once the bar is gone', () => {
+      fixture.destroy();
+
+      TestBed.inject(DashboardState).searchRequests.next({ query: '#handover' });
+
+      expect(component.showSearch()).toBe(false);
     });
   });
 });
