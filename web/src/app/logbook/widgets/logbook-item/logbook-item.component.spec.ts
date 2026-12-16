@@ -1958,6 +1958,161 @@ describe('LogbookItemComponent', () => {
     expect(submit.mock.lastCall[0].tags).toEqual(['shift', 'beamtime']);
   });
 
+  describe('the box for a new entry', () => {
+    const box = (): HTMLElement => fixture.nativeElement.querySelector('.composer');
+    const draft = (text: string) =>
+      (component.editorContentRef = { editorInstance: { getData: () => text } } as any);
+
+    afterEach(() => vi.useRealTimers());
+
+    it('hides the editor tools until the box is used', () => {
+      expect(box().classList).toContain('composer--rest');
+      box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      fixture.detectChanges();
+      expect(box().classList).toContain('composer--rest');
+      box().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      fixture.detectChanges();
+      expect(box().classList).not.toContain('composer--rest');
+    });
+
+    it('hides the tools again when the cursor leaves an empty box', async () => {
+      vi.useFakeTimers();
+      draft('');
+      component.wakeComposer();
+      box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+      fixture.detectChanges();
+      expect(box().classList).toContain('composer--rest');
+    });
+
+    it('keeps the tools when the box is used again before they are hidden', async () => {
+      vi.useFakeTimers();
+      draft('');
+      component.wakeComposer();
+      box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(100);
+      box().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+      fixture.detectChanges();
+      expect(box().classList).not.toContain('composer--rest');
+    });
+
+    it('keeps the tools while the box holds a draft', async () => {
+      vi.useFakeTimers();
+      draft('<p>Beam is back</p>');
+      component.wakeComposer();
+      box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+      fixture.detectChanges();
+      expect(box().classList).not.toContain('composer--rest');
+    });
+
+    it('hides the tools after a slow send when the cursor left the box meanwhile', async () => {
+      const sent = deferred();
+      vi.spyOn(component, 'submitContent').mockReturnValue(sent.promise);
+      let html = '<p>Beam is back</p>';
+      component.editorContentRef = {
+        editorInstance: {
+          model: { document: { version: 1 } },
+          getData: () => html,
+          setData: (text: string) => (html = text),
+        },
+      } as any;
+      component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
+      component.wakeComposer();
+      const sending = component.addContent();
+      box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(component.composerRests()).toBe(false);
+      sent.resolve();
+      await sending;
+      await vi.advanceTimersByTimeAsync(300);
+      expect(component.composerRests()).toBe(true);
+    });
+
+    it('shows the tools for a typed key but not for a modifier key alone', () => {
+      for (const key of ['Shift', 'Control', 'Alt', 'Meta']) {
+        box().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      }
+      fixture.detectChanges();
+      expect(box().classList).toContain('composer--rest');
+      box().dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }));
+      fixture.detectChanges();
+      expect(box().classList).not.toContain('composer--rest');
+    });
+
+    it('shows the tools when a shortcut puts the cursor in the editor', () => {
+      const focus = vi.fn();
+      component.editorContentRef = {
+        editorInstance: {
+          ui: { getEditableElement: () => ({ getClientRects: () => [{}] }) },
+          editing: { view: { focus } },
+        },
+      } as any;
+      component.setFocusToEditor();
+      fixture.detectChanges();
+      expect(focus).toHaveBeenCalled();
+      expect(box().classList).not.toContain('composer--rest');
+    });
+
+    describe('when the editor is ready', () => {
+      let listeners: Record<string, (...args: unknown[]) => void>;
+      let keys: Record<string, { press: (...args: unknown[]) => void; options: unknown }>;
+      const listen = (name: string, listener: (...args: unknown[]) => void) =>
+        (listeners[name] = listener);
+      const ready = () =>
+        component.onEditorReady({
+          plugins: { get: () => ({ loaders: [] }) },
+          listenTo: () => undefined,
+          ui: {
+            getEditableElement: () => ({ parentElement: { insertBefore: () => undefined } }),
+            view: { toolbar: { element: {} } },
+            focusTracker: { isFocused: false, on: listen },
+          },
+          model: { document: { on: listen } },
+          keystrokes: {
+            set: (key: string, press: (...args: unknown[]) => void, options: unknown) =>
+              (keys[key] = { press, options }),
+          },
+        });
+
+      beforeEach(() => {
+        listeners = {};
+        keys = {};
+      });
+
+      it('shows the tools when text arrives without a key, as from a paste', () => {
+        ready();
+        draft('<p>Pasted</p>');
+        listeners['change:data']();
+        fixture.detectChanges();
+        expect(box().classList).not.toContain('composer--rest');
+      });
+
+      it('shows the tools before Alt+F10 looks for them, and lets the editor move the cursor there', () => {
+        ready();
+        fixture.detectChanges();
+        expect(box().classList).toContain('composer--rest');
+        const cancel = vi.fn();
+        keys['Alt+F10'].press({}, cancel);
+        expect(box().classList).not.toContain('composer--rest');
+        expect(cancel).not.toHaveBeenCalled();
+        expect(keys['Alt+F10'].options).toEqual({ priority: 'high' });
+      });
+
+      it('hides the tools when the editor loses the cursor with nothing written', async () => {
+        vi.useFakeTimers();
+        ready();
+        draft('');
+        component.wakeComposer();
+        listeners['change:isFocused'](undefined, 'isFocused', false);
+        await vi.advanceTimersByTimeAsync(300);
+        fixture.detectChanges();
+        expect(box().classList).toContain('composer--rest');
+      });
+    });
+  });
+
   it('should scrollToElement', async () => {
     const _id = '123';
     const config = { general: { title: 'Logbook view' } };
