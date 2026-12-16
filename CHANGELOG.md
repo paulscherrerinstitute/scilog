@@ -1,3 +1,9 @@
+## [6.6.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.6.0...v6.6.1) (2026-12-16)
+
+### Bug Fixes
+
+* **web:** warn on leave only when an entry or layout is unsaved ([#1075](https://github.com/paulscherrerinstitute/scilog/issues/1075)) ([f79ebc7](https://github.com/paulscherrerinstitute/scilog/commit/f79ebc74b00d3138f26fefba7ded478c743e4d3f)), references [#1074](https://github.com/paulscherrerinstitute/scilog/issues/1074)
+
 # [6.6.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.5.1...v6.6.0) (2026-12-16)
 
 ### Features
