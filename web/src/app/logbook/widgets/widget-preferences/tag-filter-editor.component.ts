@@ -8,11 +8,11 @@ import {
   MatChipRemove,
   MatChipRow,
 } from '@angular/material/chips';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { TagCondition } from '@model/config';
-import { tagModeLabels } from '@shared/tag-filter';
+import { MAX_EXACTLY_ONE_TAGS, tagModeLabels } from '@shared/tag-filter';
 
 @Component({
   selector: 'app-tag-filter-editor',
@@ -26,6 +26,7 @@ import { tagModeLabels } from '@shared/tag-filter';
     MatChipRemove,
     MatChipRow,
     MatFormField,
+    MatHint,
     MatLabel,
     MatIcon,
     MatSelect,
@@ -34,6 +35,7 @@ import { tagModeLabels } from '@shared/tag-filter';
 })
 export class TagFilterEditorComponent {
   readonly rules = model.required<TagCondition[]>();
+  protected readonly maxExactlyOneTags = MAX_EXACTLY_ONE_TAGS;
   protected readonly modes = Object.entries(tagModeLabels);
   protected readonly separators = [ENTER, COMMA, SPACE];
 

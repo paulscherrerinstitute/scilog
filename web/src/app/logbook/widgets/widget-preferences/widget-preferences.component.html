@@ -203,7 +203,7 @@
     mat-flat-button
     type="button"
     (click)="applyChanges()"
-    [disabled]="addingEntry ? !canSave : filterBasics.get('logbook').invalid"
+    [disabled]="addingEntry ? !canSave : exceedsTagLimit || filterBasics.get('logbook').invalid"
   >
     {{ addingEntry ? 'Add widget' : 'Save' }}
   </button>

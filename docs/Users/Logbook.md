@@ -58,7 +58,7 @@ Choose a match mode and enter tags. Press Enter after each tag.
 
 - **Any of** matches at least one selected tag.
 - **All of** requires every selected tag.
-- **Exactly one of** requires one selected tag. Other, unselected tags are allowed.
+- **Exactly one of** lets you select up to five tags per condition. An entry must have exactly one of them. Other, unselected tags are allowed.
 - **None of** hides entries with any selected tag.
 
 Use **Add condition** to narrow the results. Entries must satisfy every condition.

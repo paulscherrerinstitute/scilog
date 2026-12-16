@@ -45,6 +45,17 @@
           (matChipInputTokenEnd)="addTags(i, $event)"
         />
       </mat-chip-grid>
+      @if (rule.mode === 'exactlyOne') {
+        <mat-hint>
+          @if (rule.tags.length > maxExactlyOneTags) {
+            <span role="alert"
+              >Remove tags to keep at most {{ maxExactlyOneTags }} or change the match mode.</span
+            >
+          } @else {
+            Up to {{ maxExactlyOneTags }} tags
+          }
+        </mat-hint>
+      }
     </mat-form-field>
     <button
       mat-icon-button

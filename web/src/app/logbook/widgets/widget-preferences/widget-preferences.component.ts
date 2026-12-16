@@ -21,7 +21,7 @@ import {
 } from '@angular/material/dialog';
 import { combineLatest, merge, Observable } from 'rxjs';
 import { TagFilterEditorComponent } from './tag-filter-editor.component';
-import { tagConditions } from '@shared/tag-filter';
+import { MAX_EXACTLY_ONE_TAGS, tagConditions } from '@shared/tag-filter';
 import { Basesnippets } from '@model/basesnippets';
 import { map, startWith } from 'rxjs/operators';
 import { LogbookInfoService } from '@shared/logbook-info.service';
@@ -368,6 +368,15 @@ export class WidgetPreferencesComponent implements OnInit {
     return logbook && logbook.name ? logbook.name : '';
   }
 
+  protected get exceedsTagLimit(): boolean {
+    return (
+      this.widgetType.value === 'logbook' &&
+      this.rules().some(
+        (rule) => rule.mode === 'exactlyOne' && rule.tags.length > MAX_EXACTLY_ONE_TAGS,
+      )
+    );
+  }
+
   protected get canSave(): boolean {
     if (this.widgetType.value === 'snippetViewer') {
       const pin = this.snippetViewerControl.value;
@@ -376,6 +385,7 @@ export class WidgetPreferencesComponent implements OnInit {
     if (this.widgetType.value !== 'logbook') return true;
     const target = this.filterBasics.get('logbook');
     return (
+      !this.exceedsTagLimit &&
       this.books() === 'ready' &&
       !target.pending &&
       !target.invalid &&
