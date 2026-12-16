@@ -81,6 +81,33 @@ describe('LogbookScrollService', () => {
     expect(element.getBoundingClientRect().top).toBe(initial + 50);
   });
 
+  it('measures the entries again when their size changes', async () => {
+    const adapter = { relax: vi.fn().mockResolvedValue(undefined), check: vi.fn() };
+    service.datasource = { adapter } as unknown as IDatasource;
+    service.onEntryResized();
+    service.onEntryResized();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adapter.check).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the entries alone when the feed was replaced before it came to rest', async () => {
+    const adapterOf = (relax: Promise<void>) => ({
+      relax: vi.fn().mockReturnValue(relax),
+      check: vi.fn(),
+    });
+    let rest: () => void;
+    const replaced = adapterOf(new Promise((resolve) => (rest = resolve)));
+    const current = adapterOf(Promise.resolve());
+    service.datasource = { adapter: replaced } as unknown as IDatasource;
+    service.onEntryResized();
+    await vi.advanceTimersByTimeAsync(0);
+    service.datasource = { adapter: current } as unknown as IDatasource;
+    rest();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(replaced.check).not.toHaveBeenCalled();
+    expect(current.check).not.toHaveBeenCalled();
+  });
+
   it('runs one trailing alignment for resize events during an active alignment', async () => {
     const adapter = {
       relax: vi.fn().mockName('relax').mockResolvedValue(undefined),
