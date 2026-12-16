@@ -36,6 +36,8 @@ import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/p
 import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
 import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
 import { DashboardState } from 'src/app/core/dashboard-state';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Clipboard } from '@angular/cdk/clipboard';
 
 @Component({
   selector: 'app-snippet',
@@ -57,6 +59,12 @@ export class SnippetComponent implements OnChanges, OnDestroy {
   private readonly feed = inject(LogbookFeed, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly dashboard = inject(DashboardState, { optional: true });
+  private readonly clipboard = inject(Clipboard);
+  private readonly snackBar = inject(MatSnackBar);
+
+  /** Address the entry id is appended to for "Copy link". */
+  @Input()
+  linkBase = '';
 
   /** Immutable entry snapshot, including comments, quotes and edit locks. */
   readonly entry = input.required<ChangeStreamNotification>();
@@ -275,6 +283,29 @@ export class SnippetComponent implements OnChanges, OnDestroy {
         referenceEntry: { ownerGroup, accessGroups, isPrivate },
       },
     });
+  }
+
+  get canCopyLink(): boolean {
+    return (
+      !!this.linkBase &&
+      !!this.snippet?.id &&
+      !this.snippet.isMessage &&
+      this.snippet.linkType !== LinkType.COMMENT
+    );
+  }
+
+  get link(): string {
+    return `${this.linkBase}${encodeURIComponent(this.snippet.id)}`;
+  }
+
+  copyLink(): void {
+    // `navigator.clipboard` is missing on plain http.
+    const copied = this.clipboard.copy(this.link);
+    this.snackBar.open(
+      copied ? 'Link to this entry copied' : 'The link could not be copied',
+      'Dismiss',
+      { duration: 3000, verticalPosition: 'top' },
+    );
   }
 
   canSearchTag(tag: string): boolean {

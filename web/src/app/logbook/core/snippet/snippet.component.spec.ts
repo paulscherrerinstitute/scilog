@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { Clock } from 'src/app/core/format/when.pipe';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
@@ -15,6 +16,8 @@ import { of } from 'rxjs';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { AppConfigService } from 'src/app/app-config.service';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { By } from '@angular/platform-browser';
 import { ChangeStreamService } from '../change-stream.service';
 import { LogbookFeed } from '../logbook-feed';
@@ -607,6 +610,69 @@ describe('SnippetComponent', () => {
     Object.assign(component, inputs);
     fixture.detectChanges();
   }
+
+  describe('link to the entry', () => {
+    const linkBase = 'http://logbook.example/logbooks/abc/dashboard?widget=feed&entry=';
+    let copy: MockInstance;
+    let toast: MockInstance;
+
+    function menu(): Map<string, HTMLElement> {
+      fixture.nativeElement.querySelector('.entry__more').click();
+      fixture.detectChanges();
+      const items = Array.from(document.querySelectorAll<HTMLElement>('.mat-mdc-menu-item'));
+      return new Map(items.map((item) => [item.querySelector('span').textContent.trim(), item]));
+    }
+
+    beforeEach(() => {
+      copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+      toast = vi.spyOn(TestBed.inject(MatSnackBar), 'open').mockReturnValue(undefined);
+    });
+
+    it('copies the address that opens the logbook at this entry, and says so', () => {
+      show(snippetMock, { linkBase });
+
+      menu().get('Copy link').click();
+
+      expect(copy).toHaveBeenCalledExactlyOnceWith(`${linkBase}6058c1dbd9574d6f51e4b650`);
+      expect(toast.mock.lastCall[0]).toBe('Link to this entry copied');
+    });
+
+    it('says so when the browser does not let the page copy', () => {
+      copy.mockReturnValue(false);
+      show(snippetMock, { linkBase });
+
+      menu().get('Copy link').click();
+
+      expect(toast.mock.lastCall[0]).toBe('The link could not be copied');
+    });
+
+    it('offers no link where the page has no address for its entries', () => {
+      show(snippetMock);
+
+      const items = menu();
+
+      expect(items.has('Reply')).toBe(true);
+      expect(items.has('Copy link')).toBe(false);
+    });
+
+    it('offers no link to a comment: it is found through its entry', () => {
+      show({ ...snippetMock, linkType: LinkType.COMMENT }, { linkBase });
+
+      const items = menu();
+
+      expect(items.has('Reply')).toBe(true);
+      expect(items.has('Copy link')).toBe(false);
+    });
+
+    it('offers no link to a message', () => {
+      show({ ...snippetMock, isMessage: true }, { linkBase });
+
+      const items = menu();
+
+      expect(items.has('Reply')).toBe(true);
+      expect(items.has('Copy link')).toBe(false);
+    });
+  });
 
   describe('tags', () => {
     const tagged: Paragraphs = { ...snippetMock, tags: ['handover', 'beam down'] };

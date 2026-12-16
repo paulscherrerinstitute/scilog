@@ -937,3 +937,94 @@ test('a tag looks in the feed it was clicked in, and the result is shown there',
   await expect(search.locator('.search__fixed')).toContainText('#ops');
   await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('');
 });
+
+test('a copied link opens the logbook at that entry', async ({ page, context, book }) => {
+  const ids: string[] = [];
+  for (let index = 1; index <= 70; index++) {
+    const entry = await addEntry(
+      book,
+      `<h2>Linked measurement ${index}</h2><p>Intensity ${index}</p>`,
+    );
+    ids.push(entry.id);
+  }
+  const [oldest, newest] = [ids[0], ids[ids.length - 1]];
+  await page.addInitScript(() => {
+    document.addEventListener('copy', () => {
+      const field = document.activeElement as HTMLTextAreaElement | null;
+      (window as unknown as { copiedLink?: string }).copiedLink = field?.value;
+    });
+  });
+  await openTimeline(page, book);
+  await page
+    .locator('app-logbook-item app-snippet')
+    .filter({ has: page.getByRole('heading', { name: 'Linked measurement 70', exact: true }) })
+    .getByRole('button', { name: 'Entry actions' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Copy link', exact: true }).click();
+  await expect(page.getByText('Link to this entry copied', { exact: true })).toBeVisible();
+  const link = await page.evaluate(() => (window as unknown as { copiedLink?: string }).copiedLink);
+  expect(link).toContain(`${frontendURL}/logbooks/${book.id}/dashboard?widget=`);
+  expect(link).toContain(`&entry=${newest}`);
+
+  const reader = await context.newPage();
+  const timeline = reader.locator('app-logbook-item');
+  await reader.goto(link!.replace(newest, oldest));
+  await expect(
+    timeline.getByRole('heading', { name: 'Linked measurement 1', exact: true }),
+  ).toBeInViewport();
+  await expect(
+    timeline.getByRole('button', { name: 'Jump to the newest entry', exact: true }),
+  ).toBeVisible();
+
+  await reader.goto(link!.replace(newest, '0'.repeat(24)));
+  await expect(reader.getByText('The entry is not in this view.')).toBeVisible();
+  await expect(
+    timeline.getByRole('heading', { name: 'Linked measurement 70', exact: true }),
+  ).toBeInViewport();
+});
+
+test('a link opened in a background tab shows its entry, also with the newest on top', async ({
+  page,
+  book,
+}) => {
+  await showNewestOnTop(book);
+  const { id } = await addEntry(book, '<p>Undulator gap calibrated</p>');
+  for (let index = 1; index <= 70; index++) {
+    await addEntry(book, `<h2>Scan ${index}</h2><p>Counts as expected.</p>`);
+  }
+  // A browser lets the timers of a background tab run once a second only.
+  await page.addInitScript(() => {
+    const run = window.setTimeout.bind(window);
+    window.setTimeout = ((callback: () => void, delay = 0) =>
+      run(callback, Math.max(delay, 1000 - (performance.now() % 1000)))) as typeof setTimeout;
+  });
+  await page.goto(`/logbooks/${book.id}/dashboard?entry=${id}`);
+  await expect(page.locator(`app-logbook-item [data-entry-id="${id}"]`)).toBeInViewport();
+});
+
+test('a link waits for a view that can show its entry', async ({ page, book }) => {
+  const { id } = await addEntry(book, '<p>Undulator gap calibrated</p>');
+  // Without the link the feed opens at the newest entry, far from the linked one.
+  await addReadingBlocks(book, 30);
+  const view = `views/${book.viewId}`;
+  const { configuration } = await (await book.api.get(view)).json();
+  const [feed, tasks] = configuration.widgetConfig;
+  const show = (widgetConfig: unknown[]) => ({ ...configuration, widgetConfig });
+  await expect(await book.api.patch(view, { data: { configuration: show([tasks]) } })).toBeOK();
+  const added = await book.api.post('views', {
+    data: {
+      name: 'With a feed',
+      ownerGroup: 'admin',
+      parentId: book.id,
+      configuration: show([tasks, feed]),
+    },
+  });
+  await expect(added).toBeOK();
+
+  await page.goto(`/logbooks/${book.id}/dashboard?widget=gone&entry=${id}`);
+  await expect(page.getByText('This view has no logbook widget')).toBeVisible();
+  await page.getByRole('button', { name: 'Views', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'With a feed' }).click();
+  const entry = page.locator(`app-logbook-item [data-entry-id="${id}"]`);
+  await expect(entry).toBeInViewport();
+});

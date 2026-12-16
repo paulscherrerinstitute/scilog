@@ -2134,6 +2134,33 @@ describe('LogbookItemComponent', () => {
     setConfig();
   }
 
+  it.each([
+    { lookup: of(0), opened: 1, said: null },
+    { lookup: of(-1), opened: 0, said: 'The entry is not in this view.' },
+    {
+      lookup: throwError(() => new Error('offline')),
+      opened: 0,
+      said: 'The entry could not be opened. Try again.',
+    },
+  ])('opens an entry or says why not: $said', async ({ lookup, opened, said }) => {
+    prepareSearchFeed();
+    const selections = new Subject<SearchSelection>();
+    component['scrollToElementService'].$selectedItem = selections;
+    vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(lookup);
+    const jump = vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
+    vi.spyOn(component.logbookScrollService, 'anchorSearchResult').mockResolvedValue(undefined);
+    const say = vi.spyOn(component['snackBar'], 'open').mockReturnValue(undefined);
+    component['scrollToElement']();
+    component['pinnedToEnd'] = true;
+    selections.next({ event: { id: 'linked' }, config: component.config });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(jump).toHaveBeenCalledTimes(opened);
+    expect(say.mock.calls.map(([text]) => text)).toEqual(
+      said ? [expect.stringContaining(said)] : [],
+    );
+    expect(component['pinnedToEnd']).toBe(!opened);
+  });
+
   it('only jumps to the latest result when opening a new feed', async () => {
     const ready = deferred();
     prepareSearchFeed(ready.promise);
