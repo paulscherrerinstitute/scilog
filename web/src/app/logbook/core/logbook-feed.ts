@@ -37,8 +37,11 @@ export class LogbookFeed implements OnDestroy {
   >();
   readonly count = signal(0);
   readonly error = signal<unknown>(null);
-  readonly inserted = new Subject<'start' | 'end' | 'outside'>();
+  /** Emits right before a live entry adds a row, while the feed still shows the old list. */
+  readonly inserting = new Subject<void>();
+  readonly inserted = new Subject<void>();
   config: WidgetItemConfig;
+  private mayMissRow = false;
 
   /** Capture the current query, including repeated visits to the same configuration. */
   captureVisit(): () => boolean {
@@ -80,12 +83,14 @@ export class LogbookFeed implements OnDestroy {
     this.cancel.next();
     this.clearPendingSubsnippets();
     this.config = config;
+    this.mayMissRow = false;
     this.error.set(null);
     this.count.set(0);
   }
 
   ngOnDestroy(): void {
     this.reset();
+    this.inserting.complete();
     this.inserted.complete();
   }
 
@@ -113,6 +118,7 @@ export class LogbookFeed implements OnDestroy {
         concatMap(async (event) => {
           try {
             if (event === 'recount') {
+              await this.closeGap(current);
               const result = await firstValueFrom(
                 this.data.getCount$(this.config).pipe(takeUntil(this.cancel)),
                 { defaultValue: undefined },
@@ -130,8 +136,25 @@ export class LogbookFeed implements OnDestroy {
       .subscribe();
   }
 
-  /** A redundant reload destroys mounted entries, including open menu triggers. */
-  private async bufferMatches(config: WidgetItemConfig, current: () => boolean): Promise<boolean> {
+  /** A page that was on its way while an entry arrived above it can miss one row. */
+  private async closeGap(current: () => boolean): Promise<void> {
+    if (!this.mayMissRow || !current()) return;
+    const matches = await this.bufferMatches(this.config, current);
+    if (!current()) return;
+    // While the reader scrolls on to other pages, look again after the next pause.
+    if (matches === undefined) return this.recounts.next('recount');
+    this.mayMissRow = false;
+    if (!matches) await this.scroll.reloadInPlace();
+  }
+
+  /**
+   * A redundant reload destroys mounted entries, including open menu triggers.
+   * Undefined when the reader went on to other rows during the request.
+   */
+  private async bufferMatches(
+    config: WidgetItemConfig,
+    current: () => boolean,
+  ): Promise<boolean | undefined> {
     try {
       const rows = await this.scroll.bufferedRows();
       if (!current() || !rows.length || this.scroll.pageError()) return false;
@@ -145,15 +168,12 @@ export class LogbookFeed implements OnDestroy {
           .pipe(takeUntil(this.cancel)),
         { defaultValue: undefined },
       );
-      if (!current() || !fresh || !sameBuffer(rows, fresh)) return false;
-      // The reader may have scrolled to another page during the request.
+      if (!current() || !fresh) return false;
       const latest = await this.scroll.bufferedRows();
-      return (
-        adapter === this.scroll.datasource.adapter &&
-        adapter.bufferInfo.firstIndex === index &&
-        !this.scroll.pageError() &&
-        sameBuffer(latest, fresh)
-      );
+      if (adapter !== this.scroll.datasource.adapter || this.scroll.pageError()) return false;
+      if (adapter.bufferInfo.firstIndex !== index || latest.length !== rows.length)
+        return undefined;
+      return sameBuffer(latest, fresh);
     } catch {
       return false;
     }
@@ -223,6 +243,7 @@ export class LogbookFeed implements OnDestroy {
       if (!current() || !result) return;
       const countChanged = result.count !== this.count();
       this.count.set(result.count);
+      if (bufferedInsert) this.inserting.next();
       if (row && patch.deleted) {
         await this.scroll.removeRow(id);
         if (!current()) return;
@@ -230,7 +251,7 @@ export class LogbookFeed implements OnDestroy {
       // Excluded entries can still generate delete notifications.
       const aligned = (row || !countChanged) && (await this.bufferMatches(config, current));
       if (!aligned && current()) await this.scroll.reload();
-      if (bufferedInsert && current()) this.inserted.next('outside');
+      if (bufferedInsert && current()) this.inserted.next();
       return;
     }
     if (event.operationType === 'insert') {
@@ -292,8 +313,10 @@ export class LogbookFeed implements OnDestroy {
     }
     // A forward page read after a head insert can repeat the preceding page's last row.
     if (new Set(rows.map((item) => item.id)).size !== rows.length) {
+      this.inserting.next();
       await this.apply({ operationType: 'replace' });
-      if (current()) this.inserted.next('outside');
+      if (!current()) return;
+      this.inserted.next();
       return;
     }
     const entry = { ...patch };
@@ -306,23 +329,30 @@ export class LogbookFeed implements OnDestroy {
         entry.subsnippets = [...(entry.subsnippets ?? []), pending.snippet];
       this.removePendingSubsnippet(key);
     }
+    this.inserting.next();
     const descending = isDescending(this.config);
     const first = rows[0]?.defaultOrder,
       last = rows.at(-1)?.defaultOrder;
     const before = descending ? entry.defaultOrder > first : entry.defaultOrder < first;
     const after = descending ? entry.defaultOrder < last : entry.defaultOrder > last;
     if (first != null && last != null && entry.defaultOrder != null && !before && !after) {
-      await this.scroll.reload();
-      if (current()) this.recounts.next('recount');
+      // An entry announced after a newer one: place it among the loaded rows.
+      const comesNext = (row: Basesnippets) =>
+        descending ? row.defaultOrder < entry.defaultOrder : row.defaultOrder > entry.defaultOrder;
+      await this.scroll.insertBefore(entry, comesNext);
+      if (!current()) return;
+      this.recounts.next('recount');
+      this.inserted.next();
       return;
     }
     const prepend = before || (first == null && descending);
-    const followHead = prepend && (await this.scroll.prependEntry(entry, rows.length > 0));
-    if (!prepend) await this.scroll.appendToEOF(entry);
+    // Off screen the list only counts the new row, so the reader stays where they are.
+    if (prepend) await this.scroll.prependToBOF(entry);
+    else await this.scroll.appendToEOF(entry);
     if (!current()) return;
+    if (prepend && !this.scroll.isBOF) this.mayMissRow = true;
     this.recounts.next('recount');
-    this.inserted.next(followHead ? 'start' : this.scroll.isEOF && after ? 'end' : 'outside');
-    return;
+    this.inserted.next();
   }
 
   private hasTagFilter(): boolean {

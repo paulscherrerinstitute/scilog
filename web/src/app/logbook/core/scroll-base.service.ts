@@ -189,6 +189,21 @@ export class ScrollBaseService implements OnDestroy {
       await this.datasource.adapter.prepend({ items: [content], bof: true, increase: true });
   }
 
+  /**
+   * Put a live entry in front of the first buffered row that comes after it, or at the end.
+   * Unlike a reload, this keeps every other row where the reader sees it. Indexes are server
+   * offsets, so the rows after the new one move up by one in either order.
+   */
+  async insertBefore(content: Announced, comesNext: (row: unknown) => boolean): Promise<void> {
+    if (!(await this.stillMissing(content))) return;
+    let placed = false;
+    await this.datasource.adapter.insert({
+      items: [content],
+      before: ({ data }) => (placed = comesNext(data)),
+    });
+    if (!placed) await this.datasource.adapter.append({ items: [content], eof: true });
+  }
+
   private async stillMissing(content: Announced): Promise<boolean> {
     const version = this.listVersion;
     const adapter = this.datasource.adapter;

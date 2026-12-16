@@ -35,6 +35,9 @@ import {
   Subscription,
   catchError,
   EMPTY,
+  merge,
+  filter,
+  take,
 } from 'rxjs';
 import { ClassicEditor } from '@shared/ckeditor/editor';
 import { configureImageUploads } from '@shared/ckeditor/image-uploads';
@@ -61,6 +64,8 @@ import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
+
+const READER_SCROLL_MS = 800;
 
 @Component({
   selector: 'app-logbook-item',
@@ -98,13 +103,20 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   tag: string[] = [];
 
-  autoScrollFraction = 0.4; // fraction of viewport height (==clientHeight) in which auto scrolling is enabled
   messagesEnabled = false;
 
   _snippetHeightRef = 0;
   _editorHeightRef = 0;
 
-  forceScrollToEnd = false;
+  /** With the oldest on top: the feed stays at the newest entry until the reader scrolls away. */
+  private pinnedToEnd = false;
+  /** Counts what the reader did that moves the feed elsewhere: a scroll away, a search, a jump. */
+  private readerIntent = 0;
+  private readerPresses = false;
+  private readerScrollsUntil = 0;
+  private lastScrollTop = 0;
+  /** With the newest on top: what the reader had done when a new entry came while they were at the top. */
+  private followTopAtIntent: number | null = null;
 
   get isDescending(): boolean {
     return isDescending(this.config);
@@ -177,26 +189,13 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     );
 
     this.subscriptions.push(
-      this.feed.inserted.subscribe((position) => {
-        if (position === 'outside') {
-          if (this.forceScrollToEnd) {
-            this.cancelSearchJump();
-            void this.scrollTo(this.isDescending ? 'start' : 'end');
-          }
-          return;
-        }
-        if (
-          position === 'end' &&
-          !this.forceScrollToEnd &&
-          !this.isAt('end', this.autoScrollFraction)
-        )
-          return;
-        const request = this.searchJumpRequest;
-        this.forceScrollToEnd = false;
-        requestAnimationFrame(() => {
-          if (!this.destroyed && request === this.searchJumpRequest) this.scrollWindowTo(position);
-        });
+      this.feed.inserting.subscribe(() => {
+        const atTop = this.hasNewest && this.isAtNewest();
+        this.followTopAtIntent = atTop ? this.readerIntent : null;
+        // From here on the list moves the feed, until the reader does something again.
+        if (this.pinnedToEnd) this.readerScrollsUntil = 0;
       }),
+      this.feed.inserted.subscribe(() => this.follow()),
     );
 
     this.scrollToElement();
@@ -204,7 +203,6 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   private searchJumpRequest = 0;
   private initialFeed?: Promise<void>;
-  private staysAtEnd = false;
 
   private scrollToElement() {
     this.subscriptions.push(
@@ -222,9 +220,8 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
           return;
         }
 
-        this.forceScrollToEnd = false;
-        this.staysAtEnd = false;
         this.logbookScrollService.clearSearchAnchor();
+        ++this.readerIntent;
         const index = await firstValueFrom(
           this.logbookItemDataService.getIndex$(id, config).pipe(
             takeUntil(this.cancelIndex),
@@ -233,6 +230,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
           { defaultValue: -1 },
         );
         if (request !== this.searchJumpRequest || !(index >= 0)) return;
+        this.pinnedToEnd = false;
         // A phone search can mount a feed. Its initial placement must finish before the jump.
         await this.initialFeed;
         if (request !== this.searchJumpRequest || this.feed.error()) return;
@@ -252,8 +250,9 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     this.cancelSearchJump();
     this.draftImages.clear();
     this.sendError.set(null);
-    this.staysAtEnd = !!config && !this.isDescending;
-    this.initialFeed = this.feed.initialize(config);
+    ++this.readerIntent;
+    this.pinnedToEnd = !!config && !this.isDescending;
+    this.initialFeed = this.feed.initialize(config).then(() => this.keepPinned());
   }
 
   /** Reinitialize the viewport only when setup failed before live updates started. */
@@ -262,27 +261,34 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     else this.initializeView(this.config);
   }
 
-  private async scrollTo(position: 'end' | 'start') {
+  private async jumpToNewest() {
     const request = this.searchJumpRequest;
-    let positionIndex = 0;
-    if (position === 'end') {
-      this.forceScrollToEnd = false;
-      positionIndex =
-        (await firstValueFrom(this.logbookItemDataService.getCount$(this.config))).count - 1;
-    }
+    const index = this.isDescending
+      ? 0
+      : (await firstValueFrom(this.logbookItemDataService.getCount$(this.config))).count - 1;
     if (request !== this.searchJumpRequest) return;
-    await this.logbookScrollService.goToSnippetIndex(positionIndex);
-    if (request !== this.searchJumpRequest) return;
-    this.logbookScrollService.datasource.adapter.relax(() => {
-      setTimeout(() => {
-        if (request === this.searchJumpRequest) this.scrollWindowTo(position);
-      }, 50);
-    });
+    await this.logbookScrollService.goToSnippetIndex(index);
+    if (request === this.searchJumpRequest) this.scrollToNewest();
   }
 
-  private scrollWindowTo(position: 'end' | 'start') {
-    this.snippetContainerRef.nativeElement.scrollTop =
-      position === 'end' ? this.snippetContainerRef.nativeElement.scrollHeight : 0;
+  private scrollToNewest() {
+    const feed: HTMLElement = this.snippetContainerRef.nativeElement;
+    feed.scrollTop = this.isDescending ? 0 : feed.scrollHeight;
+    this.lastScrollTop = feed.scrollTop;
+  }
+
+  /**
+   * After a live entry changed the list: with the oldest on top, stay at the newest entry while
+   * pinned there; with the newest on top, show it only to a reader who was at the top already.
+   */
+  private follow(): void {
+    const follows = this.isDescending
+      ? this.followTopAtIntent === this.readerIntent
+      : this.pinnedToEnd && this.hasNewest;
+    this.followTopAtIntent = null;
+    if (follows) this.scrollToNewest();
+    // Otherwise the list moved the feed to make room, not the reader.
+    else this.lastScrollTop = this.snippetContainerRef.nativeElement.scrollTop;
   }
 
   /** Resolve only after the widget command has reached the server. */
@@ -296,8 +302,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     const scroll = this.logbookScrollService;
     const rows = await scroll.bufferedRows();
     if (this.destroyed || !current() || this.dialog.openDialogs.length) return;
-    const atNewest = rows.length && (this.isDescending ? scroll.isBOF : scroll.isEOF);
-    const newest = atNewest ? rows.at(this.isDescending ? 0 : -1) : undefined;
+    const newest = rows.length && this.hasNewest ? rows.at(this.isDescending ? 0 : -1) : undefined;
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.disableClose = true;
@@ -368,6 +373,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       '--feed-scrollbar',
       `${Math.max(scrollbar, 0)}px`,
     );
+    this.keepPinned();
   }
 
   get audience(): string[] {
@@ -398,15 +404,18 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   protected readonly showNewest = signal(false);
 
   protected measureScrollPosition(): void {
-    this.showNewest.set(this.feed.count() > 0 && !this.isAt(this.isDescending ? 'start' : 'end'));
+    this.showNewest.set(this.feed.count() > 0 && !this.isAtNewest());
   }
 
   ngAfterViewInit(): void {
     this.updateViewHeights();
     // Notify the template only when the viewport crosses the newest edge.
     this.subscriptions.push(
-      fromEvent(this.snippetContainerRef.nativeElement, 'scroll', { passive: true }).subscribe(() =>
-        this.measureScrollPosition(),
+      fromEvent(this.snippetContainerRef.nativeElement, 'scroll', { passive: true }).subscribe(
+        () => {
+          this.onFeedScroll();
+          this.measureScrollPosition();
+        },
       ),
     );
   }
@@ -438,40 +447,98 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       this.childSnippets.find((item) => item.index === index + 1)?.highlightSnippetBorder();
   }
 
-  isAt(position: 'end' | 'start', scrollPortion = 0, offset = 1) {
-    const element = this.snippetContainerRef?.nativeElement;
-    if (element)
-      return position === 'end'
-        ? this.stillToScrollToEnd(element, scrollPortion, offset) <= 0
-        : element.scrollTop <= offset;
+  /** The newest entry is among the loaded ones. */
+  private get hasNewest(): boolean {
+    const scroll = this.logbookScrollService;
+    return this.isDescending ? scroll.isBOF : scroll.isEOF;
   }
 
-  private stillToScrollToEnd(element: Element, scrollPortion: number, offset: number) {
-    return (
-      element.scrollHeight - element.clientHeight * (1 + scrollPortion) - element.scrollTop - offset
-    );
+  /** At the newest end of the feed, give or take the pixel that browsers round away. */
+  private isAtNewest(): boolean {
+    const { scrollHeight, clientHeight, scrollTop } = this.snippetContainerRef.nativeElement;
+    return (this.isDescending ? scrollTop : scrollHeight - clientHeight - scrollTop) <= 1;
   }
 
   cancelSearchJump() {
-    this.forceScrollToEnd = false;
     ++this.searchJumpRequest;
     this.cancelIndex.next();
-    this.staysAtEnd = false;
     this.logbookScrollService.clearSearchAnchor();
+  }
+
+  /** A wheel turn or a key: whatever moves the feed in a moment is the reader's doing. */
+  onReaderInput() {
+    this.cancelSearchJump();
+    this.readerScrollsUntil = performance.now() + READER_SCROLL_MS;
+  }
+
+  onReaderPress({ pointerType, target }: PointerEvent) {
+    this.onReaderInput();
+    this.readerPresses = true;
+    const released =
+      pointerType === 'touch'
+        ? // Only the entry a finger was put on hears that it is lifted, even once that entry is gone.
+          merge(fromEvent(target, 'touchend'), fromEvent(target, 'touchcancel'))
+        : merge(
+            fromEvent(window, 'pointerup'),
+            fromEvent(window, 'pointercancel'),
+            // A context menu can keep the pointerup to itself.
+            fromEvent<PointerEvent>(window, 'pointermove').pipe(filter((event) => !event.buttons)),
+          );
+    released.pipe(take(1)).subscribe(({ type }) => {
+      this.readerPresses = false;
+      if (type === 'pointercancel') this.onReaderInput();
+    });
+  }
+
+  private onFeedScroll() {
+    const { scrollTop } = this.snippetContainerRef.nativeElement;
+    const now = performance.now();
+    const moved = scrollTop - this.lastScrollTop;
+    this.lastScrollTop = scrollTop;
+    const leaves = this.isDescending ? moved > 0 : moved < 0;
+    // Away from the newest entry and yet at it: the list got shorter, or it bounces back (Safari).
+    const byItself = leaves && this.isAtNewest();
+    const reader =
+      moved !== 0 && !byItself && (this.readerPresses || now < this.readerScrollsUntil);
+    if (!reader) return;
+    this.readerScrollsUntil = now + READER_SCROLL_MS;
+    if (this.isDescending) {
+      if (leaves) this.stopFollowing();
+    } else if (leaves || !this.isAtNewest()) {
+      this.stopFollowing();
+    } else if (this.hasNewest) {
+      this.pinnedToEnd = true;
+    }
+  }
+
+  private stopFollowing() {
+    this.pinnedToEnd = false;
+    ++this.readerIntent;
+  }
+
+  /** Keep a pinned feed at its newest entry while entries and pictures change its height. */
+  private keepPinned() {
+    if (!this.pinnedToEnd || this.destroyed || !this.logbookScrollService.datasource?.adapter)
+      return;
+    if (this.hasNewest) this.scrollToNewest();
   }
 
   onEntryResized() {
     this.logbookScrollService.onEntryResized();
-    if (this.staysAtEnd && this.logbookScrollService.isEOF) this.scrollWindowTo('end');
+    this.keepPinned();
     this.measureScrollPosition();
   }
 
-  scrollOnClickTo(position: 'end' | 'start') {
+  onNewestClick() {
+    ++this.readerIntent;
+    this.goToNewest();
+  }
+
+  private goToNewest() {
     this.cancelSearchJump();
-    this.staysAtEnd = position === 'end' && !this.isDescending;
-    const scrollServicePosition = position === 'end' ? 'isEOF' : 'isBOF';
-    if (this.logbookScrollService[scrollServicePosition]) this.scrollWindowTo(position);
-    else this.scrollTo(position);
+    this.pinnedToEnd = !this.isDescending;
+    if (this.hasNewest) this.scrollToNewest();
+    else void this.jumpToNewest();
   }
 
   /** Whether leaving the widget would discard an unsent entry. */
@@ -507,6 +574,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       !this.destroyed &&
       this.config?.filter.targetId === target &&
       this.editorContentRef?.editorInstance === editor;
+    const intent = this.readerIntent;
     const tags = this.tagEditorRef;
     tags?.addTyped();
     this.sending.set(true);
@@ -525,8 +593,10 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       notification.isMessage = isMessage;
       notification.tags = tags.tag.map((tag) => tag.name);
 
-      this.forceScrollToEnd = matchesFeed(this.config.filter, notification);
+      const shown = matchesFeed(this.config.filter, notification);
       await this.submitContent(notification);
+      // A saved entry shows at the newest end, unless it is filtered out or the reader moved on.
+      if (current() && shown && intent === this.readerIntent) this.goToNewest();
       if (current() && editor.model.document.version === version) {
         this.draftImages.clear();
         if (
@@ -539,7 +609,6 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
         editor.setData('');
       }
     } catch (error) {
-      this.forceScrollToEnd = false;
       if (current()) this.sendError.set(error);
     } finally {
       this.sending.set(false);
