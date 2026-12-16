@@ -17,6 +17,7 @@ import { Hotkeys } from '../hotkeys.service';
 import { LogbookInfoService } from '../logbook-info.service';
 import { UserPreferencesService } from '../user-preferences.service';
 import { ViewsService } from '../views.service';
+import { DashboardState } from '../dashboard-state';
 import { SettingsComponent } from '@shared/settings/settings.component';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
@@ -53,6 +54,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 export class ToolbarComponent {
   private readonly location = inject(DOCUMENT).location;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dashboard = inject(DashboardState, { optional: true });
   @Input()
   showMenuIcon: boolean;
   @Input() menuOpen = false;
@@ -166,6 +168,8 @@ export class ToolbarComponent {
   }
 
   loadView(index: number): void {
+    if (!this.viewService.canSelectView(this.viewService.views()[index])) return;
+    if (this.dashboard && !this.dashboard.mayChangeView()) return;
     this.viewService.setView(index);
   }
 

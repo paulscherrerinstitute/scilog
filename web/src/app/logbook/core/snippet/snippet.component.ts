@@ -260,6 +260,8 @@ export class SnippetComponent implements OnChanges, OnDestroy {
     const { tags, ownerGroup, accessGroups, isPrivate } = reference;
     this.dialog.open(AddContentComponent, {
       autoFocus: true,
+      // A feed asks before leaving with this dialog open, so the dialog must survive a stay.
+      closeOnNavigation: !this.originId,
       data: {
         snippet,
         content,

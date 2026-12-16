@@ -9,6 +9,7 @@ import { AppConfigService } from 'src/app/app-config.service';
 import { By } from '@angular/platform-browser';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { DashboardState } from '../dashboard-state';
 import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
 
 const getConfig = () => ({ lbBaseURL: 'https://api.example/api/v1/' });
@@ -33,6 +34,7 @@ describe('ToolbarComponent', () => {
     await TestBed.configureTestingModule({
       imports: [RouterTestingModule, MatDialogModule, MatMenuModule, ToolbarComponent],
       providers: [
+        DashboardState,
         { provide: AppConfigService, useValue: { getConfig } },
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
@@ -142,6 +144,25 @@ describe('ToolbarComponent', () => {
     books.logbookInfo = { id: 'b', name: 'B' };
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-search-window')).toBeNull();
+  });
+
+  it('opens another view only when the dashboard lets this one go', () => {
+    const open = vi.spyOn(component['viewService'], 'setView').mockImplementation(() => undefined);
+    vi.spyOn(component['viewService'], 'canSelectView').mockReturnValue(true);
+    const mayChange = vi.spyOn(TestBed.inject(DashboardState), 'mayChangeView');
+    mayChange.mockReturnValue(false);
+    component.loadView(1);
+    expect(open).not.toHaveBeenCalled();
+    mayChange.mockReturnValue(true);
+    component.loadView(1);
+    expect(open).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it('does not ask about a draft for a view that cannot be opened yet', () => {
+    vi.spyOn(component['viewService'], 'canSelectView').mockReturnValue(false);
+    const mayChange = vi.spyOn(TestBed.inject(DashboardState), 'mayChangeView');
+    component.loadView(0);
+    expect(mayChange).not.toHaveBeenCalled();
   });
 
   describe('the search over the page', () => {

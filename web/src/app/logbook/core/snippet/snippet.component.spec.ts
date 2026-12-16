@@ -174,6 +174,7 @@ describe('SnippetComponent', () => {
       expect(open).toHaveBeenCalledTimes(1);
       expect(open).toHaveBeenCalledWith(AddContentComponent, {
         autoFocus: true,
+        closeOnNavigation: false,
         data: {
           snippet: {
             parentId: linkType === LinkType.COMMENT ? 'comment-logbook' : snippetMock.parentId,
