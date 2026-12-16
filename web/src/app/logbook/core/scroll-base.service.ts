@@ -113,7 +113,11 @@ export class ScrollBaseService implements OnDestroy {
     const datasource = new Datasource({
       get: async (index: number, count: number) => {
         if ((await this.startKnown) === false || this.shown !== wanted) return [];
-        return this.ranges.read(index, count);
+        const rows = await this.ranges.read(index, count);
+        // The list takes an empty page for its end, and never asks for it again.
+        if (!rows.length && this.pageError() && this.datasource.adapter.itemsCount)
+          throw new Error('A page did not load');
+        return rows;
       },
       settings: {
         minIndex: 0,
@@ -159,8 +163,9 @@ export class ScrollBaseService implements OnDestroy {
   }
 
   async updateViewportEstimate() {
-    await this.datasource.adapter.relax();
-    this.datasource.adapter.check();
+    const adapter = this.datasource.adapter;
+    await adapter.relax();
+    if (this.datasource?.adapter === adapter) adapter.check();
   }
 
   /** Abandon the current query and reset its viewport. */

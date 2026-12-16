@@ -28,8 +28,8 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
         }),
         concatMap(() => {
           this.resizeAlignmentQueued = false;
-          return this.alignSearchAnchor().catch((error) => {
-            console.error('Failed to align search result', error);
+          return this.measureEntries().catch((error) => {
+            console.error('Failed to measure the entries again', error);
           });
         }),
         takeUntilDestroyed(),
@@ -94,7 +94,13 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
   }
 
   onEntryResized(): void {
-    if (this.searchAnchor) this.entryResized.next();
+    this.entryResized.next();
+  }
+
+  /** The list places the feed and its pages by the heights it measured, also in a panel still too narrow. */
+  private async measureEntries(): Promise<void> {
+    if (this.searchAnchor) await this.alignSearchAnchor();
+    else if (this.datasource?.adapter) await this.updateViewportEstimate();
   }
 
   private async alignSearchAnchor() {

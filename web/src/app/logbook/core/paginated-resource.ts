@@ -31,7 +31,11 @@ export function paginatedResource<T>(
         defaultValue: [] as T[],
       })
         .then(
-          (rows) => (ranges === pending ? rows : []),
+          (rows) => {
+            if (ranges !== pending) return [];
+            error.set(null);
+            return rows;
+          },
           (reason) => {
             if (ranges === pending) error.set(reason);
             return [];

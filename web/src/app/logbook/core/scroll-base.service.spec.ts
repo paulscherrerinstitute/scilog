@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { ScrollBaseService } from './scroll-base.service';
 import { IDatasource } from 'ngx-ui-scroll';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { WidgetItemConfig } from '@model/config';
 
 class StartsAt extends ScrollBaseService {
@@ -276,6 +276,22 @@ describe('ScrollBaseService', () => {
     expect(list.isLoaded).toBe(true);
     list.reset();
     expect(list.isLoaded).toBe(false);
+  });
+
+  it('reports a page that did not load, so that a list with items asks for it again', async () => {
+    const list = new StartsAt(0);
+    const load = vi.spyOn(list, 'loadRange');
+    load.mockReturnValue(throwError(() => new Error('offline')));
+    list['setupDatasource']();
+    const adapter = { itemsCount: 50 };
+    Object.assign(list.datasource, { adapter });
+    await expect(page(list, 50)).rejects.toThrow('did not load');
+    adapter.itemsCount = 0;
+    await expect(page(list, 0)).resolves.toEqual([]);
+    adapter.itemsCount = 50;
+    load.mockReturnValue(of([]));
+    await expect(page(list, 50), 'an empty page is where the list ends').resolves.toEqual([]);
+    expect(list.pageError()).toBeNull();
   });
 
   describe('the place a list starts at', () => {
