@@ -157,11 +157,8 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     // Preserve widget constraints in the query, independent of user-entered #tags.
     const config = structuredClone(this._extractConfig() ?? this.defaultConfig);
     this.searchStringFromConfig = tagConditions(config.filter)
-      .map(
-        ({ mode, tags }) =>
-          tagModeLabels[mode] + ' (' + tags.map((tag) => '#' + tag).join(', ') + ')',
-      )
-      .join(' AND ');
+      .map(({ mode, tags }) => tagModeLabels[mode] + ' #' + tags.join(' #'))
+      .join(' · ');
     return config;
   }
 
