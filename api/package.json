@@ -37,9 +37,9 @@
   ],
   "dependencies": {
     "@loopback/authentication": "12.0.17",
-    "@loopback/authentication-jwt": "0.16.17",
+    "@loopback/authentication-jwt": "0.17.1",
     "@loopback/authentication-passport": "8.0.17",
-    "@loopback/authorization": "0.16.16",
+    "@loopback/authorization": "0.17.1",
     "@loopback/boot": "8.0.16",
     "@loopback/core": "7.0.15",
     "@loopback/repository": "8.0.15",
