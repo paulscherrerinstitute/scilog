@@ -1,4 +1,5 @@
 import { HttpEventType } from '@angular/common/http';
+import { tagClauses } from './tag-filter';
 import { deferred } from 'src/testing/deferred';
 import { TestBed } from '@angular/core/testing';
 import { AuthSessionService } from './auth-services/auth-session.service';
@@ -75,8 +76,8 @@ describe('RemoteDataService', () => {
     });
   });
 
-  it('should test tagsFilter', () => {
-    expect(service['tagsFilter']({ tags: ['a', 'b'], excludeTags: ['c', 'd'] })).toEqual([
+  it('combines include and exclude tag clauses', () => {
+    expect(tagClauses({ tags: ['a', 'b'], excludeTags: ['c', 'd'] })).toEqual([
       { tags: { inq: ['a', 'b'] } },
       { tags: { nin: ['c', 'd'] } },
     ]);

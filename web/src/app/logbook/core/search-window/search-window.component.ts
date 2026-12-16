@@ -1,3 +1,4 @@
+import { matchesTags, tagClauses } from '@shared/tag-filter';
 import {
   computed,
   model,
@@ -154,20 +155,16 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
 
   private _prepareConfig() {
     const config = structuredClone(this._extractConfig() ?? this.defaultConfig);
-    // The API combines typed tags with OR. Keep the widget constraints in the
-    // structured filter so that every result belongs to the destination feed.
-    this.searchStringFromConfig = [
-      ...(config.filter?.excludeTags ?? []).map((tag) => '-#' + tag),
-      ...(config.filter?.tags ?? []).map((tag) => '#' + tag),
-    ].join(' ');
+    this.searchStringFromConfig = tagClauses(config.filter)
+      .map(({ tags }) =>
+        'inq' in tags ? 'Any of #' + tags.inq.join(' #') : 'None of #' + tags.nin.join(' #'),
+      )
+      .join(' · ');
     return config;
   }
 
   private _prepareTags(config: Partial<WidgetItemConfig>, names: string[]): string[] {
-    const { tags, excludeTags } = config.filter ?? {};
-    return names.filter(
-      (name) => (!tags?.length || tags.includes(name)) && !excludeTags?.includes(name),
-    );
+    return names.filter((name) => matchesTags(config.filter, [name]));
   }
 
   protected get targetWidget() {
