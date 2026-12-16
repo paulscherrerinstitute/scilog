@@ -300,7 +300,8 @@ export class ViewSettingsComponent implements OnInit {
       else name.updateValueAndValidity();
       this.feedback.show('View saved');
     } catch {
-      // Preserve the form for another submission.
+      if (selected === this.selection())
+        this.feedback.show('The view was not saved. Try again.', true);
     }
   }
 }

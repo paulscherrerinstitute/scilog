@@ -162,6 +162,22 @@ describe('ViewSettingsComponent', () => {
     expect(name.value).toBe('Night shift');
   });
 
+  it('says so and keeps the name when saving fails', async () => {
+    Object.assign(TestBed.inject(ViewsService), {
+      view: () => ({ configuration: {} }),
+      createView: vi.fn().mockRejectedValue(new Error('offline')),
+    });
+    const fixture = TestBed.createComponent(ViewSettingsComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.componentInstance.viewFormGroup.get('name').setValue('Night shift');
+    await fixture.componentInstance.saveLogbook();
+    fixture.detectChanges();
+    const saved: HTMLElement = fixture.nativeElement.querySelector('.views__saved--failed');
+    expect(saved.textContent).toContain('The view was not saved. Try again.');
+    expect(fixture.componentInstance.viewFormGroup.get('name').value).toBe('Night shift');
+  });
+
   it('keeps the form available after a failed location load', async () => {
     getLocations$.mockReturnValueOnce(throwError(() => new Error('offline')));
     const fixture = TestBed.createComponent(ViewSettingsComponent);

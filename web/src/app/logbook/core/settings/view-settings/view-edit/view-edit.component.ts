@@ -113,6 +113,7 @@ export class ViewEditComponent implements OnInit {
       accessGroupsCtrl: new UntypedFormControl({ value: '', disabled: true }),
       applyCurrentView: new UntypedFormControl(false),
     });
+    this.editFormGroup.get('name').valueChanges.subscribe(() => this.feedback.clear());
     this.toggleEnableForms(false);
 
     this.accessGroupsAvail = this.userPreferences.userInfo.roles ?? [];
@@ -238,7 +239,8 @@ export class ViewEditComponent implements OnInit {
       this.selectedView = saved;
       this.feedback.show('Changes saved');
     } catch {
-      // Preserve the form for another submission.
+      if (this.selectedView === view)
+        this.feedback.show('The changes were not saved. Try again.', true);
     }
   }
 }
