@@ -6,9 +6,9 @@
       (appResized)="measureScrollPosition()"
       data-shot="feed"
       tabindex="-1"
-      (wheel)="cancelSearchJump()"
-      (pointerdown)="cancelSearchJump()"
-      (keydown)="cancelSearchJump()"
+      (wheel)="onReaderInput()"
+      (pointerdown)="onReaderPress($event)"
+      (keydown)="onReaderInput()"
     >
       <div
         class="feed__item"
@@ -36,25 +36,15 @@
       </div>
     }
 
-    @if (showNewest() && !isDescending) {
+    @if (showNewest()) {
       <button
         type="button"
         class="float"
-        (click)="scrollOnClickTo('end')"
+        [class.float--top]="isDescending"
+        (click)="onNewestClick()"
         aria-label="Jump to the newest entry"
       >
-        <mat-icon>keyboard_double_arrow_down</mat-icon>
-        <span>Newest</span>
-      </button>
-    }
-    @if (showNewest() && isDescending) {
-      <button
-        type="button"
-        class="float float--top"
-        (click)="scrollOnClickTo('start')"
-        aria-label="Jump to the newest entry"
-      >
-        <mat-icon>keyboard_double_arrow_up</mat-icon>
+        <mat-icon>keyboard_double_arrow_{{ isDescending ? 'up' : 'down' }}</mat-icon>
         <span>Newest</span>
       </button>
     }

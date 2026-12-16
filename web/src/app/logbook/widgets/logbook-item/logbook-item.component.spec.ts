@@ -528,16 +528,18 @@ describe('LogbookItemComponent', () => {
     expect(repository['createUploadAdapter']).toEqual(expect.any(Function));
   });
 
-  it('reloads a restored middle row without logging rendered components', async () => {
+  it('places a restored middle row among the loaded rows without a reload or logging', async () => {
     const log = vi.spyOn(console, 'log').mockReturnValue(undefined);
     const reload = vi.spyOn(component.logbookScrollService, 'reload').mockResolvedValue(undefined);
+    const insert = vi
+      .spyOn(component.logbookScrollService, 'insertBefore')
+      .mockResolvedValue(undefined);
     const children = [
       { id: 'first', defaultOrder: 1 },
       { id: 'last', defaultOrder: 3 },
     ];
     vi.mocked(component.logbookScrollService.bufferedRows).mockResolvedValue(children);
     vi.spyOn(component['logbookScrollService'], 'appendToEOF').mockResolvedValue(undefined);
-    component.forceScrollToEnd = false;
     await component.feed.apply({
       operationType: 'insert',
       content: {
@@ -551,7 +553,11 @@ describe('LogbookItemComponent', () => {
     });
     expect(vi.mocked(log).mock.calls.some((args) => args.includes(children))).toBe(false);
     expect(component['logbookScrollService'].appendToEOF).not.toHaveBeenCalled();
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+    expect(insert).toHaveBeenCalledTimes(1);
+    const [entry, comesNext] = insert.mock.lastCall!;
+    expect(entry).toMatchObject({ id: 'new' });
+    expect(children.map(comesNext)).toEqual([false, true]);
   });
 
   it.each(['beam', 'other'])(
@@ -572,13 +578,10 @@ describe('LogbookItemComponent', () => {
       } as any;
       component.tagEditorRef = { tag: [{ name: 'beam' }], addTyped: vi.fn() } as any;
       const submit = vi.spyOn(component, 'submitContent').mockImplementation(() => undefined);
-      const jump = vi.spyOn<any, any>(component, 'scrollTo').mockResolvedValue(undefined);
+      const jump = vi.spyOn<any, any>(component, 'goToNewest').mockReturnValue(undefined);
       await component.addContent();
       expect(submit).toHaveBeenCalledOnce();
-      component.feed.inserted.next('outside');
-      if (tag === 'beam') expect(jump).toHaveBeenCalledExactlyOnceWith('start');
-      else expect(jump).not.toHaveBeenCalled();
-      expect(component.forceScrollToEnd).toBe(false);
+      expect(jump).toHaveBeenCalledTimes(tag === 'beam' ? 1 : 0);
     },
   );
 
@@ -602,10 +605,10 @@ describe('LogbookItemComponent', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it.each([0, 400])('follows the buffered head at scrollTop %i', async (top) => {
+  it.each([0, 30, 400])('follows the buffered head at scrollTop %i', async (top) => {
     const viewport = fixture.nativeElement.querySelector('.logbook-content') as HTMLElement;
     viewport.scrollTop = top;
-    const follow = vi.spyOn<any, any>(component, 'scrollWindowTo');
+    const follow = vi.spyOn<any, any>(component, 'scrollToNewest');
     const scroll = component.logbookScrollService;
     component.feed.config = component.config = {
       ...component.config,
@@ -629,8 +632,7 @@ describe('LogbookItemComponent', () => {
     });
     expect(prepend).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(20);
-    if (top) expect(follow).not.toHaveBeenCalled();
-    else expect(follow).toHaveBeenCalledWith('start');
+    expect(follow).toHaveBeenCalledTimes(top ? 0 : 1);
   });
 
   it('should parse new paragraph insert notification', async () => {
@@ -1221,7 +1223,7 @@ describe('LogbookItemComponent', () => {
     );
   });
 
-  it('refreshes offscreen inserts without shifting a page that already includes the offset', async () => {
+  it('counts offscreen inserts in front of the feed without reloading it', async () => {
     const events = new Subject<ChangeStreamNotification>();
     const scroll = component.logbookScrollService;
     component.feed.config = component.config = {
@@ -1236,11 +1238,12 @@ describe('LogbookItemComponent', () => {
     vi.spyOn(scroll, 'isBOF', 'get').mockReturnValue(false);
     const count = vi
       .spyOn(component['logbookItemDataService'], 'getCount$')
+      .mockReturnValueOnce(of({ count: 499 }))
       .mockReturnValue(of({ count: 501 }));
     component.feed.start();
     events.next({ operationType: 'replace' });
     await vi.advanceTimersByTimeAsync(0);
-    expect(component.feed.count()).toBe(501);
+    expect(component.feed.count()).toBe(499);
     for (const index of [500, 501])
       events.next({
         operationType: 'insert',
@@ -1252,13 +1255,48 @@ describe('LogbookItemComponent', () => {
         },
       });
     await vi.advanceTimersByTimeAsync(0);
-    expect(scroll.prependToBOF).not.toHaveBeenCalled();
-    expect(scroll.reload).toHaveBeenCalledTimes(3);
-    expect(component.feed.count()).toBe(501);
+    // A reload would put the first visible row at the top and move the reader.
+    expect(scroll.prependToBOF).toHaveBeenCalledTimes(2);
+    expect(scroll.reload).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(250);
     expect(count).toHaveBeenCalledTimes(2);
     expect(component.feed.count()).toBe(501);
   });
+
+  it.each([
+    { found: 'a gap', server: ['99', '148', '149', '150'], reloads: 1 },
+    { found: 'no gap', server: ['99', '148', '150'], reloads: 0 },
+  ])(
+    'looks for rows lost while an entry arrived above the loaded ones, and finds $found',
+    async ({ server, reloads }) => {
+      const { reload, page, count } = prepareJoin();
+      const scroll = component.logbookScrollService;
+      component.feed.config = component.config = {
+        ...component.config,
+        view: { order: ['defaultOrder DESC'] },
+      };
+      component.feed['changes'].getNotification = () => new Subject<ChangeStreamNotification>();
+      const entry = (id: string) => ({ id, defaultOrder: -Number(id) });
+      vi.mocked(scroll.bufferedRows).mockResolvedValue(['99', '148', '150'].map(entry));
+      page.mockReturnValue(of(server.map(entry)));
+      count.mockReturnValue(of({ count: 501 }));
+      vi.spyOn(scroll, 'isBOF', 'get').mockReturnValue(false);
+      vi.spyOn(scroll, 'prependToBOF').mockResolvedValue(undefined);
+      component.feed.start();
+      await component.feed.apply({
+        operationType: 'insert',
+        content: {
+          id: 'new',
+          parentId: component.config.filter.targetId,
+          snippetType: 'paragraph',
+          defaultOrder: 1,
+        },
+      });
+      await vi.advanceTimersByTimeAsync(250);
+      expect(page).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ index: 3, count: 3 }));
+      expect(reload).toHaveBeenCalledTimes(reloads);
+    },
+  );
 
   it('repairs the shifted boundary when a backward page already includes an insert', async () => {
     const { reload, page, count } = prepareJoin();
@@ -1299,11 +1337,10 @@ describe('LogbookItemComponent', () => {
     vi.spyOn(component['logbookItemDataService'], 'getCount$').mockReturnValue(
       of({ count: server.length }),
     );
-    const jump = vi.spyOn<any, any>(component, 'scrollTo').mockResolvedValue(undefined);
-    component.forceScrollToEnd = true;
+    const told = vi.fn();
+    component.feed.inserted.subscribe(told);
     await component.feed.apply({ operationType: 'insert', content: x });
-    expect(component.forceScrollToEnd).toBe(false);
-    expect(jump).toHaveBeenCalledExactlyOnceWith('start');
+    expect(told).toHaveBeenCalledTimes(1);
     expect(rows.map((row) => row.id)).toEqual(['X', 'A', 'B', 'C']);
     expect(component.feed.count()).toBe(4);
   });
@@ -1321,11 +1358,10 @@ describe('LogbookItemComponent', () => {
       .mockReturnValue(of({ count: 1 }));
     const append = vi.spyOn(component.logbookScrollService, 'appendToEOF');
     const prepend = vi.spyOn(component.logbookScrollService, 'prependToBOF');
-    const jump = vi.spyOn<any, any>(component, 'scrollTo').mockResolvedValue(undefined);
-    component.forceScrollToEnd = true;
+    const told = vi.fn();
+    component.feed.inserted.subscribe(told);
     await component.feed.apply({ operationType: 'insert', content: row });
-    expect(component.forceScrollToEnd).toBe(false);
-    expect(jump).toHaveBeenCalledExactlyOnceWith('end');
+    expect(told).toHaveBeenCalledTimes(1);
     expect(append).not.toHaveBeenCalled();
     expect(prepend).not.toHaveBeenCalled();
     expect(component.feed.count()).toBe(2);
@@ -1667,45 +1703,20 @@ describe('LogbookItemComponent', () => {
     });
   });
 
-  it('should test stillToScrollToEnd equals old formula', () => {
-    const autoScrollFraction = 0.4;
-    const element = { scrollHeight: 10, clientHeight: 5, scrollTop: 4 } as Element;
-    const oldFormula =
-      element.scrollHeight -
-      element.scrollTop -
-      element.clientHeight -
-      autoScrollFraction * element.clientHeight;
-    expect(component['stillToScrollToEnd'](element, autoScrollFraction, 0)).toEqual(oldFormula);
-  });
-
-  it('should test stillToScrollToEnd >0', () => {
-    const element = { scrollHeight: 10, clientHeight: 3, scrollTop: 6 } as Element;
-    expect(component['stillToScrollToEnd'](element, 0, 0)).toEqual(1);
-  });
-
-  it('should test stillToScrollToEnd <0', () => {
-    const element = { scrollHeight: 10, clientHeight: 10, scrollTop: 4 } as Element;
-    expect(component['stillToScrollToEnd'](element, 0.1, 1)).toEqual(-6);
-  });
-
-  ['start', 'end'].forEach((t) => {
-    it(`should test scrollTo ${t}`, async () => {
-      vi.spyOn(component['logbookItemDataService'], 'getCount$').mockReturnValue(of({ count: 10 }));
-      const goToSnippetIndexSpy = vi
-        .spyOn(component['logbookScrollService'], 'goToSnippetIndex')
-        .mockReturnValue(undefined);
-      const relax = vi.fn((callback: () => void) => callback());
-      component.logbookScrollService.datasource = {
-        adapter: { relax },
-      } as unknown as typeof component.logbookScrollService.datasource;
-      const viewport = { scrollTop: 25, scrollHeight: 200 };
-      component.snippetContainerRef = { nativeElement: viewport };
-      await component['scrollTo'](t as 'start' | 'end');
-      await vi.advanceTimersByTimeAsync(50);
-      expect(viewport.scrollTop).toBe(t === 'end' ? 200 : 0);
-      expect(goToSnippetIndexSpy).toHaveBeenCalled();
-      expect(vi.mocked(goToSnippetIndexSpy).mock.lastCall[0]).toEqual(t === 'end' ? 9 : 0);
-    });
+  it.each([
+    { order: 'ASC', index: 9, top: 200 },
+    { order: 'DESC', index: 0, top: 0 },
+  ])('jumps to the newest entry ($order)', async ({ order, index, top }) => {
+    component.config = { ...component.config, view: { order: [`defaultOrder ${order}`] } };
+    vi.spyOn(component['logbookItemDataService'], 'getCount$').mockReturnValue(of({ count: 10 }));
+    const jump = vi
+      .spyOn(component['logbookScrollService'], 'goToSnippetIndex')
+      .mockResolvedValue(undefined);
+    const viewport = { scrollTop: 25, scrollHeight: 200 };
+    component.snippetContainerRef = { nativeElement: viewport };
+    await component['jumpToNewest']();
+    expect(viewport.scrollTop).toBe(top);
+    expect(jump).toHaveBeenCalledExactlyOnceWith(index);
   });
 
   it.each(['ASC', 'DESC'])(
@@ -1713,7 +1724,7 @@ describe('LogbookItemComponent', () => {
     async (order) => {
       fixture.autoDetectChanges();
       component.config = { ...component.config, view: { order: [`defaultOrder ${order}`] } };
-      vi.spyOn(component, 'isAt').mockReturnValue(false);
+      vi.spyOn<any, any>(component, 'isAtNewest').mockReturnValue(false);
       const newest = () => fixture.nativeElement.querySelector('button.float');
       component.feed.count.set(1);
       await vi.advanceTimersByTimeAsync(50);
@@ -1724,45 +1735,37 @@ describe('LogbookItemComponent', () => {
     },
   );
 
-  ['start', 'end'].forEach((t) => {
-    it(`should test isAt ${t}`, () => {
-      const stillToScrollToEndSpy = vi
-        .spyOn<any, any>(component, 'stillToScrollToEnd')
-        .mockReturnValue(undefined);
-      component.isAt(t as 'start' | 'end');
-      expect(stillToScrollToEndSpy).toHaveBeenCalledTimes(t === 'end' ? 1 : 0);
-    });
+  it.each([
+    { order: 'DESC', scrollTop: 1, at: true },
+    { order: 'DESC', scrollTop: 2, at: false },
+    { order: 'ASC', scrollTop: 99, at: true },
+    { order: 'ASC', scrollTop: 98, at: false },
+  ])('is at the newest entry at most one pixel away ($order, $scrollTop)', (feed) => {
+    component.config = { ...component.config, view: { order: [`defaultOrder ${feed.order}`] } };
+    component.snippetContainerRef = {
+      nativeElement: { scrollTop: feed.scrollTop, scrollHeight: 200, clientHeight: 100 },
+    };
+    expect(component['isAtNewest']()).toBe(feed.at);
   });
 
-  [
-    { position: 'end', scrollPosition: true },
-    { position: 'end', scrollPosition: undefined },
-    { position: 'start', scrollPosition: true },
-    { position: 'start', scrollPosition: undefined },
-  ].forEach((t, i) => {
-    it(`should test scrollOnClickTo ${t.position}:${i}`, () => {
-      vi.spyOn(component['logbookScrollService'], 'isEOF', 'get').mockReturnValue(t.scrollPosition);
-      vi.spyOn(component['logbookScrollService'], 'isBOF', 'get').mockReturnValue(t.scrollPosition);
-      const scrollWindowToSpy = vi
-        .spyOn<any, any>(component, 'scrollWindowTo')
-        .mockImplementation(() => true);
-      const scrollToSpy = vi.spyOn<any, any>(component, 'scrollTo').mockImplementation(() => true);
-      const scroll = component['logbookScrollService'];
-      const align = vi.spyOn<any, any>(scroll, 'alignSearchAnchor').mockResolvedValue(undefined);
-      void scroll.anchorSearchResult('selected');
-      align.mockClear();
-      const clearAnchor = vi.spyOn(scroll, 'clearSearchAnchor');
-      component.scrollOnClickTo(t.position as 'end' | 'start');
-      expect(clearAnchor).toHaveBeenCalledTimes(1);
-      expect(scroll['searchAnchor']).toBeNull();
-      if (t.scrollPosition) {
-        expect(scrollWindowToSpy).toHaveBeenCalledTimes(1);
-        expect(scrollWindowToSpy).toHaveBeenCalledWith(t.position);
-      } else {
-        expect(scrollToSpy).toHaveBeenCalledTimes(1);
-        expect(scrollToSpy).toHaveBeenCalledWith(t.position);
-      }
-    });
+  it.each([
+    { order: 'ASC', loaded: true },
+    { order: 'ASC', loaded: false },
+    { order: 'DESC', loaded: true },
+    { order: 'DESC', loaded: false },
+  ])('goes to the newest entry on a click ($order, loaded: $loaded)', ({ order, loaded }) => {
+    component.config = { ...component.config, view: { order: [`defaultOrder ${order}`] } };
+    const scroll = component['logbookScrollService'];
+    vi.spyOn(scroll, order === 'ASC' ? 'isEOF' : 'isBOF', 'get').mockReturnValue(loaded);
+    const move = vi.spyOn<any, any>(component, 'scrollToNewest').mockReturnValue(undefined);
+    const jump = vi.spyOn<any, any>(component, 'jumpToNewest').mockResolvedValue(undefined);
+    const align = vi.spyOn<any, any>(scroll, 'alignSearchAnchor').mockResolvedValue(undefined);
+    void scroll.anchorSearchResult('selected');
+    align.mockClear();
+    component.onNewestClick();
+    expect(scroll['searchAnchor']).toBeNull();
+    expect(move).toHaveBeenCalledTimes(loaded ? 1 : 0);
+    expect(jump).toHaveBeenCalledTimes(loaded ? 0 : 1);
   });
 
   it('should set mobile', () => {
@@ -1930,7 +1933,6 @@ describe('LogbookItemComponent', () => {
     component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
     await component.addContent();
     expect(component.sendError()).toBeInstanceOf(Error);
-    expect(component.forceScrollToEnd).toBe(false);
     const pending = component.addContent();
     void component.addContent();
     html = '<p>next</p>';
@@ -1956,9 +1958,9 @@ describe('LogbookItemComponent', () => {
       },
     } as any;
     component.tagEditorRef = { addTyped: vi.fn() } as any;
-    const jump = vi.spyOn<any, any>(component, 'scrollTo').mockResolvedValue(undefined);
+    const jump = vi.spyOn<any, any>(component, 'jumpToNewest').mockResolvedValue(undefined);
     await component.addContent();
-    component.feed.inserted.next('outside');
+    component.feed.inserted.next();
     expect(jump).not.toHaveBeenCalled();
   });
 
@@ -2087,17 +2089,18 @@ describe('LogbookItemComponent', () => {
       });
       setConfig(config);
       await vi.advanceTimersByTimeAsync(0);
+      toEnd.mockClear();
     };
 
     beforeEach(() => {
-      toEnd = vi.spyOn<any, any>(component, 'scrollWindowTo').mockReturnValue(undefined);
+      toEnd = vi.spyOn<any, any>(component, 'scrollToNewest').mockReturnValue(undefined);
       isEOF = vi.spyOn(component['logbookScrollService'], 'isEOF', 'get').mockReturnValue(true);
     });
 
     it('leaves the feed at its newest entry', async () => {
       await openFeed('defaultOrder ASC');
       component.onEntryResized();
-      expect(toEnd).toHaveBeenCalledExactlyOnceWith('end');
+      expect(toEnd).toHaveBeenCalledOnce();
     });
 
     it('does not move a feed that has its newest entry on top', async () => {
@@ -2114,9 +2117,22 @@ describe('LogbookItemComponent', () => {
     });
 
     ['wheel', 'pointerdown', 'keydown'].forEach((input) => {
-      it(`does not move the feed after the reader's ${input}`, async () => {
+      it(`keeps the feed at the newest entry after a ${input} that does not scroll`, async () => {
         await openFeed('defaultOrder ASC');
         component.snippetContainerRef.nativeElement.dispatchEvent(new Event(input));
+        component.onEntryResized();
+        expect(toEnd).toHaveBeenCalledOnce();
+      });
+
+      it(`does not move the feed after a ${input} that scrolls up`, async () => {
+        await openFeed('defaultOrder ASC');
+        const feed: HTMLElement = component.snippetContainerRef.nativeElement;
+        Object.defineProperty(feed, 'scrollHeight', { value: 1000, configurable: true });
+        Object.defineProperty(feed, 'clientHeight', { value: 300, configurable: true });
+        Object.defineProperty(feed, 'scrollTop', { value: 200, configurable: true });
+        component['lastScrollTop'] = 700;
+        feed.dispatchEvent(new Event(input));
+        feed.dispatchEvent(new Event('scroll'));
         component.onEntryResized();
         expect(toEnd).not.toHaveBeenCalled();
       });
@@ -2124,19 +2140,11 @@ describe('LogbookItemComponent', () => {
 
     it('follows the newest entry again after the reader goes back to the end', async () => {
       await openFeed('defaultOrder ASC');
-      component.snippetContainerRef.nativeElement.dispatchEvent(new Event('wheel'));
-      component.scrollOnClickTo('end');
+      component['stopFollowing']();
+      component.onNewestClick();
       toEnd.mockClear();
       component.onEntryResized();
-      expect(toEnd).toHaveBeenCalledExactlyOnceWith('end');
-    });
-
-    it('does not follow the newest entry after the reader goes to the start', async () => {
-      await openFeed('defaultOrder ASC');
-      component.scrollOnClickTo('start');
-      toEnd.mockClear();
-      component.onEntryResized();
-      expect(toEnd).not.toHaveBeenCalled();
+      expect(toEnd).toHaveBeenCalledOnce();
     });
 
     it('does not move the feed away from a search result', async () => {
@@ -2149,11 +2157,11 @@ describe('LogbookItemComponent', () => {
         undefined,
       );
       component['scrollToElement']();
-      const jump = vi.spyOn<any, any>(component, 'scrollTo').mockResolvedValue(undefined);
-      component.forceScrollToEnd = true;
+      const jump = vi.spyOn<any, any>(component, 'jumpToNewest').mockResolvedValue(undefined);
+      component['pinnedToEnd'] = true;
       selections.next({ event: { id: 'found' }, config: component.config });
       await vi.advanceTimersByTimeAsync(0);
-      component.feed.inserted.next('outside');
+      component.feed.inserted.next();
       expect(jump).not.toHaveBeenCalled();
       component.onEntryResized();
       expect(toEnd).not.toHaveBeenCalled();
@@ -2189,7 +2197,7 @@ describe('LogbookItemComponent', () => {
     const jump = vi
       .spyOn(component['logbookScrollService'], 'goToSnippetIndex')
       .mockResolvedValue(undefined);
-    void component['scrollTo']('end');
+    void component['jumpToNewest']();
     const selections = new Subject<SearchSelection>();
     component['scrollToElementService'].$selectedItem = selections;
     vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(of(119));
