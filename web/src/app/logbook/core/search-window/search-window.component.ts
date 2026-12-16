@@ -157,11 +157,9 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     const config = structuredClone(this._extractConfig() ?? this.defaultConfig);
     this.searchStringFromConfig = tagClauses(config.filter)
       .map(({ tags }) =>
-        'inq' in tags
-          ? tags.inq.map((tag) => '#' + tag).join(' OR ')
-          : tags.nin.map((tag) => '-#' + tag).join(' '),
+        'inq' in tags ? 'Any of #' + tags.inq.join(' #') : 'None of #' + tags.nin.join(' #'),
       )
-      .join(' AND ');
+      .join(' · ');
     return config;
   }
 
