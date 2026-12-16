@@ -1,4 +1,4 @@
-import { matchesTags, tagClauses } from './tag-filter';
+import { matchesTags, tagClauses, tagConditions } from './tag-filter';
 
 describe('logbook tags', () => {
   it('requires any included tag and gives exclusions precedence', () => {
@@ -46,6 +46,20 @@ describe('structured tag conditions', () => {
     ]);
     expect(matchesTags(filter, ['a', 'b'])).toBe(true);
     expect(matchesTags(filter, ['a', 'b', 'draft'])).toBe(false);
+  });
+
+  it('limits each exactly-one group to the first five distinct tags across queries and live updates', () => {
+    const tags = ['a', 'a', 'b', 'c', 'd', 'e', 'f'];
+    const filter = { tagConditions: [{ mode: 'exactlyOne' as const, tags }] };
+    expect(tagConditions(filter)[0].tags).toEqual(['a', 'b', 'c', 'd', 'e']);
+    const [clause] = tagClauses(filter);
+    expect('or' in clause && clause.or.length).toBe(5);
+    expect(matchesTags(filter, ['e'])).toBe(true);
+    expect(matchesTags(filter, ['f'])).toBe(false);
+    expect(matchesTags(filter, ['a', 'e'])).toBe(false);
+    for (const mode of ['any', 'all', 'none'] as const) {
+      expect(tagConditions({ tagConditions: [{ mode, tags }] })[0].tags).toHaveLength(6);
+    }
   });
 
   it('expresses exactly one with standard LoopBack operators', () => {

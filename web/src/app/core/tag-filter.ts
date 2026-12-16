@@ -3,6 +3,9 @@ import { TagCondition, WidgetItemConfig } from '@model/config';
 type Filter = WidgetItemConfig['filter'];
 type TagClause = { tags: { inq: string[] } | { nin: string[] } } | { or: { and: TagClause[] }[] };
 
+// Each selected tag adds an alternative that repeats all the other tags in the URL.
+export const MAX_EXACTLY_ONE_TAGS = 5;
+
 export const tagModeLabels: Record<TagCondition['mode'], string> = {
   any: 'Any of',
   all: 'All of',
@@ -18,7 +21,13 @@ export function tagConditions(filter?: Filter): TagCondition[] {
   ];
   return rules
     .filter((rule) => rule.tags.length)
-    .map(({ mode, tags }) => ({ mode, tags: [...new Set(tags)] }));
+    .map(({ mode, tags }) => {
+      const unique = [...new Set(tags)];
+      return {
+        mode,
+        tags: mode === 'exactlyOne' ? unique.slice(0, MAX_EXACTLY_ONE_TAGS) : unique,
+      };
+    });
 }
 
 /** These clauses are ANDed in both LoopBack queries and the live feed. */
