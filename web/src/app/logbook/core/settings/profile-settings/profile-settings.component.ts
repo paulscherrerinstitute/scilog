@@ -1,4 +1,5 @@
 import { Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { AvatarComponent } from '@shared/avatar/avatar.component';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import {
   UntypedFormBuilder,
@@ -22,6 +23,7 @@ import { initialsOf, toneOf } from '@shared/format/people';
   templateUrl: './profile-settings.component.html',
   styleUrls: ['./profile-settings.component.scss'],
   imports: [
+    AvatarComponent,
     FormsModule,
     ReactiveFormsModule,
     MatFormFieldModule,
