@@ -98,10 +98,14 @@
     @for (quote of quotes(); track quote.id) {
       <blockquote class="quote">
         <span class="quote__label"><mat-icon>reply</mat-icon>In reply to</span>
-        <app-snippet-content [snippet]="quote"></app-snippet-content>
+        <app-snippet-content [snippet]="quote" [viewPictures]="!pickOnly"></app-snippet-content>
       </blockquote>
     }
-    <app-snippet-content [snippet]="snippet" (htmlContent)="content = $event">
+    <app-snippet-content
+      [snippet]="snippet"
+      [viewPictures]="!pickOnly"
+      (htmlContent)="content = $event"
+    >
     </app-snippet-content>
     @if (!config?.view?.hideMetadata && snippet?.tags?.length) {
       <ul class="entry__tags" aria-label="Tags">
