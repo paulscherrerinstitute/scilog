@@ -36,16 +36,20 @@
       </div>
     }
 
+    <span class="sl-sr-only" role="status">{{ newEntriesLabel() }}</span>
     @if (showNewest()) {
       <button
         type="button"
         class="float"
         [class.float--top]="isDescending"
+        [class.float--new]="newEntries()"
         (click)="onNewestClick()"
-        aria-label="Jump to the newest entry"
+        [attr.aria-label]="
+          'Jump to the newest entry' + (newEntries() ? ', ' + newEntriesLabel() : '')
+        "
       >
         <mat-icon>keyboard_double_arrow_{{ isDescending ? 'up' : 'down' }}</mat-icon>
-        <span>Newest</span>
+        <span>{{ newEntriesLabel() || 'Newest' }}</span>
       </button>
     }
   </div>

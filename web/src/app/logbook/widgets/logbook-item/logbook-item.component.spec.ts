@@ -1339,10 +1339,29 @@ describe('LogbookItemComponent', () => {
     );
     const told = vi.fn();
     component.feed.inserted.subscribe(told);
+    vi.spyOn(scroll, 'isBOF', 'get').mockReturnValue(true);
+    vi.spyOn<any, any>(component, 'isAtNewest').mockReturnValue(false);
+    component.snippetContainerRef.nativeElement.scrollTop = 400;
     await component.feed.apply({ operationType: 'insert', content: x });
-    expect(told).toHaveBeenCalledTimes(1);
+    expect(told).toHaveBeenCalledExactlyOnceWith('X');
+    expect(component['newEntries']()).toBe(1);
     expect(rows.map((row) => row.id)).toEqual(['X', 'A', 'B', 'C']);
     expect(component.feed.count()).toBe(4);
+  });
+
+  it('counts an entry that a page brought before its event as new', async () => {
+    const row = { id: 'early', snippetType: 'paragraph' };
+    component.logbookScrollService.datasource = {
+      adapter: { bufferInfo: { firstIndex: 0 } },
+    } as IDatasource;
+    vi.spyOn(component['logbookItemDataService'], 'getDataBuffer$').mockReturnValue(of([row]));
+    vi.mocked(component.logbookScrollService.bufferedRows).mockResolvedValue([row]);
+    vi.spyOn(component.logbookScrollService, 'reload').mockResolvedValue(undefined);
+    vi.spyOn(component['logbookItemDataService'], 'getCount$').mockReturnValue(of({ count: 1 }));
+    const told = vi.fn();
+    component.feed.inserted.subscribe(told);
+    await component.feed.apply({ operationType: 'insert', content: row });
+    expect(told).toHaveBeenCalledExactlyOnceWith('early');
   });
 
   it('recounts structural events that overlap paging without duplicating visible entries', async () => {
@@ -2155,6 +2174,23 @@ describe('LogbookItemComponent', () => {
     vi.spyOn(component.feed, 'initialize').mockReturnValueOnce(initialization);
     setConfig();
   }
+
+  it.each([null, new Error('offline')])(
+    'keeps the count of new entries until the newest one is there (page error: %s)',
+    async (error) => {
+      const scroll = component.logbookScrollService;
+      vi.spyOn(component['logbookItemDataService'], 'getCount$').mockReturnValue(of({ count: 10 }));
+      vi.spyOn(scroll, 'goToSnippetIndex').mockResolvedValue(undefined);
+      vi.spyOn(scroll, 'isEOF', 'get').mockReturnValue(true);
+      vi.spyOn(scroll, 'pageError').mockReturnValue(error);
+      scroll.datasource = { adapter: { relax: vi.fn() } } as unknown as IDatasource;
+      component['pinnedToEnd'] = false;
+      component.feed.inserted.next('new');
+      await component['jumpToNewest']();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(component['newEntries']()).toBe(error ? 1 : 0);
+    },
+  );
 
   it('only jumps to the latest result when opening a new feed', async () => {
     const ready = deferred();

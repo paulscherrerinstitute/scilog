@@ -40,7 +40,9 @@ export class LogbookFeed implements OnDestroy {
   readonly error = signal<unknown>(null);
   /** Emits right before a live entry adds a row, while the feed still shows the old list. */
   readonly inserting = new Subject<void>();
-  readonly inserted = new Subject<void>();
+  /** The id of a live entry once its row is in place. None for one at the old end: nobody waits for it there. */
+  readonly inserted = new Subject<string | void>();
+  readonly removed = new Subject<string>();
   config: WidgetItemConfig;
   private mayMissRow = false;
 
@@ -93,6 +95,7 @@ export class LogbookFeed implements OnDestroy {
     this.reset();
     this.inserting.complete();
     this.inserted.complete();
+    this.removed.complete();
   }
 
   /** Whether retries can use the ordered live queue. */
@@ -252,7 +255,11 @@ export class LogbookFeed implements OnDestroy {
       // Excluded entries can still generate delete notifications.
       const aligned = (row || !countChanged) && (await this.bufferMatches(config, current));
       if (!aligned && current()) await this.scroll.reload();
-      if (bufferedInsert && current()) this.inserted.next();
+      if (!current()) return;
+      // A page can bring a new entry before its event: it is still new to the reader.
+      if (bufferedInsert)
+        this.inserted.next(this.atOldEnd(rows[0] === row, rows.at(-1) === row) ? undefined : id);
+      if (patch.deleted && id) this.removed.next(id);
       return;
     }
     if (event.operationType === 'insert') {
@@ -278,7 +285,9 @@ export class LogbookFeed implements OnDestroy {
       await this.scroll.replaceRow({ ...parent, subsnippets });
     } else if (remove || (patch.tags !== undefined && this.hasTagFilter())) {
       // A concurrent page can already contain a new match at a shifted offset.
-      return this.apply({ operationType: 'replace' });
+      await this.apply({ operationType: 'replace' });
+      if (remove && current()) this.removed.next(id);
+      return;
     } else if (row) {
       await this.scroll.replaceRow({ ...row, ...patch });
     }
@@ -317,7 +326,7 @@ export class LogbookFeed implements OnDestroy {
       this.inserting.next();
       await this.apply({ operationType: 'replace' });
       if (!current()) return;
-      this.inserted.next();
+      this.inserted.next(id);
       return;
     }
     const entry = { ...patch };
@@ -343,7 +352,7 @@ export class LogbookFeed implements OnDestroy {
       await this.scroll.insertBefore(entry, comesNext);
       if (!current()) return;
       this.recounts.next('recount');
-      this.inserted.next();
+      this.inserted.next(id);
       return;
     }
     const prepend = before || (first == null && descending);
@@ -353,7 +362,11 @@ export class LogbookFeed implements OnDestroy {
     if (!current()) return;
     if (prepend && !this.scroll.isBOF) this.mayMissRow = true;
     this.recounts.next('recount');
-    this.inserted.next();
+    this.inserted.next(rows.length && this.atOldEnd(prepend, !prepend) ? undefined : id);
+  }
+
+  private atOldEnd(first: boolean, last: boolean): boolean {
+    return isDescending(this.config) ? last && this.scroll.isEOF : first && this.scroll.isBOF;
   }
 
   private hasTagFilter(): boolean {
