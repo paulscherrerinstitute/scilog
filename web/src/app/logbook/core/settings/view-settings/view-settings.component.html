@@ -12,7 +12,7 @@
       <div class="views__form" [formGroup]="viewFormGroup">
         <mat-form-field>
           <mat-label>Name</mat-label>
-          <input matInput autocomplete="off" [formControl]="viewFormGroup.get('name')" />
+          <input matInput autocomplete="off" formControlName="name" />
           @if (viewFormGroup.get('name').hasError('required')) {
             <mat-error>Give the view a name.</mat-error>
           } @else if (viewFormGroup.get('name').hasError('forbiddenName')) {
@@ -27,12 +27,9 @@
           @if (viewFormGroup.get('enableAdvanced').value) {
             <mat-form-field>
               <mat-label>Location</mat-label>
-              <mat-select
-                [formControl]="viewFormGroup.get('location')"
-                (selectionChange)="selectLocation($event)"
-              >
+              <mat-select formControlName="location" (selectionChange)="selectLocation($event)">
                 @for (location of availLocations; track location) {
-                  <mat-option [(value)]="location.id">{{ location?.location }}</mat-option>
+                  <mat-option [value]="location.id">{{ location?.location }}</mat-option>
                 }
               </mat-select>
               @if (viewFormGroup.get('location').hasError('required')) {
@@ -47,7 +44,7 @@
                 autocapitalize="off"
                 spellcheck="false"
                 [matAutocomplete]="autoOwnerGroup"
-                [formControl]="viewFormGroup.get('ownerGroup')"
+                formControlName="ownerGroup"
               />
               @if (viewFormGroup.get('ownerGroup').hasError('required')) {
                 <mat-error>Name the group that owns the view.</mat-error>
@@ -66,11 +63,7 @@
               <mat-label>Access groups</mat-label>
               <mat-chip-grid #accessGroupsChipList aria-label="Access groups">
                 @for (group of accessGroupsSelected; track group) {
-                  <mat-chip-row
-                    [selectable]="selectable"
-                    [removable]="removable"
-                    (removed)="removeAccessGroup(group)"
-                  >
+                  <mat-chip-row [removable]="removable" (removed)="removeAccessGroup(group)">
                     {{ group }}
                     @if (removable) {
                       <button matChipRemove [attr.aria-label]="'Remove ' + group">
@@ -85,7 +78,7 @@
                   autocapitalize="off"
                   spellcheck="false"
                   #accessGroupsInput
-                  [formControl]="viewFormGroup.get('accessGroupsCtrl')"
+                  formControlName="accessGroupsCtrl"
                   [matAutocomplete]="autoAccessGroups"
                   [matChipInputFor]="accessGroupsChipList"
                   [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
@@ -110,7 +103,7 @@
             <mat-slide-toggle
               class="sl-switch"
               labelPosition="before"
-              [formControl]="viewFormGroup.get('shareWithLogbook')"
+              formControlName="shareWithLogbook"
               (change)="shareWithLogbookSlide()"
             >
               <span class="sl-switch__name">Share with everyone in this logbook</span>
@@ -119,7 +112,7 @@
             <mat-slide-toggle
               class="sl-switch"
               labelPosition="before"
-              [formControl]="viewFormGroup.get('shareWithLocation')"
+              formControlName="shareWithLocation"
               (change)="shareWithLocationSlide($event)"
             >
               <span class="sl-switch__name"
@@ -137,7 +130,7 @@
           <mat-slide-toggle
             class="sl-switch"
             labelPosition="before"
-            [formControl]="viewFormGroup.get('enableAdvanced')"
+            formControlName="enableAdvanced"
           >
             <span class="sl-switch__name">Choose the groups myself</span>
             <span class="sl-switch__hint"

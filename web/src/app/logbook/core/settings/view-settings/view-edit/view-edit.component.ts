@@ -78,7 +78,6 @@ export class ViewEditComponent implements OnInit {
   editFormGroup: UntypedFormGroup;
   formBuilder: UntypedFormBuilder;
   visible = true;
-  selectable = true;
   removable = true;
   separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
   filteredAccessGroups: Observable<string[]>;

@@ -14,7 +14,7 @@
     "lint:fix": "ng lint --fix",
     "format": "prettier . --check",
     "format:fix": "prettier . --write",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
+    "typecheck": "ngc --noEmit -p tsconfig.app.json && ngc --noEmit -p tsconfig.spec.json",
     "test:e2e:live": "playwright test --config playwright.live.config.ts",
     "typecheck:e2e": "tsc --noEmit -p tsconfig.e2e.json",
     "test:serving": "node --test e2e/static-serving.test.mjs",

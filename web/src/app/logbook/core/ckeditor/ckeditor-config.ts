@@ -1,6 +1,7 @@
+import type { EditorConfig } from 'ckeditor5';
 import { PLUGINS } from './editor';
 
-export let CKeditorConfig = {
+export let CKeditorConfig: EditorConfig = {
   plugins: PLUGINS,
   licenseKey: 'GPL',
   fontFamily: {

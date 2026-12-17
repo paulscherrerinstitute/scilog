@@ -5,7 +5,7 @@
 ></app-toolbar>
 <div class="shell">
   @if (mobile() && sidenavOpened()) {
-    <div class="shell__scrim" (click)="closeMenu()"></div>
+    <div class="shell__scrim" aria-hidden="true" (click)="closeMenu()"></div>
   }
   <nav
     id="logbook-menu"

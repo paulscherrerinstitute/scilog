@@ -156,7 +156,6 @@ export class AddLogbookComponent implements OnInit, OnDestroy {
 
   // chips for accessGroups
   visible = true;
-  selectable = true;
   removable = true;
   separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
   accessGroupsCtrl = new UntypedFormControl();

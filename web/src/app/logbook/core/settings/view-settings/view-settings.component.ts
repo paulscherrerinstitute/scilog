@@ -88,7 +88,6 @@ export class ViewSettingsComponent implements OnInit {
 
   selectedLocation: any;
   availLocations: Basesnippets[] = [];
-  selectable = true;
   removable = true;
   separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
   filteredAccessGroups: Observable<string[]>;

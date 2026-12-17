@@ -34,6 +34,14 @@ remain visible. Development builds keep the normal console methods.
 Suppression preserves argument evaluation, so existing log calls keep any
 application side effects without passing their objects to the console.
 
+## Static checks
+
+`npm run typecheck` also checks the templates (`strictTemplates`).
+
+Problems that were there before a lint rule was added are counted per file in
+`eslint-suppressions.json`; any new one fails `npm run lint`. After fixing some, run
+`npx eslint --prune-suppressions "src/**/*.ts" "src/**/*.html"` to lower the counts.
+
 ## Running unit tests
 
 Run `ng test` to execute the unit tests with [Vitest](https://vitest.dev/) in Node.js

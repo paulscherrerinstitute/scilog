@@ -26,6 +26,6 @@
     "strict": false
   },
   "angularCompilerOptions": {
-    "strictTemplates": false
+    "strictTemplates": true
   }
 }
