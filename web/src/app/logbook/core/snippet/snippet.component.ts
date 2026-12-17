@@ -9,6 +9,7 @@ import {
   signal,
   DestroyRef,
   inject,
+  ElementRef,
   Output,
   EventEmitter,
   SimpleChanges,
@@ -57,6 +58,8 @@ export class SnippetComponent implements OnChanges, OnDestroy {
   private readonly feed = inject(LogbookFeed, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly dashboard = inject(DashboardState, { optional: true });
+  /** The entry on the page, for the feed to see which ones are in sight. */
+  readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
   /** Immutable entry snapshot, including comments, quotes and edit locks. */
   readonly entry = input.required<ChangeStreamNotification>();
