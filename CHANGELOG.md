@@ -1,3 +1,9 @@
+# [6.10.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.9.0...v6.10.0) (2026-12-17)
+
+### Features
+
+* **web:** count new entries on the newest-entry button ([#1062](https://github.com/paulscherrerinstitute/scilog/issues/1062)) ([0816ae5](https://github.com/paulscherrerinstitute/scilog/commit/0816ae5ac1c0ea992999ca6ba6932fbf6b7e5d15)), references [#1060](https://github.com/paulscherrerinstitute/scilog/issues/1060)
+
 # [6.9.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.8.0...v6.9.0) (2026-12-17)
 
 ### Features
