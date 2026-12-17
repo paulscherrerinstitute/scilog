@@ -170,6 +170,8 @@
         #searchWindow
         [configsArray]="viewService.view()?.configuration.widgetConfig"
         [searched]="searched"
+        [query]="request.query"
+        [feed]="request.feed"
         (closed)="closeSearch()"
         (overviewSearch)="setSearch($event)"
       ></app-search-window>

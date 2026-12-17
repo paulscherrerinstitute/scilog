@@ -20,6 +20,7 @@ import { ChangeStreamService } from '../change-stream.service';
 import { LogbookFeed } from '../logbook-feed';
 import { LogbookScrollService } from '../logbook-scroll.service';
 import { AddContentComponent } from '../add-content/add-content.component';
+import { DashboardState, SearchRequest } from 'src/app/core/dashboard-state';
 
 describe('SnippetComponent', () => {
   let component: SnippetComponent;
@@ -52,6 +53,7 @@ describe('SnippetComponent', () => {
     await TestBed.configureTestingModule({
       imports: [MatDialogModule, MatMenuModule, BrowserAnimationsModule, SnippetComponent],
       providers: [
+        DashboardState,
         LogbookFeed,
         { provide: ChangeStreamService, useValue: {} },
         { provide: LogbookScrollService, useValue: { bufferedRows } },
@@ -605,6 +607,54 @@ describe('SnippetComponent', () => {
     Object.assign(component, inputs);
     fixture.detectChanges();
   }
+
+  describe('tags', () => {
+    const tagged: Paragraphs = { ...snippetMock, tags: ['handover', 'beam down'] };
+    let asked: SearchRequest[];
+
+    const tags = (): HTMLElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('.entry__tags .sl-tag'));
+
+    beforeEach(() => {
+      asked = [];
+      TestBed.inject(DashboardState).searchRequests.subscribe((request) => asked.push(request));
+    });
+
+    it('opens the search for a tag in its feed, without selecting the entry around it', () => {
+      show(tagged);
+      const selected = vi.fn();
+      component.selected.subscribe(selected);
+      const [handover] = tags();
+
+      expect(handover.tagName).toBe('BUTTON');
+      expect(handover.getAttribute('aria-label')).toBe('Search for the tag handover');
+      handover.click();
+
+      expect(asked).toEqual([{ query: '#handover', feed: component.config }]);
+      expect(asked[0].feed).toBe(component.config);
+      expect(selected).not.toHaveBeenCalled();
+    });
+
+    it('leaves a tag the search cannot look for a plain label', () => {
+      show(tagged);
+      const [, twoWords] = tags();
+
+      expect(twoWords.tagName).toBe('SPAN');
+      expect(twoWords.textContent.trim()).toBe('beam down');
+    });
+
+    it('shows plain labels where the entry is there to be picked', () => {
+      show(tagged, { pickOnly: true });
+      const selected = vi.fn();
+      component.selected.subscribe(selected);
+
+      expect(tags().map((tag) => tag.tagName)).toEqual(['SPAN', 'SPAN']);
+      tags()[0].click();
+
+      expect(asked).toEqual([]);
+      expect(selected).toHaveBeenCalledExactlyOnceWith(tagged);
+    });
+  });
 
   it('shows pictures large in the logbook, but not where the entry is there to be picked', () => {
     const content = () =>

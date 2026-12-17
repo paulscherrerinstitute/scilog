@@ -862,3 +862,78 @@ test('the viewer pages through the pictures of an entry with what the author wro
     await page.unrouteAll({ behavior: 'wait' });
   }
 });
+
+test('a tag on an entry opens the search for that tag', async ({ page, book }) => {
+  await addEntry(book, '<p>Mirror pitch realigned</p>', ['alignment']);
+  await addEntry(book, '<p>Ion pump restarted</p>', ['vacuum']);
+  await addEntry(book, '<p>Slits recentred</p>', ['alignment', 'optics']);
+  await openTimeline(page, book);
+  await page
+    .locator('app-logbook-item')
+    .getByRole('button', { name: 'Search for the tag alignment', exact: true })
+    .first()
+    .click();
+  await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('#alignment');
+  const results = page.locator('app-search app-snippet');
+  await expect(results).toHaveCount(2);
+  await expect(results.filter({ hasText: 'Mirror pitch realigned' })).toHaveCount(1);
+  await expect(results.filter({ hasText: 'Slits recentred' })).toHaveCount(1);
+  await expect(
+    page.locator('app-search').getByRole('button', { name: /^Search for the tag/ }),
+  ).toHaveCount(0);
+});
+
+async function showFeeds(book: LiveBook, feeds: { title: string; tags: string[] }[]) {
+  const view = `views/${book.viewId}`;
+  const { configuration } = await (await book.api.get(view)).json();
+  const [{ config }] = configuration.widgetConfig;
+  configuration.widgetConfig = feeds.map(({ title, tags }) => ({
+    config: {
+      general: { ...config.general, title },
+      filter: { ...config.filter, tags },
+      view: { ...config.view, order: ['defaultOrder DESC'] },
+    },
+  }));
+  await expect(await book.api.patch(view, { data: { configuration } })).toBeOK();
+}
+
+test('a tag looks in the feed it was clicked in, and the result is shown there', async ({
+  page,
+  book,
+}) => {
+  await showFeeds(book, [
+    { title: 'Shift', tags: ['beam'] },
+    { title: 'Logbook view', tags: ['ops'] },
+  ]);
+  const { id } = await addEntry(book, '<p>Shared handover</p>', ['handover', 'beam', 'ops']);
+  await addEntry(book, '<p>Handover for the operators</p>', ['handover', 'ops']);
+  for (let index = 1; index <= 25; index++) {
+    await addEntry(book, `<h2>Scan ${index}</h2><p>Counts as expected.</p>`, ['beam', 'ops']);
+  }
+  await addEntry(book, '<p>Handover at the beamline</p>', ['handover', 'beam']);
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const [shift, usual] = [0, 1].map((index) => page.locator('app-logbook-item').nth(index));
+  const shared = (feed: Locator) => feed.locator(`[data-entry-id="${id}"]`);
+  await expect(shift.getByText('Handover at the beamline')).toBeInViewport();
+  await expect(usual.getByRole('heading', { name: 'Scan 25', exact: true })).toBeInViewport();
+  await expect(shared(shift)).not.toBeInViewport();
+
+  await shift
+    .getByRole('button', { name: 'Search for the tag handover', exact: true })
+    .first()
+    .click();
+  const search = page.locator('app-search-window');
+  await expect(search.locator('.search__fixed')).toContainText('#beam');
+  const results = search.locator('app-snippet');
+  await expect(results).toHaveCount(2);
+  await expect(results.filter({ hasText: 'Handover at the beamline' })).toHaveCount(1);
+  await results.filter({ hasText: 'Shared handover' }).click();
+  await expect(search).toHaveCount(0);
+  await expect(shared(shift)).toBeInViewport();
+  await expect(shared(usual)).not.toBeInViewport();
+  await expect(usual.getByRole('heading', { name: 'Scan 25', exact: true })).toBeInViewport();
+
+  await page.getByRole('button', { name: 'Search this logbook' }).click();
+  await expect(search.locator('.search__fixed')).toContainText('#ops');
+  await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('');
+});
