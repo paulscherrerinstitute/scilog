@@ -1,3 +1,9 @@
+# [6.11.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.10.0...v6.11.0) (2026-12-17)
+
+### Features
+
+* **web:** show the day of the entries while scrolling the feed ([#1063](https://github.com/paulscherrerinstitute/scilog/issues/1063)) ([f2926d3](https://github.com/paulscherrerinstitute/scilog/commit/f2926d32024ed967b5df078f0713e07bc80cf3ff)), references [#1062](https://github.com/paulscherrerinstitute/scilog/issues/1062)
+
 # [6.10.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.9.0...v6.10.0) (2026-12-17)
 
 ### Features
