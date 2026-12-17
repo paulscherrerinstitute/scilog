@@ -1,3 +1,9 @@
+# [6.9.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.8.0...v6.9.0) (2026-12-17)
+
+### Features
+
+* **web:** open the search for a tag from an entry ([#1060](https://github.com/paulscherrerinstitute/scilog/issues/1060)) ([fe018e0](https://github.com/paulscherrerinstitute/scilog/commit/fe018e025ca9b1091d1aaf13d17a747c36b7a732)), references [#1059](https://github.com/paulscherrerinstitute/scilog/issues/1059)
+
 # [6.8.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.7.0...v6.8.0) (2026-12-17)
 
 ### Features
