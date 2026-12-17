@@ -1,3 +1,9 @@
+# [6.8.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.7.0...v6.8.0) (2026-12-17)
+
+### Features
+
+* **web:** show pictures in a viewer inside the page ([#1059](https://github.com/paulscherrerinstitute/scilog/issues/1059)) ([6a121ad](https://github.com/paulscherrerinstitute/scilog/commit/6a121adecef925b658f0428b23768a3fbb8a5a2c)), references [#1080](https://github.com/paulscherrerinstitute/scilog/issues/1080)
+
 # [6.7.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.6.2...v6.7.0) (2026-12-16)
 
 ### Features
