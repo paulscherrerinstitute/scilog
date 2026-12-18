@@ -1,3 +1,4 @@
+import { quickEntry } from './task-helpers';
 import type { Page } from '@playwright/test';
 import { apiURL, expect, reloadTimeline, test, type LiveBook } from './fixtures';
 
@@ -6,7 +7,7 @@ test('a later layout save recovers from a failed write and survives a reload', a
   book,
 }) => {
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   const failed = page.waitForResponse((response) => response.status() === 503);
   await page.route(`${apiURL}views/*`, (route) => route.fulfill({ status: 503 }), { times: 1 });
   await editDashboard(page);
@@ -25,7 +26,7 @@ test('creating and renaming a saved view updates the menu without changing the o
   book,
 }) => {
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   const menu = page.getByRole('button', { name: 'Views', exact: true });
   await menu.click();
   await page.getByRole('menuitem', { name: 'Save or edit views' }).click();
@@ -64,7 +65,7 @@ test('rapid dashboard edits persist the last layout without sending intermediate
   book,
 }) => {
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   const sizes: number[] = [];
   let release: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -133,7 +134,7 @@ test('a layout changed before the profile arrives goes to the existing personal 
   });
   try {
     await page.goto('/logbooks/' + book.id + '/dashboard');
-    await expect(page.getByPlaceholder('Add task')).toBeVisible();
+    await expect(page.locator('app-tasks')).toBeVisible();
     await editDashboard(page);
     await expect(page.locator('app-dashboard-item')).toHaveCount(3);
     expect(writes).toEqual([]);
@@ -157,7 +158,7 @@ test('a named save with a lost response recovers the existing view before retry'
   book,
 }) => {
   await page.goto('/logbooks/' + book.id + '/dashboard');
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   await page.getByRole('button', { name: 'Views', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Save or edit views' }).click();
   const dialog = page.getByRole('dialog');
@@ -193,7 +194,7 @@ test('retry after losing a successful creation response reuses the server ID', a
   const [initial] = await storedViews(book);
   await expect(await book.api.delete('views/' + initial.id)).toBeOK();
   await page.goto('/logbooks/' + book.id + '/dashboard');
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   await page.route(
     apiURL + 'views',
     async (route) => {
@@ -244,7 +245,7 @@ test('removing a feed leaves no tag editor reading a missing widget', async ({ p
 
 test('adding a widget keeps a task draft mounted', async ({ page, book }) => {
   await page.goto('/logbooks/' + book.id + '/dashboard');
-  const input = page.getByPlaceholder('Add task');
+  const input = await quickEntry(page);
   await input.fill('Unsent task');
   await editDashboard(page);
   await expect(page.getByRole('tab', { name: 'Logbook 2' })).toBeVisible();
@@ -270,7 +271,7 @@ test('a failed view load recovers on reload', async ({ page, book }) => {
   await expect(page.locator('app-dashboard-item')).toHaveCount(0);
   await page.unroute(apiURL + 'views?*');
   await page.reload();
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   await expect(edit).toBeVisible();
   await expect(page.locator('app-dashboard-item')).toHaveCount(2);
 });

@@ -15,7 +15,7 @@ test('real login, invalid credentials, protected deep link and logbook creation'
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(frontendURL + dashboard);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page
     .getByRole('navigation', { name: 'Logbook sections' })
@@ -71,7 +71,7 @@ for (const { name, requests, waitForFeed } of pendingReads) {
         ...requests.map((pattern) => page.waitForRequest(pattern)),
         waitForFeed ? loadTimeline(page, url) : page.goto(url),
       ]);
-      await expect(page.getByPlaceholder('Add task')).toBeVisible();
+      await expect(page.locator('app-tasks')).toBeVisible();
       await page.goto('/overview');
     } finally {
       release();

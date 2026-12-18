@@ -12,7 +12,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: 'test-results/live',
   use: {
-    baseURL: liveConfig.frontendBaseURL,
+    baseURL: process.env.SCILOG_FRONTEND_URL ?? liveConfig.frontendBaseURL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
