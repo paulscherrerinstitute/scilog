@@ -32,7 +32,11 @@
     <ul class="tasks__list">
       @for (task of tasks; track task.id) {
         <li>
-          <app-task [task]="task"></app-task>
+          <app-task
+            [task]="task"
+            (detailsRequested)="openDetails($event)"
+            (deletionRequested)="deleteTask(task)"
+          />
         </li>
       }
     </ul>
