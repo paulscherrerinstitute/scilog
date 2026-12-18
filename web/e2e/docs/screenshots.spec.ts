@@ -295,9 +295,11 @@ test('desktop documentation screenshots', async ({ page, browser }) => {
   await expect(page.getByText('Beamline alignment', { exact: true })).toBeVisible();
   await capture(page, 'dashboard.png');
   await page.goto(`/logbooks/${books[0].id}/dashboard`);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
-  await page.getByPlaceholder('Add task').fill('Check detector alignment');
-  await page.getByPlaceholder('Add task').press('Enter');
+  await expect(page.locator('app-todos')).toBeVisible();
+  await page.getByRole('button', { name: 'Add task', exact: true }).click();
+  const entry = page.getByRole('combobox', { name: 'New task', exact: true });
+  await entry.fill('Check detector alignment');
+  await entry.press('Enter');
   await expect(page.locator('app-task')).toHaveCount(1);
   await expect(page.getByText('Morning alignment', { exact: true })).toBeVisible();
   await capture(page, 'logbook.png');
@@ -343,7 +345,7 @@ test('desktop documentation screenshots', async ({ page, browser }) => {
   ]);
   await page.keyboard.press('Escape');
   await page.goto(`/logbooks/${books[0].id}/dashboard`);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
   await page.getByRole('button', { name: 'Keyboard shortcuts', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog').getByText('Add a widget', { exact: true })).toBeVisible();
