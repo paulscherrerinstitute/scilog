@@ -14,7 +14,22 @@ import { UserPreferences, WidgetItemConfig } from '@model/config';
 import { UserInfo } from '@model/user-info';
 import { Views } from '@model/views';
 import { TagsStat } from '@model/tags';
-import { firstValueFrom, map, Observable, defer, share, takeUntil, timeout, filter } from 'rxjs';
+import {
+  EMPTY,
+  bufferCount,
+  concatMap,
+  expand,
+  from,
+  toArray,
+  firstValueFrom,
+  map,
+  Observable,
+  defer,
+  share,
+  takeUntil,
+  timeout,
+  filter,
+} from 'rxjs';
 
 /** One viewport range with an independent search term. */
 export interface BufferQuery {
@@ -517,9 +532,40 @@ export class AuthDataService extends RemoteDataService {
   providedIn: 'root',
 })
 export class TaskDataService extends RemoteDataService {
-  /** List active tasks for one logbook. */
-  getTasks$(id: string): Observable<Tasks[]> {
-    return this.getJson<Tasks[]>('tasks', { where: activeChildren(id) }, json);
+  getTasks$(parents: string[]): Observable<Tasks[]> {
+    return this.getJson<Tasks[]>(
+      'tasks',
+      {
+        where: { parentId: { inq: parents }, deleted: { neq: true } },
+        order: ['defaultOrder ASC', 'id ASC'],
+      },
+      json,
+    );
+  }
+
+  /** Traverse one level at a time. A book switch cancels the active batch. */
+  getTaskTree$(id: string): Observable<Tasks[]> {
+    return defer(() => {
+      const seen = new Set([id]);
+      const level = (parents: string[]) =>
+        from(parents).pipe(
+          bufferCount(100),
+          concatMap((batch) => this.getTasks$(batch)),
+          concatMap((rows) => rows),
+          filter((task) => {
+            if (!task.id || seen.has(task.id)) return false;
+            seen.add(task.id);
+            return true;
+          }),
+          toArray(),
+        );
+
+      return level([id]).pipe(
+        expand((rows) => (rows.length ? level(rows.map((task) => task.id)) : EMPTY)),
+        toArray(),
+        map((levels) => levels.flat()),
+      );
+    });
   }
 
   /** Create a task in its parent logbook. */
@@ -527,12 +573,14 @@ export class TaskDataService extends RemoteDataService {
     return this.postJson('tasks', task);
   }
 
-  /** Apply a partial task update. */
   patchTask(task: Partial<Tasks>, id: string): Promise<void> {
     return this.patchJson('tasks/' + id, task);
   }
 
-  /** Delete the selected task. */
+  setCompletion(id: string, isDone: boolean, confirmed: boolean): Promise<void> {
+    return this.patchJson('tasks/' + id + '/completion', { isDone, confirmed });
+  }
+
   deleteTask(id: string): Promise<void> {
     return this.deleteSnippet('tasks', id);
   }
