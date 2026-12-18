@@ -55,3 +55,28 @@ cp functionalAccounts.example.json functionalAccounts.json
 ```
 
 These files are git-ignored. `api-development` reads them from the mounted source folder; `api-production` uses the example files instead.
+
+## Task hierarchy writes
+
+Use `/tasks` to change tasks. Generic snippet endpoints do not enforce task
+hierarchy rules. For example, deleting a parent through `/basesnippets` can
+leave its subtasks unreachable.
+
+Moves, completion, deletion, restoration and task bulk updates use MongoDB
+transactions for task documents. The shared snippet history is written separately
+and can retain entries if a task transaction rolls back.
+A replica set is required (Compose provides one). A transaction write conflict
+returns HTTP 409 without an automatic retry.
+
+Operations in one logbook can proceed concurrently. Validation sees the tree at
+the time of the read. For example, adding a subtask while another user completes
+its parent can leave an open subtask under a completed parent. Inserting a child
+during deletion can orphan the child. Moving two tasks under each other at the
+same time can create a cycle. Orphaned and cyclic branches are unreachable
+from the logbook and will disappear from its task list.
+
+`PATCH /tasks/{id}` and `PATCH /tasks/{id}/completion` return 204 on success.
+Closing a task with unfinished subtasks requires `{ "isDone": true, "confirmed": true }`
+on the completion endpoint. Otherwise the API returns 409. Reopening a task
+also reopens its ancestors and leaves its descendants unchanged. Bulk updates
+cannot change completion or move tasks.

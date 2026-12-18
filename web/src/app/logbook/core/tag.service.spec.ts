@@ -20,7 +20,15 @@ describe('TagService', () => {
     acknowledge(socket, tags);
     acknowledge(socket, task);
     expectSnapshot('basesnippets/', 'A').flush([{ tags: ['a', 'b'] }, { tags: ['b'] }]);
-    expectSnapshot('tasks', 'A').flush([{ id: 'task', isDone: false }]);
+    const taskBatch = (parent: string) =>
+      TestBed.inject(HttpTestingController).expectOne(
+        (req) =>
+          req.url === '/api/tasks' &&
+          JSON.parse(req.params.get('filter')).where.parentId.inq[0] === parent,
+      );
+    taskBatch('A').flush([{ id: 'task', isDone: false }]);
+    await Promise.resolve();
+    taskBatch('task').flush([]);
     await TestBed.inject(ApplicationRef).whenStable();
     expect(service.tags()).toEqual(['b', 'a']);
     const insert = event(tags.subscriptionId);

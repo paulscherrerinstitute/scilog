@@ -49,6 +49,9 @@ highlighting a different control that happens to perform a similar action:
 | ------------------------------ | ---------------------------------------------------------------------------------------- |
 | `logbook-enhanced.png`         | Dashboard; highlight both sidebar widget buttons (logbook and tasks).                    |
 | `fulllogbookview-enhanced.png` | Single logbook widget; highlight dashboard navigation and widget preferences.            |
+| `tasks.png`                    | Narrow Tasks panel with two sections, expanded subtasks and a bulleted description.      |
+| `task-entry.png`               | Quick entry with a recognized due time, tag and destination section.                     |
+| `task-details.png`             | Detector alignment with one completed and one open subtask.                              |
 | `edit-popup.png`               | Entry actions menu on an expired entry; Edit and Delete disabled.                        |
 | `help-enhanced.png`            | Help opened from the dashboard, including dashboard shortcuts; highlight Help.           |
 | `search-enhanced.png`          | Dashboard search with a real seeded tag query in the input.                              |

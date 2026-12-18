@@ -1,30 +1,70 @@
 import { apiURL, test, expect, reloadTimeline, waitForEditorLayout } from './fixtures';
+import type { Page } from '@playwright/test';
+import { quickEntry, taskCreator, taskMenu } from './task-helpers';
 import { richTextEditor } from './rich-text-editor';
+
+// A rendered dashboard can still be waiting for its task subscription.
+async function openSyncedDashboard(page: Page, bookId: string, reload = false) {
+  let ready = false;
+  // Development servers also open a socket; listen for the application protocol.
+  const observeSocket = (socket: import('@playwright/test').WebSocket) => {
+    let taskSubscription: string | undefined;
+    socket.on('framesent', ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (
+        message.type === 'subscribe' &&
+        message.logbookId === bookId &&
+        message.config?.filter?.snippetType?.includes('task')
+      ) {
+        taskSubscription = message.subscriptionId;
+      }
+    });
+    socket.on('framereceived', ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (message.type === 'joined' && message.subscriptionId === taskSubscription) ready = true;
+    });
+  };
+  page.on('websocket', observeSocket);
+  try {
+    if (reload) await reloadTimeline(page);
+    else await page.goto(`/logbooks/${bookId}/dashboard`);
+    await expect.poll(() => ready, { message: 'Task subscription acknowledged' }).toBe(true);
+  } finally {
+    page.off('websocket', observeSocket);
+  }
+}
+
+async function toggleCompleted(page: Page) {
+  await page.getByRole('button', { name: 'Show completed tasks', exact: true }).click();
+}
 
 test('real tasks synchronize and dashboard settings survive reload', async ({
   page,
   context,
   book,
 }) => {
-  await page.goto(`/logbooks/${book.id}/dashboard`);
   const observer = await context.newPage();
-  await observer.goto(`/logbooks/${book.id}/dashboard`);
-  await expect(observer.getByPlaceholder('Add task')).toBeVisible();
+  await Promise.all([openSyncedDashboard(page, book.id), openSyncedDashboard(observer, book.id)]);
   const title = `Check detector ${Date.now()}`;
-  await page.getByPlaceholder('Add task').fill(title);
-  await page.getByPlaceholder('Add task').press('Enter');
+  const entry = await quickEntry(page);
+  await entry.fill(title);
+  await entry.press('Enter');
   const remoteTask = observer.locator('app-task').filter({ hasText: title });
   await expect(remoteTask).toBeVisible();
-  await page.locator('app-task').filter({ hasText: title }).getByRole('checkbox').check();
+  await page.locator('app-task').filter({ hasText: title }).getByRole('checkbox').click();
+  await expect(
+    page.locator('app-task').filter({ hasText: title }).getByRole('checkbox'),
+  ).toBeChecked();
   await expect(remoteTask.getByRole('checkbox')).toBeChecked();
-  await reloadTimeline(observer);
+  await openSyncedDashboard(observer, book.id, true);
   await expect(
     observer.locator('app-task').filter({ hasText: title }).getByRole('checkbox'),
   ).toBeChecked();
-  await page.locator('app-task').filter({ hasText: title }).getByRole('button').click();
+  await taskMenu(page, title, 'Delete task');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete task', exact: true }).click();
   await expect(remoteTask).toHaveCount(0);
   const tasks = page.getByRole('button', { name: /^Tasks/ });
-  const input = page.getByPlaceholder('Add task');
+  const input = await quickEntry(page);
   await input.fill('Keep this draft');
   await tasks.click();
   await expect(tasks).toHaveAttribute('aria-expanded', 'false');
@@ -49,7 +89,158 @@ test('real tasks synchronize and dashboard settings survive reload', async ({
   await reloadTimeline(page);
   await expect(tasks).toHaveAttribute('aria-expanded', 'false');
   await tasks.click();
-  await expect(input).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
+});
+
+test('nested subtasks filter with ancestors, edit inline, synchronize and confirm subtree deletion', async ({
+  page,
+  context,
+  book,
+}) => {
+  const observer = await context.newPage();
+  await Promise.all([openSyncedDashboard(page, book.id), openSyncedDashboard(observer, book.id)]);
+  const parentTitle = `Parent ${Date.now()}`;
+  const childTitle = `Child ${Date.now()}`;
+  const grandchildTitle = `Grandchild ${Date.now()}`;
+  const editedTitle = `Edited ${grandchildTitle}`;
+  const row = (target: typeof page, title: string) =>
+    target.locator('.task-row').filter({ has: target.getByText(title, { exact: true }) });
+  const expand = (target: typeof page, title: string) =>
+    target.getByRole('button', { name: `Expand ${title}`, exact: true }).click();
+  const addChild = async (title: string, child: string) => {
+    await taskMenu(page, title, 'Add subtask');
+    const input = page.getByRole('combobox', { name: `New subtask for ${title}`, exact: true });
+    await input.fill(child);
+    await input.press('Enter');
+    await expect(row(page, child)).toBeVisible();
+  };
+  const requestDeletion = () => taskMenu(page, parentTitle, 'Delete task');
+
+  const entry = await quickEntry(page);
+  await entry.fill(parentTitle);
+  await entry.press('Enter');
+  await expect(row(observer, parentTitle)).toBeVisible();
+  await addChild(parentTitle, childTitle);
+  await expand(observer, parentTitle);
+  await expect(row(observer, childTitle)).toBeVisible();
+  await addChild(childTitle, grandchildTitle);
+  await expand(observer, childTitle);
+  // Completion is confirmed by the server before the controlled checkbox settles.
+  await row(page, grandchildTitle).getByRole('checkbox').click();
+  await expect(row(page, grandchildTitle).getByRole('checkbox')).toBeChecked();
+  await expect(row(observer, grandchildTitle).getByRole('checkbox')).toBeChecked();
+  await expect(row(page, childTitle).locator('.progress')).toHaveText('1/1');
+
+  await toggleCompleted(observer);
+  await expect(row(observer, grandchildTitle)).toHaveCount(0);
+  await expect(row(observer, parentTitle)).toBeVisible();
+  await toggleCompleted(observer);
+  await expect(row(observer, grandchildTitle)).toBeVisible();
+  await taskMenu(page, grandchildTitle, 'Edit task');
+  await page.getByRole('textbox', { name: 'Task text', exact: true }).fill('Discard this edit');
+  await page.getByRole('textbox', { name: 'Task text', exact: true }).press('Escape');
+  await expect(row(page, grandchildTitle)).toBeVisible();
+  await taskMenu(page, grandchildTitle, 'Edit task');
+  await page.getByRole('textbox', { name: 'Task text', exact: true }).fill(editedTitle);
+  await page.getByRole('textbox', { name: 'Task text', exact: true }).press('Enter');
+  await expect(row(observer, editedTitle)).toBeVisible();
+
+  await openSyncedDashboard(observer, book.id, true);
+  await expect(
+    observer.getByRole('button', { name: `Collapse ${parentTitle}`, exact: true }),
+  ).toBeVisible();
+  await expect(
+    observer.getByRole('button', { name: `Collapse ${childTitle}`, exact: true }),
+  ).toBeVisible();
+  await expect(row(observer, editedTitle).getByRole('checkbox')).toBeChecked();
+  await row(observer, editedTitle).getByRole('checkbox').click();
+  await expect(row(observer, editedTitle).getByRole('checkbox')).not.toBeChecked();
+  await expect(row(page, editedTitle).getByRole('checkbox')).not.toBeChecked();
+  await requestDeletion();
+  await expect(page.getByRole('dialog')).toContainText('2 subtasks');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(row(page, parentTitle)).toBeVisible();
+  await requestDeletion();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete task', exact: true }).click();
+  for (const title of [parentTitle, childTitle, editedTitle]) {
+    await expect(row(page, title)).toHaveCount(0);
+    await expect(row(observer, title)).toHaveCount(0);
+  }
+});
+
+test('task details, subtree completion confirmation, reopening and hierarchy moves', async ({
+  page,
+  book,
+}) => {
+  const create = taskCreator(book);
+  const root = await create('Prepare beamline');
+  const child = await create('Align detector', root);
+  await create('Dark frames', child);
+  await create('Already checked', root, { isDone: true });
+  const second = await create('Reference scan');
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const row = (title: string) =>
+    page.locator('.task-row').filter({ has: page.getByText(title, { exact: true }) });
+  await page.getByRole('button', { name: 'Expand Prepare beamline', exact: true }).click();
+  await page.getByRole('button', { name: 'Expand Align detector', exact: true }).click();
+  const parentCheckbox = row('Prepare beamline').getByRole('checkbox');
+  await expect(parentCheckbox).not.toBeChecked();
+  await expect(parentCheckbox).toHaveJSProperty('indeterminate', false);
+  await parentCheckbox.click();
+  const confirmation = page.getByRole('dialog');
+  await expect(confirmation).toContainText('2 unfinished subtasks');
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(parentCheckbox).not.toBeChecked();
+  await expect(parentCheckbox).toHaveJSProperty('indeterminate', false);
+  await parentCheckbox.click();
+  await confirmation.getByRole('button', { name: 'Complete all', exact: true }).click();
+  await expect(parentCheckbox).toBeChecked();
+  await expect(row('Dark frames').getByRole('checkbox')).toBeChecked();
+  await expect(page.locator('mat-snack-bar-container')).toHaveCount(0);
+  await row('Dark frames').getByRole('checkbox').click();
+  await expect(row('Align detector').getByRole('checkbox')).not.toBeChecked();
+  await expect(parentCheckbox).not.toBeChecked();
+  await expect(parentCheckbox).toHaveJSProperty('indeterminate', false);
+  await expect(row('Dark frames').getByRole('checkbox')).not.toBeChecked();
+  await expect(row('Already checked').getByRole('checkbox')).toBeChecked();
+
+  await taskMenu(page, 'Prepare beamline', 'Task details');
+  const details = page.getByRole('dialog');
+  await expect(details.getByRole('heading', { name: 'Task details', exact: true })).toBeVisible();
+  await details
+    .getByRole('button', { name: 'More actions for Align detector', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Task details', exact: true }).click();
+  await expect(details.getByRole('button', { name: 'Dark frames', exact: true })).toBeVisible();
+  await details.getByRole('button', { name: 'Prepare beamline', exact: true }).click();
+  await details.getByRole('button', { name: 'Add subtask', exact: true }).click();
+  const input = details.getByRole('combobox', {
+    name: 'New subtask for Prepare beamline',
+    exact: true,
+  });
+  await input.fill('Check vacuum');
+  await input.press('Enter');
+  await expect(details.getByRole('button', { name: 'Check vacuum', exact: true })).toBeVisible();
+  await expect(input).toHaveValue('');
+  await input.press('Escape');
+  await details.getByRole('button', { name: 'Close task details', exact: true }).click();
+
+  const grip = page.getByRole('button', { name: 'Drag Reference scan', exact: true });
+  const move = async (key: string, parentId: string) => {
+    await grip.press(key);
+    await expect
+      .poll(async () => (await (await book.api.get(`tasks/${second}`)).json()).parentId)
+      .toBe(parentId);
+    // The write is visible to the API before the widget finishes reloading the tree.
+    await expect(page.locator('app-todos .task-container')).toHaveAttribute('aria-busy', 'false');
+    await expect(grip).toBeFocused();
+  };
+  await move('Alt+ArrowRight', root);
+  await move('Alt+ArrowLeft', book.id);
+  await grip.press('Alt+ArrowUp');
+  await expect(page.locator('.task-row .task-text').first()).toHaveText('Reference scan');
+  await reloadTimeline(page);
+  await expect(page.locator('.task-row .task-text').first()).toHaveText('Reference scan');
 });
 
 test('editor remains usable after dashboard resizing', async ({ page, book }) => {
@@ -79,9 +270,12 @@ test('editor remains usable after dashboard resizing', async ({ page, book }) =>
   await waitForEditorLayout(page, editor, toolbar);
 });
 
-test('the last checkbox intent survives a delayed save and a reload', async ({ page, book }) => {
+test('a delayed completion blocks duplicate clicks and can be reversed after saving', async ({
+  page,
+  book,
+}) => {
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  const input = page.getByPlaceholder('Add task');
+  const input = await quickEntry(page);
   await input.fill('Rapid edits');
   await input.press('Enter');
   const toggle = page.locator('app-task').filter({ hasText: 'Rapid edits' }).getByRole('checkbox');
@@ -89,7 +283,7 @@ test('the last checkbox intent survives a delayed save and a reload', async ({ p
   const values: boolean[] = [];
   let release: () => void;
   const blocked = new Promise<void>((resolve) => (release = resolve));
-  await page.route(apiURL + 'tasks/*', async (route) => {
+  await page.route(apiURL + 'tasks/*/completion', async (route) => {
     if (route.request().method() === 'PATCH') {
       values.push(route.request().postDataJSON().isDone);
       if (values.length === 1) await blocked;
@@ -99,12 +293,13 @@ test('the last checkbox intent survives a delayed save and a reload', async ({ p
   try {
     await toggle.check();
     await expect.poll(() => values).toEqual([true]);
-    await toggle.uncheck();
-    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toBeDisabled();
     expect(values).toEqual([true]);
   } finally {
     release();
   }
+  await expect(toggle).toBeEnabled();
+  await toggle.uncheck();
   await expect.poll(() => values).toEqual([true, false]);
   await expect
     .poll(async () => {
@@ -155,17 +350,18 @@ test('phone menu switches single widgets without loading Dockview', async ({ pag
   await expect(nav.getByText('Dashboard')).toHaveCount(0);
   await nav.getByRole('button', { name: /^Tasks/ }).click();
   await expect(nav).toBeHidden();
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Widget preferences' })).toHaveCount(0);
-  await page.getByPlaceholder('Add task').fill('Notes before switching');
+  const entry = await quickEntry(page);
+  await entry.fill('Notes before switching');
   await expect(page.locator('app-logbook-item')).toBeHidden();
   await menu.click();
   await nav.getByRole('button', { name: 'Logbook', exact: true }).click();
   await expect(page.locator('app-logbook-item')).toBeVisible();
-  await expect(page.getByPlaceholder('Add task')).toBeHidden();
+  await expect(page.locator('app-todos')).toBeHidden();
   await menu.click();
   await nav.getByRole('button', { name: /^Tasks/ }).click();
-  await expect(page.getByPlaceholder('Add task')).toHaveValue('Notes before switching');
+  await expect(entry).toHaveValue('Notes before switching');
 });
 
 test('resizing and switching tabs keeps focus out of the editor', async ({ page, book }) => {
@@ -211,7 +407,7 @@ test('resizing and switching tabs keeps focus out of the editor', async ({ page,
 test('grouped widgets and the collapsed task panel survive reload', async ({ page, book }) => {
   await page.goto(`/logbooks/${book.id}/dashboard`);
   const tasks = page.getByRole('button', { name: /^Tasks/ });
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
   await tasks.click();
   await expect(tasks).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('button', { name: 'Add widget' }).click();
@@ -265,14 +461,14 @@ test('grouped widgets and the collapsed task panel survive reload', async ({ pag
   await expect(newTab).toBeVisible();
   await expect(groups).toHaveCount(1);
   await expect(tasks).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByPlaceholder('Add task')).toBeHidden();
+  await expect(page.locator('app-todos')).toBeHidden();
   await page.getByRole('tab', { name: 'Logbook view' }).click();
   await expect(target).toHaveAttribute('aria-selected', 'true');
   await groups.getByRole('button', { name: 'Remove widget' }).click();
   await expect(page.getByRole('dialog')).toContainText('Remove Logbook view?');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await tasks.click();
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
 });
 
 test('sidebar adds widgets directly and header removal protects existing content', async ({
@@ -283,7 +479,7 @@ test('sidebar adds widgets directly and header removal protects existing content
   const add = page.getByRole('button', { name: 'Add widget', exact: true });
   const taskPanel = page.locator('.dv-groupview-edge');
   const rail = page.getByRole('navigation', { name: 'Logbook sections' });
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
   await expect(rail.getByText('Dashboard', { exact: true })).toHaveCount(0);
   await expect(rail.getByText('Logbook', { exact: true })).toHaveCount(0);
   const edge = await taskPanel.boundingBox();
@@ -299,7 +495,7 @@ test('sidebar adds widgets directly and header removal protects existing content
   await expect(page.locator('app-dashboard-item')).toHaveCount(2);
   await expect(taskPanel.getByRole('button', { name: 'Remove widget' })).toHaveCount(0);
   await taskPanel.getByRole('button', { name: 'Collapse Tasks' }).click();
-  await expect(page.getByPlaceholder('Add task')).toBeHidden();
+  await expect(page.locator('app-todos')).toBeHidden();
   await rail.getByRole('button', { name: /^Tasks/ }).click();
   await add.click();
   await page.getByRole('menuitem', { name: 'Logbook' }).click();
@@ -315,7 +511,7 @@ test('sidebar adds widgets directly and header removal protects existing content
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('app-logbook-item')).toHaveCount(1);
   await expect(extra).toHaveCount(0);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
   await expect(page.locator('app-logbook-item')).toBeVisible();
 });
 
@@ -345,7 +541,7 @@ test('first save keeps the personal view selected and remembers collapsed Tasks'
 }) => {
   await expect(await book.api.delete(`views/${book.viewId}`)).toBeOK();
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
   const saved = page.waitForResponse(
     (response) => response.request().method() === 'POST' && response.url().includes('/views'),
   );
@@ -364,7 +560,7 @@ test('Tasks and widget order survive grouping, reordering and closing tabs', asy
 }) => {
   await page.goto(`/logbooks/${book.id}/dashboard`);
   const tasks = page.getByRole('button', { name: /^Tasks/ });
-  const input = page.getByPlaceholder('Add task');
+  const input = await quickEntry(page);
   const title = 'Align detector';
   const done = page.locator('app-task').filter({ hasText: title }).getByRole('checkbox');
   const tab = (name: string) => page.getByRole('tab', { name, exact: true });
@@ -381,6 +577,7 @@ test('Tasks and widget order survive grouping, reordering and closing tabs', asy
     await input.fill(title);
     await input.press('Enter');
     await done.check();
+    await quickEntry(page);
     await input.fill('Pending task');
     await page.getByRole('button', { name: 'Collapse Tasks' }).click();
     await expect(tasks).toHaveAttribute('aria-expanded', 'false');
@@ -446,7 +643,7 @@ test('Tasks and widget order survive grouping, reordering and closing tabs', asy
 
 test('drafts survive crossing the phone breakpoint in both directions', async ({ page, book }) => {
   await page.goto('/logbooks/' + book.id + '/dashboard');
-  const task = page.getByPlaceholder('Add task');
+  const task = await quickEntry(page);
   const editor = richTextEditor(page.locator('app-logbook-item')).editable;
   await task.fill('Task draft');
   await editor.fill('Entry draft');
@@ -461,7 +658,10 @@ test('drafts survive crossing the phone breakpoint in both directions', async ({
   await expect(page.locator('.dv-shell')).toHaveCount(1);
   await expect(mobileEditor).toHaveText('Phone draft');
   await expect(editor).toHaveText('Entry draft');
-  await expect(task).toHaveValue('Task draft');
+  // The mobile dialog hides the background from role queries while it stays open.
+  const draft = page.locator('app-todos').getByLabel('New task', { exact: true });
+  await expect(draft).toBeVisible();
+  await expect(draft).toHaveValue('Task draft');
 });
 
 test('each Tasks click takes effect even just before switching to a phone', async ({
@@ -470,7 +670,7 @@ test('each Tasks click takes effect even just before switching to a phone', asyn
 }) => {
   await page.goto('/logbooks/' + book.id + '/dashboard');
   const tasks = page.getByRole('button', { name: /^Tasks/ });
-  const input = page.getByPlaceholder('Add task');
+  const input = page.locator('app-todos');
   await expect(input).toBeVisible();
   const toggles: boolean[] = [];
   page.on('request', (request) => {

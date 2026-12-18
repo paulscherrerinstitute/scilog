@@ -20,10 +20,9 @@ import {
 } from '@loopback/rest';
 import {SecurityBindings, UserProfile} from '@loopback/security';
 import {Task} from '../models';
-import {BasesnippetRepository, TaskRepository} from '../repositories';
+import {TaskRepository} from '../repositories';
 import {basicAuthorization} from '../services/basic.authorizor';
 import {OPERATION_SECURITY_SPEC} from '../utils/security-spec';
-import {BasesnippetController} from './basesnippet.controller';
 
 @authenticate('jwt')
 @authorize({
@@ -35,10 +34,6 @@ export class TaskController {
     @inject(SecurityBindings.USER) private user: UserProfile,
     @repository(TaskRepository)
     public taskRepository: TaskRepository,
-    @repository(BasesnippetRepository)
-    public basesnippetRepository: BasesnippetRepository,
-    @inject('controllers.BasesnippetController')
-    public basesnippetController: BasesnippetController,
   ) {}
 
   @post('/tasks', {
@@ -63,7 +58,7 @@ export class TaskController {
     })
     task: Omit<Task, 'id'>,
   ): Promise<Task> {
-    return this.taskRepository.create(task, {currentUser: this.user});
+    return this.taskRepository.createTask(task, this.user);
   }
 
   @get('/tasks/count', {
@@ -170,7 +165,7 @@ export class TaskController {
     task: Task,
     @param.where(Task) where?: Where<Task>,
   ): Promise<Count> {
-    return this.taskRepository.updateAll(task, where, {currentUser: this.user});
+    return this.taskRepository.updateTasks(task, where, this.user);
   }
 
   @get('/tasks/{id}', {
@@ -212,13 +207,39 @@ export class TaskController {
     })
     task: Task,
   ): Promise<void> {
-    await this.taskRepository.updateByIdWithHistory(
-      id,
-      task,
-      {
-        currentUser: this.user,
+    await this.taskRepository.patchTask(id, task, this.user);
+  }
+
+  @patch('/tasks/{id}/completion', {
+    security: OPERATION_SECURITY_SPEC,
+    responses: {
+      '204': {description: 'Task completion updated'},
+    },
+  })
+  async setCompletion(
+    @param.path.string('id') id: string,
+    @requestBody({
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['isDone'],
+            properties: {
+              isDone: {type: 'boolean'},
+              confirmed: {type: 'boolean'},
+            },
+          },
+        },
       },
-      false,
+    })
+    body: {isDone: boolean; confirmed?: boolean},
+  ): Promise<void> {
+    return this.taskRepository.setCompletion(
+      id,
+      body.isDone,
+      body.confirmed === true,
+      this.user,
     );
   }
 
@@ -231,9 +252,7 @@ export class TaskController {
     },
   })
   async deleteById(@param.path.string('id') id: string): Promise<void> {
-    await this.basesnippetRepository.deleteByIdWithHistory(id, {
-      currentUser: this.user,
-    });
+    await this.taskRepository.deleteTreeWithHistory(id, this.user);
   }
 
   @patch('/tasks/{id}/restore', {

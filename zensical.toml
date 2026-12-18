@@ -15,6 +15,7 @@ nav = [
     { "Login" = "Users/Login.md" },
     { "Overview Dashboard" = "Users/Dashboard.md" },
     { "Logbook" = "Users/Logbook.md" },
+    { "Tasks" = "Users/Tasks.md" },
     { "Sharing" = "Users/Sharing.md" },
     { "Smartphone" = "Users/SmartphoneUsage.md" },
   ] },

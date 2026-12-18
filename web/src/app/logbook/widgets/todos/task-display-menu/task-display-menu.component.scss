@@ -1,0 +1,116 @@
+:host {
+  display: flex;
+  flex-shrink: 0;
+}
+.display-empty {
+  font-size: 12px;
+  opacity: 0.6;
+  margin: 6px 18px;
+}
+.display-active {
+  color: var(--sl-primary, var(--header-color, #006b75));
+}
+.display-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-left: 4px;
+}
+.display-trigger {
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 30px;
+  padding: 3px 8px;
+  font-size: 12px;
+  letter-spacing: normal;
+}
+.task-display-panel {
+  box-sizing: border-box;
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  color: var(--sl-text, var(--default-text-color, inherit));
+  font-size: 12px;
+}
+.display-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 2px 0 14px;
+  font-size: 13px;
+}
+.display-title > button {
+  font: inherit;
+  font-size: 11px;
+  border: 0;
+  background: transparent;
+  color: var(--sl-primary, var(--header-color, #006b75));
+  cursor: pointer;
+}
+fieldset {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+legend {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.55;
+  margin-bottom: 8px;
+}
+fieldset > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+}
+select {
+  width: 155px;
+  padding: 5px;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 5px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+option {
+  color: var(--sl-text, var(--default-text-color, #333));
+  background: var(--sl-surface, var(--dashboard-item, #fff));
+}
+.task-display-panel details {
+  margin: 8px 0;
+}
+summary {
+  cursor: pointer;
+}
+summary span {
+  float: right;
+  opacity: 0.6;
+}
+.display-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 2px;
+  max-height: 135px;
+  overflow: auto;
+}
+.display-checks label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.display-checks input {
+  accent-color: var(--sl-primary, var(--header-color, #006b75));
+}
+.filter-help {
+  font-size: 10px;
+  opacity: 0.5;
+  margin: 10px 0 0;
+  line-height: 1.5;
+}

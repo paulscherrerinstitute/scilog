@@ -16,8 +16,8 @@ import functionalAccounts from '../../../api/functionalAccounts.example.json';
 
 export { expect };
 
-export const frontendURL = liveConfig.frontendBaseURL;
-export const apiURL = liveConfig.lbBaseURL;
+export const frontendURL = process.env.SCILOG_FRONTEND_URL ?? liveConfig.frontendBaseURL;
+export const apiURL = process.env.SCILOG_API_URL ?? liveConfig.lbBaseURL;
 const socketURL = new URL(apiURL);
 socketURL.protocol = socketURL.protocol === 'https:' ? 'wss:' : 'ws:';
 const reloadingPages = new WeakSet<Page>();

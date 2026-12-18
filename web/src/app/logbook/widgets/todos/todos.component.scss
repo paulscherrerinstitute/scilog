@@ -1,96 +1,361 @@
 :host {
   display: flex;
-  flex: 1 1 0;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-.tasks {
+  height: auto;
   flex: 1 1 0;
   min-height: 0;
-  padding: 8px var(--sl-feed-gutter, 12px) 16px;
-  overflow-y: auto;
+  position: relative;
 }
-
-.tasks__add {
+.saved-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 4px 12px;
+  margin: 0 18px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sl-primary, #006b75) 9%, transparent);
+}
+.task-container {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 18px 24px;
+}
+.task-group {
+  margin: 0 0 12px;
+}
+.task-branch {
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--sl-text, var(--default-text-color, #333)) 8%, transparent);
+}
+app-task {
+  flex: 1;
+  min-width: 0;
+}
+.drag-grip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 6px 0 12px;
-  border: 1px solid var(--sl-border-control);
-  border-radius: var(--sl-r-control);
-  background: var(--sl-surface);
-  color: var(--sl-text-3);
-  cursor: text;
-  transition:
-    border-color var(--sl-dur-1) var(--sl-ease),
-    box-shadow var(--sl-dur-1) var(--sl-ease);
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: grab;
+  opacity: 0;
+  padding: 0;
+  touch-action: none;
 }
-
-.tasks__add:focus-within {
-  border-color: var(--sl-focus);
-  box-shadow: 0 0 0 3px var(--sl-focus-halo);
+.drag-grip mat-icon {
+  width: 16px;
+  height: 20px;
+  font-size: 20px;
+  opacity: 0.5;
 }
-
-.tasks__add .mat-icon {
-  flex: none;
+.task-branch:hover > .drag-grip,
+.drag-grip:focus-visible,
+.section-heading:hover > .drag-grip {
+  opacity: 1;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  margin-top: 16px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.disclose-section {
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.disclose-section mat-icon {
   width: 20px;
   height: 20px;
   font-size: 20px;
+  opacity: 0.65;
 }
-
-.new-task {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
+.section-title {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
   border: 0;
-  outline: 0;
-  background: none;
-  color: var(--sl-text);
+  text-align: left;
+  padding: 8px 0;
+  cursor: text;
 }
-
-.new-task::placeholder {
-  color: var(--sl-text-3);
+.section-count {
+  font-size: 11px;
+  opacity: 0.45;
+  margin-left: 5px;
+}
+.global-composer {
+  margin: 12px 0 0;
+}
+.group-footer {
+  position: relative;
+  margin-left: 20px;
+}
+// Keep the drop target in the layout so starting a drag never moves the rows below it.
+.group-footer:not(.section-footer) {
+  height: 24px;
+}
+.group-footer > span {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding-inline: 10px;
+  font-size: 12px;
+  color: var(--sl-text-2);
+  background: var(--sl-primary-tint);
+  border-radius: 5px;
+}
+.section-footer {
+  margin-left: 42px;
+}
+.add-task-trigger,
+.add-section-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  border: 0;
+  color: var(--sl-primary, var(--header-color, #006b75));
+  font: inherit;
+  font-size: 13px;
+  padding: 9px 0;
+  cursor: pointer;
+}
+.add-task-trigger mat-icon,
+.add-section-trigger mat-icon {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+.add-section-trigger {
+  opacity: 0.55;
+  margin: 10px 0 0 20px;
+  font-size: 12px;
+}
+.add-section-trigger:hover {
   opacity: 1;
 }
-
-.tasks__count {
-  margin: 14px 2px 4px;
-  color: var(--sl-text-3);
-  font-size: var(--sl-fs-xs);
+.section-composer {
+  margin: 16px 0 12px 20px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-
-.tasks__count strong {
-  color: var(--sl-text);
-  font-weight: var(--sl-fw-bold);
+.section-composer input,
+.section-heading input {
+  min-width: 0;
+  flex: 1;
+  padding: 8px;
+  border: 1px solid var(--sl-primary, var(--header-color, #006b75));
+  border-radius: 5px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
 }
-
-.tasks__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.section-composer button {
+  border: 0;
+  border-radius: 5px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
 }
-
-.tasks__list li + li {
-  border-top: 1px solid var(--sl-border);
+.section-composer button[type='submit'] {
+  background: var(--sl-primary, var(--header-color, #006b75));
+  color: #fff;
 }
-
-:host-context(.is-page) .tasks__list {
-  padding: 0 14px;
-  border: 1px solid var(--sl-border);
-  border-radius: var(--sl-r-card);
-  background: var(--sl-surface);
+.section-heading form {
+  flex: 1;
 }
-
-:host-context(.is-page) .tasks__count {
-  margin-bottom: 8px;
+.section-heading input {
+  width: 100%;
+  box-sizing: border-box;
 }
-
-@media (pointer: coarse) {
-  .new-task {
-    font-size: 16px;
+.error {
+  margin: 4px 18px;
+  font-size: 12px;
+  color: var(--warn-color, #b3261e);
+}
+.drag-descendant {
+  display: none;
+}
+.drop-row.drop-before::before,
+.drop-row.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 20px;
+  right: 0;
+  height: 2px;
+  background: var(--sl-primary, var(--header-color, #006b75));
+  pointer-events: none;
+  z-index: 3;
+}
+.drop-row.drop-before::before {
+  top: -1px;
+}
+.drop-row.drop-after::after {
+  bottom: -1px;
+}
+.drop-inside {
+  outline: 2px solid var(--sl-primary, var(--header-color, #006b75));
+  outline-offset: -2px;
+  border-radius: 5px;
+}
+.drop-status {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  max-width: 90%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 5px;
+  background: var(--sl-primary, var(--header-color, #006b75));
+  color: white;
+  font-size: 12px;
+  z-index: 10;
+  pointer-events: none;
+}
+.cdk-drag-preview {
+  background: var(--sl-surface, var(--dashboard-item, white));
+  border-radius: 6px;
+  box-shadow: 0 4px 16px #0002;
+}
+.cdk-drag-placeholder {
+  opacity: 0.18;
+}
+.cdk-drag-preview .drag-grip {
+  opacity: 1;
+}
+@media (hover: none) {
+  .drag-grip {
+    opacity: 0.5;
   }
+}
+
+.task-container {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 860px;
+  align-self: center;
+}
+
+.drag-grip {
+  position: relative;
+  z-index: 2;
+}
+
+.section-menu {
+  margin-left: auto;
+  opacity: 0;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 2px !important;
+}
+.section-heading:hover .section-menu,
+.section-menu:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .section-menu {
+    opacity: 1;
+  }
+}
+
+.task-projection {
+  flex: 1;
+  min-width: 0;
+}
+.task-context {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  opacity: 0.55;
+  margin: 5px 0 -2px 32px;
+  overflow-wrap: anywhere;
+}
+.task-context mat-icon {
+  width: 13px;
+  height: 13px;
+  font-size: 13px;
+}
+.computed-task {
+  padding-left: 20px;
+}
+.computed-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 4px 20px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.computed-heading button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+.computed-heading mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  opacity: 0.6;
+}
+.computed-heading > span {
+  font-size: 11px;
+  opacity: 0.5;
+}
+.view-notice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  opacity: 0.7;
+  padding: 0 18px 8px;
+  max-width: 860px;
+  width: 100%;
+  align-self: center;
+  box-sizing: border-box;
+}
+.view-notice button {
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--sl-primary, var(--header-color, #006b75));
+  cursor: pointer;
+}
+.display-empty {
+  font-size: 12px;
+  opacity: 0.6;
+  margin: 6px 18px;
 }

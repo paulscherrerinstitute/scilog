@@ -1,0 +1,64 @@
+<header>
+  <h2>{{ title() }}</h2>
+  <span class="counter" aria-live="polite"
+    >{{ remaining() }} remaining
+    @if (view.hasCriteria()) {
+      · {{ matching() }} matching
+    }
+  </span>
+  <ng-content />
+</header>
+<div class="task-toolbar">
+  <button
+    #addButton
+    type="button"
+    class="add-task-trigger"
+    [disabled]="disabled()"
+    (click)="addTask.emit()"
+  >
+    <mat-icon>add</mat-icon>Add task
+  </button>
+  <button
+    type="button"
+    class="completed"
+    aria-label="Show completed tasks"
+    [attr.aria-pressed]="view.showCompleted()"
+    [matTooltip]="view.showCompleted() ? 'Hide completed tasks' : 'Show completed tasks'"
+    [disabled]="disabled()"
+    (click)="view.toggleCompleted()"
+  >
+    @if (view.showCompleted()) {
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        width="23"
+        height="23"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.9"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M1.5 12Q5.5 4.7 12 4.7T22.5 12Q18.5 19.3 12 19.3T1.5 12Z" />
+        <path d="m8.6 12 2.3 2.3 4.7-5" />
+      </svg>
+    } @else {
+      <mat-icon>visibility_off</mat-icon>
+    }
+  </button>
+  <app-task-display-menu [tags]="tasks.sortedTags()" [disabled]="disabled()" />
+</div>
+@if (view.display().tags.length) {
+  <div class="tags">
+    @for (tag of view.display().tags; track tag) {
+      <button
+        type="button"
+        class="tag-filter"
+        [disabled]="disabled()"
+        (click)="view.selectTag(tag)"
+      >
+        <mat-icon>label_outline</mat-icon>{{ tag }}<mat-icon>close</mat-icon>
+      </button>
+    }
+  </div>
+}

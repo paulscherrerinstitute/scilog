@@ -79,6 +79,8 @@ describe('ViewsService', () => {
     const [tasks, logbook] = service.widgetConfigs();
     expect(service.widgetConfigs()).toHaveLength(2);
     expect(tasks.id).toBeTruthy();
+    service.setView(0);
+    expect(service.widgetConfigs()[0].id).toBe(tasks.id);
     expect(logbook).toEqual(widgets(3)[0]);
     service.updateWidgetConfig({ ...logbook.config, general: { title: 'Edited' } }, logbook.id);
     expect(service.widgetConfigs().map((item) => item.id)).toEqual([tasks.id, '3']);

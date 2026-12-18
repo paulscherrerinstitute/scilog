@@ -70,7 +70,7 @@ test('a view of the location is still offered in its other logbooks after a rena
   page.on('dialog', (dialog) => void dialog.accept());
   try {
     await page.goto(`/logbooks/${book.id}/dashboard`);
-    await expect(page.getByPlaceholder('Add task')).toBeVisible();
+    await expect(page.locator('app-todos')).toBeVisible();
     const settings = await openViewSettings(page);
     await settings.getByRole('tab', { name: 'Edit a view' }).click();
     await settings.getByRole('combobox', { name: 'View to edit' }).click();
@@ -103,7 +103,7 @@ test('a view that is saved late is offered only in its own logbook', async ({ pa
   });
   try {
     await page.goto(`/logbooks/${book.id}/dashboard`);
-    await expect(page.getByPlaceholder('Add task')).toBeVisible();
+    await expect(page.locator('app-todos')).toBeVisible();
     const settings = await openViewSettings(page);
     const name = settings.getByRole('textbox', { name: 'Name' }).first();
     await expect(name).not.toHaveValue('');
@@ -112,7 +112,7 @@ test('a view that is saved late is offered only in its own logbook', async ({ pa
     await settings.getByRole('button', { name: 'Close settings' }).click();
     await changeLogbook(page, `Views ${stamp}`);
     await expect(page).toHaveURL(new RegExp(`/logbooks/${other}/dashboard`));
-    await expect(page.getByPlaceholder('Add task')).toBeVisible();
+    await expect(page.locator('app-todos')).toBeVisible();
 
     const saved = page.waitForResponse(
       (response) => response.request().method() === 'POST' && response.url() === `${apiURL}views`,
@@ -123,7 +123,7 @@ test('a view that is saved late is offered only in its own logbook', async ({ pa
 
     await changeLogbook(page, await nameOf(book));
     await expect(page).toHaveURL(new RegExp(`/logbooks/${book.id}/dashboard`));
-    await expect(page.getByPlaceholder('Add task')).toBeVisible();
+    await expect(page.locator('app-todos')).toBeVisible();
     expect(await offeredViews(page)).toContain(`Late ${stamp}`);
   } finally {
     await expect(await book.api.delete(`logbooks/${other}`)).toBeOK();
@@ -361,13 +361,13 @@ test('a layout is saved as it was made, whatever view is opened meanwhile', asyn
     await route.continue();
   });
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-todos')).toBeVisible();
   await addWidget(page);
   await addWidget(page);
   await expect.poll(() => sent).toEqual([3]);
   await chooseView(page, 'Night shift');
   await expect(page.locator('app-logbook-item')).toHaveCount(1);
-  await expect(page.getByPlaceholder('Add task')).toHaveCount(0);
+  await expect(page.locator('app-todos')).toHaveCount(0);
   answer!();
   await expect.poll(() => sent).toEqual([3, 4]);
   await expect
@@ -404,7 +404,7 @@ test('a first layout that is saved late stays in its own logbook', async ({ page
     await page.goto('/overview');
     for (const name of names) {
       await openLogbook(page, name);
-      await expect(page.getByPlaceholder('Add task')).toBeVisible();
+      await expect(page.locator('app-todos')).toBeVisible();
       await addWidget(page);
       if (name === names[0]) {
         await expect.poll(() => firstSent).toBe(true);

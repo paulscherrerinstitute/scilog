@@ -138,23 +138,19 @@ describe('Remote requests', () => {
     await expect(saving).rejects.toMatchObject({ status: 503 });
   });
 
-  it('sends false in a task patch and accepts a no-content response', async () => {
+  it('sends only edited fields and explicit completion confirmation', async () => {
     const tasks = TestBed.inject(TaskDataService);
-    const complete = vi.fn();
-    const saved = tasks.patchTask({ isDone: false }, 'task').then(complete);
+    const saved = tasks.patchTask({ content: 'New' }, 'task');
     const patch = http.expectOne({ method: 'PATCH', url: base + 'tasks/task' });
-    expect(JSON.parse(patch.request.body)).toEqual({ isDone: false });
-    await Promise.resolve();
-    expect(complete).not.toHaveBeenCalled();
+    expect(JSON.parse(patch.request.body)).toEqual({ content: 'New' });
     patch.flush(null, { status: 204, statusText: 'No Content' });
     await saved;
-    expect(complete).toHaveBeenCalledTimes(1);
 
-    const rejected = tasks.patchTask({ isDone: true }, 'task');
-    http
-      .expectOne({ method: 'PATCH', url: base + 'tasks/task' })
-      .flush('offline', { status: 503, statusText: 'Unavailable' });
-    await expect(rejected).rejects.toMatchObject({ status: 503 });
+    const completion = tasks.setCompletion('task', true, true);
+    const request = http.expectOne({ method: 'PATCH', url: base + 'tasks/task/completion' });
+    expect(JSON.parse(request.request.body)).toEqual({ isDone: true, confirmed: true });
+    request.flush('conflict', { status: 409, statusText: 'Conflict' });
+    await expect(completion).rejects.toMatchObject({ status: 409 });
   });
 
   it('leaves the release available for live delivery until cleanup is requested', async () => {
@@ -305,9 +301,12 @@ describe('Remote requests', () => {
     const rows = [{ id: 'one' }];
     await expectGet(
       'tasks',
-      tasks.getTasks$('A'),
+      tasks.getTasks$(['A']),
       rows,
-      { where: { parentId: 'A', deleted: { neq: true } } },
+      {
+        where: { parentId: { inq: ['A'] }, deleted: { neq: true } },
+        order: ['defaultOrder ASC', 'id ASC'],
+      },
       'application/json',
     );
     await expectGet('basesnippets', widgets.getSnippetsForLogbook$('A'), rows, {
