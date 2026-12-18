@@ -281,6 +281,66 @@ async function timeline(page: Page) {
   await expect(page.getByText('Morning alignment', { exact: true })).toBeVisible();
 }
 
+test('desktop documentation for tasks', async ({ page }) => {
+  const book = books[0].id;
+  const add = async (content: string, parentId: string, extra: object = {}) => {
+    const task = await post('tasks', { content, parentId, isDone: false, ...extra });
+    return task.id as string;
+  };
+  const prep = await add('Preparation', book, { kind: 'section' });
+  const alignment = await add('Align detector', prep, { tags: ['beamline'] });
+  await add('Check vacuum', alignment, { isDone: true });
+  const frames = await add('Collect dark frames', alignment);
+  await add('Take 10 s exposure', frames);
+  await add('Check background', frames);
+  await add('Set pressure at 5 bar', prep);
+  const measurements = await add('Measurements', book, { kind: 'section' });
+  await add('Run reference scan\n- Record ring current\n- Save the raw data', measurements, {
+    tags: ['scan'],
+  });
+  await add('Load sample 12/3', measurements);
+
+  // A narrow viewport gives the task list its own panel without the logbook feed.
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 490, height: 853 });
+  await page.goto(`/logbooks/${book}/dashboard`);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Menu').click();
+  await page
+    .getByRole('navigation', { name: 'Logbook sections' })
+    .getByRole('button', { name: /^Tasks/ })
+    .click();
+  await button('Expand Align detector').click();
+  await button('Expand Collect dark frames').click();
+  await expect(button('Take 10 s exposure')).toBeVisible();
+  await page.mouse.move(0, 0);
+  await capture(page, 'tasks.png', page.locator('app-tasks'));
+
+  await page.locator('app-task-toolbar').getByRole('button', { name: 'Add task' }).click();
+  const entry = page.getByRole('combobox', { name: 'New task' });
+  await entry.fill('Check optics tomorrow at 14:00 @beamline /Preparation ');
+  const composer = page.locator('app-task-composer');
+  await expect(composer.locator('.metadata')).toContainText('Preparation');
+  await expect(composer.locator('.accept-date')).toContainText('14:00');
+  await expect(composer.locator('.metadata')).toContainText('beamline');
+  await capture(page, 'task-entry.png', [page.locator('app-task-toolbar'), composer]);
+
+  await entry.press('Escape');
+  await page.setViewportSize(desktop);
+  await button('More actions for Align detector').click();
+  await page.getByRole('menuitem', { name: 'Task details', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Collect dark frames');
+  await capture(page, 'task-details.png', dialog);
+  await button('Due date').click();
+  const picker = page.getByRole('dialog', { name: 'Due date' });
+  await picker.getByRole('button', { name: 'Tomorrow' }).click();
+  await picker.getByLabel('Time (optional)', { exact: true }).fill('14:30');
+  await picker.getByRole('button', { name: 'Apply' }).focus();
+  await page.mouse.move(0, 0);
+  await capture(page, 'task-date.png', picker);
+});
+
 test('desktop documentation screenshots', async ({ page, browser }) => {
   const anonymous = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
