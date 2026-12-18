@@ -1,0 +1,113 @@
+.tag-filter {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--sl-primary, var(--header-color, #006b75)) 9%, transparent);
+  color: inherit;
+  padding: 4px 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tag-filter mat-icon {
+  width: 14px;
+  height: 14px;
+  font-size: 14px;
+}
+:host {
+  display: block;
+  width: 100%;
+  max-width: 860px;
+  align-self: center;
+  border-bottom: 1px solid var(--sl-border);
+  container-type: inline-size;
+}
+header,
+.task-toolbar,
+.tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 10px 18px;
+}
+header {
+  min-height: 48px;
+  gap: 12px;
+  padding: 2px 4px 4px 18px;
+}
+h2 {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.counter {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--sl-text-2);
+  flex-shrink: 0;
+}
+.tags {
+  flex-wrap: wrap;
+}
+.task-toolbar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: none;
+  cursor: pointer;
+  background: transparent;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  color: var(--sl-text-2);
+  padding: 0;
+}
+.task-toolbar button:not(.add-task-trigger):hover:not(:disabled),
+.task-toolbar .completed[aria-pressed='true'] {
+  background: var(--sl-primary-tint);
+  color: var(--sl-primary);
+}
+.task-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.completed {
+  margin-left: auto;
+}
+.task-toolbar .add-task-trigger {
+  background: var(--sl-primary);
+  color: var(--sl-on-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 7px;
+  width: auto;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.add-task-trigger:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.task-toolbar mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+}
+@container (max-width:330px) {
+  .task-toolbar {
+    padding-inline: 6px;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .task-toolbar .add-task-trigger {
+    padding-inline: 6px;
+  }
+}

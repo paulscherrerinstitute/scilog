@@ -56,8 +56,6 @@ export class TasksService {
         finalize(() => this.waiters.splice(0).forEach((done) => done())),
       ),
   });
-  readonly error = computed(() => this.remote.error() ?? this.remote.value()?.error);
-  readonly loading = this.remote.isLoading;
   readonly tasks = computed(() => this.remote.value()?.rows ?? []);
   readonly loadError = linkedSignal<string>(() =>
     this.remote.value()?.error ? 'Could not load tasks. Please retry.' : '',
@@ -80,8 +78,9 @@ export class TasksService {
 
   async addTask(task: Tasks) {
     const visit = this.visit();
-    await this.dataService.addTask(task);
+    const saved: Tasks = await this.dataService.addTask(task);
     if (visit && visit === this.visit()) await this.getTasks(visit.id);
+    return saved;
   }
 
   async deleteTask(id: string) {

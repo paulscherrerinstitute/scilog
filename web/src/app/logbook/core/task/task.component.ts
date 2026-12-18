@@ -208,8 +208,9 @@ export class TaskComponent implements OnChanges {
   createSubtask = async (draft: TaskDraft) => {
     if (!this.isActionAllowed.canUpdate(false) || this.task().isDone)
       throw new Error('Cannot add subtask');
-    await this.tasksService.addTask(subtaskFromDraft(this.task(), draft));
+    const saved = await this.tasksService.addTask(subtaskFromDraft(this.task(), draft));
     this.subtaskAdded.emit();
+    if (saved?.id) this.taskSaved()?.(saved.id, false);
   };
   private async perform(action: () => Promise<void>) {
     this.busy.set(true);
