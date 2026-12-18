@@ -1,0 +1,73 @@
+<button
+  mat-button
+  [matMenuTriggerFor]="viewMenu"
+  [matMenuTriggerRestoreFocus]="false"
+  class="display-trigger"
+  #displayButton
+  [disabled]="disabled()"
+  aria-label="Task display options"
+  [class.display-active]="view.customDisplay()"
+>
+  <mat-icon>tune</mat-icon>Display
+  @if (view.customDisplay()) {
+    <span class="display-dot" aria-hidden="true"></span>
+  }
+</button>
+<mat-menu #viewMenu="matMenu" (closed)="focus()">
+  <div
+    class="task-display-panel"
+    (click)="$event.stopPropagation()"
+    (keydown)="$event.key === 'Escape' ? null : $event.stopPropagation()"
+  >
+    <div class="display-title">
+      <strong>Display</strong><button type="button" (click)="view.resetDisplay()">Reset all</button>
+    </div>
+    <ng-template #displaySelects let-fields>
+      @for (field of fields; track field.key) {
+        <label>
+          {{ field.label }}
+          <select
+            [attr.aria-label]="field.ariaLabel"
+            [ngModel]="view.display()[field.key]"
+            (ngModelChange)="changeOption(field.key, $event)"
+            [disabled]="field.key === 'direction' && view.display().sortBy === 'manual'"
+          >
+            @for (option of field.options; track option.value) {
+              <option [value]="option.value">{{ option.text }}</option>
+            }
+          </select>
+        </label>
+      }
+    </ng-template>
+    <fieldset [disabled]="disabled()">
+      <legend>Sort</legend>
+      <ng-container *ngTemplateOutlet="displaySelects; context: { $implicit: sortFields }" />
+    </fieldset>
+    <fieldset [disabled]="disabled()">
+      <legend>Filter</legend>
+      <ng-container *ngTemplateOutlet="displaySelects; context: { $implicit: filterFields }" />
+      <details>
+        <summary>
+          Label
+          <span>{{
+            view.display().tags.length ? view.display().tags.length + ' selected' : 'All'
+          }}</span>
+        </summary>
+        <div class="display-checks">
+          @for (tag of tags(); track tag) {
+            <label
+              ><input
+                type="checkbox"
+                [checked]="view.display().tags.includes(tag)"
+                (change)="view.selectTag(tag)"
+              />{{ tag }}</label
+            >
+          } @empty {
+            <span class="display-empty">No labels yet</span>
+          }
+        </div>
+      </details>
+      <p class="filter-help">Selected values match any; different filters apply together.</p>
+    </fieldset>
+  </div>
+</mat-menu>
