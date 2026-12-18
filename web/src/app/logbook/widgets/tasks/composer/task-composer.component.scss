@@ -1,0 +1,257 @@
+:host {
+  display: block;
+  min-width: 0;
+  margin: 8px 0 14px;
+  container-type: inline-size;
+}
+
+.composer {
+  anchor-scope: --suggested-date;
+  position: relative;
+  border: 1px solid
+    color-mix(in srgb, var(--sl-text, var(--default-text-color, #333)) 25%, transparent);
+  border-radius: 10px;
+  padding: 9px 10px;
+  background: var(--sl-surface, var(--dashboard-item, #fff));
+}
+
+.composer:focus-within {
+  border-color: var(--sl-primary, var(--header-color, #006b75));
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--sl-primary, var(--header-color, #006b75)) 8%, transparent);
+}
+
+app-task-highlights {
+  --task-entry-padding: 0 2px;
+
+  font-size: 14px;
+  line-height: 24px;
+}
+
+textarea {
+  display: block;
+  position: relative;
+  resize: none;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  border: 0;
+  outline: 0;
+  color: color-mix(in srgb, currentColor 70%, transparent);
+  caret-color: var(--sl-text, currentColor);
+  background: transparent;
+  padding: var(--task-entry-padding);
+}
+
+mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.description {
+  display: block;
+  width: 100%;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  line-height: 24px;
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  cursor: text;
+}
+
+.composer-footer,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.composer-footer {
+  margin-top: 8px;
+  flex-wrap: wrap;
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.actions {
+  margin-left: auto;
+}
+app-task-properties {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.composer-footer button {
+  border: 0;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cancel {
+  background: transparent;
+  color: inherit;
+}
+
+.submit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--sl-primary, var(--header-color, #006b75));
+  color: white;
+}
+
+.submit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.suggestions {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 8px;
+  background: var(--sl-surface, var(--dashboard-item, #fff));
+  box-shadow: 0 8px 24px #0002;
+  overflow: hidden;
+}
+
+.suggestions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.suggestions button[aria-selected='true'] {
+  background: color-mix(in srgb, var(--sl-primary, var(--header-color, #006b75)) 10%, transparent);
+}
+
+.suggestions small {
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+p {
+  font-size: 12px;
+  color: var(--warn-color, #b3261e);
+  margin: 8px 0 0;
+}
+
+@media (pointer: coarse) {
+  .composer-footer button {
+    min-height: 40px;
+  }
+  .description {
+    line-height: 32px;
+  }
+}
+
+.date-slot {
+  height: 36px;
+  margin: 8px 0;
+}
+
+.date-suggestion {
+  --surface: var(--sl-surface, var(--dashboard-item, #fff));
+  display: flex;
+  align-items: center;
+  position: absolute;
+  position-anchor: --suggested-date;
+  left: 12px;
+  left: clamp(12px, anchor(center, 120px) - 108px, 100% - 228px);
+  width: min(216px, 100% - 24px);
+  background: var(--surface);
+  border-radius: 9px;
+  box-shadow:
+    0 2px 12px #00253424,
+    0 0 0 1px #00253414;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    background: inherit;
+    transform: rotate(45deg);
+    box-shadow: -1px -1px 1px #00253410;
+  }
+
+  button {
+    position: relative;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    min-width: 36px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, currentColor 6%, transparent);
+    }
+  }
+
+  .accept-date {
+    flex: 1;
+    font-weight: 600;
+    color: var(--sl-primary, #006b75);
+  }
+
+  .suggestion-label {
+    display: none;
+    font-weight: 400;
+  }
+}
+
+@media (max-width: 959px), (pointer: coarse) {
+  .date-slot {
+    height: auto;
+  }
+
+  .date-suggestion {
+    position: static;
+    width: 100%;
+    background: color-mix(in srgb, var(--sl-primary, #006b75) 10%, transparent);
+    box-shadow: none;
+
+    &::before {
+      display: none;
+    }
+
+    button {
+      height: auto;
+      min-height: 44px;
+      min-width: 44px;
+      flex-wrap: wrap;
+    }
+
+    .suggestion-label {
+      display: inline;
+    }
+  }
+}

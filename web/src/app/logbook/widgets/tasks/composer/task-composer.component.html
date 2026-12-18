@@ -1,0 +1,136 @@
+@let options = suggestions();
+
+<form class="composer" (ngSubmit)="submit()">
+  <app-task-highlights #highlights [text]="text()" [spans]="highlighted()">
+    <textarea
+      #entry
+      (scroll)="highlights.scrollTop.set(entry.scrollTop)"
+      cdkTextareaAutosize
+      cdkAutosizeMinRows="1"
+      cdkAutosizeMaxRows="8"
+      [ngModelOptions]="{ standalone: true }"
+      [attr.name]="editing() ? 'content' : 'task'"
+      [attr.aria-label]="label()"
+      [placeholder]="text() ? '' : 'What needs to be done?'"
+      autocomplete="off"
+      [ngModel]="text()"
+      (ngModelChange)="change($event, entry.selectionStart)"
+      (selectionchange)="caretMoved()"
+      (keydown)="key($event)"
+      [readOnly]="busy() || readOnly()"
+      [attr.role]="editing() ? null : 'combobox'"
+      aria-autocomplete="list"
+      [attr.aria-expanded]="options.length > 0"
+      aria-controls="task-entry-suggestions-{{ uid }}"
+      [attr.aria-activedescendant]="
+        options.length ? 'task-entry-option-' + uid + '-' + selected() : null
+      "
+    ></textarea>
+  </app-task-highlights>
+  @if (!text().includes('\n')) {
+    <button
+      type="button"
+      class="description"
+      tabindex="-1"
+      aria-label="Edit description"
+      matTooltip="Edit description · Shift+Enter in the title"
+      (click)="editDescription()"
+      [disabled]="busy() || readOnly()"
+    >
+      Description
+    </button>
+  }
+
+  @if (options.length) {
+    <div
+      class="suggestions"
+      role="listbox"
+      id="task-entry-suggestions-{{ uid }}"
+      [attr.aria-label]="suggestionKind() === '@' ? 'Tags' : 'Sections'"
+    >
+      @for (option of options; track option; let i = $index) {
+        <button
+          type="button"
+          role="option"
+          id="task-entry-option-{{ uid }}-{{ i }}"
+          [attr.aria-selected]="i === selected()"
+          (mousedown)="$event.preventDefault()"
+          (click)="accept(option)"
+        >
+          <mat-icon>{{ suggestionKind() === '@' ? 'label_outline' : 'view_agenda' }}</mat-icon>
+          {{ option }}
+          @if (suggestionKind() === '@' && !tags().includes(option)) {
+            <small>Create tag</small>
+          }
+        </button>
+      }
+    </div>
+  }
+
+  @if (dateSuggestion(); as date) {
+    <div class="date-slot" (keydown.escape)="$event.stopPropagation(); makeLiteral('date')">
+      <div class="date-suggestion" aria-live="polite">
+        <button
+          type="button"
+          class="accept-date"
+          [disabled]="busy() || readOnly()"
+          (click)="confirmDate()"
+        >
+          <mat-icon>schedule</mat-icon>
+          <span class="suggestion-label">Suggestion:</span>
+          {{ date.dueAt | date: dateFormat() }}
+        </button>
+        <button
+          type="button"
+          aria-label="Dismiss date suggestion"
+          [disabled]="busy() || readOnly()"
+          (click)="makeLiteral('date')"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+    </div>
+  }
+
+  <div class="composer-footer">
+    <app-task-properties
+      [task]="draft()"
+      [tags]="tags()"
+      [sections]="sections()"
+      [bookId]="bookId()"
+      [parentId]="parentId()"
+      [context]="context()"
+      [isSubtask]="isSubtask()"
+      [typedSection]="typedSection()"
+      [disabled]="busy() || readOnly()"
+      (changed)="changeProperties($event)"
+      (dismissSection)="makeLiteral('section')"
+      (tagClicked)="keepTagLiteral($event)"
+    />
+
+    <div class="actions">
+      <button
+        type="button"
+        class="cancel"
+        [attr.aria-label]="editing() ? 'Cancel task editing' : null"
+        (click)="cancelled.emit('cancel')"
+        [disabled]="busy()"
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        class="submit"
+        [attr.aria-label]="editing() ? 'Save task text' : null"
+        [disabled]="busy() || readOnly() || !draft().content"
+      >
+        {{ submitLabel() }}
+        <mat-icon>{{ editing() ? 'check' : 'north' }}</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+</form>
