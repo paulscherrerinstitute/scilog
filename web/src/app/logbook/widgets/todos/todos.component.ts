@@ -7,6 +7,11 @@ import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { TaskComponent } from '../../core/task/task.component';
 
+import { MatDialog } from '@angular/material/dialog';
+import { Tasks } from '@model/tasks';
+import { confirmTaskDeletion } from '../../core/task/task-actions.service';
+import { TaskDetailsDialogComponent } from '../../core/task/details-dialog/task-details-dialog.component';
+
 @Component({
   selector: 'app-todos',
   templateUrl: './todos.component.html',
@@ -18,6 +23,7 @@ export class TodosComponent {
   private pending?: { content: string };
 
   constructor(
+    private readonly dialog: MatDialog,
     protected readonly tasksService: TasksService,
     private logbookInfo: LogbookInfoService,
   ) {
@@ -31,6 +37,16 @@ export class TodosComponent {
         this.pending = undefined;
         this.draft.set({ content: '' });
       });
+  }
+
+  openDetails(id: string) {
+    this.dialog.open(TaskDetailsDialogComponent, { data: { id }, width: '620px' });
+  }
+
+  async deleteTask(task: Tasks) {
+    const count = this.tasksService.descendants(task.id).length;
+    if (await confirmTaskDeletion(this.dialog, task, count))
+      await this.tasksService.deleteTask(task.id);
   }
 
   /** Keep pending and failed submissions protected until creation succeeds. */
