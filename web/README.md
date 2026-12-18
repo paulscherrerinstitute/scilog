@@ -42,3 +42,14 @@ using jsdom. Real browser workflows are covered by Playwright.
 ## Further help
 
 To get more help on the Angular CLI use `ng help` or go check out the [Angular CLI README](https://github.com/angular/angular-cli/blob/master/README.md).
+
+## Task quick entry
+
+Enter a task such as `Align detector tomorrow at 14:00 @beamline /Preparation`.
+[chrono-node](https://github.com/wanasit/chrono) recognizes English dates and times.
+Use `@tag` or an existing `/section`, quoting names with spaces.
+Escape closes suggestions first, then keeps the highlighted phrase at the cursor
+literal. Enter saves, Shift+Enter adds notes, and double-click edits a task.
+
+Use **Display** to filter, group or sort tasks. In manual section order, drag
+a task by its grip or use Alt + arrow keys to move it with its subtasks.

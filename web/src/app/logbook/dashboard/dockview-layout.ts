@@ -145,7 +145,7 @@ export class DockviewLayout {
   add(item: WidgetConfig) {
     const tasks = item.config.general.type === 'tasks';
     if (tasks && !this.api.getEdgeGroup('left')) {
-      this.api.addEdgeGroup('left', { id: 'tasks', initialSize: 340, minimumSize: 240 });
+      this.api.addEdgeGroup('left', { id: 'tasks', initialSize: 420, minimumSize: 240 });
       this.configureTasks();
     }
     this.api.addPanel({

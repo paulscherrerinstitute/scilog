@@ -1,5 +1,5 @@
 @let config = this.config();
-@if (mobilePage() || config?.general.type === 'tasks') {
+@if (mobilePage() && config?.general.type !== 'tasks') {
   <header class="frame__head">
     <h2 class="frame__title">{{ config?.general.title }}</h2>
     <span class="frame__grow"></span>
@@ -57,7 +57,9 @@
     <app-chat #composer></app-chat>
   }
   @case ('tasks') {
-    <app-tasks #composer></app-tasks>
+    <app-tasks [widgetId]="widgetId()" [widgetTitle]="config.general.title || 'Tasks'" #composer
+      ><ng-container [ngTemplateOutlet]="actions"
+    /></app-tasks>
   }
   @case ('snippetViewer') {
     <app-snippet-viewer [config]="config"></app-snippet-viewer>

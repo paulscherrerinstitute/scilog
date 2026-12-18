@@ -212,7 +212,11 @@ export class ViewsService {
       .filter((item, index) => item.config.general.type !== 'tasks' || index === tasks)
       .map(({ id, config: settings }) => {
         if (typeof id !== 'string' || !id.trim() || ids.has(id)) {
-          id = uuid();
+          // Legacy views have one Tasks panel but no widget ID. Its local display
+          // preferences must survive reopening the view before any layout save.
+          const taskId = `tasks-${selected.id}`;
+          id =
+            settings.general.type === 'tasks' && selected.id && !ids.has(taskId) ? taskId : uuid();
           delete config.dockviewLayout;
         }
         ids.add(id);

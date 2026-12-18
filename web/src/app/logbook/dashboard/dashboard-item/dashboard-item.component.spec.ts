@@ -1,3 +1,4 @@
+import { UserPreferencesService } from '@shared/user-preferences.service';
 import { LogbookItemComponent } from '../../widgets/logbook-item/logbook-item.component';
 import { Component, forwardRef, input, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -67,16 +68,19 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
       imports: [DashboardItemComponent],
       providers: [
         DashboardState,
+        { provide: UserPreferencesService, useValue: { userInfo: {} } },
         {
           provide: TasksService,
           useValue: {
             tasks: () => [],
             numTasks: () => 0,
-            loading: () => false,
-            error: () => undefined,
+            hierarchy: () => ({ byId: new Map(), children: new Map(), order: new Map() }),
+            sections: () => [],
+            sortedTags: () => [],
+            loadError: () => '',
           },
         },
-        { provide: LogbookInfoService, useValue: { currentLogbookInfo: of(null) } },
+        { provide: LogbookInfoService, useValue: { currentLogbookInfo: of({ id: 'book' }) } },
         {
           provide: ViewsService,
           useValue: { widgetConfigs: widgetsOfView, updateWidgetConfig },
@@ -111,11 +115,29 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
     expect(el.querySelector('.sl-empty')).toBeNull();
   });
 
+  it('shows one task title with a collapse action only on desktop', () => {
+    const widget = blank();
+    widget.config.general.type = 'tasks';
+    widget.config.general.title = 'Beamline';
+    widgetsOfView.set([blank('other'), widget]);
+    fixture.detectChanges();
+    expect(el.querySelector('app-task-toolbar h2').textContent).toBe('Beamline');
+    expect(el.querySelector('[aria-label="Collapse Tasks"]')).toBeTruthy();
+    fixture.componentRef.setInput('mobilePage', true);
+    fixture.detectChanges();
+    expect(el.querySelectorAll('h2')).toHaveLength(1);
+    expect(el.querySelector('[aria-label="Collapse Tasks"]')).toBeNull();
+  });
+
   it.each(['tasks', 'chat'] as const)('only guards a %s widget with a draft', (type) => {
     const widget = blank();
     widget.config.general.type = type;
     widgetsOfView.set([blank('other'), widget]);
     fixture.detectChanges();
+    if (type === 'tasks') {
+      el.querySelector<HTMLButtonElement>('.add-task-trigger').click();
+      fixture.detectChanges();
+    }
     const field = el.querySelector<HTMLInputElement | HTMLTextAreaElement>('input,textarea');
     const check = (value: string, dirty: boolean): void => {
       field.value = value;

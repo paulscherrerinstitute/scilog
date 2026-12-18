@@ -61,8 +61,6 @@ export class TasksService {
       ),
   });
 
-  readonly error = computed(() => this.remote.error() ?? this.remote.value()?.error);
-  readonly loading = this.remote.isLoading;
   readonly bookId = computed(() => this.visit()?.id);
   readonly tasks = computed(() => this.remote.value()?.rows ?? []);
   readonly loadError = linkedSignal<string>(() =>
