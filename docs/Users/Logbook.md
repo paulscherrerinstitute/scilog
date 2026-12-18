@@ -3,6 +3,8 @@
 ## Display View Options
 On desktop, the logbook opens alongside the task list. Select **Tasks** in the left sidebar to hide the list or show it again. You can also select **Collapse Tasks** in the panel header. The task list stays in the sidebar and your personal view remembers whether it is open.
 
+See [Tasks](Tasks.md) to organize work into sections, add subtasks and set due dates.
+
 ![Logbook with Tasks open](img/logbook-enhanced.png)
 
 Select **Add widget** in the sidebar and choose a widget type. For **Single entry**, choose a named entry and confirm. Each logbook has one task list, so **Tasks** is available here only if the widget is missing.
