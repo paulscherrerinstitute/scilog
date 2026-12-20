@@ -1,5 +1,6 @@
 import { Clock } from 'src/app/core/format/when.pipe';
 import { firstValueFrom } from 'rxjs';
+import { AvatarComponent } from 'src/app/core/avatar/avatar.component';
 import {
   Component,
   input,
@@ -44,6 +45,7 @@ import { DashboardState } from 'src/app/core/dashboard-state';
   styleUrls: ['./snippet.component.scss'],
   providers: [IsAllowedService],
   imports: [
+    AvatarComponent,
     MatIcon,
     MatTooltip,
     MatIconButton,

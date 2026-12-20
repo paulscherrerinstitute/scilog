@@ -1,6 +1,7 @@
 {
   "lbBaseURL": "http://127.0.0.1:3300/api/v1/",
   "frontendBaseURL": "http://127.0.0.1:8081",
+  "gravatarEnabled": false,
   "scicat": {
     "scicatWidgetEnabled": false,
     "lbBaseURL": "http://scicat.invalid",

@@ -1,8 +1,12 @@
 <section class="profile">
   <header class="profile__who">
-    <span class="sl-avatar profile__avatar" [attr.data-tone]="tone" aria-hidden="true">{{
-      initials
-    }}</span>
+    <app-avatar
+      class="sl-avatar profile__avatar"
+      [attr.data-tone]="tone"
+      aria-hidden="true"
+      [author]="user?.email"
+      [avatarInitials]="initials"
+    ></app-avatar>
     <div>
       <h3 class="profile__name">{{ fullName || user?.email || 'Your account' }}</h3>
       <p class="profile__mail">{{ user?.email }}</p>
