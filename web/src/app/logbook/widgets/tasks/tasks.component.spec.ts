@@ -2,7 +2,7 @@ import { deferred } from 'src/testing/deferred';
 import type { MockInstance } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { TodosComponent } from './todos.component';
+import { TasksComponent } from './tasks.component';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TasksService } from '@shared/tasks.service';
 import { of } from 'rxjs';
@@ -33,9 +33,9 @@ class LogbookInfoMock {
 
 const getConfig = () => ({});
 
-describe('TodosComponent', () => {
-  let component: TodosComponent;
-  let fixture: ComponentFixture<TodosComponent>;
+describe('TasksComponent', () => {
+  let component: TasksComponent;
+  let fixture: ComponentFixture<TasksComponent>;
   let isActionAllowedServiceSpy;
 
   beforeEach(async () => {
@@ -45,7 +45,7 @@ describe('TodosComponent', () => {
     };
     isActionAllowedServiceSpy.tooltips = { update: '', delete: '' };
     await TestBed.configureTestingModule({
-      imports: [TodosComponent],
+      imports: [TasksComponent],
       providers: [
         { provide: LogbookInfoService, useClass: LogbookInfoMock },
         { provide: TasksService, useClass: TasksServiceMock },
@@ -57,7 +57,7 @@ describe('TodosComponent', () => {
   });
 
   beforeEach(() => {
-    fixture = TestBed.createComponent(TodosComponent);
+    fixture = TestBed.createComponent(TasksComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });

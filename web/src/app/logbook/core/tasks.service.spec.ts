@@ -1,5 +1,5 @@
 import { UserPreferencesService } from '@shared/user-preferences.service';
-import { TodosComponent } from '../widgets/todos/todos.component';
+import { TasksComponent } from '../widgets/tasks/tasks.component';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
@@ -164,7 +164,7 @@ describe('TasksService', () => {
   });
 
   it('recovers from a failed initial read and keeps the last list during a failed refresh', async () => {
-    const fixture = TestBed.createComponent(TodosComponent);
+    const fixture = TestBed.createComponent(TasksComponent);
     const root: HTMLElement = fixture.nativeElement;
     selectBook('A');
     const socket = authenticate();
@@ -197,7 +197,7 @@ describe('TasksService', () => {
   });
 
   it('renders the recovered task snapshot after repeated retry requests', async () => {
-    const fixture = TestBed.createComponent(TodosComponent);
+    const fixture = TestBed.createComponent(TasksComponent);
     const root: HTMLElement = fixture.nativeElement;
     selectBook('A');
     const socket = authenticate();
@@ -224,7 +224,7 @@ describe('TasksService', () => {
 
   it('retains a rejected draft and refreshes after retry without a socket echo', async () => {
     const http = TestBed.inject(HttpTestingController);
-    const fixture = TestBed.createComponent(TodosComponent);
+    const fixture = TestBed.createComponent(TasksComponent);
     selectBook('A');
     const socket = authenticate();
     acknowledge(socket, joins(socket)[0]);
@@ -258,7 +258,7 @@ describe('TasksService', () => {
   });
 
   it('isolates an in-flight create from the next logbook draft', async () => {
-    const fixture = TestBed.createComponent(TodosComponent);
+    const fixture = TestBed.createComponent(TasksComponent);
     selectBook('A');
     const socket = authenticate();
     acknowledge(socket, joins(socket)[0]);
@@ -332,7 +332,7 @@ describe('TasksService', () => {
   });
 
   it('keeps the second click through a stale GET and accepts fresh remote fields', async () => {
-    const fixture = TestBed.createComponent(TodosComponent);
+    const fixture = TestBed.createComponent(TasksComponent);
     const http = TestBed.inject(HttpTestingController);
     TestBed.inject(UserPreferencesService).userInfo.roles = ['admin'];
     selectBook('A');

@@ -8,12 +8,12 @@ import { MatIcon } from '@angular/material/icon';
 import { TaskComponent } from '../../core/task/task.component';
 
 @Component({
-  selector: 'app-todos',
-  templateUrl: './todos.component.html',
-  styleUrls: ['./todos.component.scss'],
+  selector: 'app-tasks',
+  templateUrl: './tasks.component.html',
+  styleUrls: ['./tasks.component.scss'],
   imports: [MatButton, MatIcon, TaskComponent],
 })
-export class TodosComponent {
+export class TasksComponent {
   protected readonly draft = signal({ content: '' });
   private pending?: { content: string };
 
