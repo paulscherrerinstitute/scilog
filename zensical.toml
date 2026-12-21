@@ -8,7 +8,11 @@ docs_dir = "docs"
 site_dir = "site"
 extra_javascript = ["assets/scans.js"]
 extra_css = ["stylesheets/extra.css"]
-exclude_docs = "requirements.txt"
+exclude_docs = """
+requirements.txt
+macros.py
+__pycache__/
+"""
 nav = [
   { "Home" = "index.md" },
   { "User guide" = [
@@ -84,7 +88,7 @@ custom_fences = [
 render_by_default = false
 on_undefined = "strict"
 on_error_fail = true
-module_name = "docs_macros"
+module_name = "docs/macros"
 
 [project.plugins.macros.include_yaml]
 web = "web/package.json"
