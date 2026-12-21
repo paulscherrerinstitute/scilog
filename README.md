@@ -1,42 +1,47 @@
-# SciLog
+# <img src="https://paulscherrerinstitute.github.io/scilog/assets/scilog-mark.svg" width="36" height="36" alt="" align="absbottom"> SciLog
+
+**A real-time electronic logbook for scientific experiments.** Your team writes observations and your instruments post measurements to the same searchable timeline.
 
 [![Latest release](https://img.shields.io/github/v/release/paulscherrerinstitute/scilog)](https://github.com/paulscherrerinstitute/scilog/releases/latest)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/paulscherrerinstitute/scilog/badge)](https://scorecard.dev/viewer/?uri=github.com/paulscherrerinstitute/scilog)
 
-A collaborative electronic logbook for experiments at scientific user facilities.
+[Try locally](https://paulscherrerinstitute.github.io/scilog/administration/docker-compose/) · [Python example](https://paulscherrerinstitute.github.io/scilog/integrations/python-sdk/) · [Documentation](https://paulscherrerinstitute.github.io/scilog/) · [Contribute](#development) · [Cite SciLog](#citation)
 
-## Why SciLog?
+[![Beamline alignment on desktop and phone, with shift notes and detector scans at 295 K and 100 K](./.github/assets/scilog-dashboard.png)](./.github/assets/scilog-dashboard.png)
 
-During an experiment, *what you did and why* is often as valuable as the data itself — yet that context is easily lost to paper notebooks or scattered tools. SciLog replaces the paper logbook with a real-time, searchable electronic record that integrates with facility authentication and data acquisition systems, so capturing context doesn't get in the way of running the experiment.
+## From one shift to the next
 
-Multiple users — wherever they are — see the same state of the logbook as it evolves, and entries can be added by hand or pushed in automatically from instruments and pipelines. The result is a richer, FAIR-aligned record of the experiment that improves reproducibility and is far easier to search, share, and reuse than a paper logbook.
+- **Capture a run.** Send plots and measurements from an acquisition script. Add notes and tasks or [post a photo from your phone](https://paulscherrerinstitute.github.io/scilog/user-guide/smartphone-usage/).
+- **Compare results.** Arrange scans and notes side by side. Everyone with access sees updates as they arrive.
+- **Find earlier work.** Group related logbooks in a hierarchy or [combine logbooks](https://paulscherrerinstitute.github.io/scilog/user-guide/logbook/#combine-logbooks) to see entries tagged `alignment` across experiments.
+- **Share the record.** Set permissions per entry, review edits and [export a report or an ELN archive](https://paulscherrerinstitute.github.io/scilog/user-guide/logbook/#export-a-logbook).
 
-SciLog is developed at the Paul Scherrer Institut (PSI) and is in production use during beam time. For the design rationale, see the [ICALEPCS 2023 paper](https://doi.org/10.18429/JACoW-ICALEPCS2023-THPDP073).
+## Try SciLog
 
-## Features
+Already have access? [Record your first observation](https://paulscherrerinstitute.github.io/scilog/user-guide/) in your team's logbook.
 
-- **Real-time collaboration** — everyone on a logbook sees new entries and edits the moment they happen.
-- **Rich entries** — formatted text, images, file attachments, and tasks, all in one timeline.
-- **Tag, filter, and sort** — organize and find entries by tag, author, time, or any metadata field.
-- **Hierarchical and virtual logbooks** — group related logbooks together, or create virtual logbooks that pull in entries from across experiments via saved queries.
-- **Fine-grained access control** — per-entry permissions, full edit history, and restore for deleted entries.
-- **REST API and Python SDK** — push entries directly from instruments, scripts, or data acquisition pipelines.
-- **Facility integrations** — pluggable authentication and automatic logbook creation from experiment proposals (used at PSI with the DUO proposal system).
-- **Responsive web UI** — works on desktop, tablet, and mobile.
+To try the beamline example with sample data on an isolated development machine, follow these guides in order.
 
-## Repository structure
+1. [Run SciLog with Docker Compose](https://paulscherrerinstitute.github.io/scilog/administration/docker-compose/) and create a **Beamline alignment** logbook.
+2. [Post scan 42 from Python](https://paulscherrerinstitute.github.io/scilog/integrations/python-sdk/) and watch the entry appear with the `alignment` tag.
+3. [Find the logbook with the REST API](https://paulscherrerinstitute.github.io/scilog/integrations/rest-api/) and look up its ID.
 
-### Frontend (angular)
-The [web](./web) folder contains the [angular](https://angular.dev/) components and the Dockerfile that implement the SciLog UI.
+For team deployments, see the [administration guide](https://paulscherrerinstitute.github.io/scilog/administration/). For help, contact [scilog-help@lists.psi.ch](mailto:scilog-help@lists.psi.ch).
 
-### Backend (loopback4)
-The [api](./api) folder contains the REST API backend implementation. It is implemented using [loopback4](https://loopback.io/doc/en/lb4/index.html), a [node.js](https://nodejs.org/en) framework developed by IBM. See the [backend README](./api/README.md) for development instructions.
+## Development
 
-### SDK (python)
-The [sdk/python](./sdk/python) folder contains a wrapper of the backend REST APIs in python. It is currently limited to the core endpoints and doesn't yet cover all HTTP endpoints.
+Start with the [contributing guide](./.github/CONTRIBUTING.md).
 
-### Docs
-The [docs](./docs) folder contains a preliminary and unpolished first draft of the documentation. It is made available [here](https://paulscherrerinstitute.github.io/scilog/) but still hasn't been officially maintained. To preview it locally with [Zensical](https://zensical.org/), run the following from the repository root (Python 3.12 or newer):
+| Component | Implementation | Tests |
+| --- | --- | --- |
+| [Web app](./web/README.md) | Angular, TypeScript, Angular Material, Dockview, CKEditor 5 | Vitest, Playwright |
+| [REST API](./api/README.md) | Node.js, LoopBack 4, MongoDB change streams, WebSockets | Mocha |
+| [Python SDK](./sdk/python/README.md) | Python client for the core REST endpoints | pytest |
+
+<details>
+<summary>Build the documentation locally</summary>
+
+From the repository root, use Python 3.12 or newer to preview the [documentation](./docs/) with [Zensical](https://zensical.org/).
 
 ```sh
 python3 -m venv .venv-docs
@@ -45,39 +50,23 @@ python -m pip install -r docs/requirements.txt
 zensical serve
 ```
 
-Run `zensical build --strict` to validate and build the static site in `site/`.
-Navigation and rendering settings live in `zensical.toml`.
+Run `zensical build --strict` to validate and build the site in `site/`. Navigation and rendering settings live in [zensical.toml](./zensical.toml).
 
-## Getting started
+</details>
 
-The easiest way to get started is the [compose file](./compose.yaml) in the repository root. It runs the backend with a seeded database and the frontend, both with live reload.
+## Citation
 
-First, create the local configuration from the provided examples:
-
-```bash
-cp api/datasource.example.json api/datasource.json
-cp api/functionalAccounts.example.json api/functionalAccounts.json
-cp web/config.example.json web/config.json
-```
-
-Then start everything:
-
-```bash
-docker compose up -d
-```
-
-You can then go to `http://localhost:4200` to access the UI and `http://localhost:3000/api/v1/explorer` to access the backend Swagger UI (including the OpenAPI specs). On the **Admin** tab, log in with the email and password of the admin account in `api/functionalAccounts.json`.
-
-After that, you can start creating logbooks (`Add logbook`) and play around.
-
-To work on one part only, see the [backend README](./api/README.md) and the [frontend README](./web/README.md).
-
-For questions or support, email us at: [scilog-help@lists.psi.ch](mailto:scilog-help@lists.psi.ch)
+SciLog was developed at the Paul Scherrer Institut (PSI). If you use SciLog in your research, please cite the [ICALEPCS 2023 paper on SciLog](https://doi.org/10.18429/JACoW-ICALEPCS2023-THPDP073).
 
 ## License
 
 Copyright (C) 2023 Paul Scherrer Institute and SciLog contributors.
 
-SciLog is distributed under the [GNU General Public License v3.0 or later](./LICENSE), with one exception: the [Python SDK](./sdk/python/) is distributed under the [BSD 3-Clause License](./sdk/python/LICENSE) so it can be embedded in instrument scripts and data acquisition pipelines without inheriting copyleft obligations.
+The web application and REST API are licensed under the [GNU GPL v3.0 or later](./LICENSE). The Python SDK uses the permissive [BSD 3-Clause License](./sdk/python/LICENSE) so teams can integrate it into instrument scripts and acquisition pipelines with their own licensing requirements.
 
-The GPLv3 choice for the web client and the REST API is driven by their incorporation of copyleft third-party components — notably CKEditor 5 (GPL-2.0-or-later) in the web client and the `ro-crate` / `ro-crate-html` packages (GPL-3.0-or-later) in the API. For an authoritative, up-to-date inventory of bundled dependencies and their licenses, run `npx license-checker --production` from the corresponding Node package root.
+<details>
+<summary>Third-party licenses</summary>
+
+The web application uses CKEditor 5 (GPL-2.0-or-later). The API uses `ro-crate` and `ro-crate-html` (GPL-3.0-or-later). To inspect production dependencies and their licenses, run `npx license-checker --production` in `web/` or `api/`.
+
+</details>
