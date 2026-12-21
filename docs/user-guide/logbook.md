@@ -66,6 +66,8 @@ Select **Search this logbook**, type a query and press **Enter**. To find a logb
 
 ![Searching for entries tagged alignment](img/search-enhanced.png)
 
+To show only the entries with a tag, select that tag on an entry. Each further tag narrows the list. An entry is shown with its comments, whatever their tags. These tags are not saved: they narrow what the widget shows under **Widget preferences**, and entry numbers are hidden while they apply. Remove a tag above the entries, or select **Clear**, to return to the widget's entries. Tags on comments still open the search.
+
 When writing an entry, enter tags without the `#`. Press **Enter**, type a space or use a comma to finish each tag. Selected tags can carry over to the next entry. Remove any that no longer apply, or use the button beside the tag field to reuse the last entry’s tags.
 
 <div id="defining-virtual-logbooks-inject-data"></div>

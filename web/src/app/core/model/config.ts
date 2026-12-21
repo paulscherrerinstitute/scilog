@@ -20,6 +20,11 @@ export interface WidgetItemConfig {
     targetId?: string;
     additionalLogbooks?: string[];
     tagConditions?: TagCondition[];
+    /**
+     * Tags picked in a feed, never saved. An entry must carry all of them; its comments and
+     * quotes come with it whatever their own tags are.
+     */
+    entryTags?: string[];
     /** Legacy views store a single inclusion and exclusion group. */
     tags?: string[];
     excludeTags?: string[];

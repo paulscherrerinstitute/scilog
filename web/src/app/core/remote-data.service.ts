@@ -1,6 +1,6 @@
 import { EditMarker } from '@model/edits';
 import { HttpClient, HttpHeaders, HttpParams, HttpEventType } from '@angular/common/http';
-import { tagClauses } from './tag-filter';
+import { entryTagClauses, tagClauses } from './tag-filter';
 import { AuthSessionService } from './auth-services/auth-session.service';
 import { inject, Injectable } from '@angular/core';
 import { Basesnippets } from '@model/basesnippets';
@@ -155,7 +155,7 @@ export class RemoteDataService {
       where: {
         and: [
           ...this.staticFilters(),
-          ...tagClauses(config.filter),
+          ...entryTagClauses(config.filter),
           ...this.parentFilter(config.filter),
         ],
       },

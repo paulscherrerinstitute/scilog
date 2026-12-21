@@ -1,0 +1,24 @@
+@if (filter.active()) {
+  <div class="bar" role="group" aria-label="Tag filter">
+    <span class="bar__count" role="status">
+      @if (count()) {
+        {{ count() === 1 ? '1 entry' : count() + ' entries' }}
+      }
+    </span>
+    @for (tag of filter.tags(); track tag; let index = $index) {
+      <span class="chip">
+        <mat-icon>label</mat-icon><span class="chip__text">{{ tag }}</span>
+        <button
+          #removeButton
+          type="button"
+          class="chip__remove sl-reach"
+          [attr.aria-label]="'Remove the tag ' + tag + ' from the filter'"
+          (click)="remove(tag, index)"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </span>
+    }
+    <button type="button" class="bar__clear sl-reach" (click)="clear()">Clear</button>
+  </div>
+}

@@ -936,6 +936,22 @@ describe('LogbookItemDataService', () => {
       expect(service['addIncludeScope'](t.input)).toEqual(t.expected);
     });
   });
+
+  it('asks entries for the tags picked in a feed and leaves their replies to the view', () => {
+    const config: WidgetItemConfig = {
+      general: {},
+      filter: { targetId: 'book', tags: ['ops'], entryTags: ['plan'] },
+      view: {},
+    };
+    const { where, include } = service['_prepareFilters'](config);
+
+    expect(where.and).toContainEqual({ tags: { inq: ['ops'] } });
+    expect(where.and).toContainEqual({ tags: { inq: ['plan'] } });
+    expect(include).toEqual([
+      { relation: 'subsnippets', ...service['addIncludeScope']({ tags: ['ops'] }) },
+    ]);
+    expect(JSON.stringify(include)).not.toContain('plan');
+  });
 });
 
 describe('LogbookDataService', () => {

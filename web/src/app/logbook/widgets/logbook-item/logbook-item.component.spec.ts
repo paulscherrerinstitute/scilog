@@ -42,7 +42,11 @@ class LogbookInfoServiceMock {
 
 const getConfig = () => ({});
 
-class SnackbarServiceMock {}
+class SnackbarServiceMock {
+  showNotice(): undefined {
+    return undefined;
+  }
+}
 
 describe('live feed membership', () => {
   it.each([
@@ -2171,6 +2175,430 @@ describe('LogbookItemComponent', () => {
     component['scrollToElement']();
     fixture.detectChanges();
     expect(getIndexSpy).toHaveBeenCalledWith(_id, componentConfig);
+  });
+
+  describe('tag filter', () => {
+    let start: MockInstance<LogbookItemComponent['feed']['initialize']>;
+    beforeEach(() => {
+      start = vi.spyOn(component.feed, 'initialize').mockResolvedValue(undefined);
+    });
+
+    it('narrows the feed to the picked tags and shows them above it', () => {
+      component.tagFilter.add('plan');
+      fixture.detectChanges();
+
+      expect(start.mock.lastCall[0].filter.entryTags).toEqual(['plan']);
+      expect(component.config.filter.entryTags).toBeUndefined();
+      const bar: HTMLElement = fixture.nativeElement.querySelector('app-feed-tag-filter-bar');
+      expect(bar.textContent).toContain('plan');
+      bar
+        .querySelector<HTMLButtonElement>('[aria-label="Remove the tag plan from the filter"]')
+        .click();
+      fixture.detectChanges();
+
+      expect(start.mock.lastCall[0]).toBe(component.config);
+      expect(bar.textContent.trim()).toBe('');
+    });
+
+    it('stays at the newest entry when the click on a tag shortens the feed', () => {
+      component.onReaderInput();
+      component.tagFilter.add('plan');
+
+      expect(component['readerScrollsUntil']).toBe(0);
+      expect(component['pinnedToEnd']).toBe(true);
+    });
+
+    describe('for a reader away from the newest entry', () => {
+      let lookup: MockInstance<LogbookItemComponent['logbookItemDataService']['getIndex$']>;
+      let jump: MockInstance<LogbookItemComponent['logbookScrollService']['goToSnippetIndex']>;
+      let hold: MockInstance<LogbookItemComponent['logbookScrollService']['holdEntry']>;
+      const rowAt = (top: number) => {
+        const row = document.createElement('div');
+        row.getBoundingClientRect = () => ({ top }) as DOMRect;
+        return row;
+      };
+
+      beforeEach(() => {
+        component.logbookScrollService.datasource = {
+          adapter: { eof: false, firstVisible: { data: { id: 'in-sight' }, element: rowAt(-30) } },
+        } as unknown as IDatasource;
+        const picked = { snippet: { id: 'picked' }, host: { nativeElement: {} } };
+        picked.host.nativeElement = { parentElement: rowAt(140) };
+        component.childSnippets.reset([picked as unknown as SnippetComponent]);
+        const scroll = component.logbookScrollService;
+        lookup = vi.spyOn(component['logbookItemDataService'], 'getIndex$').mockReturnValue(of(7));
+        jump = vi.spyOn(scroll, 'goToSnippetIndex').mockResolvedValue(undefined);
+        hold = vi.spyOn(scroll, 'holdEntry').mockResolvedValue(undefined);
+      });
+
+      it('holds the entry whose tag was picked where it stands', async () => {
+        component.tagFilter.add('plan', 'picked');
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(lookup.mock.lastCall[0]).toBe('picked');
+        expect(lookup.mock.lastCall[1].filter.entryTags).toEqual(['plan']);
+        expect(jump).toHaveBeenCalledExactlyOnceWith(7);
+        expect(hold).toHaveBeenCalledExactlyOnceWith('picked', 140);
+        expect(component['pinnedToEnd']).toBe(false);
+      });
+
+      it('holds the first entry in sight when a tag is removed', async () => {
+        component.tagFilter.add('plan', 'picked');
+        await vi.advanceTimersByTimeAsync(0);
+        hold.mockClear();
+
+        component.tagFilter.clear();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(lookup).toHaveBeenLastCalledWith('in-sight', component.config);
+        expect(hold).toHaveBeenCalledExactlyOnceWith('in-sight', -30);
+      });
+
+      describe('when the picked tags leave a list that does not scroll', () => {
+        const frame = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+        let picked: HTMLElement;
+
+        beforeEach(async () => {
+          component.tagFilter.add('plan', 'picked');
+          await vi.advanceTimersByTimeAsync(0);
+          hold.mockClear();
+          Object.assign(component.logbookScrollService.datasource.adapter, { eof: true });
+          const feed: HTMLElement = component.snippetContainerRef.nativeElement;
+          vi.spyOn(feed, 'getBoundingClientRect').mockReturnValue(frame(0, 600));
+          picked = component.childSnippets.first.host.nativeElement.parentElement;
+        });
+
+        it.each([
+          { where: 'in sight', box: frame(200, 320), held: ['picked', 200] },
+          { where: 'out of sight', box: frame(-320, -200), held: ['in-sight', -30] },
+        ])('goes back to what was read on Clear, with that entry $where', async ({ box, held }) => {
+          picked.getBoundingClientRect = () => box;
+
+          component.tagFilter.clear();
+          await vi.advanceTimersByTimeAsync(0);
+
+          expect(hold).toHaveBeenCalledExactlyOnceWith(...held);
+        });
+
+        it('stays at the newest entry on Clear once the reader asked for it', async () => {
+          component.onNewestClick();
+          component.tagFilter.clear();
+          await vi.advanceTimersByTimeAsync(0);
+
+          expect(hold).not.toHaveBeenCalled();
+          expect(component['pinnedToEnd']).toBe(true);
+        });
+      });
+
+      it('forgets the held entry once no tag is picked', async () => {
+        component.tagFilter.add('plan', 'picked');
+        await vi.advanceTimersByTimeAsync(0);
+        component.tagFilter.clear();
+        await vi.advanceTimersByTimeAsync(0);
+        hold.mockClear();
+
+        Object.assign(component.logbookScrollService.datasource.adapter, { eof: true });
+        component.tagFilter.add('beam', 'picked');
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(hold).not.toHaveBeenCalled();
+      });
+
+      it('holds the same entry when the tags change again while the feed loads', async () => {
+        const found = new Subject<number>();
+        lookup.mockReturnValueOnce(found);
+        component.tagFilter.add('plan', 'picked');
+        component.feed.count.set(0);
+
+        component.tagFilter.clear();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(lookup).toHaveBeenLastCalledWith('picked', component.config);
+        expect(hold).toHaveBeenCalledExactlyOnceWith('picked', 140);
+      });
+
+      it('announces a new entry above the held one, with the newest on top', async () => {
+        const config = structuredClone(defaultConfig[1].config);
+        config.view.order = ['defaultOrder DESC'];
+        setConfig(config);
+        component.tagFilter.add('plan', 'picked');
+        await vi.advanceTimersByTimeAsync(0);
+        Object.assign(component.logbookScrollService.datasource.adapter, { bof: true });
+
+        component.feed.inserting.next();
+        component.feed.inserted.next('new');
+
+        expect(component['newEntries']()).toBe(1);
+      });
+
+      it('leaves the feed to a reader who moved on before the entry was found', async () => {
+        const found = new Subject<number>();
+        lookup.mockReturnValue(found);
+
+        component.tagFilter.add('plan', 'picked');
+        component.onReaderInput();
+        found.next(7);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(jump).not.toHaveBeenCalled();
+      });
+
+      it('goes to the newest entry, not back to what was read, on Show all', async () => {
+        vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
+        const { action } = toast();
+        composer(['S1']);
+        component.tagFilter.add('plan', 'picked');
+        await component.addContent();
+        lookup.mockClear();
+
+        action.next();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(component.tagFilter.active()).toBe(false);
+        expect(lookup).not.toHaveBeenCalled();
+        expect(component['pinnedToEnd']).toBe(true);
+      });
+    });
+
+    it('hands the focus on when the pressed button goes away', () => {
+      const feed: HTMLElement = component.snippetContainerRef.nativeElement;
+      const bar: HTMLElement = fixture.nativeElement.querySelector('app-feed-tag-filter-bar');
+      const focused = () => document.activeElement?.getAttribute('aria-label');
+      const press = (label: string) =>
+        Array.from(bar.querySelectorAll('button'))
+          .find((button) => (button.getAttribute('aria-label') ?? button.textContent) === label)
+          .click();
+      const tag = feed.appendChild(document.createElement('button'));
+
+      for (const name of ['plan', 'S1', 'beam']) {
+        tag.focus();
+        component.tagFilter.add(name, 'entry');
+        fixture.detectChanges();
+        expect(focused()).toBe(`Remove the tag ${name} from the filter`);
+      }
+
+      (bar.querySelector('button') as HTMLElement).focus();
+      press('Remove the tag plan from the filter');
+      fixture.detectChanges();
+      expect(focused()).toBe('Remove the tag S1 from the filter');
+
+      press('Clear');
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(feed);
+    });
+
+    it('leaves the focus alone when it is somewhere else', () => {
+      const elsewhere = document.body.appendChild(document.createElement('button'));
+      elsewhere.focus();
+
+      component.tagFilter.add('plan', 'entry');
+      fixture.detectChanges();
+      component.tagFilter.clear();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(elsewhere);
+      elsewhere.remove();
+    });
+
+    it('keeps the picked tags when only the title or display settings change', () => {
+      component.tagFilter.add('plan');
+      const config = structuredClone(defaultConfig[1].config);
+      config.general.title = 'Renamed';
+      config.view.showSnippetHeader = true;
+      setConfig(config);
+
+      expect(component.tagFilter.tags()).toEqual(['plan']);
+      expect(start.mock.lastCall[0].filter.entryTags).toEqual(['plan']);
+    });
+
+    it.each([
+      ['another logbook', { targetId: 'other' }],
+      ['other added logbooks', { additionalLogbooks: ['extra'] }],
+    ])('drops the picked tags for %s', (_, filter) => {
+      component.tagFilter.add('plan');
+      const config = structuredClone(defaultConfig[1].config);
+      Object.assign(config.filter, filter);
+      setConfig(config);
+
+      expect(component.tagFilter.active()).toBe(false);
+      expect(start.mock.lastCall[0]).toBe(component.config);
+    });
+
+    it('drops the picked tags for another widget', () => {
+      component.tagFilter.add('plan');
+      start.mockClear();
+      fixture.componentRef.setInput('widgetId', 'other-widget');
+      fixture.detectChanges();
+
+      expect(component.tagFilter.active()).toBe(false);
+      expect(start).toHaveBeenCalledExactlyOnceWith(component.config);
+    });
+
+    it('keeps a send error and the draft pictures when the tags change', () => {
+      const picture = new File(['x'], 'beam.png');
+      component['draftImages'].set('blob:beam', picture);
+      component.sendError.set(new Error('503'));
+
+      component.tagFilter.add('plan');
+      component.tagFilter.clear();
+
+      expect(component.sendError()).toBeInstanceOf(Error);
+      expect(component['draftImages'].get('blob:beam')).toBe(picture);
+    });
+
+    it('keeps the filter when the search cannot look up a result', async () => {
+      component.tagFilter.add('plan');
+      const selections = new Subject<SearchSelection>();
+      component['scrollToElementService'].$selectedItem = selections;
+      component['scrollToElement']();
+      const lookup = vi
+        .spyOn(component['logbookItemDataService'], 'getIndex$')
+        .mockReturnValue(throwError(() => new Error('503')));
+      const jump = vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
+
+      selections.next({ event: { id: 'result' }, config: component.config });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(jump).not.toHaveBeenCalled();
+      expect(component.tagFilter.tags()).toEqual(['plan']);
+    });
+
+    it.each([
+      { found: [5], index: 5, filtered: true },
+      { found: [-1, 42], index: 42, filtered: false },
+    ])(
+      'opens a search result in the filtered feed, or among all entries ($found)',
+      async ({ found, index, filtered }) => {
+        component.tagFilter.add('plan');
+        const selections = new Subject<SearchSelection>();
+        component['scrollToElementService'].$selectedItem = selections;
+        component['scrollToElement']();
+        const lookup = vi.spyOn(component['logbookItemDataService'], 'getIndex$');
+        found.forEach((value) => lookup.mockReturnValueOnce(of(value)));
+        const jump = vi.spyOn(component, 'goToSnippetIndex').mockResolvedValue(undefined);
+        vi.spyOn(component.logbookScrollService, 'anchorSearchResult').mockResolvedValue(undefined);
+
+        selections.next({ event: { id: 'result' }, config: component.config });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(lookup.mock.calls[0][1].filter.entryTags).toEqual(['plan']);
+        expect(jump.mock.calls.map(([at]) => at)).toEqual([index]);
+        expect(component.tagFilter.active()).toBe(filtered);
+        if (!filtered) expect(lookup.mock.calls[1][1]).toBe(component.config);
+      },
+    );
+
+    function composer(tags: string[]) {
+      component.editorContentRef = {
+        editorInstance: {
+          model: { document: { version: 1 } },
+          getData: () => '<p>measurement</p>',
+          fileAttachments: [],
+          setData: vi.fn(),
+        },
+      } as any;
+      component.tagEditorRef = { tag: tags.map((name) => ({ name })), addTyped: vi.fn() } as any;
+    }
+
+    function toast() {
+      const action = new Subject<void>();
+      const dismiss = vi.fn();
+      const open = vi
+        .spyOn(component['snackbars'], 'showNotice')
+        .mockReturnValue({ onAction: () => action, dismiss } as any);
+      return { open, action, dismiss };
+    }
+
+    it('tells the writer when the filter hides what they sent', async () => {
+      vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
+      const { open, action } = toast();
+      composer(['S1']);
+      component.tagFilter.add('plan');
+
+      await component.addContent();
+      expect(open).toHaveBeenCalledOnce();
+      expect(open.mock.lastCall[1]).toBe('Show all');
+      action.next();
+
+      expect(component.tagFilter.active()).toBe(false);
+    });
+
+    it('decides after the save, against the filter of that moment', async () => {
+      const sent = deferred<void>();
+      vi.spyOn(component, 'submitContent').mockReturnValue(sent.promise);
+      const { open } = toast();
+      composer(['S1']);
+      component.tagFilter.add('plan');
+
+      const pending = component.addContent();
+      component.tagFilter.clear();
+      sent.resolve();
+      await pending;
+
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('leaves a newer filter alone and closes the message when the tags change', async () => {
+      vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
+      const { action, dismiss } = toast();
+      composer(['S1']);
+      component.tagFilter.add('plan');
+      await component.addContent();
+
+      component.tagFilter.add('beam');
+      action.next();
+
+      expect(dismiss).toHaveBeenCalled();
+      expect(component.tagFilter.tags()).toEqual(['plan', 'beam']);
+    });
+
+    it.each([
+      ['a phone dialog', { parentId: '12345parentID', linkType: 'paragraph', tags: ['S1'] }, true],
+      ['an entry the view hides', { parentId: 'elsewhere', linkType: 'paragraph' }, false],
+      ['a comment', { parentId: 'entry', linkType: 'comment' }, false],
+      ['an edit', { id: 'entry', parentId: '12345parentID', linkType: 'paragraph' }, false],
+    ])('reports a save from %s: %s', (_, entry, reported) => {
+      const { open } = toast();
+      component.tagFilter.add('plan');
+
+      component.noticeSaved(entry as ChangeStreamNotification);
+
+      expect(open).toHaveBeenCalledTimes(reported ? 1 : 0);
+    });
+
+    it('reports a photo the filter hides', async () => {
+      vi.spyOn(component, 'submitContent').mockResolvedValue(undefined);
+      const { open } = toast();
+      component.tagFilter.add('plan');
+      const input = document.createElement('input');
+      Object.defineProperty(input, 'files', { value: [new File(['x'], 'beam.png')] });
+
+      await component.onFileChanged({ target: input } as unknown as Event);
+
+      expect(open).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['the feed goes away', () => fixture.destroy()],
+      [
+        'the widget shows another logbook',
+        () => {
+          const config = structuredClone(defaultConfig[1].config);
+          config.filter.targetId = 'other';
+          setConfig(config);
+        },
+      ],
+    ])('takes the message away when %s', (_, leave) => {
+      const { open, dismiss } = toast();
+      component.tagFilter.add('plan');
+      component.noticeSaved({ parentId: '12345parentID', linkType: 'paragraph', tags: ['S1'] });
+      expect(open).toHaveBeenCalledOnce();
+
+      leave();
+
+      expect(dismiss).toHaveBeenCalled();
+    });
   });
 
   function prepareSearchFeed(initialization = Promise.resolve()) {

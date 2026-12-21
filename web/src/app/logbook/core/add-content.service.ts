@@ -24,6 +24,7 @@ export class AddContentService {
   private readonly session = inject(AuthSessionService);
   private locks = new Map<string, LockWrite>();
   private readonly handlers = new Map<string, Handler>();
+  private readonly savedHandlers = new Map<string, (message: ChangeStreamNotification) => void>();
   constructor(
     private logbookItemDataService: LogbookItemDataService,
     private userPreferences: UserPreferencesService,
@@ -172,14 +173,23 @@ export class AddContentService {
     const result = reference
       ? await this.submitContent(message, reference)
       : await handler(message);
+    if (this.handlers.get(originId) === handler) this.savedHandlers.get(originId)?.(message);
     return result ? result : true;
   }
 
   /** Route commands to the live widget without replaying old messages. */
-  handleMessages(originId: string, handler: Handler): Subscription {
+  handleMessages(
+    originId: string,
+    handler: Handler,
+    saved?: (message: ChangeStreamNotification) => void,
+  ): Subscription {
     this.handlers.set(originId, handler);
+    if (saved) this.savedHandlers.set(originId, saved);
+    else this.savedHandlers.delete(originId);
     return new Subscription(() => {
-      if (this.handlers.get(originId) === handler) this.handlers.delete(originId);
+      if (this.handlers.get(originId) !== handler) return;
+      this.handlers.delete(originId);
+      this.savedHandlers.delete(originId);
     });
   }
 }
