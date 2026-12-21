@@ -1,4 +1,5 @@
 import { Clock } from 'src/app/core/format/when.pipe';
+import { AvatarService } from 'src/app/core/avatar/avatar.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   MatDialogModule,
@@ -57,6 +58,10 @@ describe('SnippetComponent', () => {
         LogbookFeed,
         { provide: ChangeStreamService, useValue: {} },
         { provide: LogbookScrollService, useValue: { bufferedRows } },
+        {
+          provide: AvatarService,
+          useValue: { urlFor: () => of(null) },
+        },
         { provide: MAT_DIALOG_DATA, useValue: {} },
         { provide: MatDialogRef, useValue: {} },
         { provide: LogbookItemDataService, useValue: logbookItemDataServiceSpy },
