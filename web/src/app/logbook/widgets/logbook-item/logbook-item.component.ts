@@ -326,19 +326,13 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     return this.data.submitContent(msg, this.logbookInfo.logbookInfo);
   }
 
-  /** Inherit tags only when the newest entry is in this widget’s buffer. */
-  async openDialog(): Promise<void> {
-    const current = this.feed.captureVisit();
-    const scroll = this.logbookScrollService;
-    const rows = await scroll.bufferedRows();
-    if (this.destroyed || !current() || this.dialog.openDialogs.length) return;
-    const newest = rows.length && this.hasNewest ? rows.at(this.isDescending ? 0 : -1) : undefined;
+  openDialog(): void {
+    if (this.destroyed || this.dialog.openDialogs.length) return;
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.disableClose = true;
     dialogConfig.closeOnNavigation = false;
     dialogConfig.data = {
-      defaultTags: newest?.tags,
       referenceEntry: structuredClone(this.logbookInfo.logbookInfo),
       config: this.config,
       originId: this.originId,
@@ -717,7 +711,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
           tags.tag.length === notification.tags.length &&
           tags.tag.every((tag, index) => tag.name === notification.tags[index])
         )
-          tags.tagsCtrl?.markAsPristine();
+          tags.startNextEntry();
         editor.fileAttachments?.splice(0);
         editor.setData('');
       }

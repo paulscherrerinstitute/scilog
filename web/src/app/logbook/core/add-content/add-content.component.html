@@ -37,7 +37,7 @@
       [tagIn]="tag"
       (tagsUpdate)="updateTags($event)"
       [config]="config"
-      [syncAtStart]="false"
+      [allowAutoReuse]="!message"
     ></app-tag-editor>
   </div>
 </mat-dialog-content>

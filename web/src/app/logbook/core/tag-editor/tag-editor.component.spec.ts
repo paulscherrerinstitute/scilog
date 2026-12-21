@@ -19,6 +19,7 @@ describe('TagEditorComponent', () => {
           provide: TagService,
           useValue: {
             tags: names,
+            autoReuse: signal(false),
             error: () => undefined,
             getLastTags$: vi.fn().mockReturnValue(of([])),
           },
@@ -41,9 +42,36 @@ describe('TagEditorComponent', () => {
     expect(component.filteredTags()).toEqual([{ name: 'red' }]);
   });
 
+  it('copies once by default and keeps tags only when explicitly enabled', async () => {
+    const read = vi.mocked(TestBed.inject(TagService).getLastTags$).mockReturnValue(of(['first']));
+    fixture.componentRef.setInput('config', { general: {}, filter: { targetId: 'A' }, view: {} });
+    fixture.detectChanges();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.tags__reuse');
+    expect(read).not.toHaveBeenCalled();
+    button.click();
+    await fixture.whenStable();
+    expect(component.tag).toEqual([{ name: 'first' }]);
+    component.startNextEntry();
+    expect(component.tag).toEqual([]);
+
+    button.click();
+    button.dispatchEvent(new MouseEvent('click', { detail: 2 }));
+    await fixture.whenStable();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    component.addTag({ value: 'manual' } as MatChipInputEvent);
+    component.startNextEntry();
+    expect(component.tagsToStrings(component.tag)).toEqual(['first', 'manual']);
+    button.click();
+    expect(component.tagsToStrings(component.tag)).toEqual(['first', 'manual']);
+    component.startNextEntry();
+    expect(component.tag).toEqual([]);
+  });
+
   it('loads once on startup and drops a response superseded by a local edit', () => {
     const source = new Subject<string[]>();
     const read = vi.mocked(TestBed.inject(TagService).getLastTags$).mockReturnValue(source);
+    TestBed.inject(TagService).autoReuse.set(true);
     const config = { general: {}, filter: { targetId: 'A' }, view: {} };
     fixture.componentRef.setInput('config', config);
     fixture.detectChanges();
@@ -60,6 +88,7 @@ describe('TagEditorComponent', () => {
     const read = vi
       .mocked(TestBed.inject(TagService).getLastTags$)
       .mockReturnValue(of(['previous']));
+    TestBed.inject(TagService).autoReuse.set(true);
     const config = { general: {}, filter: { targetId: 'A' }, view: {} };
     fixture.componentRef.setInput('config', config);
     fixture.detectChanges();
@@ -83,7 +112,8 @@ describe('TagEditorComponent', () => {
     const read = vi.mocked(TestBed.inject(TagService).getLastTags$).mockReturnValue(source);
     const update = vi.fn();
     component.tagsUpdate.subscribe(update);
-    fixture.componentRef.setInput('syncAtStart', false);
+    TestBed.inject(TagService).autoReuse.set(true);
+    fixture.componentRef.setInput('allowAutoReuse', false);
     fixture.componentRef.setInput('config', { general: {}, filter: { targetId: 'A' }, view: {} });
     fixture.detectChanges();
     expect(read).not.toHaveBeenCalled();
@@ -108,6 +138,7 @@ describe('TagEditorComponent', () => {
       .mocked(TestBed.inject(TagService).getLastTags$)
       .mockReturnValueOnce(first)
       .mockReturnValueOnce(second);
+    TestBed.inject(TagService).autoReuse.set(true);
     const config = { general: {}, filter: { targetId: 'A' }, view: {} };
     fixture.componentRef.setInput('config', config);
     fixture.detectChanges();

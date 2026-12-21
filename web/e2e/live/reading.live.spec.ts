@@ -50,7 +50,7 @@ async function addTaggedBlocks(book: LiveBook, count: number) {
   }
 }
 
-test('a series of entries keeps the tags that were set for it under the editor', async ({
+test('tag reuse applies once on click and across entries on double-click', async ({
   page,
   book,
 }) => {
@@ -58,8 +58,25 @@ test('a series of entries keeps the tags that were set for it under the editor',
   await openTimeline(page, book);
   const timeline = page.locator('app-logbook-item');
   const row = timeline.locator('app-tag-editor');
+  const reuse = row.getByRole('button', { name: 'Use the tags of the last entry' });
+  await expect(reuse).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => tagsIn(row)).toEqual([]);
+  await reuse.click();
+  await expect.poll(() => tagsIn(row)).toEqual(['block-12']);
+  const once = await submitEntry(page, 'One-off reuse');
+  expect(once.tags).toEqual(['block-12']);
+  await expect.poll(() => tagsIn(row)).toEqual([]);
+
+  await reuse.dblclick();
+  await expect(reuse).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => tagsIn(row)).toEqual(['block-12']);
   await row.locator('button[aria-label="Remove tag block-12"]').click();
+  await expect.poll(() => tagsIn(row)).toEqual([]);
+  const buttonRight = await reuse.evaluate((button) => button.getBoundingClientRect().right);
+  const inputLeft = await row
+    .getByLabel('Add tags')
+    .evaluate((input) => input.getBoundingClientRect().left);
+  expect(inputLeft).toBeGreaterThan(buttonRight);
   await row.getByLabel('Add tags').fill('series-b');
   await row.getByLabel('Add tags').press('Enter');
   await expect.poll(() => tagsIn(row)).toEqual(['series-b']);
@@ -73,30 +90,52 @@ test('a series of entries keeps the tags that were set for it under the editor',
       .poll(() => tagsIn(row), `tags under the editor after "${text}"`)
       .toEqual(['series-b']);
   }
+
+  await reuse.click();
+  await expect(reuse).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => tagsIn(row)).toEqual(['series-b']);
+  await submitEntry(page, 'End of series');
+  await expect.poll(() => tagsIn(row)).toEqual([]);
 });
 
-test('on a narrow screen a new entry starts with the tags of the newest entry', async ({
-  page,
-  book,
-}) => {
-  await addTaggedBlocks(book, 12);
-  await openTimeline(page, book);
-  const timeline = page.locator('app-logbook-item');
-  await expect(
-    timeline.getByRole('heading', { name: 'Scan block 12', exact: true }),
-  ).toBeInViewport();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await timeline.getByRole('button', { name: 'Write an entry', exact: true }).click();
-  const dialog = page.locator('mat-dialog-container');
-  await expect(dialog.locator('app-tag-editor')).toBeVisible();
-  await expect.poll(() => tagsIn(dialog)).toEqual(['block-12']);
-  const text = dialog.locator('.ck-editor__editable');
-  await text.click();
-  const bottomOf = async (what: Locator) => {
-    const box = await what.boundingBox();
-    return box ? box.y + box.height : NaN;
-  };
-  await expect.poll(() => bottomOf(text)).toBeGreaterThan(700);
+test.describe('touch input', () => {
+  test.use({ hasTouch: true });
+
+  test('on a narrow screen tag reuse is opt-in and lasts across new entries', async ({
+    page,
+    book,
+  }) => {
+    await addTaggedBlocks(book, 12);
+    await openTimeline(page, book);
+    const timeline = page.locator('app-logbook-item');
+    await expect(
+      timeline.getByRole('heading', { name: 'Scan block 12', exact: true }),
+    ).toBeInViewport();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await timeline.getByRole('button', { name: 'Write an entry', exact: true }).click();
+    const dialog = page.locator('mat-dialog-container');
+    const reuse = dialog.getByRole('button', { name: 'Use the tags of the last entry' });
+    await expect(reuse).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => tagsIn(dialog)).toEqual([]);
+    await reuse.tap();
+    await reuse.tap();
+    await expect(reuse).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await timeline.getByRole('button', { name: 'Write an entry', exact: true }).click();
+    await expect(reuse).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => tagsIn(dialog)).toEqual(['block-12']);
+    await reuse.press('Shift+Enter');
+    await expect(reuse).toHaveAttribute('aria-pressed', 'false');
+    await reuse.press('Shift+Enter');
+    await expect(reuse).toHaveAttribute('aria-pressed', 'true');
+    const text = dialog.locator('.ck-editor__editable');
+    await text.click();
+    const bottomOf = async (what: Locator) => {
+      const box = await what.boundingBox();
+      return box ? box.y + box.height : NaN;
+    };
+    await expect.poll(() => bottomOf(text)).toBeGreaterThan(700);
+  });
 });
 
 async function addReadingBlocks(book: LiveBook, count: number) {

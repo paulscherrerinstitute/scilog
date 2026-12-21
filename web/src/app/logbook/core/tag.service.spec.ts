@@ -9,6 +9,19 @@ import { TestSocket, authenticate, acknowledge, joins, event } from 'src/testing
 describe('TagService', () => {
   setupLiveLogbook();
 
+  it('resets automatic reuse when leaving the current logbook', () => {
+    const service = TestBed.inject(TagService);
+    selectBook('A');
+    expect(service.autoReuse()).toBe(false);
+    service.autoReuse.set(true);
+    selectBook('A');
+    expect(service.autoReuse()).toBe(true);
+    selectBook('B');
+    expect(service.autoReuse()).toBe(false);
+    selectBook('A');
+    expect(service.autoReuse()).toBe(false);
+  });
+
   it('refreshes rankings independently of tasks on the same session socket', async () => {
     const service = TestBed.inject(TagService);
     const tasks = TestBed.inject(TasksService);

@@ -1,5 +1,5 @@
 import { map, Observable } from 'rxjs';
-import { computed, inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, linkedSignal } from '@angular/core';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TagDataService } from '@shared/remote-data.service';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -20,8 +20,11 @@ const unrelatedFields = new Set([
 export class TagService {
   private readonly data = inject(TagDataService);
   private readonly book = inject(LogbookInfoService);
+  private readonly bookId = computed(() => this.book.logbookInfo?.id);
+  readonly autoReuse = linkedSignal({ source: this.bookId, computation: () => false });
+
   private readonly remote = rxResource({
-    params: () => this.book.logbookInfo?.id || undefined,
+    params: () => this.bookId() || undefined,
     stream: withLiveUpdates({
       load: (id) => this.data.getTags$(id),
       defaultValue: [],

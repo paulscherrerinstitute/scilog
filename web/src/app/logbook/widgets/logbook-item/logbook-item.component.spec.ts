@@ -577,7 +577,11 @@ describe('LogbookItemComponent', () => {
           model: { document: { version: 1 } },
         },
       } as any;
-      component.tagEditorRef = { tag: [{ name: 'beam' }], addTyped: vi.fn() } as any;
+      component.tagEditorRef = {
+        startNextEntry: vi.fn(),
+        tag: [{ name: 'beam' }],
+        addTyped: vi.fn(),
+      } as any;
       const submit = vi.spyOn(component, 'submitContent').mockImplementation(() => undefined);
       const jump = vi.spyOn<any, any>(component, 'goToNewest').mockReturnValue(undefined);
       await component.addContent();
@@ -1796,47 +1800,20 @@ describe('LogbookItemComponent', () => {
     expect(component.mobile()).toEqual(true);
   });
 
-  it('opens one mobile editor when two taps await the same buffer', async () => {
-    const buffer = deferred<[]>();
-    vi.mocked(component.logbookScrollService.bufferedRows).mockReturnValue(buffer.promise);
+  it('opens one mobile editor without copying tags from the feed', () => {
     const dialogs = vi.spyOn(component.dialog, 'openDialogs', 'get').mockReturnValue([]);
     const open = vi.spyOn(component.dialog, 'open').mockImplementation(() => {
       const ref = {} as MatDialogRef<unknown>;
       dialogs.mockReturnValue([ref]);
       return ref;
     });
-    const first = component.openDialog();
-    const second = component.openDialog();
-    buffer.resolve([]);
-    await Promise.all([first, second]);
+    component.openDialog();
+    component.openDialog();
     expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.lastCall[1].data).not.toHaveProperty('defaultTags');
+    expect(open.mock.lastCall[1].data).toMatchObject({ originId: component.originId });
     dialogs.mockReturnValue([]);
   });
-
-  it.each([
-    ['ASC', false, true, ['last']],
-    ['DESC', true, false, ['first']],
-    ['ASC', true, false, undefined],
-    ['DESC', false, true, undefined],
-  ] as const)(
-    'inherits tags only at the newest edge (%s, bof=%s, eof=%s)',
-    async (order, bof, eof, expected) => {
-      component.config = { ...component.config, view: { order: ['defaultOrder ' + order] } };
-      const scroll = component.logbookScrollService;
-      vi.spyOn(scroll, 'isBOF', 'get').mockReturnValue(bof);
-      vi.spyOn(scroll, 'isEOF', 'get').mockReturnValue(eof);
-      vi.mocked(scroll.bufferedRows).mockResolvedValue([
-        { id: 'a', tags: ['first'] },
-        { id: 'b', tags: ['last'] },
-      ]);
-      const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
-      await component.openDialog();
-      expect(open.mock.lastCall[1].data).toMatchObject({
-        defaultTags: expected,
-        originId: component.originId,
-      });
-    },
-  );
 
   it('sends only when the shortcut is pressed in the editor or its tags', () => {
     const add = vi.spyOn(component, 'addContent').mockResolvedValue(undefined);
@@ -1899,7 +1876,7 @@ describe('LogbookItemComponent', () => {
       setData: vi.fn(),
     };
     component.editorContentRef = { editorInstance: editor } as any;
-    component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
+    component.tagEditorRef = { startNextEntry: vi.fn(), tag: [], addTyped: vi.fn() } as any;
     component['uploading'].set(true);
     await component.addContent();
     expect(submit).not.toHaveBeenCalled();
@@ -1918,7 +1895,7 @@ describe('LogbookItemComponent', () => {
       setData: vi.fn(),
     };
     component.editorContentRef = { editorInstance: editor } as any;
-    component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
+    component.tagEditorRef = { startNextEntry: vi.fn(), tag: [], addTyped: vi.fn() } as any;
     const pending = component.addContent();
     editor.model.document.version += 2;
     await pending;
@@ -1952,7 +1929,7 @@ describe('LogbookItemComponent', () => {
       setData: vi.fn(),
     };
     component.editorContentRef = { editorInstance: editor } as any;
-    component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
+    component.tagEditorRef = { startNextEntry: vi.fn(), tag: [], addTyped: vi.fn() } as any;
     await component.addContent();
     expect(component.sendError()).toBeInstanceOf(Error);
     const pending = component.addContent();
@@ -1961,6 +1938,7 @@ describe('LogbookItemComponent', () => {
     editor.model.document.version++;
     await pending;
     expect(submit).toHaveBeenCalledTimes(2);
+    expect(component.tagEditorRef.startNextEntry).not.toHaveBeenCalled();
     expect(editor.setData).not.toHaveBeenCalled();
     expect(editor.fileAttachments).toHaveLength(1);
     const accepted = component.addContent();
@@ -1968,6 +1946,7 @@ describe('LogbookItemComponent', () => {
     const refreshed = component.feed.initialize(component.config);
     await Promise.all([accepted, refreshed]);
     expect(editor.fileAttachments).toHaveLength(0);
+    expect(component.tagEditorRef.startNextEntry).toHaveBeenCalledOnce();
     expect(editor.setData).toHaveBeenCalledExactlyOnceWith('');
   });
 
@@ -1979,7 +1958,7 @@ describe('LogbookItemComponent', () => {
         model: { document: { version: 1 } },
       },
     } as any;
-    component.tagEditorRef = { addTyped: vi.fn() } as any;
+    component.tagEditorRef = { startNextEntry: vi.fn(), addTyped: vi.fn() } as any;
     const jump = vi.spyOn<any, any>(component, 'jumpToNewest').mockResolvedValue(undefined);
     await component.addContent();
     component.feed.inserted.next();
@@ -1997,7 +1976,11 @@ describe('LogbookItemComponent', () => {
         setData: vi.fn(),
       },
     } as any;
-    component.tagEditorRef = { tag: tags, addTyped: () => tags.push({ name: 'beamtime' }) } as any;
+    component.tagEditorRef = {
+      startNextEntry: vi.fn(),
+      tag: tags,
+      addTyped: () => tags.push({ name: 'beamtime' }),
+    } as any;
     component.addContent();
     expect(submit.mock.lastCall[0].tags).toEqual(['shift', 'beamtime']);
   });
@@ -2062,7 +2045,7 @@ describe('LogbookItemComponent', () => {
           setData: (text: string) => (html = text),
         },
       } as any;
-      component.tagEditorRef = { tag: [], addTyped: vi.fn() } as any;
+      component.tagEditorRef = { startNextEntry: vi.fn(), tag: [], addTyped: vi.fn() } as any;
       component.wakeComposer();
       const sending = component.addContent();
       box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));

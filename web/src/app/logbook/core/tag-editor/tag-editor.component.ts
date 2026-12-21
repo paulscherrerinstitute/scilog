@@ -7,7 +7,7 @@ import {
   Input,
   input,
   effect,
-  linkedSignal,
+  signal,
   Output,
   ViewChild,
   ElementRef,
@@ -60,7 +60,14 @@ export class TagEditorComponent implements OnChanges {
   tagIn: string[] = [];
 
   readonly config = input<WidgetItemConfig>();
-  readonly syncAtStart = input(true);
+  readonly allowAutoReuse = input(true);
+  protected readonly syncing = computed(() => this.allowAutoReuse() && this.tagService.autoReuse());
+  protected readonly reuseHint = computed(() => {
+    if (!this.allowAutoReuse()) return 'Use the tags of the last entry';
+    return this.syncing()
+      ? 'Automatic tag reuse is on. Click to turn it off.'
+      : 'Click to reuse the last entry’s tags. Double-click or press Shift+Enter to keep reusing tags.';
+  });
 
   tag: Tags[] = [];
   readonly separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
@@ -74,10 +81,7 @@ export class TagEditorComponent implements OnChanges {
     );
   });
   private readonly changeDetector = inject(ChangeDetectorRef);
-  private readonly requested = linkedSignal(() => {
-    const config = this.config();
-    return this.syncAtStart() && !this.tagsCtrl.dirty ? config : undefined;
-  });
+  private readonly requested = signal<WidgetItemConfig | undefined>(undefined);
   protected readonly lastTags = rxResource({
     params: this.requested,
     stream: ({ params }) => this.tagService.getLastTags$(params),
@@ -101,6 +105,42 @@ export class TagEditorComponent implements OnChanges {
     // A draft change supersedes a pending suggestion from the last entry.
     this.requested.set(undefined);
     this.tagsUpdate.emit(this.tagsToStrings(this.tag));
+  }
+
+  protected touch = false;
+  private lastTap = -Infinity;
+
+  protected reuse(event: MouseEvent | KeyboardEvent): void {
+    if (event instanceof KeyboardEvent) {
+      event.preventDefault();
+      if (event.repeat) return;
+    }
+    // Some touch browsers send two single clicks for a double tap.
+    const tap = this.touch && event.detail > 0;
+    const twice = event.detail === 2 || (tap && event.timeStamp - this.lastTap < 400);
+    this.lastTap = tap && !twice && !this.syncing() ? event.timeStamp : -Infinity;
+    if (this.syncing()) {
+      this.tagService.autoReuse.set(false);
+      this.requested.set(undefined);
+      return;
+    }
+    if (this.allowAutoReuse() && (twice || event instanceof KeyboardEvent)) {
+      this.tagService.autoReuse.set(true);
+    }
+    // The first click of a double-click already requested the tags.
+    if (!twice) this.syncWithLastEntry();
+  }
+
+  protected cancelPendingReuse(): void {
+    this.requested.set(undefined);
+  }
+
+  startNextEntry(): void {
+    this.requested.set(undefined);
+    this.lastTap = -Infinity;
+    this.tagsCtrl.markAsPristine();
+    if (!this.syncing()) this.tag = [];
+    this.changeDetector.markForCheck();
   }
 
   syncWithLastEntry(): void {
@@ -191,6 +231,17 @@ export class TagEditorComponent implements OnChanges {
   }
 
   ngOnChanges(changes: { [key: string]: SimpleChange }): void {
+    const config = changes.config;
+    if (
+      config &&
+      (config.firstChange ||
+        config.previousValue?.filter.targetId !== this.config()?.filter.targetId)
+    ) {
+      this.lastTap = -Infinity;
+      this.tagsCtrl.reset();
+      this.tag = [];
+      this.requested.set(this.syncing() && !this.tagIn.length ? this.config() : undefined);
+    }
     if (!changes.tagIn) return;
     if (!changes.tagIn.firstChange) this.requested.set(undefined);
     this.tag = this.stringsToTags(changes.tagIn.currentValue);
