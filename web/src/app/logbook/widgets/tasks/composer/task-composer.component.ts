@@ -27,13 +27,19 @@ import {
   parseTaskEntry,
   TaskDraft,
 } from './task-entry';
+import { taskTooltipOptions } from '../task-tooltip-options';
 import { TaskEntryState } from '../task-drafts';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-task-composer',
+  providers: [taskTooltipOptions],
   host: {
-    // Wait for the click to land before removing a form above its target.
+    // Firefox can clear :active during focusout while the pointer is still down.
+    '(document:pointerdown)': 'setPointerDown(true)',
+    '(document:pointerup)': 'setPointerDown(false)',
+    '(document:pointercancel)': 'setPointerDown(false)',
+    '(window:blur)': 'setPointerDown(false)',
     '(document:click)': 'closeIfEmpty($event)',
     '(focusout)': 'onFocusOut()',
   },
@@ -74,6 +80,7 @@ export class TaskComposerComponent implements OnDestroy {
   private readonly autosize = viewChild(CdkTextareaAutosize);
   private readonly entry = viewChild<ElementRef<HTMLTextAreaElement>>('entry');
 
+  private pointerDown = false;
   private sizeObserver?: ResizeObserver;
   private revealFrame?: number;
 
@@ -188,18 +195,20 @@ export class TaskComposerComponent implements OnDestroy {
     return !!this.element?.form?.contains(document.activeElement);
   }
 
+  protected setPointerDown(down: boolean) {
+    this.pointerDown = down;
+  }
+
   onFocusOut() {
-    // A pointer press can blur the field before the user releases the button.
-    // In that case the click handler owns dismissal.
-    if (!document.documentElement.matches(':active')) {
-      requestAnimationFrame(() => this.closeIfEmpty());
-    }
+    // Let the document click land before removing a form above its target.
+    if (!this.pointerDown) requestAnimationFrame(() => this.closeIfEmpty());
   }
 
   closeIfEmpty(event?: MouseEvent) {
     const form = this.element?.form;
     if (
       !form?.isConnected ||
+      this.pointerDown ||
       this.busy() ||
       this.entryState().hasDraft() ||
       this.properties()?.pickerOpen() ||

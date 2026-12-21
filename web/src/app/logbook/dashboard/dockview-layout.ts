@@ -19,7 +19,7 @@ export class DockviewLayout {
   private readonly listeners = new AbortController();
 
   constructor(
-    host: HTMLElement,
+    private readonly host: HTMLElement,
     widget: (id: string) => HTMLElement,
     header: (group: DockviewGroupPanel) => IHeaderActionsRenderer,
     refresh: () => void,
@@ -145,7 +145,9 @@ export class DockviewLayout {
   add(item: WidgetConfig) {
     const tasks = item.config.general.type === 'tasks';
     if (tasks && !this.api.getEdgeGroup('left')) {
-      this.api.addEdgeGroup('left', { id: 'tasks', initialSize: 420, minimumSize: 240 });
+      // Keep room for the editor toolbar before expanding Tasks on wider dashboards.
+      const initialSize = Math.min(420, Math.max(340, this.host.clientWidth - 850));
+      this.api.addEdgeGroup('left', { id: 'tasks', initialSize, minimumSize: 240 });
       this.configureTasks();
     }
     this.api.addPanel({

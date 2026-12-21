@@ -778,6 +778,7 @@ test('an empty phone view explains how to recover', async ({ page, book }) => {
 });
 
 test('only dragging the Tasks divider saves a new width', async ({ page, book }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
   await page.goto('/logbooks/' + book.id + '/dashboard');
   const side = page.locator('.dv-groupview-edge');
   const divider = page.locator(

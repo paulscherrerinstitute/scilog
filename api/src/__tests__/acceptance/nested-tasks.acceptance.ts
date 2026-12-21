@@ -6,7 +6,12 @@ import {Suite} from 'mocha';
 import {SciLogDbApplication} from '../..';
 import {BasesnippetRepository, TaskRepository} from '../../repositories';
 import {Task} from '../../models';
-import {clearDatabase, createUserToken, setupApplication} from './test-helper';
+import {
+  clearDatabase,
+  createUserToken,
+  setupApplication,
+  userData,
+} from './test-helper';
 import {testdb} from '../testdb.datasource';
 
 describe('Nested task hierarchy', function (this: Suite) {
@@ -63,6 +68,42 @@ describe('Nested task hierarchy', function (this: Suite) {
     expect(response.body.parentId).to.equal(String(root.id));
     expect(response.body.readACL).to.containEql('task-writer');
     expect(response.body.deleteACL).to.eql(root.deleteACL);
+  });
+
+  it('shares existing sections and their current and future tasks with a new group', async () => {
+    const snippets = await app.getRepository(BasesnippetRepository);
+    const book = await snippets.create(
+      {...permissions, snippetType: 'logbook'},
+      admin,
+    );
+    const section = await create(book.id, {kind: 'section'});
+    const parent = await create(section.id);
+    const reader = await createUserToken(app, client, ['task-reader'], {
+      ...userData,
+      email: 'reader@loopback.io',
+    });
+    const visibleIds = async () => {
+      const response = await client
+        .get('/tasks')
+        .set('Authorization', `Bearer ${reader}`)
+        .expect(200);
+      return response.body.map((task: Task) => task.id).sort();
+    };
+    expect(await visibleIds()).to.eql([]);
+
+    await client
+      .patch(`/logbooks/${book.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({readACL: ['task-writer', 'task-reader']})
+      .expect(204);
+    const child = await client
+      .post('/tasks')
+      .set('Authorization', `Bearer ${token}`)
+      .send({parentId: String(parent.id), content: 'Child', isDone: false})
+      .expect(200);
+    expect(await visibleIds()).to.eql(
+      [String(section.id), String(parent.id), child.body.id].sort(),
+    );
   });
 
   it('rejects subtask creation for a read-only task parent', async () => {

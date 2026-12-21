@@ -22,10 +22,11 @@ import { Tasks, TaskMove } from '@model/tasks';
 import { TasksService } from '@shared/tasks.service';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
 import { MatCheckbox, MatCheckboxChange } from '@angular/material/checkbox';
-import { MatTooltip, MAT_TOOLTIP_DEFAULT_OPTIONS } from '@angular/material/tooltip';
+import { MatTooltip } from '@angular/material/tooltip';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { taskTooltipOptions } from '../task-tooltip-options';
 import { TaskActionsService } from '../task-actions.service';
 
 @Component({
@@ -33,16 +34,7 @@ import { TaskActionsService } from '../task-actions.service';
   selector: 'app-task',
   templateUrl: './task.component.html',
   styleUrls: ['./task.component.scss'],
-  providers: [
-    IsAllowedService,
-    {
-      provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
-      useFactory: () => ({
-        ...inject(MAT_TOOLTIP_DEFAULT_OPTIONS, { skipSelf: true }),
-        disableTooltipInteractivity: true,
-      }),
-    },
-  ],
+  providers: [IsAllowedService, taskTooltipOptions],
   imports: [
     MatCheckbox,
     MatTooltip,

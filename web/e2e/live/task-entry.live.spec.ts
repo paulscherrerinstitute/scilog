@@ -1,6 +1,23 @@
 import { test, expect, reloadTimeline } from './fixtures';
 import { quickEntry, taskCreator } from './task-helpers';
 
+test('a held click completes a task below the empty quick entry', async ({ page, book }) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const entry = await quickEntry(page);
+  await entry.fill('Align detector');
+  await entry.press('Enter');
+  await expect(entry).toHaveValue('');
+  await expect(entry).toBeFocused();
+
+  // Give the composer time to process focusout before the pointer is released.
+  await page.getByRole('checkbox', { name: 'Complete Align detector' }).click({ delay: 120 });
+  await expect(entry).toBeHidden();
+  const completed = page.getByRole('checkbox', { name: 'Reopen Align detector' });
+  await expect(completed).toBeChecked();
+  await reloadTimeline(page);
+  await expect(completed).toBeChecked();
+});
+
 test('quick entry parses dates, tags and sections, and keeps capture continuous', async ({
   page,
   book,
@@ -247,6 +264,8 @@ test('date suggestion switches between a bubble and a banner and can be removed'
     .click();
   await expect(entry).toHaveValue(title);
   await expect(label).toBeVisible();
+  await composer.getByRole('button', { name: 'Edit description' }).hover();
+  await expect(page.locator('.mat-mdc-tooltip:visible')).toContainText('Shift+Enter');
   await suggestion.click();
   await expect(entry).toHaveValue('Check optics');
   await composer.getByRole('button', { name: 'Remove due date' }).click();
