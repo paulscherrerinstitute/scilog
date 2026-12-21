@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, openTimeline, reloadTimeline, reloadTimelineForEdit } from './fixtures';
-import { richTextEditor, entryCard } from './rich-text-editor';
+import { richTextEditor, entryCard, entryAction } from './rich-text-editor';
 
 const attachments = [
   { name: 'notes.txt', content: 'Original beamline notes.\n' },
@@ -49,8 +49,7 @@ for (const resize of [false, true]) {
     let imageWidth: string | undefined;
     for (let editNumber = 0; editNumber < 2; editNumber++) {
       await reloadTimelineForEdit(page);
-      await card.getByRole('button', { name: 'Entry actions' }).click();
-      await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+      await entryAction(card, 'Edit');
       const dialog = page.getByRole('dialog');
       const edit = richTextEditor(dialog);
       await expect(edit.editable.locator('img')).toBeVisible();

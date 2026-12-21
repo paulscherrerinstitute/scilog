@@ -8,7 +8,7 @@ import {
   principal,
   password,
 } from './fixtures';
-import { richTextEditor } from './rich-text-editor';
+import { richTextEditor, entryAction } from './rich-text-editor';
 
 test('a task needs text, keeps no surrounding spaces and is added only by Enter', async ({
   page,
@@ -141,8 +141,7 @@ test('an entry dialog with text in it stays open on Escape and on a click beside
   await expect(card).toBeVisible();
 
   for (const action of ['Reply', 'Edit']) {
-    await card.getByRole('button', { name: 'Entry actions' }).click();
-    await page.getByRole('menuitem', { name: action, exact: true }).click();
+    await entryAction(card, action);
     const dialog = page.getByRole('dialog');
     await expect(dialog.locator('.ck-editor__editable')).toBeVisible();
     await dialog.locator('.ck-editor__editable').click();

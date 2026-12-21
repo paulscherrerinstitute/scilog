@@ -1,5 +1,5 @@
 import { test, expect, openTimeline, submitEntry, signInAsAdmin } from './fixtures';
-import { richTextEditor, entryCard } from './rich-text-editor';
+import { richTextEditor, entryCard, entryAction } from './rich-text-editor';
 
 test('comments and quoted replies arrive in another open logbook', async ({ page, book }) => {
   await openTimeline(page, book);
@@ -16,8 +16,7 @@ test('comments and quoted replies arrive in another open logbook', async ({ page
     { menu: 'Add comment', send: 'Add comment', text: 'Live alignment comment' },
     { menu: 'Reply', send: 'Send reply', text: 'Live quoted alignment reply' },
   ]) {
-    await card.getByRole('button', { name: 'Entry actions' }).first().click();
-    await page.getByRole('menuitem', { name: action.menu, exact: true }).click();
+    await entryAction(card, action.menu);
     const dialog = page.getByRole('dialog', { name: action.menu });
     await richTextEditor(dialog).replaceText(action.text);
     await dialog.getByRole('button', { name: action.send, exact: true }).click();

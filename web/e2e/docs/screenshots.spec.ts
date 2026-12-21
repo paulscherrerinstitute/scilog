@@ -329,11 +329,10 @@ test('desktop documentation screenshots', async ({ page, browser }) => {
   await editor.fill('Record the measurement and add a table or image.');
   await capture(page, 'edit.png', page.locator('.composer'));
   await editor.fill('');
-  await page
-    .locator('app-snippet')
-    .filter({ hasText: 'Morning alignment' })
-    .getByRole('button', { name: 'Entry actions' })
-    .click();
+  // With a mouse the menu button takes clicks only while the pointer is over the entry.
+  const morning = page.locator('app-snippet').filter({ hasText: 'Morning alignment' });
+  await morning.locator('.entry__head').first().hover();
+  await morning.getByRole('button', { name: 'Entry actions' }).first().click();
   // The original documents an expired entry's actions, not the editor dialog.
   await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toBeDisabled();
   await expect(page.getByRole('menuitem', { name: 'Delete', exact: true })).toBeDisabled();

@@ -9,7 +9,7 @@ import {
   reloadTimeline,
   reloadTimelineForEdit,
 } from './fixtures';
-import { richTextEditor, entryCard } from './rich-text-editor';
+import { richTextEditor, entryCard, entryAction, openEntryMenu } from './rich-text-editor';
 
 test('entry creation, live delivery to another browser, persistence, edit and deletion', async ({
   page,
@@ -30,8 +30,7 @@ test('entry creation, live delivery to another browser, persistence, edit and de
   await reloadTimelineForEdit(page);
   await expect(page.getByText(message, { exact: true })).toBeVisible();
   const card = entryCard(page, entry.id);
-  await card.getByRole('button', { name: 'Entry actions' }).click();
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await entryAction(card, 'Edit');
   const dialog = page.getByRole('dialog');
   const modified = `${message} corrected`;
   const editor = richTextEditor(dialog);
@@ -56,8 +55,7 @@ test('entry creation, live delivery to another browser, persistence, edit and de
   const survivingEntry = `Surviving alignment ${Date.now()}`;
   await submitEntry(page, survivingEntry);
   await expect(observer.getByText(survivingEntry, { exact: true })).toBeVisible();
-  await card.getByRole('button', { name: 'Entry actions' }).click();
-  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  await entryAction(card, 'Delete');
   await page
     .getByRole('dialog', { name: 'Delete this entry?' })
     .getByRole('button', { name: 'Delete entry', exact: true })
@@ -143,17 +141,17 @@ test('an unchanged websocket join and an unrelated deletion keep the entry menu 
     return (await response.json()).id;
   };
   const other = await add('Remove this entry');
-  await add('Menu test');
+  const menuTest = await add('Menu test');
   await holdJoins(page);
   await page.goto('/logbooks/' + book.id + '/dashboard');
   const card = page.locator('app-snippet').filter({ hasText: 'Menu test' });
-  await card.getByRole('button', { name: 'Entry actions' }).click();
-  const edit = page.getByRole('menuitem', { name: 'Edit', exact: true });
-  await expect(edit).toBeVisible();
+  await openEntryMenu(card);
+  const info = page.getByRole('menuitem', { name: 'Info', exact: true });
+  await expect(info).toBeVisible();
   const read = page.waitForEvent('requestfinished', isBufferRequest);
   await page.evaluate(() => window.dispatchEvent(new Event('release-test-join')));
   expect((await (await read).response())?.ok()).toBe(true);
-  await expect(edit).toBeVisible();
+  await expect(info).toBeVisible();
   const removed = page.getByText('Remove this entry', { exact: true });
   await expect(removed).toBeVisible();
   await expect(await book.api.delete('basesnippets/' + other)).toBeOK();
@@ -161,9 +159,9 @@ test('an unchanged websocket join and an unrelated deletion keep the entry menu 
   // A later delta must reach the feed before we exercise the original menu.
   await add('After join');
   await expect(page.getByText('After join', { exact: true })).toBeVisible();
-  await expect(edit).toBeVisible();
-  await edit.click();
-  await expect(richTextEditor(page.getByRole('dialog')).editable).toHaveText('Menu test');
+  await expect(info).toBeVisible();
+  await info.click();
+  await expect(page.getByRole('dialog', { name: 'Entry details' })).toContainText(menuTest);
 });
 
 test('timeline readiness waits until the server processes its join', async ({ page, book }) => {
@@ -212,8 +210,7 @@ test('a comment stays attached to its entry after reload', async ({ page, book }
   const text = 'Alignment notes for the next shift';
   const entry = await submitEntry(page, text);
   const card = entryCard(page, entry.id);
-  await card.getByRole('button', { name: 'Entry actions' }).click();
-  await page.getByRole('menuitem', { name: 'Add comment' }).click();
+  await entryAction(card, 'Add comment');
 
   const dialog = page.getByRole('dialog', { name: 'Add comment' });
   const comment = 'Repeat the alignment after the energy change.';
@@ -319,8 +316,7 @@ test('a competing heartbeat stops the edit until its owner releases it', async (
     await mark(false);
     await route.fulfill({ response });
   });
-  await entryCard(page, entry.id).getByRole('button', { name: 'Entry actions' }).click();
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await entryAction(entryCard(page, entry.id), 'Edit');
   const dialog = page.getByRole('dialog');
   const editor = richTextEditor(dialog);
   await expect(editor.editable).toHaveText('Initial alignment');

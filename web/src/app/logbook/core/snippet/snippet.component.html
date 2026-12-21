@@ -6,6 +6,8 @@
   [class.entry--message-reply]="styleClass() === 'messagesReply'"
   [class.is-highlighted]="highlighted()"
   (click)="selectSnippet()"
+  (mouseenter)="refreshPermissions()"
+  (focusin)="refreshPermissions()"
 >
   <header class="entry__head">
     <app-avatar
@@ -37,24 +39,63 @@
       <mat-icon class="entry__star sl-fill">star</mat-icon>
     }
     @if (showEditButtonsMenu) {
-      <button
-        mat-icon-button
-        class="entry__more"
-        [matMenuTriggerFor]="menu"
-        (menuOpened)="refreshPermissions()"
-        aria-label="Entry actions"
-      >
-        <mat-icon>more_horiz</mat-icon>
-      </button>
+      <!-- A mouse sees the usual actions beside the menu button when it is over the entry. A finger
+           and a narrow list get the menu button alone, where every action has its name. -->
+      <div class="entry__tools" role="group" aria-label="Entry tools">
+        @if (canQuickEdit()) {
+          <button
+            mat-icon-button
+            class="entry__quick"
+            (click)="editIfAllowed()"
+            aria-label="Edit"
+            matTooltip="Edit"
+          >
+            <mat-icon>edit</mat-icon>
+          </button>
+        }
+        @if (enableComments()) {
+          <button
+            mat-icon-button
+            class="entry__quick"
+            (click)="addComment()"
+            aria-label="Add comment"
+            matTooltip="Add comment"
+          >
+            <mat-icon>add_comment</mat-icon>
+          </button>
+        }
+        <button
+          mat-icon-button
+          class="entry__quick"
+          (click)="addCitation()"
+          aria-label="Reply"
+          matTooltip="Reply"
+        >
+          <mat-icon>reply</mat-icon>
+        </button>
+        <span class="entry__divider" aria-hidden="true"></span>
+        <button
+          mat-icon-button
+          class="entry__more"
+          [matMenuTriggerFor]="menu"
+          (menuOpened)="menuOpened()"
+          (menuClosed)="menuClosed()"
+          aria-label="Entry actions"
+          matTooltip="More"
+        >
+          <mat-icon>more_horiz</mat-icon>
+        </button>
+      </div>
       <mat-menu #menu="matMenu" xPosition="before">
         <button mat-menu-item (click)="showInfo()">
           <mat-icon>info</mat-icon>
           <span>Info</span>
         </button>
-        @if (showEditButtons()) {
+        <!-- An action that stands beside the menu button is not repeated in it. -->
+        @if (showEditButtons() && !(quickShown() && canQuickEdit())) {
           <button
             mat-menu-item
-            (click)="editSnippet()"
+            (click)="editIfAllowed()"
             [disabled]="!!activeEdit() || !permissions.update"
             matTooltip="{{ isActionAllowed.tooltips.update }}"
           >
@@ -71,16 +112,18 @@
           <mat-icon>label</mat-icon>
           <span>Name on the dashboard</span>
         </button>
-        @if (enableComments()) {
+        @if (enableComments() && !quickShown()) {
           <button mat-menu-item (click)="addComment()">
             <mat-icon>add_comment</mat-icon>
             <span>Add comment</span>
           </button>
         }
-        <button mat-menu-item (click)="addCitation()">
-          <mat-icon>reply</mat-icon>
-          <span>Reply</span>
-        </button>
+        @if (!quickShown()) {
+          <button mat-menu-item (click)="addCitation()">
+            <mat-icon>reply</mat-icon>
+            <span>Reply</span>
+          </button>
+        }
         @if (showEditButtons()) {
           <mat-divider />
           <button

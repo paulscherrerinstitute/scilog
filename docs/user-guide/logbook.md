@@ -30,7 +30,7 @@ Select **Tasks** in the sidebar to show or hide the task list, or use **Collapse
 
 While you [work together](index.md#work-together), add a comment to explain a colleague’s observation without changing their words.
 
-Open the entry’s **…** menu and choose **Add comment**, **Edit** to correct the original text or **Delete** to remove the entry.
+Point at the entry and choose **Edit** to correct the original text, **Add comment** or **Reply** at its top right. Its **…** menu holds **Delete** to remove the entry and the other actions. On a touch screen, or in a narrow widget, every action is in the **…** menu.
 
 ## When does editing expire?
 
