@@ -9,6 +9,7 @@ import {
   Clipboard,
   Code,
   CodeBlock,
+  Emoji,
   Enter,
   FontBackgroundColor,
   FontColor,
@@ -43,12 +44,15 @@ import {
   Table,
   TableProperties,
   TableToolbar,
+  TextTransformation,
   Typing,
   Underline,
   Undo,
 } from 'ckeditor5';
 
+import { EmojiSuggestions } from './emoji-suggestions.plugin';
 import { InsertFile } from './insert-file.plugin';
+import { MentionPosition } from './mention-position.plugin';
 
 export interface FileAttachment {
   file: File;
@@ -71,10 +75,13 @@ export const PLUGINS = [
   Bold,
   CKFinder,
   InsertFile,
+  MentionPosition,
   CKFinderUploadAdapter,
   Clipboard,
   Code,
   CodeBlock,
+  Emoji,
+  EmojiSuggestions,
   Enter,
   FontBackgroundColor,
   FontColor,
@@ -109,6 +116,7 @@ export const PLUGINS = [
   Table,
   TableProperties,
   TableToolbar,
+  TextTransformation,
   Typing,
   Underline,
   Undo,
