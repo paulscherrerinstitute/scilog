@@ -62,7 +62,7 @@ describe('Task composer', () => {
     expect(component.text()).toBe('Scan\n#beamline ');
     expect(component.draft()).toEqual({ content: 'Scan', tags: ['beamline'] });
     component.change('Scan\n/Mea');
-    component.accept('Measurements');
+    component.accept(component.options()[0]);
     expect(component.text()).toBe('Scan\n/Measurements ');
     expect(component.draft().parentId).toBe('measurements');
   });
@@ -268,10 +268,246 @@ describe('Task composer', () => {
     expect(component.text()).toBe('');
   });
 
+  describe('arrow keys', () => {
+    async function typed(text: string, caret = text.length, sections?: Partial<Tasks>[]) {
+      const { component, fixture } = await setup();
+      if (sections) fixture.componentRef.setInput('sections', sections);
+      const input: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea');
+      input.value = text;
+      input.setSelectionRange(caret, caret);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      input.setSelectionRange(caret, caret);
+      const press = (key: string, options: KeyboardEventInit = {}) => {
+        const event = new KeyboardEvent('keydown', { key, cancelable: true, ...options });
+        input.dispatchEvent(event);
+        fixture.detectChanges();
+        return event.defaultPrevented;
+      };
+      const highlighted = () => input.getAttribute('aria-activedescendant');
+      return { component, fixture, input, press, highlighted };
+    }
+
+    it('move from the text into the date suggestion and back around', async () => {
+      const { component, fixture, press, highlighted } = await typed('Review tomorrow');
+      const date = `task-entry-date-${component.uid}`;
+      expect(highlighted()).toBeNull();
+      expect(press('ArrowDown')).toBe(true);
+      expect(highlighted()).toBe(date);
+      expect(fixture.nativeElement.querySelector('#' + date).getAttribute('aria-selected')).toBe(
+        'true',
+      );
+      press('ArrowDown');
+      expect(highlighted()).toBeNull();
+      press('ArrowDown');
+      expect(highlighted()).toBe(date);
+      press('ArrowUp');
+      expect(highlighted()).toBeNull();
+      press('ArrowDown');
+      expect(press('Enter')).toBe(true);
+      expect(component.saveTask()).not.toHaveBeenCalled();
+      expect(component.draft()).toMatchObject({ content: 'Review', dueHasTime: false });
+      expect(component.draft().dueAt).toBeTruthy();
+    });
+
+    it('cycle through tags, the text and the date, and Tab accepts the date', async () => {
+      const { component, press, highlighted } = await typed('Review tomorrow #bea');
+      const option = (i: number) => `task-entry-option-${component.uid}-${i}`;
+      expect(component.suggestions()).toEqual(['beamline', 'bea']);
+      expect(highlighted()).toBe(option(0));
+      press('ArrowDown');
+      expect(highlighted()).toBe(option(1));
+      press('ArrowDown');
+      expect(highlighted()).toBe(`task-entry-date-${component.uid}`);
+      press('ArrowDown');
+      expect(highlighted()).toBeNull();
+      press('ArrowUp');
+      expect(highlighted()).toBe(`task-entry-date-${component.uid}`);
+      expect(press('Tab')).toBe(true);
+      expect(component.draft().dueAt).toBeTruthy();
+      expect(component.text()).toBe('Review #bea');
+    });
+
+    it('Escape dismisses a highlighted date and the tag list, so Enter keeps the date words', async () => {
+      const { component, fixture, press, highlighted } = await typed('Review tomorrow #beam');
+      expect(component.suggestions()).toEqual(['beamline', 'beam']);
+      press('ArrowDown');
+      press('ArrowDown');
+      expect(highlighted()).toBe(`task-entry-date-${component.uid}`);
+      expect(press('Escape')).toBe(true);
+      expect(component.suggestions()).toEqual([]);
+      expect(component.dateSuggestion()).toBeUndefined();
+      expect(highlighted()).toBeNull();
+      press('Enter');
+      await fixture.whenStable();
+      expect(component.saveTask()).toHaveBeenCalledExactlyOnceWith({
+        content: 'Review tomorrow',
+        tags: ['beam'],
+        parentId: 'book',
+      });
+    });
+
+    it('reach every section when two share a name, and save under the chosen one', async () => {
+      const sections = ['Scan', 'Scan', 'Third'].map((content, i) => ({
+        id: 'section-' + i,
+        kind: 'section' as const,
+        content,
+      }));
+      const { component, fixture, press, highlighted } = await typed('Review /', 8, sections);
+      const option = (i: number) => `task-entry-option-${component.uid}-${i}`;
+      expect(component.suggestions()).toEqual(['Scan', 'Scan', 'Third']);
+      expect(highlighted()).toBe(option(0));
+      press('ArrowDown');
+      expect(highlighted()).toBe(option(1));
+      press('ArrowDown');
+      expect(highlighted()).toBe(option(2));
+      press('ArrowUp');
+      expect(press('Enter')).toBe(true);
+      expect(component.text()).toBe('Review ');
+      expect(component.draft().parentId).toBe('section-1');
+      press('Enter');
+      await fixture.whenStable();
+      expect(component.saveTask()).toHaveBeenCalledExactlyOnceWith({
+        content: 'Review',
+        tags: [],
+        parentId: 'section-1',
+      });
+    });
+
+    it('Enter on the text saves it as typed while suggestions are shown', async () => {
+      const { component, press } = await typed('Review tomorrow #bea');
+      press('ArrowUp');
+      press('Enter');
+      await vi.waitFor(() => expect(component.saveTask()).toHaveBeenCalled());
+      expect(component.saveTask()).toHaveBeenCalledWith({
+        content: 'Review tomorrow',
+        tags: ['bea'],
+        parentId: 'book',
+      });
+    });
+
+    it('Esc dismisses the highlighted date suggestion and keeps the words', async () => {
+      const { component, press, highlighted } = await typed('Review tomorrow');
+      press('ArrowDown');
+      expect(highlighted()).not.toBeNull();
+      expect(press('Escape')).toBe(true);
+      expect(component.dateSuggestion()).toBeUndefined();
+      expect(highlighted()).toBeNull();
+      expect(component.text()).toBe('Review tomorrow');
+    });
+
+    it('stay with the text between lines and with Shift held', async () => {
+      const text = 'Review tomorrow\nwith the team';
+      const { press, highlighted, input } = await typed(text, 3);
+      expect(press('ArrowDown')).toBe(false);
+      input.setSelectionRange(text.length, text.length);
+      expect(press('ArrowUp')).toBe(false);
+      input.setSelectionRange(text.length, text.length);
+      expect(press('ArrowDown', { shiftKey: true })).toBe(false);
+      expect(highlighted()).toBeNull();
+      expect(press('ArrowDown')).toBe(true);
+      expect(highlighted()).not.toBeNull();
+    });
+
+    it('stay with the text inside a line, which may wrap over several rows', async () => {
+      const text = 'Check the alignment of the detector before the next shift starts tomorrow';
+      const { press, highlighted, input } = await typed(text, 30);
+      expect(press('ArrowUp')).toBe(false);
+      expect(press('ArrowDown')).toBe(false);
+      input.setSelectionRange(text.length, text.length);
+      expect(press('ArrowUp')).toBe(false);
+      input.setSelectionRange(0, 0);
+      expect(press('ArrowDown')).toBe(false);
+      expect(highlighted()).toBeNull();
+      expect(press('ArrowUp')).toBe(true);
+      expect(highlighted()).not.toBeNull();
+    });
+
+    it('return to the text when the caret moves, so Enter saves it as typed', async () => {
+      const { component, fixture, press, highlighted, input } = await typed('Review tomorrow');
+      press('ArrowDown');
+      expect(highlighted()).not.toBeNull();
+      input.setSelectionRange(6, 6);
+      input.dispatchEvent(new Event('selectionchange', { bubbles: true }));
+      fixture.detectChanges();
+      expect(highlighted()).toBeNull();
+      press('Enter');
+      await fixture.whenStable();
+      expect(component.saveTask()).toHaveBeenCalledExactlyOnceWith({
+        content: 'Review tomorrow',
+        tags: [],
+        parentId: 'book',
+      });
+    });
+
+    it('replace a section typed elsewhere when choosing one of two with the same name', async () => {
+      const sections = ['Prep', 'Scan', 'Scan'].map((content, i) => ({
+        id: 'section-' + i,
+        kind: 'section' as const,
+        content,
+      }));
+      for (const [text, caret, title] of [
+        ['Align /Prep /Sc', 15, 'Align '],
+        ['Align /Sc /Prep now', 9, 'Align now'],
+        ['/Prep Align /Sc /Prep now', 15, 'Align now'],
+      ] as const) {
+        TestBed.resetTestingModule();
+        const { component, press, input } = await typed(text, caret, sections);
+        press('ArrowDown');
+        press('Enter');
+        expect(component.text()).toBe(title);
+        expect(input.selectionStart).toBe('Align '.length);
+        expect(component.draft()).toMatchObject({
+          content: title.trim(),
+          parentId: 'section-2',
+        });
+      }
+    });
+
+    it('return to the text when the caret moves back to the last edit', async () => {
+      const text = 'Review tomorrow';
+      const { press, highlighted, input } = await typed(text);
+      const moveTo = (caret: number) => {
+        input.setSelectionRange(caret, caret);
+        input.dispatchEvent(new Event('selectionchange', { bubbles: true }));
+      };
+      moveTo(0);
+      press('ArrowUp');
+      expect(highlighted()).not.toBeNull();
+      moveTo(text.length);
+      press('Shift');
+      expect(highlighted()).toBeNull();
+    });
+
+    it('do not switch the date suggestion on and off while held', async () => {
+      const { press, highlighted } = await typed('Review tomorrow');
+      expect(press('ArrowDown', { repeat: true })).toBe(true);
+      expect(highlighted()).toBeNull();
+      press('ArrowDown');
+      const date = highlighted();
+      expect(date).not.toBeNull();
+      press('ArrowDown', { repeat: true });
+      expect(highlighted()).toBe(date);
+    });
+
+    it('do not keep a date highlighted after the calendar set and cleared a date', async () => {
+      const { component, fixture, press, highlighted } = await typed('Review tomorrow');
+      press('ArrowDown');
+      expect(highlighted()).not.toBeNull();
+      component.changeProperties({ dueAt: '2026-12-24T11:00:00.000Z', dueHasTime: false });
+      expect(component.dateSuggestion()).toBeUndefined();
+      component.changeProperties({ dueAt: null, dueHasTime: false });
+      fixture.detectChanges();
+      expect(component.dateSuggestion()).toBeTruthy();
+      expect(highlighted()).toBeNull();
+    });
+  });
+
   it('chooses a section without losing the task title or contextual default', async () => {
     const { component } = await setup();
     component.change('Scan /Mea');
-    component.accept('Measurements');
+    component.accept(component.options()[0]);
     await component.submit();
     expect(component.saveTask()).toHaveBeenCalledWith(
       expect.objectContaining({ content: 'Scan', parentId: 'measurements' }),

@@ -61,7 +61,7 @@ test('dismissed dates stay literal through capture, inline edit and reload', asy
   await input.pressSequentially(' with team p2');
   await input.press('Shift+Enter');
   await input.pressSequentially('#beam');
-  const suggestions = widget.getByRole('listbox');
+  const suggestions = widget.getByRole('listbox', { name: 'Tags' });
   await expect(suggestions).toBeVisible();
   await input.press('Escape');
   await expect(suggestions).toHaveCount(0);
@@ -135,7 +135,7 @@ test('Escape keeps only the selected phrase literal in quick entry and inline ed
   await entry.fill(text);
   await expect(highlights).toHaveText(['tomorrow at 14:00', '#one', '#two', '/Scans']);
   await entry.press('Escape');
-  await expect(widget.getByRole('listbox')).toHaveCount(0);
+  await expect(widget.getByRole('listbox', { name: /^(Tags|Sections)$/ })).toHaveCount(0);
   await expect(highlights).toHaveCount(4);
   await entry.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(10, 10));
   await entry.press('Escape');

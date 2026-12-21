@@ -18,6 +18,112 @@ test('a held click completes a task below the empty quick entry', async ({ page,
   await expect(completed).toBeChecked();
 });
 
+test('arrow keys move through the date and tag suggestions without leaving the text', async ({
+  page,
+  book,
+}) => {
+  await taskCreator(book)('Reference', book.id, { tags: ['beam'] });
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const entry = await quickEntry(page);
+  const composer = page.locator('app-task-composer');
+  const date = composer.getByRole('option', { name: /Tomorrow/ });
+  await entry.fill('Check optics tomorrow');
+  await expect(date).toHaveAttribute('aria-selected', 'false');
+  await expect(entry).not.toHaveAttribute('aria-activedescendant');
+  await entry.press('ArrowDown');
+  await expect(date).toHaveAttribute('aria-selected', 'true');
+  await expect(entry).toHaveAttribute('aria-activedescendant', (await date.getAttribute('id'))!);
+  await expect(entry).toBeFocused();
+  await entry.press('ArrowDown');
+  await expect(date).toHaveAttribute('aria-selected', 'false');
+  await expect(entry).not.toHaveAttribute('aria-activedescendant');
+  await entry.press('ArrowDown');
+  await expect(date).toHaveAttribute('aria-selected', 'true');
+  await entry.press('Enter');
+  await expect(entry).toHaveValue('Check optics');
+  await expect(composer.getByRole('button', { name: 'Remove due date' })).toBeVisible();
+  await entry.pressSequentially(' #b');
+  const tag = composer.getByRole('option', { name: /beam/ });
+  await expect(tag).toHaveAttribute('aria-selected', 'true');
+  await entry.press('ArrowUp');
+  await expect(tag).toHaveAttribute('aria-selected', 'false');
+  await entry.press('ArrowDown');
+  await expect(tag).toHaveAttribute('aria-selected', 'true');
+  await entry.press('Enter');
+  await expect(entry).toHaveValue('Check optics #beam ');
+  await entry.press('Enter');
+  await expect(entry).toHaveValue('');
+  const response = await book.api.get('tasks', {
+    params: { filter: JSON.stringify({ where: { parentId: book.id, content: 'Check optics' } }) },
+  });
+  const rows = await response.json();
+  expect(rows).toHaveLength(1);
+  const [stored] = rows;
+  expect(stored).toMatchObject({ tags: ['beam'], dueHasTime: false });
+  expect(stored.dueAt).toBeTruthy();
+});
+
+test('arrow keys move the caret through a wrapped title while a date is suggested', async ({
+  page,
+  book,
+}) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const entry = await quickEntry(page);
+  const title =
+    'Check the alignment of the detector with respect to the sample stage and the beam stop ' +
+    'before the next user shift starts tomorrow';
+  await entry.fill(title);
+  const date = page.locator('app-task-composer').getByRole('option', { name: /Tomorrow/ });
+  await expect(date).toBeVisible();
+  const caret = () => entry.evaluate((el: HTMLTextAreaElement) => el.selectionStart);
+  await entry.press('ArrowUp');
+  const rowAbove = await caret();
+  expect(rowAbove).toBeLessThan(title.length);
+  await entry.press('ArrowUp');
+  expect(await caret()).toBeLessThan(rowAbove);
+  await entry.press('ArrowDown');
+  expect(await caret()).toBe(rowAbove);
+  await expect(date).toHaveAttribute('aria-selected', 'false');
+  await entry.press('Enter');
+  await expect(entry).toHaveValue('');
+  const response = await book.api.get('tasks', {
+    params: { filter: JSON.stringify({ where: { parentId: book.id } }) },
+  });
+  const rows = await response.json();
+  expect(rows).toHaveLength(1);
+  expect(rows[0].content).toBe(title);
+  expect(rows[0].dueAt ?? null).toBeNull();
+});
+
+test('a held arrow key or End leaves the date suggestion alone, so Enter saves the text', async ({
+  page,
+  book,
+}) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  const entry = await quickEntry(page);
+  const title =
+    'Check the alignment of the detector with respect to the sample stage and the beam stop ' +
+    'before the next user shift starts tomorrow';
+  await entry.fill(title);
+  const date = page.locator('app-task-composer').getByRole('option', { name: /Tomorrow/ });
+  await expect(date).toBeVisible();
+  const caret = () => entry.evaluate((el: HTMLTextAreaElement) => el.selectionStart);
+  for (let i = 0; i < 9; i++) {
+    // Playwright marks every press after the first as a repeat.
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(35);
+    await expect(date).toHaveAttribute('aria-selected', 'false');
+  }
+  await page.keyboard.up('ArrowUp');
+  expect(await caret()).toBe(0);
+  await entry.press('ArrowUp');
+  await expect(date).toHaveAttribute('aria-selected', 'true');
+  await entry.press('End');
+  await expect(date).toHaveAttribute('aria-selected', 'false');
+  await entry.press('Enter');
+  await expect(entry).toHaveValue('');
+});
+
 test('quick entry parses dates, tags and sections, and keeps capture continuous', async ({
   page,
   book,

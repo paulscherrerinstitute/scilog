@@ -31,6 +31,13 @@ import {
 import { taskTooltipOptions } from '../task-tooltip-options';
 import { TaskEntryState } from '../task-drafts';
 
+type EntryOption =
+  | { kind: 'tag'; key: string; name: string }
+  | { kind: 'section'; key: string; name: string; id: string };
+type EntryChoice = EntryOption | { kind: 'date'; key: 'date' };
+
+const DATE: EntryChoice = { kind: 'date', key: 'date' };
+
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-task-composer',
@@ -85,9 +92,12 @@ export class TaskComposerComponent implements OnDestroy {
   private sizeObserver?: ResizeObserver;
   private revealFrame?: number;
 
-  readonly selected = signal(0);
+  /** The key of the highlighted choice, '' for the text, null for the default. */
+  private readonly selected = signal<string | null>(null);
   private readonly caret = signal(0);
   private readonly suggestionsDismissed = signal(true);
+  /** Where the caret was when the arrow keys last moved the highlight. */
+  private highlightCaret = 0;
 
   readonly busy = computed(() => this.editBusy() || this.entryState().saving());
   readonly text = computed(() => this.entryState().value().text);
@@ -145,6 +155,7 @@ export class TaskComposerComponent implements OnDestroy {
       state.sectionId.set(patch.parentId === this.parentId() ? undefined : patch.parentId);
     }
     this.suggestionsDismissed.set(true);
+    this.selected.set(null);
     this.focus();
   }
 
@@ -158,16 +169,47 @@ export class TaskComposerComponent implements OnDestroy {
 
   readonly suggestionKind = computed(() => this.token()?.[1]);
 
-  readonly suggestions = computed(() => {
+  /** The tags or sections that match the typed word. Sections are told apart by id. */
+  readonly options = computed<EntryOption[]>(() => {
     const token = this.token();
     if (this.suggestionsDismissed() || this.busy() || !token) return [];
     const typed = decodeEntryToken(token[2]);
-    const choices = token[1] === '#' ? this.tags() : this.sections().map((item) => item.content);
-    const matches = choices.filter((item) =>
-      item.toLocaleLowerCase().startsWith(typed.toLocaleLowerCase()),
-    );
-    if (token[1] === '#' && typed && !matches.includes(typed)) matches.push(typed);
-    return matches.slice(0, 6);
+    const starts = (name: string) => name.toLocaleLowerCase().startsWith(typed.toLocaleLowerCase());
+    if (token[1] === '/') {
+      return this.sections()
+        .filter((section) => starts(section.content))
+        .slice(0, 6)
+        .map(({ id, content }) => ({ kind: 'section', key: 'section:' + id, name: content, id }));
+    }
+    const names = this.tags().filter(starts);
+    if (typed && !names.includes(typed)) names.push(typed);
+    return names.slice(0, 6).map((name) => ({ kind: 'tag', key: 'tag:' + name, name }));
+  });
+
+  readonly suggestions = computed(() => this.options().map((option) => option.name));
+
+  /** Tag or section suggestions first, then the date suggestion. */
+  readonly choices = computed<EntryChoice[]>(() => {
+    const date = this.dateSuggestion() && !this.busy() && !this.readOnly();
+    return date ? [...this.options(), DATE] : this.options();
+  });
+
+  /** -1 keeps the text active. A tag or section list highlights its first entry. */
+  readonly active = computed(() => {
+    const selected = this.selected();
+    const index = this.choices().findIndex((choice) => choice.key === selected);
+    if (selected === '' || index >= 0) return index;
+    return this.options().length ? 0 : -1;
+  });
+
+  readonly dateActive = computed(() => this.choices()[this.active()] === DATE);
+
+  protected readonly activeOption = computed(() => {
+    const index = this.active();
+    if (index < 0) return null;
+    return this.dateActive()
+      ? `task-entry-date-${this.uid}`
+      : `task-entry-option-${this.uid}-${index}`;
   });
 
   constructor() {
@@ -243,11 +285,12 @@ export class TaskComposerComponent implements OnDestroy {
   }
 
   caretMoved() {
-    if (
-      this.element?.selectionStart !== this.caret() ||
-      this.element?.selectionEnd !== this.caret()
-    )
+    const caret = this.dateActive() ? this.highlightCaret : this.caret();
+    if (this.element?.selectionStart !== caret || this.element?.selectionEnd !== caret) {
+      // Moving the caret returns to the text, so Enter saves it as typed.
       this.suggestionsDismissed.set(true);
+      this.selected.set(null);
+    }
   }
 
   change(value: string, caret = value.length) {
@@ -259,21 +302,45 @@ export class TaskComposerComponent implements OnDestroy {
       literal: retainLiteralSpans(text, value, literal),
       reference: new Date(),
     });
-    this.selected.set(0);
+    this.selected.set(null);
     this.suggestionsDismissed.set(false);
     state.error.set('');
     this.reveal();
   }
 
-  accept(value: string) {
+  accept(option: EntryOption) {
     const token = this.token();
     if (!token) return;
-    const escaped = taskEntryToken(value, token[1] === '#' ? 'tags' : 'section');
+    const state = this.entryState();
     const suffix = this.text().slice(this.caret());
-    const prefix = this.text().slice(0, this.caret() - token[2].length) + escaped;
-    const space = suffix ? '' : ' ';
-    const position = prefix.length + (suffix.startsWith(' ') ? 1 : space.length);
-    this.change(prefix + space + suffix, position);
+    const start = this.caret() - token[2].length;
+    let text: string;
+    let position: number;
+    const byId = option.kind === 'section' && this.sharesName(option);
+    if (byId) {
+      // Typed text would name the first section of that name, so keep the choice by id.
+      const before = this.text().slice(0, start - 1);
+      const after = before.endsWith(' ') || !before ? suffix.replace(/^ /, '') : suffix;
+      text = before + after;
+      position = before.length;
+      state.sectionId.set(option.id === this.parentId() ? undefined : option.id);
+    } else {
+      const field = option.kind === 'tag' ? 'tags' : 'section';
+      const prefix = this.text().slice(0, start) + taskEntryToken(option.name, field);
+      const space = suffix ? '' : ' ';
+      text = prefix + space + suffix;
+      position = prefix.length + (suffix.startsWith(' ') ? 1 : space.length);
+    }
+    this.change(text, position);
+    if (byId) {
+      // A section typed elsewhere in the text would win over the chosen one.
+      const typed = this.highlighted().filter((span) => span.field === 'section');
+      state.removeWords(typed.filter((span) => span.start >= position));
+      const tail = Math.max(0, this.text().length - position);
+      state.removeWords(typed.filter((span) => span.start < position));
+      position = this.text().length - tail;
+      this.caret.set(position);
+    }
     this.suggestionsDismissed.set(true);
     if (this.element) {
       this.element.value = this.text();
@@ -325,20 +392,29 @@ export class TaskComposerComponent implements OnDestroy {
     this.element?.focus({ preventScroll: true });
   }
 
+  private sharesName(option: EntryOption) {
+    const name = option.name.toLocaleLowerCase();
+    return this.sections().filter((item) => item.content.toLocaleLowerCase() === name).length > 1;
+  }
+
   key(event: KeyboardEvent) {
     if (event.isComposing || (event.key === 'Enter' && event.shiftKey)) return;
-    const options = this.suggestions();
-    if (options.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    const options = this.options();
+    const choices = this.choices();
+    const active = this.active();
+    if (this.movesHighlight(event)) {
       event.preventDefault();
-      this.selected.set(
-        (this.selected() + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length,
-      );
-    } else if (
-      (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) &&
-      options.length
-    ) {
+      // A held key stops at the edge of the text instead of switching the date on and off.
+      if (event.repeat && !options.length) return;
+      this.highlightCaret = this.element?.selectionStart ?? 0;
+      // The text is one more stop in the cycle, so ArrowUp at the top returns to it.
+      const stops = choices.length + 1;
+      const next = (active + 1 + (event.key === 'ArrowDown' ? 1 : -1) + stops) % stops;
+      this.selected.set(next ? choices[next - 1].key : '');
+    } else if ((event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) && active >= 0) {
       event.preventDefault();
-      this.accept(options[this.selected()] ?? options[0]);
+      if (this.dateActive()) this.confirmDate();
+      else this.accept(options[active]);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       void this.submit();
@@ -346,8 +422,12 @@ export class TaskComposerComponent implements OnDestroy {
       event.preventDefault();
       event.stopPropagation();
       if (this.busy() || event.repeat) return;
-      if (options.length) {
+      if (options.length || active >= 0) {
+        // Dismiss the highlighted date or the open list and return to the text,
+        // so Enter saves the text as typed.
+        if (this.dateActive()) this.makeLiteral('date');
         this.suggestionsDismissed.set(true);
+        this.selected.set('');
         return;
       }
       if (this.dateSuggestion()) {
@@ -361,6 +441,18 @@ export class TaskComposerComponent implements OnDestroy {
       if (spans.length) this.keepLiteral(spans);
       else this.cancelled.emit('cancel');
     }
+  }
+
+  private movesHighlight(event: KeyboardEvent) {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key) || !this.choices().length) return false;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    if (this.suggestions().length || this.active() >= 0) return true;
+    // Only a date suggestion is shown. Keep the arrows for moving the caret, also
+    // between the rows of a wrapped line. Take ArrowDown only at the end of the
+    // text and ArrowUp only at the start, where the caret cannot move.
+    const element = this.element;
+    if (!element || element.selectionStart !== element.selectionEnd) return false;
+    return element.selectionEnd === (event.key === 'ArrowDown' ? element.value.length : 0);
   }
 
   async submit() {

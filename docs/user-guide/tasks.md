@@ -41,7 +41,7 @@ SciLog underlines the date phrase and shows a suggestion below the text. Keep ty
 
 ![Quick entry suggesting tomorrow at 14:00, with the Preparation section and beamline tag selected](img/task-entry.png)
 
-- **Set the date** by clicking or tapping the suggestion. With the keyboard, press **Tab** to focus it and **Enter** to accept. The underlined words move out of the title and the due date appears beside the tag. Press **Enter** in the text field to save **Check optics**.
+- **Set the date** by clicking or tapping the suggestion. With the keyboard, press **Down arrow** to highlight it and **Enter** or **Tab** to accept. **Up arrow** and **Down arrow** move through all open suggestions, tags and sections first, and back to the text. The underlined words move out of the title and the due date appears beside the tag. Press **Enter** in the text field to save **Check optics**.
 - **Keep the words** by pressing **Enter** in the text field or selecting **Add task** without accepting the date. For example, a dilution ratio such as `1:20` stays in the title. Press **Esc** or select **×** to dismiss the suggestion and keep typing.
 - **Change a date** by removing the confirmed date with **×** and typing a new one. Removing a date you just accepted restores the date words. If you edited the title in the meantime, SciLog appends them to preserve your edits.
 

@@ -1,4 +1,4 @@
-@let options = suggestions();
+@let options = this.options();
 
 <form class="composer" (ngSubmit)="submit()">
   <app-task-highlights #highlights [text]="text()" [spans]="highlighted()">
@@ -20,11 +20,12 @@
       [readOnly]="busy() || readOnly()"
       [attr.role]="editing() ? null : 'combobox'"
       aria-autocomplete="list"
-      [attr.aria-expanded]="options.length > 0"
-      aria-controls="task-entry-suggestions-{{ uid }}"
-      [attr.aria-activedescendant]="
-        options.length ? 'task-entry-option-' + uid + '-' + selected() : null
+      [attr.aria-expanded]="choices().length > 0"
+      [attr.aria-controls]="
+        (options.length ? 'task-entry-suggestions-' + uid : '') +
+          (dateSuggestion() ? ' task-entry-dates-' + uid : '') || null
       "
+      [attr.aria-activedescendant]="activeOption()"
     ></textarea>
   </app-task-highlights>
   @if (!text().includes('\n')) {
@@ -48,18 +49,18 @@
       id="task-entry-suggestions-{{ uid }}"
       [attr.aria-label]="suggestionKind() === '#' ? 'Tags' : 'Sections'"
     >
-      @for (option of options; track option; let i = $index) {
+      @for (option of options; track option.key; let i = $index) {
         <button
           type="button"
           role="option"
           id="task-entry-option-{{ uid }}-{{ i }}"
-          [attr.aria-selected]="i === selected()"
+          [attr.aria-selected]="i === active()"
           (mousedown)="$event.preventDefault()"
           (click)="accept(option)"
         >
           <mat-icon>{{ suggestionKind() === '#' ? 'label_outline' : 'view_agenda' }}</mat-icon>
-          {{ option }}
-          @if (suggestionKind() === '#' && !tags().includes(option)) {
+          {{ option.name }}
+          @if (option.kind === 'tag' && !tags().includes(option.name)) {
             <small>Create tag</small>
           }
         </button>
@@ -70,16 +71,21 @@
   @if (dateSuggestion(); as date) {
     <div class="date-slot" (keydown.escape)="$event.stopPropagation(); makeLiteral('date')">
       <div class="date-suggestion" aria-live="polite">
-        <button
-          type="button"
-          class="accept-date"
-          [disabled]="busy() || readOnly()"
-          (click)="confirmDate()"
-        >
-          <mat-icon>schedule</mat-icon>
-          <span class="suggestion-label">Suggestion:</span>
-          {{ date.dueAt | date: dateFormat() }}
-        </button>
+        <div class="date-options" role="listbox" id="task-entry-dates-{{ uid }}" aria-label="Dates">
+          <button
+            type="button"
+            class="accept-date"
+            role="option"
+            id="task-entry-date-{{ uid }}"
+            [attr.aria-selected]="dateActive()"
+            [disabled]="busy() || readOnly()"
+            (click)="confirmDate()"
+          >
+            <mat-icon>schedule</mat-icon>
+            <span class="suggestion-label">Suggestion:</span>
+            {{ date.dueAt | date: dateFormat() }}
+          </button>
+        </div>
         <button
           type="button"
           aria-label="Dismiss date suggestion"
