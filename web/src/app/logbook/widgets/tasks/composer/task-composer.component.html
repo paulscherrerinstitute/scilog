@@ -46,7 +46,7 @@
       class="suggestions"
       role="listbox"
       id="task-entry-suggestions-{{ uid }}"
-      [attr.aria-label]="suggestionKind() === '@' ? 'Tags' : 'Sections'"
+      [attr.aria-label]="suggestionKind() === '#' ? 'Tags' : 'Sections'"
     >
       @for (option of options; track option; let i = $index) {
         <button
@@ -57,9 +57,9 @@
           (mousedown)="$event.preventDefault()"
           (click)="accept(option)"
         >
-          <mat-icon>{{ suggestionKind() === '@' ? 'label_outline' : 'view_agenda' }}</mat-icon>
+          <mat-icon>{{ suggestionKind() === '#' ? 'label_outline' : 'view_agenda' }}</mat-icon>
           {{ option }}
-          @if (suggestionKind() === '@' && !tags().includes(option)) {
+          @if (suggestionKind() === '#' && !tags().includes(option)) {
             <small>Create tag</small>
           }
         </button>

@@ -20,7 +20,7 @@ test('manual properties work before typing and can be edited in task details', a
   await alarm.getByRole('button', { name: 'Apply' }).click();
   await expect(composer.locator('.metadata')).toContainText('14:35');
   await composer.getByRole('button', { name: 'Tags', exact: true }).click();
-  await expect(labels).toContainText('Type @ in the task title');
+  await expect(labels).toContainText('Type # in the task title');
   await labels.getByRole('checkbox', { name: 'beam' }).check();
   await labels.getByLabel('Find or create a tag').fill('dark frames');
   await labels.getByRole('button', { name: /Add .*dark frames/ }).click();
@@ -87,7 +87,7 @@ test('manual properties on a phone can be cancelled and coexist with shortcuts',
     .click();
   const entry = await quickEntry(page);
   const composer = page.locator('app-task-composer');
-  const title = 'Review tomorrow @beam /Prep ';
+  const title = 'Review tomorrow #beam /Prep ';
   await entry.fill(title);
   await composer.getByRole('button', { name: 'Due date', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Due date', exact: true });
@@ -145,7 +145,7 @@ test('task shortcuts are discoverable without taking space in the composer', asy
   const section = composer.getByLabel('Section', { exact: true });
   for (const [control, hint] of [
     [date, 'tomorrow at 14:00'],
-    [composer.getByRole('button', { name: 'Tags', exact: true }), 'Type @'],
+    [composer.getByRole('button', { name: 'Tags', exact: true }), 'Type #'],
     [section, 'Type /'],
     [composer.getByRole('button', { name: 'Edit description' }), 'Shift+Enter'],
   ] as const) {

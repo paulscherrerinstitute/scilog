@@ -318,7 +318,7 @@ test('desktop documentation for tasks', async ({ page }) => {
 
   await page.locator('app-task-toolbar').getByRole('button', { name: 'Add task' }).click();
   const entry = page.getByRole('combobox', { name: 'New task' });
-  await entry.fill('Check optics tomorrow at 14:00 @beamline /Preparation ');
+  await entry.fill('Check optics tomorrow at 14:00 #beamline /Preparation ');
   const composer = page.locator('app-task-composer');
   await expect(composer.locator('.metadata')).toContainText('Preparation');
   await expect(composer.locator('.accept-date')).toContainText('14:00');

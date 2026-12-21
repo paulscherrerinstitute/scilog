@@ -34,7 +34,7 @@ Use the controls below the title when adding or editing a task. Select **Add tas
 With the **Preparation** section in place, select **Add task** in the toolbar and type the following line.
 
 ```text
-Check optics tomorrow at 14:00 @beamline /Preparation
+Check optics tomorrow at 14:00 #beamline /Preparation
 ```
 
 SciLog underlines the date phrase and shows a suggestion below the text. Keep typing to add more detail. If the tag or section menu is open, finish the selection first.
@@ -45,7 +45,7 @@ SciLog underlines the date phrase and shows a suggestion below the text. Keep ty
 - **Keep the words** by pressing **Enter** in the text field or selecting **Add task** without accepting the date. For example, a dilution ratio such as `1:20` stays in the title. Press **Esc** or select **×** to dismiss the suggestion and keep typing.
 - **Change a date** by removing the confirmed date with **×** and typing a new one. Removing a date you just accepted restores the date words. If you edited the title in the meantime, SciLog appends them to preserve your edits.
 
-Try English date phrases such as `tomorrow at 14:00`, `at 14.00`, `2 pm` or `in 2 hours`. Use `@tag` for a label and `/section` for an existing section. Quote names with spaces, as in `/"Sample preparation"`.
+Try English date phrases such as `tomorrow at 14:00`, `at 14.00`, `2 pm` or `in 2 hours`. Use `#tag` for a label and `/section` for an existing section. Quote names with spaces, as in `/"Sample preparation"`. A tag starts with a letter, so `#12` stays in the title. Quote it to use a number as a tag, as in `#"2026"`.
 
 ## Find and move tasks
 
@@ -55,11 +55,11 @@ If you save a task that falls outside the current filter, select **Show task** i
 
 To reorder tasks, set **Group by** to **Sections** and **Sort by** to **Manual**. Drag a task by its handle to move it with its subtasks. You can also focus the handle with **Tab** and use these shortcuts.
 
-| Shortcut | Action |
-| --- | --- |
-| **Alt+Up** or **Alt+Down** | Move the task among its siblings |
-| **Alt+Right** | Make the task a subtask of the preceding task |
-| **Alt+Left** | Move the task out one level |
+| Shortcut                   | Action                                        |
+| -------------------------- | --------------------------------------------- |
+| **Alt+Up** or **Alt+Down** | Move the task among its siblings              |
+| **Alt+Right**              | Make the task a subtask of the preceding task |
+| **Alt+Left**               | Move the task out one level                   |
 
 ## Complete, reopen or delete tasks
 

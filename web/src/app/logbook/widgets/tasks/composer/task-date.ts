@@ -39,7 +39,7 @@ function dateSource(text: string) {
   return text
     .replace(/\S+/g, (word) => {
       if (/^\d{1,4}\/\d{1,2}\/\d{1,4}$/.test(word)) return word;
-      if (/[/\\@]|\.\p{L}+$/u.test(word)) return ' '.repeat(word.length);
+      if (/[/\\@#]|\.\p{L}+$/u.test(word)) return ' '.repeat(word.length);
       // A signed measurement following a clock would otherwise become its UTC offset.
       return word.replace(/^[+-](?=\d+(?![\d:]))/, '#');
     })

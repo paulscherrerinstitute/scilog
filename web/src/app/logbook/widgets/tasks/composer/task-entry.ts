@@ -39,7 +39,7 @@ export function literalTaskWords(text: string): TextRange[] {
 
 export function taskEntryToken(value: string, field: 'tags' | 'section'): string {
   const plain =
-    field === 'tags' ? /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(value) : /^[^\s/"\\]+$/.test(value);
+    field === 'tags' ? /^\p{L}[\p{L}\p{N}_-]*$/u.test(value) : /^[^\s/"\\]+$/.test(value);
   return plain ? value : JSON.stringify(value);
 }
 
@@ -49,6 +49,13 @@ function quotedToken(value: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The name a typed tag or section stands for, also while its quotes are still open. */
+export function decodeEntryToken(raw: string): string {
+  if (!raw.startsWith('"')) return raw;
+  const body = /^"((?:\\.|[^"\\])*)"?$/.exec(raw)?.[1];
+  return body === undefined ? raw.slice(1) : (quotedToken(body) ?? raw.slice(1));
 }
 
 /** Recognized spans are in document order, regardless of which parser matched first. */
@@ -100,9 +107,10 @@ export function parseTaskEntry(
   const draft: TaskDraft = { content: '', tags: [], ...confirmed };
 
   // Lex both metadata kinds together so quoted contents cannot become another token.
+  // A tag starts with a letter, so issue numbers such as "#12" stay plain text.
   const metadata: TextRange[] = [];
   for (const match of source.matchAll(
-    /(?:^|\s)(?:@(?:"((?:\\.|[^"\\\r\n])*)"|([\p{L}\p{N}][\p{L}\p{N}_-]*))|\/(?:"((?:\\.|[^"\\\r\n])*)"|([^\s/]+)))(?=\s|$)/gu,
+    /(?:^|\s)(?:#(?:"((?:\\.|[^"\\\r\n])*)"|(\p{L}[\p{L}\p{N}_-]*))|\/(?:"((?:\\.|[^"\\\r\n])*)"|([^\s/]+)))(?=\s|$)/gu,
   )) {
     const start = match.index! + match[0].search(/\S/);
     const end = match.index! + match[0].length;
@@ -142,6 +150,6 @@ export function parseTaskEntry(
 /** Dates stay in their chip. Only the title and labels belong in the text field. */
 export function taskEntryText(task: Tasks): string {
   const parts = [task.content];
-  for (const tag of task.tags ?? []) parts.push('@' + taskEntryToken(tag, 'tags'));
+  for (const tag of task.tags ?? []) parts.push('#' + taskEntryToken(tag, 'tags'));
   return parts.join(' ');
 }

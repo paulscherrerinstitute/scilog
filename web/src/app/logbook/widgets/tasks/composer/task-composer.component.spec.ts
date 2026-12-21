@@ -39,13 +39,13 @@ describe('Task composer', () => {
 
   it('keeps dismissed words through surrounding edits and recognizes new fields', async () => {
     const { component } = await setup();
-    component.change('Review tomorrow @beam');
+    component.change('Review tomorrow #beam');
     component.makeLiteral('date');
     component.makeLiteral('tags');
-    component.change('Please review tomorrow @beam');
-    component.change('Please review tomorrow @beam on Friday @other');
+    component.change('Please review tomorrow #beam');
+    component.change('Please review tomorrow #beam on Friday #other');
     component.confirmDate();
-    expect(component.draft().content).toBe('Please review tomorrow @beam');
+    expect(component.draft().content).toBe('Please review tomorrow #beam');
     expect(component.draft().tags).toEqual(['other']);
     expect(component.draft().dueAt).toBeTruthy();
   });
@@ -53,13 +53,13 @@ describe('Task composer', () => {
   it('dismisses suggestions first and preserves line breaks when accepting one', async () => {
     const { component } = await setup();
     const cancel = vi.spyOn(component.cancelled, 'emit');
-    component.change('Scan\n@bea');
+    component.change('Scan\n#bea');
     component.key(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(component.suggestions()).toEqual([]);
     expect(cancel).not.toHaveBeenCalled();
-    component.change('Scan\n@beam');
+    component.change('Scan\n#beam');
     component.key(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(component.text()).toBe('Scan\n@beamline ');
+    expect(component.text()).toBe('Scan\n#beamline ');
     expect(component.draft()).toEqual({ content: 'Scan', tags: ['beamline'] });
     component.change('Scan\n/Mea');
     component.accept('Measurements');
@@ -67,11 +67,48 @@ describe('Task composer', () => {
     expect(component.draft().parentId).toBe('measurements');
   });
 
+  it('offers tags after # and a letter, but not after # and a number or after @', async () => {
+    const { component } = await setup();
+    component.change('Scan #');
+    expect(component.suggestions()).toEqual(['beamline']);
+    component.change('Scan #b');
+    expect(component.suggestions()).toEqual(['beamline', 'b']);
+    for (const text of ['Measure sample #3', 'Review PR #1108', 'Scan @b']) {
+      component.change(text);
+      expect(component.suggestions()).toEqual([]);
+    }
+    component.key(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(component.saveTask()).toHaveBeenCalledWith({
+      content: 'Scan @b',
+      tags: [],
+      parentId: 'book',
+    });
+  });
+
+  it('offers and saves a quoted tag by its name, without the quotes', async () => {
+    const { component } = await setup();
+    component.change('Review #"2026"');
+    expect(component.suggestions()).toEqual(['2026']);
+    component.key(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(component.text()).toBe('Review #"2026" ');
+    component.key(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await vi.waitFor(() => expect(component.saveTask()).toHaveBeenCalled());
+    expect(component.saveTask()).toHaveBeenCalledWith({
+      content: 'Review',
+      tags: ['2026'],
+      parentId: 'book',
+    });
+    component.change('Scan #"beam');
+    expect(component.suggestions()).toEqual(['beamline', 'beam']);
+    component.change('Scan /"Meas');
+    expect(component.suggestions()).toEqual(['Measurements']);
+  });
+
   it('keeps only the highlight at the caret, then falls back to the last in text order', async () => {
     const { component, fixture } = await setup();
     const cancel = vi.spyOn(component.cancelled, 'emit');
     const input: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea');
-    const text = 'Scan @one tomorrow @two /Measurements ';
+    const text = 'Scan #one tomorrow #two /Measurements ';
     component.change(text);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -82,19 +119,19 @@ describe('Task composer', () => {
         fixture.nativeElement.querySelectorAll('[data-field]'),
         (node: HTMLElement) => node.textContent,
       );
-    expect(highlights()).toEqual(['@one', 'tomorrow', '@two', '/Measurements']);
+    expect(highlights()).toEqual(['#one', 'tomorrow', '#two', '/Measurements']);
     escape();
     fixture.detectChanges();
-    expect(highlights()).toEqual(['@one', '@two', '/Measurements']);
+    expect(highlights()).toEqual(['#one', '#two', '/Measurements']);
     input.setSelectionRange(7, 7);
     escape();
     fixture.detectChanges();
     expect(component.draft().tags).toEqual(['two']);
-    expect(component.draft().content).toBe('Scan @one tomorrow');
+    expect(component.draft().content).toBe('Scan #one tomorrow');
     input.setSelectionRange(0, 0);
     escape();
     fixture.detectChanges();
-    expect(highlights()).toEqual(['@two']);
+    expect(highlights()).toEqual(['#two']);
     expect(component.draft().parentId).toBeUndefined();
     expect(component.text()).toBe(text);
     expect(cancel).not.toHaveBeenCalled();
@@ -102,19 +139,19 @@ describe('Task composer', () => {
 
   it('keeps a literal tag between the two parts of a date', async () => {
     const { component, fixture } = await setup();
-    component.change('Review tomorrow @beam 14:00');
+    component.change('Review tomorrow #beam 14:00');
     fixture.detectChanges();
     await fixture.whenStable();
     expect(
       component.highlighted().map((span) => component.text().slice(span.start, span.end)),
-    ).toEqual(['tomorrow', '@beam', '14:00']);
+    ).toEqual(['tomorrow', '#beam', '14:00']);
     component.keepTagLiteral('beam');
     component.confirmDate();
-    expect(component.draft().content).toBe('Review @beam');
+    expect(component.draft().content).toBe('Review #beam');
     expect(component.draft().tags).toEqual([]);
     expect(component.draft().dueAt).toBeTruthy();
     component.makeLiteral('date');
-    expect(component.text()).toBe('Review tomorrow @beam 14:00');
+    expect(component.text()).toBe('Review tomorrow #beam 14:00');
     expect(component.draft()).toEqual({ content: component.text(), tags: [] });
   });
 
@@ -149,18 +186,18 @@ describe('Task composer', () => {
 
   it('keeps all spellings of a removed tag literal and preserves other tags', async () => {
     const { component } = await setup();
-    component.change('Calibrate @"beam" @beam @other');
+    component.change('Calibrate #"beam" #beam #other');
     component.keepTagLiteral('beam');
-    expect(component.draft()).toEqual({ content: 'Calibrate @"beam" @beam', tags: ['other'] });
+    expect(component.draft()).toEqual({ content: 'Calibrate #"beam" #beam', tags: ['other'] });
   });
 
   it('does not reactivate a dismissed tag when removing a confirmed date', async () => {
     const { component } = await setup();
-    component.change('Scan tomorrow @beam');
+    component.change('Scan tomorrow #beam');
     component.confirmDate();
     component.keepTagLiteral('beam');
     component.makeLiteral('date');
-    expect(component.draft()).toEqual({ content: 'Scan @beam tomorrow', tags: [] });
+    expect(component.draft()).toEqual({ content: 'Scan #beam tomorrow', tags: [] });
     expect(component.dateSuggestion()).toBeUndefined();
   });
 
@@ -192,7 +229,7 @@ describe('Task composer', () => {
     component.changeProperties({ parentId: 'measurements' });
     component.closeIfEmpty();
     expect(component.entryState().hasDraft()).toBe(true);
-    component.change('Review tomorrow @beam @other');
+    component.change('Review tomorrow #beam #other');
     expect(component.dateSuggestion()).toBeUndefined();
     await component.submit();
     expect(component.saveTask()).toHaveBeenCalledExactlyOnceWith({
@@ -208,21 +245,21 @@ describe('Task composer', () => {
 
   it('replaces typed metadata with manual choices without touching dismissed words', async () => {
     const { component } = await setup();
-    component.change('Review @literal @beam /Measurements');
+    component.change('Review #literal #beam /Measurements');
     component.keepTagLiteral('literal');
     component.changeProperties({ tags: ['other'] });
     component.changeProperties({ parentId: 'book' });
-    expect(component.text()).toBe('Review @literal');
-    expect(component.draft()).toEqual({ content: 'Review @literal', tags: ['other'] });
+    expect(component.text()).toBe('Review #literal');
+    expect(component.draft()).toEqual({ content: 'Review #literal', tags: ['other'] });
   });
 
   it('accepts a tag suggestion before Enter can submit a task', async () => {
     const { component } = await setup();
-    component.change('Align @beam');
+    component.change('Align #beam');
     const key = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
     component.key(key);
     expect(key.defaultPrevented).toBe(true);
-    expect(component.text()).toBe('Align @beamline ');
+    expect(component.text()).toBe('Align #beamline ');
     expect(component.saveTask()).not.toHaveBeenCalled();
     await component.submit();
     expect(component.saveTask()).toHaveBeenCalledWith(
@@ -281,7 +318,7 @@ describe('Task composer', () => {
 
   it('allows Shift+Enter even with suggestions and submits multiline text on Enter', async () => {
     const { component, fixture } = await setup();
-    component.change('Align @beam');
+    component.change('Align #beam');
     const newline = new KeyboardEvent('keydown', {
       key: 'Enter',
       shiftKey: true,
@@ -289,7 +326,7 @@ describe('Task composer', () => {
     });
     component.key(newline);
     expect(newline.defaultPrevented).toBe(false);
-    expect(component.text()).toBe('Align @beam');
+    expect(component.text()).toBe('Align #beam');
     expect(component.saveTask()).not.toHaveBeenCalled();
     component.change('Align detector\nRecord reference');
     const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });

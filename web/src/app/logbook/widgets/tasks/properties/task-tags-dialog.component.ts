@@ -28,7 +28,7 @@ export interface TaskTagChoices {
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Find or create a tag</mat-label>
         <input matInput [(ngModel)]="search" (keydown.enter)="add()" />
-        <mat-hint>Type &#64; in the task title to add a tag.</mat-hint>
+        <mat-hint>Type # in the task title to add a tag.</mat-hint>
       </mat-form-field>
       @if (canAdd()) {
         <button mat-button (click)="add()">Add “{{ search().trim() }}”</button>

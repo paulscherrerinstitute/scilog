@@ -25,21 +25,21 @@ test('quick entry parses dates, tags and sections, and keeps capture continuous'
   const section = await taskCreator(book)('Measurements', book.id, { kind: 'section' });
   await page.goto(`/logbooks/${book.id}/dashboard`);
   const entry = await quickEntry(page);
-  await entry.fill('Check detector tomorrow 14:00 @beam');
+  await entry.fill('Check detector tomorrow 14:00 #beam');
   await expect(page.getByRole('listbox').getByRole('option', { name: /beam/ })).toBeVisible();
   await entry.press('Enter');
-  await expect(entry).toHaveValue('Check detector tomorrow 14:00 @beam ');
-  await entry.fill('Check detector tomorrow 14:00 @beam /Mea');
+  await expect(entry).toHaveValue('Check detector tomorrow 14:00 #beam ');
+  await entry.fill('Check detector tomorrow 14:00 #beam /Mea');
   await expect(
     page.getByRole('listbox').getByRole('option', { name: /Measurements/ }),
   ).toBeVisible();
   await entry.press('Enter');
-  await expect(entry).toHaveValue('Check detector tomorrow 14:00 @beam /Measurements ');
+  await expect(entry).toHaveValue('Check detector tomorrow 14:00 #beam /Measurements ');
   await expect(page.locator('app-task-composer .metadata')).toContainText('Measurements');
   await entry.press('Tab');
   await expect(page.locator('.accept-date')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(entry).toHaveValue('Check detector @beam /Measurements ');
+  await expect(entry).toHaveValue('Check detector #beam /Measurements ');
   await expect(entry).toBeFocused();
   await entry.press('Enter');
   await expect(entry).toHaveValue('');

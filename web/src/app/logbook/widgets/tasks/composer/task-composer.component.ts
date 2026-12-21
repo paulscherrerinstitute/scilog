@@ -22,6 +22,7 @@ import {
   EntryField,
   EntrySpan,
   taskEntryToken,
+  decodeEntryToken,
   spansAtCaret,
   retainLiteralSpans,
   parseTaskEntry,
@@ -149,7 +150,10 @@ export class TaskComposerComponent implements OnDestroy {
 
   readonly token = computed(() => {
     if (this.caret() < this.text().length && !/\s/.test(this.text()[this.caret()])) return null;
-    return /(?:^|\s)([@/])([^\s]*)$/.exec(this.text().slice(0, this.caret()));
+    const token = /(?:^|\s)([#/])([^\s]*)$/.exec(this.text().slice(0, this.caret()));
+    // "#3" or "issue #12" is plain text. Only a letter or a quote starts a tag.
+    if (token?.[1] === '#' && token[2] && !/^[\p{L}"]/u.test(token[2])) return null;
+    return token;
   });
 
   readonly suggestionKind = computed(() => this.token()?.[1]);
@@ -157,11 +161,12 @@ export class TaskComposerComponent implements OnDestroy {
   readonly suggestions = computed(() => {
     const token = this.token();
     if (this.suggestionsDismissed() || this.busy() || !token) return [];
-    const choices = token[1] === '@' ? this.tags() : this.sections().map((item) => item.content);
+    const typed = decodeEntryToken(token[2]);
+    const choices = token[1] === '#' ? this.tags() : this.sections().map((item) => item.content);
     const matches = choices.filter((item) =>
-      item.toLocaleLowerCase().startsWith(token[2].toLocaleLowerCase()),
+      item.toLocaleLowerCase().startsWith(typed.toLocaleLowerCase()),
     );
-    if (token[1] === '@' && token[2] && !matches.includes(token[2])) matches.push(token[2]);
+    if (token[1] === '#' && typed && !matches.includes(typed)) matches.push(typed);
     return matches.slice(0, 6);
   });
 
@@ -263,7 +268,7 @@ export class TaskComposerComponent implements OnDestroy {
   accept(value: string) {
     const token = this.token();
     if (!token) return;
-    const escaped = taskEntryToken(value, token[1] === '@' ? 'tags' : 'section');
+    const escaped = taskEntryToken(value, token[1] === '#' ? 'tags' : 'section');
     const suffix = this.text().slice(this.caret());
     const prefix = this.text().slice(0, this.caret() - token[2].length) + escaped;
     const space = suffix ? '' : ' ';
