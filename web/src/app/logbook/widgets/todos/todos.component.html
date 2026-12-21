@@ -7,7 +7,7 @@
       aria-label="Add task"
       autocomplete="off"
       enterkeyhint="done"
-      (keydown.enter)="$event.isComposing || addTasks()"
+      (keydown.enter)="$any($event).isComposing || addTasks()"
       #taskInput
       [value]="draft().content"
       (input)="taskInput.value === draft().content || draft.set({ content: taskInput.value })"

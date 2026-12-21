@@ -65,11 +65,7 @@
       <mat-label>Access groups</mat-label>
       <mat-chip-grid #chipList aria-label="Access groups" formControlName="accessGroups">
         @for (group of accessGroups.value; track group) {
-          <mat-chip-row
-            [selectable]="selectable"
-            [removable]="removable"
-            (removed)="removeAccessGroup(group)"
-          >
+          <mat-chip-row [removable]="removable" (removed)="removeAccessGroup(group)">
             {{ group }}
             @if (removable) {
               <button matChipRemove [attr.aria-label]="'Remove ' + group">

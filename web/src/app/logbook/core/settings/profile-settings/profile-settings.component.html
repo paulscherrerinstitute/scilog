@@ -56,7 +56,7 @@
         autocomplete="off"
         spellcheck="false"
         [type]="tokenVisible ? 'text' : 'password'"
-        [formControl]="profileFormGroup.get('token')"
+        formControlName="token"
       />
       <button
         mat-icon-button

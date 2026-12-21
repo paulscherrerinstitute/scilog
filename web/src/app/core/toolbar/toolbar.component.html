@@ -167,7 +167,7 @@
 
 @if (showSearch()) {
   <div class="search-layer">
-    <div class="search-layer__scrim" (click)="closeSearch()"></div>
+    <div class="search-layer__scrim" aria-hidden="true" (click)="closeSearch()"></div>
     <div
       class="search-layer__panel"
       role="dialog"
