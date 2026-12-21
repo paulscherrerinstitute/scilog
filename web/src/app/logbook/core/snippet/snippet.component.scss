@@ -99,10 +99,71 @@
   font-size: 18px;
 }
 
-.entry__more {
+// What can be done with the entry. A finger gets one button that opens the menu.
+.entry__tools {
+  display: flex;
+  align-items: center;
   flex: none;
   margin: -2px -6px -2px -4px;
   --mat-icon-button-icon-color: var(--sl-text-3);
+}
+
+.entry__quick,
+.entry__divider {
+  display: none;
+}
+
+// Reserve the actions’ space so the author and timestamp stay put on hover.
+@media (hover: hover) and (pointer: fine) {
+  .entry__tools {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--sl-dur-1) var(--sl-ease);
+  }
+
+  // A nested comment owns its hover. Keep keyboard and open-menu actions reachable.
+  .entry:hover:not(:has(.entry:hover)) > .entry__head > .entry__tools,
+  .entry__tools:has(:focus-visible, [aria-expanded='true']) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  @container (width > 520px) {
+    .entry__tools {
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--sl-border);
+      border-radius: var(--sl-r-md);
+      background: color-mix(in srgb, var(--sl-overlay) 92%, transparent);
+      --mat-icon-button-state-layer-size: 30px;
+      --mat-icon-button-container-shape: var(--sl-r-sm);
+      --mat-icon-button-hover-state-layer-opacity: 0;
+      --mat-icon-button-icon-color: var(--sl-on-primary-tint);
+    }
+
+    .entry__quick {
+      display: inline-grid;
+    }
+
+    // The menu's own ::before is Material's focus ring, so the divider is an element of its own.
+    .entry__divider {
+      display: block;
+      align-self: stretch;
+      width: 1px;
+      margin: 4px 3px;
+      background: var(--sl-border-strong);
+    }
+
+    .entry__tools button:is(:hover, :focus-visible) {
+      background: var(--sl-primary-tint-2);
+      color: var(--sl-primary);
+    }
+
+    .entry__tools button:focus-visible {
+      outline: 2px solid var(--sl-focus);
+      outline-offset: -2px;
+    }
+  }
 }
 
 .entry__body {

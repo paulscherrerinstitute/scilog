@@ -18,7 +18,7 @@ import {
 } from '@angular/core';
 import { LogbookFeed } from '../logbook-feed';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { AddContentComponent } from '../add-content/add-content.component';
 import { LinkType } from '@model/paragraphs';
 import { SnippetContentComponent } from './snippet-content/snippet-content.component';
@@ -38,6 +38,12 @@ import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/p
 import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
 import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
 import { DashboardState } from 'src/app/core/dashboard-state';
+
+/**
+ * Entries a reply is being prepared for. A reply to a comment first reads the comment's parent, and
+ * its row can be remounted meanwhile, so the guard lives outside the component.
+ */
+const replying = new Set<string>();
 
 @Component({
   selector: 'app-snippet',
@@ -113,7 +119,10 @@ export class SnippetComponent implements OnChanges, OnDestroy {
 
   protected readonly activeEdit = signal<Edits | null>(null);
   protected permissions = { update: false, delete: false };
+  /** Whether Edit, Add comment and Reply stand beside the menu button, so the menu leaves them out. */
+  protected readonly quickShown = signal(false);
   private editTimer: ReturnType<typeof setTimeout>;
+  private menuResize?: ResizeObserver;
 
   readonly enableComments = computed(
     () => !this.entry().isMessage && this.entry().linkType !== LinkType.COMMENT,
@@ -160,6 +169,34 @@ export class SnippetComponent implements OnChanges, OnDestroy {
       update: this.isActionAllowed.canUpdate(),
       delete: this.isActionAllowed.canDelete(),
     };
+    this.quickShown.set(this.quickActionsShown());
+  }
+
+  /** While the menu is open, the widget can narrow or widen across the size where the buttons go. */
+  protected menuOpened(): void {
+    this.refreshPermissions();
+    const head = this.host.nativeElement.querySelector(':scope > .entry > .entry__head');
+    if (!head || typeof ResizeObserver === 'undefined') return;
+    this.menuResize?.disconnect();
+    this.menuResize = new ResizeObserver(() => this.quickShown.set(this.quickActionsShown()));
+    this.menuResize.observe(head);
+  }
+
+  protected menuClosed(): void {
+    this.menuResize?.disconnect();
+    this.menuResize = undefined;
+  }
+
+  protected canQuickEdit(): boolean {
+    return this.showEditButtons() && this.permissions.update && !this.activeEdit();
+  }
+
+  /** A finger and a narrow list get the menu button alone; the stylesheet decides, so ask it. */
+  protected quickActionsShown(): boolean {
+    const reply = this.host.nativeElement.querySelector<HTMLElement>(
+      ':scope > .entry > .entry__head > .entry__tools > .entry__quick[aria-label="Reply"]',
+    );
+    return !!reply && getComputedStyle(reply).display !== 'none';
   }
 
   protected readonly when = computed(() => {
@@ -200,6 +237,12 @@ export class SnippetComponent implements OnChanges, OnDestroy {
     this.openEditor(this.entry(), this.content);
   }
 
+  /** Edit from a button: the editing time may have run out, or someone else may have started, since the button was shown. */
+  protected editIfAllowed(): void {
+    this.refreshPermissions();
+    if (this.permissions.update && !this.activeEdit()) this.editSnippet();
+  }
+
   selectSnippet(): void {
     this.selected.emit(this.snippet);
   }
@@ -226,6 +269,21 @@ export class SnippetComponent implements OnChanges, OnDestroy {
 
   async addCitation(): Promise<void> {
     const entry = this.entry();
+    // A second click while the parent of a comment is read must not open a second editor.
+    if (replying.has(entry.id)) return;
+    replying.add(entry.id);
+    let dialog: MatDialogRef<AddContentComponent> | undefined;
+    try {
+      dialog = await this.prepareReply(entry);
+    } finally {
+      if (dialog) dialog.afterClosed().subscribe(() => replying.delete(entry.id));
+      else replying.delete(entry.id);
+    }
+  }
+
+  private async prepareReply(
+    entry: ChangeStreamNotification,
+  ): Promise<MatDialogRef<AddContentComponent> | undefined> {
     let source = entry;
     let parentId = entry.parentId;
     if (entry.linkType === LinkType.COMMENT) {
@@ -252,7 +310,7 @@ export class SnippetComponent implements OnChanges, OnDestroy {
       parentId = parent.parentId;
     }
 
-    this.openEditor(
+    return this.openEditor(
       { parentId, linkType: LinkType.QUOTE, subsnippets: [source] },
       undefined,
       source,
@@ -263,9 +321,9 @@ export class SnippetComponent implements OnChanges, OnDestroy {
     snippet: ChangeStreamNotification,
     content?: string,
     reference = this.entry(),
-  ): void {
+  ): MatDialogRef<AddContentComponent> | undefined {
     const { tags, ownerGroup, accessGroups, isPrivate } = reference;
-    this.dialog.open(AddContentComponent, {
+    return this.dialog.open(AddContentComponent, {
       autoFocus: true,
       // Escape or a click beside the dialog must not throw away what was typed.
       disableClose: true,
@@ -298,5 +356,6 @@ export class SnippetComponent implements OnChanges, OnDestroy {
   ngOnDestroy(): void {
     clearTimeout(this.highlightTimer);
     clearTimeout(this.editTimer);
+    this.menuClosed();
   }
 }

@@ -137,6 +137,30 @@ export function entryCard(page: Page, id: string): Locator {
   return page.locator(`app-snippet > [data-entry-id="${id}"]`);
 }
 
+/**
+ * Runs one of an entry's actions the way a reader would: Edit, Add comment and Reply from the
+ * buttons that appear over the entry, every other action (or all of them where those buttons are
+ * not shown) from its menu.
+ */
+export async function entryAction(card: Locator, name: string): Promise<void> {
+  const head = card.locator('.entry__head').first();
+  await head.hover();
+  const quick = head.locator(`.entry__tools > .entry__quick[aria-label="${name}"]`);
+  if (await quick.isVisible()) {
+    await quick.click();
+    return;
+  }
+  await openEntryMenu(card);
+  await card.page().getByRole('menuitem', { name, exact: true }).click();
+}
+
+/** Opens an entry's menu. With a mouse its button takes clicks only while the pointer is over the entry. */
+export async function openEntryMenu(card: Locator): Promise<void> {
+  const head = card.locator('.entry__head').first();
+  await head.hover();
+  await head.getByRole('button', { name: 'Entry actions' }).click();
+}
+
 class RichTextEditor {
   readonly editable: Locator;
   readonly toolbar: Locator;

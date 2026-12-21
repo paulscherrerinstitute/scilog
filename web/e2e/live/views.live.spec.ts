@@ -1,6 +1,6 @@
 import type { Page, Request } from '@playwright/test';
 import { test, expect, apiURL, submitEntry, type LiveBook } from './fixtures';
-import { richTextEditor } from './rich-text-editor';
+import { richTextEditor, entryAction } from './rich-text-editor';
 
 async function testLocation(book: LiveBook) {
   const locations = await book.api.get('locations', {
@@ -444,8 +444,7 @@ for (const { what, size } of [
     if (size) {
       await feed.getByRole('button', { name: 'Write an entry' }).click();
     } else {
-      await feed.locator('app-snippet').getByRole('button', { name: 'Entry actions' }).click();
-      await page.getByRole('menuitem', { name: 'Reply' }).click();
+      await entryAction(feed.locator('app-snippet'), 'Reply');
     }
     const dialog = page.locator('mat-dialog-container');
     const editor = richTextEditor(dialog);

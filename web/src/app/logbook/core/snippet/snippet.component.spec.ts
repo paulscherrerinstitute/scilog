@@ -7,12 +7,12 @@ import {
   MatDialogRef,
   MatDialogConfig,
 } from '@angular/material/dialog';
-import { MatMenuModule } from '@angular/material/menu';
+import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { SnippetComponent } from './snippet.component';
 import { SnippetContentComponent } from './snippet-content/snippet-content.component';
 import { Paragraphs, LinkType } from '@model/paragraphs';
 import { LogbookItemDataService } from '@shared/remote-data.service';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { UserPreferencesService } from '@shared/user-preferences.service';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -224,6 +224,84 @@ describe('SnippetComponent', () => {
       }
     },
   );
+
+  describe('one reply at a time', () => {
+    const comment = { ...snippetMock, id: 'guarded-comment', linkType: LinkType.COMMENT };
+    let parent: Subject<{ parentId: string }>;
+    let closed: Subject<void>;
+    let open: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      parent = new Subject();
+      closed = new Subject();
+      logbookItemDataServiceSpy.getBasesnippet$.mockImplementation(() => parent);
+      open = vi
+        .spyOn(component.dialog, 'open')
+        .mockImplementation(() => ({ afterClosed: () => closed }) as any);
+      fixture.componentRef.setInput('entry', comment);
+      fixture.detectChanges();
+    });
+
+    afterEach(() => {
+      closed.next();
+      logbookItemDataServiceSpy.getBasesnippet$.mockReturnValue(
+        of({ parentId: 'comment-logbook' }),
+      );
+    });
+
+    const answer = (): void => {
+      parent.next({ parentId: 'comment-logbook' });
+      parent.complete();
+      parent = new Subject();
+    };
+
+    it('opens one editor for two clicks while the parent is read', async () => {
+      const first = component.addCitation();
+      const second = component.addCitation();
+      answer();
+      await Promise.all([first, second]);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(logbookItemDataServiceSpy.getBasesnippet$).toHaveBeenCalledTimes(1);
+    });
+
+    it('also across a remount of the row', async () => {
+      bufferedRows.mockResolvedValue([{ id: comment.parentId, subsnippets: [comment] }]);
+      const first = component.addCitation();
+      fixture.destroy();
+      fixture = TestBed.createComponent(SnippetComponent);
+      component = fixture.componentInstance;
+      fixture.componentRef.setInput('entry', comment);
+      fixture.detectChanges();
+      const second = component.addCitation();
+      answer();
+      await Promise.all([first, second]);
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('allows the next reply once the editor is closed', async () => {
+      const first = component.addCitation();
+      answer();
+      await first;
+      await component.addCitation();
+      expect(open).toHaveBeenCalledTimes(1);
+      closed.next();
+      const again = component.addCitation();
+      answer();
+      await again;
+      expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it('allows a retry after the parent could not be read', async () => {
+      const failed = component.addCitation();
+      parent.error(new Error('offline'));
+      parent = new Subject();
+      await expect(failed).rejects.toThrow('offline');
+      const retry = component.addCitation();
+      answer();
+      await retry;
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+  });
 
   it('ignores a comment parent lookup after the row changes', async () => {
     const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
@@ -589,6 +667,229 @@ describe('SnippetComponent', () => {
     render(false, false, true);
     expect(disabled('Edit')).toBe(true);
     expect(disabled('Delete')).toBe(false);
+  });
+
+  describe('quick actions', () => {
+    const quick = (): string[] =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('.entry__tools > .entry__quick'),
+        (button: HTMLElement) => button.getAttribute('aria-label'),
+      );
+    const press = (label: string): void =>
+      fixture.nativeElement
+        .querySelector(`.entry__tools > .entry__quick[aria-label="${label}"]`)
+        .click();
+    const editable = { ...snippetMock, expiresAt: '2099-01-01', updateACL: ['editor'] };
+
+    it('puts Edit, Add comment and Reply beside the menu button', () => {
+      fixture.componentRef.setInput('entry', editable);
+      fixture.detectChanges();
+      expect(quick()).toEqual(['Edit', 'Add comment', 'Reply']);
+      const tools = fixture.nativeElement.querySelector('.entry__tools');
+      expect(tools.getAttribute('role')).toBe('group');
+      expect(tools.lastElementChild.classList).toContain('entry__more');
+    });
+
+    it('runs the same actions as the menu', () => {
+      fixture.componentRef.setInput('entry', editable);
+      fixture.detectChanges();
+      const reply = vi.spyOn(component, 'addCitation').mockResolvedValue();
+      const comment = vi.spyOn(component, 'addComment').mockReturnValue();
+      const edit = vi.spyOn(component, 'editSnippet').mockReturnValue();
+      press('Edit');
+      expect(edit).toHaveBeenCalledOnce();
+      press('Add comment');
+      expect(comment).toHaveBeenCalledOnce();
+      press('Reply');
+      expect(reply).toHaveBeenCalledOnce();
+    });
+
+    it('leaves out Edit while it is not allowed or someone else edits', () => {
+      fixture.componentRef.setInput('entry', snippetMock);
+      fixture.detectChanges();
+      expect(quick()).toEqual(['Add comment', 'Reply']);
+      const lock = { snippetType: 'edit', updatedBy: 'Alice', createdAt: new Date().toISOString() };
+      fixture.componentRef.setInput('entry', { ...editable, subsnippets: [lock] });
+      fixture.detectChanges();
+      expect(quick()).toEqual(['Add comment', 'Reply']);
+    });
+
+    it('checks the permission again when the pointer comes over the entry', () => {
+      fixture.componentRef.setInput('entry', { ...editable, updateACL: ['staff'] });
+      fixture.detectChanges();
+      expect(quick()).not.toContain('Edit');
+      const previous = userPreferencesServiceSpy.userInfo;
+      try {
+        userPreferencesServiceSpy.userInfo = { roles: ['staff'] };
+        fixture.nativeElement.querySelector('.entry').dispatchEvent(new MouseEvent('mouseenter'));
+        fixture.detectChanges();
+        expect(quick()).toContain('Edit');
+      } finally {
+        userPreferencesServiceSpy.userInfo = previous;
+      }
+    });
+
+    it('gives a comment Edit and Reply, but no comment of its own', () => {
+      fixture.componentRef.setInput('entry', { ...editable, linkType: LinkType.COMMENT });
+      fixture.detectChanges();
+      expect(quick()).toEqual(['Edit', 'Reply']);
+    });
+
+    const menuItems = (): string[] =>
+      Array.from(
+        document.querySelectorAll('button[mat-menu-item]'),
+        (item) => item.querySelector('span').textContent,
+      );
+    const showQuick = (shown: boolean): void => {
+      vi.spyOn(
+        component as unknown as { quickActionsShown(): boolean },
+        'quickActionsShown',
+      ).mockReturnValue(shown);
+    };
+
+    it('leaves the actions beside the menu button out of the menu', () => {
+      showQuick(true);
+      fixture.componentRef.setInput('entry', editable);
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('.entry__more').click();
+      fixture.detectChanges();
+      expect(menuItems()).toEqual(['Info', 'Name on the dashboard', 'Delete']);
+    });
+
+    const menuEdit = (): HTMLButtonElement =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('button[mat-menu-item]')).find(
+        (item) => item.textContent.includes('Edit'),
+      );
+    // The tooltip's text is what a screen reader announces with the item.
+    const reason = (item: HTMLElement): string =>
+      document.getElementById(item.getAttribute('aria-describedby'))?.textContent ?? '';
+
+    it.each([
+      {
+        why: 'the editing time has passed',
+        entry: { expiresAt: '2001-01-01', updateACL: ['editor'] },
+        says: 'Editing time',
+      },
+      {
+        why: 'the reader may not edit',
+        entry: { expiresAt: '2099-01-01', updateACL: ['staff'] },
+        says: "Enabled for members of 'staff,admin'",
+      },
+    ])('keeps Edit in the menu, disabled with its reason, when $why', ({ entry, says }) => {
+      showQuick(true);
+      fixture.componentRef.setInput('entry', { ...snippetMock, ...entry });
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('.entry__more').click();
+      fixture.detectChanges();
+      expect(menuItems()).toEqual(['Info', 'Edit', 'Name on the dashboard', 'Delete']);
+      expect(menuEdit().disabled).toBe(true);
+      expect(reason(menuEdit())).toContain(says);
+    });
+
+    it('updates the open menu when the widget crosses the size where the buttons go', () => {
+      // Only a head that an observer still watches reports a new size.
+      const watched = new Map<Element, ResizeObserverCallback>();
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          private readonly targets = new Set<Element>();
+          constructor(private readonly callback: ResizeObserverCallback) {}
+          observe(target: Element): void {
+            this.targets.add(target);
+            watched.set(target, this.callback);
+          }
+          disconnect(): void {
+            for (const target of this.targets) watched.delete(target);
+            this.targets.clear();
+          }
+        },
+      );
+      try {
+        const shown = vi
+          .spyOn(component as unknown as { quickActionsShown(): boolean }, 'quickActionsShown')
+          .mockReturnValue(true);
+        fixture.componentRef.setInput('entry', editable);
+        fixture.detectChanges();
+        const head = fixture.nativeElement.querySelector(':scope > .entry > .entry__head');
+        const resize = (): void => {
+          watched.get(head)?.([], undefined);
+          fixture.detectChanges();
+        };
+        const short = ['Info', 'Name on the dashboard', 'Delete'];
+        const full = ['Info', 'Edit', 'Name on the dashboard', 'Add comment', 'Reply', 'Delete'];
+
+        expect(watched.has(head)).toBe(false);
+        fixture.nativeElement.querySelector('.entry__more').click();
+        fixture.detectChanges();
+        expect([...watched.keys()]).toEqual([head]);
+        expect(menuItems()).toEqual(short);
+
+        shown.mockReturnValue(false);
+        resize();
+        expect(menuItems()).toEqual(full);
+
+        shown.mockReturnValue(true);
+        resize();
+        expect(menuItems()).toEqual(short);
+
+        fixture.debugElement
+          .query(By.directive(MatMenuTrigger))
+          .injector.get(MatMenuTrigger)
+          .closeMenu();
+        fixture.detectChanges();
+        expect(watched.size).toBe(0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('does not open the editor once the editing time has run out while Edit had focus', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const open = vi.spyOn(component.dialog, 'open').mockReturnValue(undefined);
+        fixture.componentRef.setInput('entry', {
+          ...editable,
+          expiresAt: new Date(Date.now() + 1000).toISOString(),
+        });
+        fixture.detectChanges();
+        expect(quick()).toContain('Edit');
+        vi.setSystemTime(Date.now() + 2000);
+        press('Edit');
+        fixture.detectChanges();
+        expect(open).not.toHaveBeenCalled();
+        expect(quick()).not.toContain('Edit');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('lists every action in the menu where only the menu button is shown', () => {
+      showQuick(false);
+      fixture.componentRef.setInput('entry', editable);
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('.entry__more').click();
+      fixture.detectChanges();
+      expect(menuItems()).toEqual([
+        'Info',
+        'Edit',
+        'Name on the dashboard',
+        'Add comment',
+        'Reply',
+        'Delete',
+      ]);
+    });
+
+    it('sets the menu button apart with a divider that is always there', () => {
+      const divider = fixture.nativeElement.querySelector('.entry__tools > .entry__divider');
+      expect(divider.getAttribute('aria-hidden')).toBe('true');
+      expect(divider.nextElementSibling.classList).toContain('entry__more');
+    });
+
+    it('has no tools where the menu is hidden', () => {
+      fixture.componentRef.setInput('showEditButtonsMenu', false);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.entry__tools')).toBeNull();
+    });
   });
 
   [
