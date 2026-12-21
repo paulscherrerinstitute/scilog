@@ -1,3 +1,9 @@
+# [6.12.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.11.0...v6.12.0) (2026-12-21)
+
+### Features
+
+* add cached avatar service ([#1057](https://github.com/paulscherrerinstitute/scilog/issues/1057)) ([187d12a](https://github.com/paulscherrerinstitute/scilog/commit/187d12aa93aa9fe0ce38d1f846c5a75a5480615c))
+
 # [6.11.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.10.0...v6.11.0) (2026-12-17)
 
 ### Features
