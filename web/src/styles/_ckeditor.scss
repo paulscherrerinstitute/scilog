@@ -77,6 +77,10 @@
   box-shadow: var(--sl-shadow-2);
 }
 
+.ck.ck-mentions {
+  --ck-mention-list-max-height: min(300px, 40dvh);
+}
+
 .ck.ck-list {
   padding: 4px;
   border-radius: var(--sl-r-md);

@@ -3,6 +3,21 @@ import { PLUGINS } from './editor';
 export let CKeditorConfig = {
   plugins: PLUGINS,
   licenseKey: 'GPL',
+  // Mirror https://cdn.ckeditor.com/ckeditor5/data/emoji/16/en.json for offline use.
+  emoji: { definitionsUrl: new URL('assets/emoji-16.json', document.baseURI).href },
+  typing: {
+    transformations: {
+      // Keep the leading boundary and trailing space. Only replace the emoticon.
+      include: [
+        { from: /(^|\s)(:-?\)) $/, to: [null, '🙂'] },
+        { from: /(^|\s)(:-?\() $/, to: [null, '🙁'] },
+        { from: /(^|\s)(:-?D) $/, to: [null, '😄'] },
+        { from: /(^|\s)(;-?\)) $/, to: [null, '😉'] },
+        { from: /(^|\s)(:-?P) $/, to: [null, '😛'] },
+        { from: /(^|\s)(:-?O) $/, to: [null, '😮'] },
+      ],
+    },
+  },
   fontFamily: {
     options: [
       'default',
@@ -28,6 +43,7 @@ export let CKeditorConfig = {
     'codeBlock',
     '|',
     'link',
+    'emoji',
     'imageUpload',
     'insertFile',
     '|',
