@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 402 874">
+  <!-- Decorative browser surround. Leave the 402 × 681 app viewport clear. -->
+  <path fill="#f5f8f9" d="M0 0h402v122H0zM0 803h402v71H0z"/>
+  <rect x="139" y="13" width="124" height="36" rx="18" fill="#080b0c"/>
+  <circle cx="245" cy="31" r="6" fill="#162333"/>
+  <g fill="#102833" font-family="system-ui, sans-serif" text-anchor="middle" font-weight="600">
+    <text x="62" y="38" font-size="17">9:41</text>
+    <rect x="15" y="64" width="372" height="44" rx="22" fill="#e5ecef"/>
+    <text x="201" y="92" font-size="16" font-weight="500">SciLog</text>
+  </g>
+  <g fill="#102833">
+    <path d="M284 37v-4h4v4zm6 0v-7h4v7zm6 0V27h4v10zm6 0V24h4v13z"/>
+    <rect x="339" y="25" width="23" height="12" rx="3" stroke="#102833" fill="none"/>
+    <rect x="341" y="27" width="19" height="8" rx="1.5"/>
+    <rect x="364" y="29" width="2" height="4" rx="1"/>
+  </g>
+  <g fill="none" stroke="#102833" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M312 28q10-8 20 0m-17 4q7-6 14 0m-10 3q3-3 6 0m-3 2h0"/>
+    <rect x="33" y="78" width="17" height="10" rx="2"/>
+    <path d="M33 93h17M364 81a8 8 0 1 0 1 9m-1-14v6h-6"/>
+    <path d="M44 819l-9 10 9 10m68-20 9 10-9 10" />
+    <path d="M197 825h-5v15h18v-15h-5m-4 7v-16m-6 6 6-6 6 6"/>
+    <path d="M270 821q6-3 12 0 6-3 12 0v17q-6-3-12 0-6-3-12 0zm12 0v17"/>
+    <rect x="350" y="823" width="16" height="16" rx="3"/>
+    <path d="M355 819h12q4 0 4 4v11"/>
+  </g>
+  <rect x="135" y="861" width="132" height="5" rx="2.5" fill="#101c23"/>
+</svg>
