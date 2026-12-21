@@ -26,6 +26,8 @@
 }
 
 .login__brand app-brand-mark {
+  /* From the storage ring to the dot of the i. */
+  --sl-beam-length: 1.38;
   width: 36px;
   height: 36px;
 }

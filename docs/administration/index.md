@@ -47,7 +47,9 @@ Use the linked templates as starting points. The API reads its configuration fil
 | `SESSION_SECRET` | Signs session cookies |
 | `JWT_SECRET` | Signs API tokens |
 
-To customize the logo in the toolbar and on the sign-in page, set `"logo": "assets/logo.png"` in the web configuration and serve the image at that path. Replace `favicon.png` separately for the browser tab.
+The built-in SciLog logo changes on selected holidays and science days in the toolbar, on the sign-in page and in the About dialog. Set `"seasonalLogo": false` in the web configuration to keep the standard icon and wordmark year-round.
+
+To use a custom logo, set `"logo": "assets/logo.png"` and serve the image at that path. Custom logos always take precedence and receive no seasonal decorations. Replace `favicon.png` separately for the browser tab.
 
 Gravatar avatars are enabled by default. Set `"gravatarEnabled": false` in the web configuration to show initials throughout the app. The app then skips avatar requests, so it no longer triggers Gravatar lookups on the server. To restore avatars, remove the setting or set it to `true`. Reload the web app after changing this setting.
 

@@ -2,8 +2,8 @@
   <mat-icon>close</mat-icon>
 </button>
 <div class="about__body">
-  <app-brand-mark aria-hidden="true" />
-  <h2>SciLog</h2>
+  <app-brand-mark #brand [seasonal]="true" aria-hidden="true" />
+  <h2><app-brand-wordmark [venus]="brand.showVenus()" /></h2>
   <p class="about__version" role="status">{{ version() }}</p>
   <p class="about__description">The electronic logbook<br />for scientific work.</p>
   <p class="about__license">Open source · GPL-3.0-or-later</p>

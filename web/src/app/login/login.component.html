@@ -1,8 +1,8 @@
 <main class="login">
   <section class="login__panel">
     <div class="login__brand">
-      <app-brand-mark />
-      <span class="login__wordmark">SciLog</span>
+      <app-brand-mark #brand [seasonal]="true" />
+      <span class="login__wordmark"><app-brand-wordmark [venus]="brand.showVenus()" /></span>
     </div>
 
     <div class="login__body">

@@ -24,6 +24,7 @@ import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
 import { RouterLink } from '@angular/router';
 import { BrandMarkComponent } from '../brand/brand-mark.component';
+import { BrandWordmarkComponent } from '../brand/brand-wordmark.component';
 import { initialsOf, toneOf } from '../format/people';
 import { DOCUMENT } from '@angular/common';
 import { MatIconButton } from '@angular/material/button';
@@ -42,6 +43,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
     AvatarComponent,
     RouterLink,
     BrandMarkComponent,
+    BrandWordmarkComponent,
     MatIconButton,
     MatIcon,
     SearchWindowComponent,

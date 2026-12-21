@@ -1,23 +1,11 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { AppConfigService } from 'src/app/app-config.service';
+import { Clock } from '../format/when.pipe';
+import { brandSeason } from './brand-season';
 
 @Component({
   selector: 'app-brand-mark',
-  template: `
-    @if (logo) {
-      <img [src]="logo" alt="" />
-    } @else {
-      <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-        @if (tile()) {
-          <rect class="tile" width="100" height="100" rx="24" />
-        }
-        <path
-          class="bend"
-          d="M84.5 15.6C70 13 44.5 16 44.4 33.8C44.3 46 54.5 51 54.6 62.5C54.7 73 38 80 18.1 85.2C42 82.5 61.4 77 61.5 62.5C61.6 50 51.3 45 51.2 33.8C51.1 23 66 17.5 84.5 15.6Z"
-        />
-      </svg>
-    }
-  `,
+  templateUrl: './brand-mark.component.html',
   styles: `
     :host {
       display: inline-block;
@@ -37,6 +25,20 @@ import { AppConfigService } from 'src/app/app-config.service';
       object-fit: contain;
     }
 
+    .synchrotron {
+      overflow: visible;
+      position: relative;
+      pointer-events: none;
+    }
+
+    .beam {
+      transform: scaleX(var(--sl-beam-length, 0.25));
+    }
+
+    .spark {
+      transform: translate(calc(100% * var(--sl-beam-length, 0.25)), 9px);
+    }
+
     .tile {
       fill: var(--sl-brand-ink);
     }
@@ -45,12 +47,20 @@ import { AppConfigService } from 'src/app/app-config.service';
       fill: currentColor;
     }
 
-    .tile + .bend {
+    .tile ~ .bend {
       fill: var(--sl-on-brand-ink);
     }
   `,
 })
 export class BrandMarkComponent {
+  private readonly config = inject(AppConfigService, { optional: true })?.getConfig();
+  private readonly today = inject(Clock).today;
+  readonly seasonal = input(false);
   readonly tile = input(true);
-  protected readonly logo = inject(AppConfigService, { optional: true })?.getConfig()?.logo;
+  protected readonly logo = this.config?.logo;
+  protected readonly season = computed(() => {
+    if (!this.seasonal() || this.logo || this.config?.seasonalLogo === false) return null;
+    return brandSeason(new Date(this.today()));
+  });
+  readonly showVenus = computed(() => this.season() === 'women-in-science');
 }
