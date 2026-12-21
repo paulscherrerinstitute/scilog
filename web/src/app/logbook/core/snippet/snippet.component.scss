@@ -99,10 +99,57 @@
   font-size: 18px;
 }
 
-.entry__more {
+// What can be done with the entry. A finger gets one button that opens the menu.
+.entry__tools {
+  display: flex;
+  align-items: center;
   flex: none;
   margin: -2px -6px -2px -4px;
   --mat-icon-button-icon-color: var(--sl-text-3);
+}
+
+.entry__quick {
+  display: none;
+}
+
+// A mouse gets a small group in the top right corner that appears with the entry: the usual
+// actions, then the menu.
+@media (hover: hover) and (pointer: fine) {
+  .entry__tools {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    z-index: 1;
+    gap: 2px;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid var(--sl-border);
+    border-radius: var(--sl-r-md);
+    background: var(--sl-overlay);
+    box-shadow: var(--sl-shadow-2);
+    opacity: 0;
+    transition: opacity var(--sl-dur-1) var(--sl-ease);
+    --mat-icon-button-state-layer-size: 30px;
+    --mat-icon-button-container-shape: var(--sl-r-sm);
+    --mat-icon-button-icon-color: var(--sl-text-2);
+    --mat-icon-button-icon-size: 18px;
+  }
+
+  // The entry under the pointer shows its group; a comment under the pointer shows its own instead.
+  .entry:hover:not(:has(.entry:hover)) > .entry__head > .entry__tools,
+  .entry__tools:focus-within,
+  .entry__tools:has([aria-expanded='true']) {
+    opacity: 1;
+  }
+
+  .entry__quick {
+    display: inline-grid;
+  }
+
+  .entry--comment > .entry__head > .entry__tools {
+    top: 4px;
+    right: 6px;
+  }
 }
 
 .entry__body {
@@ -239,5 +286,9 @@
 
   .entry--comment {
     --indent: 0px;
+  }
+
+  .entry__quick {
+    display: none;
   }
 }

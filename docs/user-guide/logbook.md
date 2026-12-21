@@ -32,6 +32,8 @@ While you [work together](index.md#work-together), add a comment to explain a co
 
 Open the entry’s **…** menu and choose **Add comment**, **Edit** to correct the original text or **Delete** to remove the entry.
 
+With a mouse, **Reply**, **Add comment** and **Edit** also appear at the top right of an entry when you point at it.
+
 ## When does editing expire?
 
 The editing period gives you time to fix typos and fill in details while the experiment is fresh. You or a colleague may later rely on that observation to decide what to measure next. Recording corrections separately after the deadline preserves the original observation and helps readers understand the decisions based on it.

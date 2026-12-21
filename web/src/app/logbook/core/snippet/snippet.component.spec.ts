@@ -591,6 +591,79 @@ describe('SnippetComponent', () => {
     expect(disabled('Delete')).toBe(false);
   });
 
+  describe('quick actions', () => {
+    const quick = (): string[] =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('.entry__tools > .entry__quick'),
+        (button: HTMLElement) => button.getAttribute('aria-label'),
+      );
+    const press = (label: string): void =>
+      fixture.nativeElement
+        .querySelector(`.entry__tools > .entry__quick[aria-label="${label}"]`)
+        .click();
+    const editable = { ...snippetMock, expiresAt: '2099-01-01', updateACL: ['editor'] };
+
+    it('puts Reply, Add comment and Edit beside the menu button', () => {
+      fixture.componentRef.setInput('entry', editable);
+      fixture.detectChanges();
+      expect(quick()).toEqual(['Reply', 'Add comment', 'Edit']);
+      const tools = fixture.nativeElement.querySelector('.entry__tools');
+      expect(tools.getAttribute('role')).toBe('group');
+      expect(tools.lastElementChild.classList).toContain('entry__more');
+    });
+
+    it('runs the same actions as the menu', () => {
+      fixture.componentRef.setInput('entry', editable);
+      fixture.detectChanges();
+      const reply = vi.spyOn(component, 'addCitation').mockResolvedValue();
+      const comment = vi.spyOn(component, 'addComment').mockReturnValue();
+      const edit = vi.spyOn(component, 'editSnippet').mockReturnValue();
+      press('Reply');
+      press('Add comment');
+      press('Edit');
+      expect(reply).toHaveBeenCalledOnce();
+      expect(comment).toHaveBeenCalledOnce();
+      expect(edit).toHaveBeenCalledOnce();
+    });
+
+    it('leaves out Edit while it is not allowed or someone else edits', () => {
+      fixture.componentRef.setInput('entry', snippetMock);
+      fixture.detectChanges();
+      expect(quick()).toEqual(['Reply', 'Add comment']);
+      const lock = { snippetType: 'edit', updatedBy: 'Alice', createdAt: new Date().toISOString() };
+      fixture.componentRef.setInput('entry', { ...editable, subsnippets: [lock] });
+      fixture.detectChanges();
+      expect(quick()).toEqual(['Reply', 'Add comment']);
+    });
+
+    it('checks the permission again when the pointer comes over the entry', () => {
+      fixture.componentRef.setInput('entry', { ...editable, updateACL: ['staff'] });
+      fixture.detectChanges();
+      expect(quick()).not.toContain('Edit');
+      const previous = userPreferencesServiceSpy.userInfo;
+      try {
+        userPreferencesServiceSpy.userInfo = { roles: ['staff'] };
+        fixture.nativeElement.querySelector('.entry').dispatchEvent(new MouseEvent('mouseenter'));
+        fixture.detectChanges();
+        expect(quick()).toContain('Edit');
+      } finally {
+        userPreferencesServiceSpy.userInfo = previous;
+      }
+    });
+
+    it('gives a comment Reply and Edit, but no comment of its own', () => {
+      fixture.componentRef.setInput('entry', { ...editable, linkType: LinkType.COMMENT });
+      fixture.detectChanges();
+      expect(quick()).toEqual(['Reply', 'Edit']);
+    });
+
+    it('has no tools where the menu is hidden', () => {
+      fixture.componentRef.setInput('showEditButtonsMenu', false);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.entry__tools')).toBeNull();
+    });
+  });
+
   [
     { updatedAt: '2021-03-29T11:55:20.128Z', id_session: '438', edited: false },
     { updatedAt: '2021-03-29T12:43:20.630Z', id_session: '438', edited: true },
