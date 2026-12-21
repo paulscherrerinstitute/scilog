@@ -23,7 +23,7 @@ MongoDB database, and the checked-in functional-account example. Tests
 create sample logbooks, a synthetic reference scan, and a dashboard via
 the real API, then exercise the UI and clean up their own records.
 
-Images overwrite `docs/Users/img/` using the existing documentation names.
+Images overwrite `docs/user-guide/img/` using the existing documentation names.
 To review captures without changing documentation assets, set
 `DOCS_SCREENSHOT_DIR` to an absolute output directory. Callouts in the
 `*-enhanced.png` images are DOM overlays positioned from Playwright
@@ -45,14 +45,14 @@ CI never commits generated assets back to the repository.
 When updating captures, preserve the original instruction rather than
 highlighting a different control that happens to perform a similar action:
 
-| Capture                        | Required state and highlighted controls                                                  |
-| ------------------------------ | ---------------------------------------------------------------------------------------- |
-| `logbook-enhanced.png`         | Dashboard; highlight both sidebar widget buttons (logbook and tasks).                    |
-| `fulllogbookview-enhanced.png` | Single logbook widget; highlight dashboard navigation and widget preferences.            |
-| `edit-popup.png`               | Entry actions menu on an expired entry; Edit and Delete disabled.                        |
-| `help-enhanced.png`            | Help opened from the dashboard, including dashboard shortcuts; highlight Help.           |
-| `search-enhanced.png`          | Dashboard search with a real seeded tag query in the input.                              |
-| `virtual-logbook-enhanced.png` | Widget filters with selected logbooks and tags; outline the complete selection controls. |
+| Capture                          | Required state and highlighted controls                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| `logbook-enhanced.png`           | Dashboard; highlight both sidebar widget buttons (logbook and tasks).                    |
+| `full-logbook-view-enhanced.png` | Single logbook widget; highlight dashboard navigation and widget preferences.            |
+| `edit-popup.png`                 | Entry actions menu on an expired entry; Edit and Delete disabled.                        |
+| `help-enhanced.png`              | Help opened from the dashboard, including dashboard shortcuts; highlight Help.           |
+| `search-enhanced.png`            | Dashboard search with a real seeded tag query in the input.                              |
+| `virtual-logbook-enhanced.png`   | Widget filters with selected logbooks and tags; outline the complete selection controls. |
 
 The capture assertions check these states, including expiration, query text,
 and viewport visibility. Callout labels must remain inside the viewport.

@@ -1,42 +1,44 @@
 [project]
 site_name = "SciLog Documentation"
 site_url = "https://paulscherrerinstitute.github.io/scilog/"
-site_description = "User, ingestor, and operator guides for SciLog"
+site_description = "Record experiments, connect instruments and run SciLog"
 repo_url = "https://github.com/paulscherrerinstitute/scilog"
 edit_uri = "edit/main/docs/"
 docs_dir = "docs"
 site_dir = "site"
+extra_javascript = ["assets/scans.js"]
 extra_css = ["stylesheets/extra.css"]
 exclude_docs = "requirements.txt"
 nav = [
-  { "SciLog Overview and Concepts" = "index.md" },
-  { "User Guide" = [
-    "Users/index.md",
-    { "Login" = "Users/Login.md" },
-    { "Overview Dashboard" = "Users/Dashboard.md" },
-    { "Logbook" = "Users/Logbook.md" },
-    { "Sharing" = "Users/Sharing.md" },
-    { "Smartphone" = "Users/SmartphoneUsage.md" },
+  { "Home" = "index.md" },
+  { "User guide" = [
+    "user-guide/index.md",
+    { "Sign in" = "user-guide/login.md" },
+    { "Find or create a logbook" = "user-guide/dashboard.md" },
+    { "Work with entries" = "user-guide/logbook.md" },
+    { "Sharing and access" = "user-guide/sharing.md" },
+    { "Add photos from a phone" = "user-guide/smartphone-usage.md" },
   ] },
-  { "Ingestor Guide" = [
-    "Ingestor/index.md",
-    { "REST API Examples" = "Ingestor/RestAPI.md" },
-    { "Python SDK Usage" = "Ingestor/PythonSDK.md" },
-    { "ELN Conventions" = "Ingestor/eln-conventions.md" },
+  { "Integrations" = [
+    "integrations/index.md",
+    { "Python SDK" = "integrations/python-sdk.md" },
+    { "REST API" = "integrations/rest-api.md" },
+    { "ELN file format" = "integrations/eln-conventions.md" },
   ] },
-  { "Operator Guide" = [
-    "Operator/index.md",
-    { "Step by Step Setup" = "Operator/Step_by_Step_Setup.md" },
-    { "Deploy with Docker Compose" = "Operator/Step_by_Step_Setup_Docker.md" },
-    { "Deploy with Kubernetes" = "Operator/Step_by_Step_Setup_Kubernetes.md" },
+  { "Administration" = [
+    "administration/index.md",
+    { "Try Docker Compose" = "administration/docker-compose.md" },
+    { "Run without containers" = "administration/run-without-containers.md" },
+    { "Plan a Kubernetes deployment" = "administration/kubernetes.md" },
   ] },
-  { "Example of API Documentation" = "https://scilog.psi.ch/api/v1/explorer" },
+  { "API explorer at PSI" = "https://scilog.psi.ch/api/v1/explorer" },
 ]
 
 [project.theme]
-logo = "assets/scilog_logo.png"
-favicon = "assets/scilog_logo.png"
+logo = "assets/scilog-mark.svg"
+favicon = "assets/scilog-mark.svg"
 features = [
+  "navigation.tabs",
   "navigation.indexes",
   "navigation.footer",
   "navigation.top",
@@ -73,3 +75,36 @@ permalink = true
 custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
 ]
+
+[project.markdown_extensions.md_in_html]
+
+[project.markdown_extensions.admonition]
+
+[project.plugins.macros]
+render_by_default = false
+on_undefined = "strict"
+on_error_fail = true
+module_name = "docs_macros"
+
+[project.plugins.macros.include_yaml]
+web = "web/package.json"
+api = "api/package.json"
+compose = "api/compose.yaml"
+ci = ".github/workflows/ci.yaml"
+
+# Keep published bookmarks working after the move to kebab-case URLs.
+[project.plugins.redirects.redirect_maps]
+"Ingestor/PythonSDK.md" = "integrations/python-sdk.md"
+"Ingestor/RestAPI.md" = "integrations/rest-api.md"
+"Ingestor/eln-conventions.md" = "integrations/eln-conventions.md"
+"Ingestor/index.md" = "integrations/index.md"
+"Operator/Step_by_Step_Setup.md" = "administration/run-without-containers.md"
+"Operator/Step_by_Step_Setup_Docker.md" = "administration/docker-compose.md"
+"Operator/Step_by_Step_Setup_Kubernetes.md" = "administration/kubernetes.md"
+"Operator/index.md" = "administration/index.md"
+"Users/Dashboard.md" = "user-guide/dashboard.md"
+"Users/Logbook.md" = "user-guide/logbook.md"
+"Users/Login.md" = "user-guide/login.md"
+"Users/Sharing.md" = "user-guide/sharing.md"
+"Users/SmartphoneUsage.md" = "user-guide/smartphone-usage.md"
+"Users/index.md" = "user-guide/index.md"

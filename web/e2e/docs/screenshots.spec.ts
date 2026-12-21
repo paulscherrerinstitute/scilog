@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import config from '../docs-config.json';
 import accounts from '../../../api/functionalAccounts.example.json';
 
-const output = resolve(process.env.DOCS_SCREENSHOT_DIR ?? '../docs/Users/img');
+const output = resolve(process.env.DOCS_SCREENSHOT_DIR ?? '../docs/user-guide/img');
 const account = accounts[0];
 let api: APIRequestContext;
 let token: string;
@@ -316,14 +316,14 @@ test('desktop documentation screenshots', async ({ page, browser }) => {
   await capture(page, 'logbook-enhanced.png');
   await clearAnnotations(page);
   await timeline(page);
-  await capture(page, 'fulllogbookview.png');
+  await capture(page, 'full-logbook-view.png');
   await annotate(page, [
     {
       locator: page.getByRole('button', { name: 'Widget preferences', exact: true }).first(),
       label: 'Widget preferences',
     },
   ]);
-  await capture(page, 'fulllogbookview-enhanced.png');
+  await capture(page, 'full-logbook-view-enhanced.png');
   await clearAnnotations(page);
   const editor = page.locator('.ck-editor__editable[contenteditable=true]').first();
   await editor.fill('Record the measurement and add a table or image.');

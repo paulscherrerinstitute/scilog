@@ -1,23 +1,290 @@
-/* Center the landing page brand mark above the title. */
-.md-typeset .scilog-landing-logo {
+/* SciLog brand, toolbar and surface colors from the web application. */
+body[data-md-color-scheme] {
+  --sl-ink: #002435;
+  --sl-primary: #0b5568;
+  --sl-highlight: #8fd6e6;
+  --md-primary-fg-color: var(--sl-primary);
+  --md-accent-fg-color: var(--sl-primary);
+  --md-accent-fg-color--transparent: #e1eff2;
+  --md-typeset-a-color: var(--sl-primary);
+  --md-typeset-color: #082b36;
+  --md-default-fg-color: #082b36;
+  --md-default-fg-color--light: #43555e;
+  --sl-border: #dde4e7;
+  --sl-surface: #fff;
+  --sl-canvas: #f2f5f6;
+}
+body[data-md-color-scheme="slate"][data-md-color-primary] {
+  --md-primary-fg-color: var(--sl-highlight);
+  --md-accent-fg-color: var(--sl-highlight);
+  --md-accent-fg-color--transparent: #0a4858;
+  --md-typeset-a-color: var(--sl-highlight);
+  --md-typeset-color: #e1eff2;
+  --md-default-fg-color: #e1eff2;
+  --md-default-fg-color--light: #a7bcc3;
+  --sl-border: #244553;
+  --sl-surface: #092836;
+  --sl-canvas: #031319;
+  --md-default-bg-color: var(--sl-canvas);
+}
+.md-header {
+  background: var(--sl-ink);
+  color: #fff;
+  --md-default-fg-color: #fff;
+  --md-default-fg-color--light: #cfe3e8;
+  --md-default-fg-color--lightest: rgb(255 255 255 / 12%);
+}
+.md-tabs { background: var(--sl-surface); }
+.md-tabs__item--active { color: var(--md-typeset-a-color); }
+body:has(.sl-hero) { background: var(--sl-canvas); }
+
+/* On Home the page title repeats the site name. Keep the original in place. */
+body:has(.sl-hero) .md-header__topic:first-child {
+  opacity: 1;
+  transform: none;
+  z-index: auto;
+}
+body:has(.sl-hero) .md-header__topic + .md-header__topic { display: none; }
+
+/* Pair each instruction with its generated capture. Frame details sit outside the image. */
+.md-typeset .sl-phones :is(ol, ul) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1.6rem;
+  margin: 1rem 0 2rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.md-typeset .sl-phones :is(ol, ul) li {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  gap: .55rem;
+  counter-increment: step;
+}
+.sl-phones ol li > p:first-child::before {
+  content: counter(step) ". ";
+  font-weight: 700;
+}
+.md-typeset .sl-phones li p { margin: 0; }
+/* iPhone 17 body and display. Playwright captures only the 402 × 681
+   browser viewport inside a 402 × 874 screen, so keep the image at natural height. */
+.md-typeset .sl-phones li p:last-child {
+  position: relative;
+  width: min(100%, 13.5rem);
+  aspect-ratio: 71.5 / 149.6;
+  margin: auto auto 0;
+  border-radius: 15% / 7.17%;
+  background: #050e14;
+  box-shadow: inset 0 0 0 2px #697b83, 0 .4rem 1rem rgb(0 36 53 / 16%);
+}
+.sl-phones li p:last-child::before {
+  content: "";
+  position: absolute;
+  width: 93.14%;
+  aspect-ratio: 1206 / 2622;
+  left: 3.43%;
+  top: 1.6%;
+  border-radius: 12.5% / 5.75%;
+  background: #f5f8f9 url("../assets/phone-frame.svg") center / cover no-repeat;
+}
+.sl-phones img {
+  position: absolute;
+  /* The browser surrounds the capture with 122px above and 71px below. */
+  top: calc(1.6% + 96.8% * 122 / 874);
+  left: 3.43%;
+  width: 93.14%;
+  height: auto;
+}
+
+/* Home */
+.md-typeset .sl-hero {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  padding: clamp(1.3rem, 5vw, 3.5rem);
+  min-height: clamp(21rem, 36vw, 27rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: radial-gradient(ellipse at 85% 42%, var(--sl-primary), transparent 63%),
+              var(--sl-ink);
+  color: #fff;
+}
+.sl-hero canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.md-typeset .sl-hero h1 {
+  margin: 0;
+  font-size: clamp(3rem, 6.8vw, 5rem);
+  font-weight: 700;
+  letter-spacing: -.06em;
+  color: inherit;
+}
+.sl-hero .headerlink { display: none; }
+.md-typeset .sl-hero p {
+  max-width: min(44%, 23rem);
+  text-wrap: balance;
+  margin: .8rem 0 0;
+  font-size: clamp(.9rem, 1.45vw, 1.08rem);
+  color: #cfe3e8;
+  line-height: 1.55;
+}
+.md-typeset .sl-hero p:last-of-type {
+  display: flex;
+  gap: .8rem;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: none;
+  margin-top: 1.55rem;
+}
+.md-typeset .sl-hero p a {
+  font-size: .75rem;
+  color: white;
+  font-weight: 600;
+}
+.md-typeset .sl-hero p a:first-child {
+  background: var(--sl-highlight);
+  color: var(--sl-ink);
+  border-radius: .45rem;
+  padding: .65rem 1rem;
+  text-decoration: none;
+}
+.md-typeset .sl-hero p a:first-child:hover { background: white; }
+.sl-hero button {
+  position: absolute;
+  right: .85rem;
+  bottom: .85rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #002435bb;
+  border: 1px solid #ffffff55;
+  cursor: pointer;
+}
+.sl-hero button::after {
+  content: "";
   display: block;
-  width: 6rem;
-  height: 6rem;
-  object-fit: contain;
-  margin: 0 auto 1.5rem;
-  border-radius: 0.75rem;
-  box-shadow: 0 0.3rem 1rem rgb(0 37 54 / 12%);
+  margin: auto;
+  width: .5rem;
+  height: .6rem;
+  border-inline: .15rem solid white;
+}
+.sl-hero button[aria-label^="Play"]::after {
+  width: 0;
+  height: 0;
+  border: .35rem solid transparent;
+  border-left: .55rem solid white;
+  border-right: 0;
+}
+.md-typeset .sl-guides ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 1.2rem 0 2.4rem;
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+}
+.md-typeset .sl-guides ul li {
+  margin: 0;
+  padding: 1.2rem;
+  background: var(--sl-surface);
+  border: 1px solid var(--sl-border);
+  border-radius: .75rem;
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+}
+.md-typeset .sl-guides p { margin: 0; }
+.md-typeset .sl-guides strong a {
+  font-size: 1.08rem;
+  letter-spacing: -.025em;
+  color: inherit;
+  text-decoration: none;
+}
+.sl-guides strong a::after { content: " →"; color: var(--md-typeset-a-color); }
+.md-typeset .sl-guides p:last-child { margin-top: auto; font-size: .73rem; }
+.sl-guides p:last-child a { white-space: nowrap; }
+.sl-inside { display: flow-root; }
+.md-typeset .sl-inside h2 { margin-top: 0; }
+.sl-inside img { float: right; width: 52%; margin: 0 0 1rem 2rem; border-radius: .45rem; }
+@media (max-width: 54rem) {
+  .md-typeset .sl-guides ul { grid-template-columns: 1fr; gap: .65rem; }
+  .md-typeset .sl-guides ul li { gap: .3rem; padding: 1rem; }
+  .sl-inside img { float: none; width: 100%; margin: 0; }
 }
 
-.md-typeset .scilog-landing-logo ~ h2 {
-  clear: both;
-}
-
+/* Keep the artwork beside the title, with the description and links below it. */
 @media (max-width: 40rem) {
-  .md-typeset .scilog-landing-logo {
-    width: 4.25rem;
-    height: 4.25rem;
-    margin: 0 auto 1.25rem;
-    border-radius: 0.5rem;
+  body:has(.sl-hero) .md-main__inner { margin-top: 0; }
+  .md-typeset .sl-hero {
+    min-height: 0;
+    padding: 0 clamp(1rem, 5vw, 1.5rem) 1.2rem;
+    --sl-title-row: clamp(5.2rem, 29vw, 7.2rem);
   }
+  .sl-hero canvas {
+    left: auto;
+    width: 49%;
+    height: var(--sl-title-row);
+    mask-image: linear-gradient(to right, transparent, black 20%);
+  }
+  .md-typeset .sl-hero h1 {
+    line-height: var(--sl-title-row);
+    font-size: clamp(2.1rem, 12vw, 3rem);
+  }
+  .md-typeset .sl-hero p {
+    max-width: none;
+    margin-top: 0;
+    font-size: .84rem;
+    text-wrap: balance;
+  }
+  .md-typeset .sl-hero p:last-of-type {
+    margin-top: 1rem;
+    padding-right: 2.25rem;
+    gap: clamp(.4rem, 3vw, .85rem);
+  }
+  .md-typeset .sl-hero p a { font-size: .7rem; }
+  .md-typeset .sl-hero p a:first-child { padding: .55rem .65rem; }
+  .sl-hero button { right: .8rem; bottom: 1.2rem; width: 2.2rem; height: 2.2rem; }
+  .md-typeset .sl-guides ul { margin-top: .75rem; }
+}
+
+@media (max-width: 23rem) {
+  .md-typeset .sl-hero { padding-inline: .7rem; }
+  .md-typeset .sl-hero p:last-of-type { gap: .4rem; padding-right: 2.35rem; }
+  .md-typeset .sl-hero p a { font-size: .65rem; }
+  .md-typeset .sl-hero p a:first-child { padding-inline: .4rem; }
+  .sl-hero button { right: .55rem; }
+}
+
+/* Keep Zensical's icons and use SciLog's semantic colors. */
+.md-typeset .admonition.note { --sl-tone: #26677a; }
+.md-typeset .admonition.tip { --sl-tone: #08766c; }
+.md-typeset .admonition.warning { --sl-tone: #8a5300; }
+.md-typeset .admonition.danger { --sl-tone: #b3261e; }
+[data-md-color-scheme="slate"] .admonition.note { --sl-tone: var(--sl-highlight); }
+[data-md-color-scheme="slate"] .admonition.tip { --sl-tone: #74deca; }
+[data-md-color-scheme="slate"] .admonition.warning { --sl-tone: #ffcb76; }
+[data-md-color-scheme="slate"] .admonition.danger { --sl-tone: #ffb4ab; }
+.md-typeset .admonition:is(.note, .tip, .warning, .danger) {
+  background-color: color-mix(in srgb, var(--sl-tone) 9%, var(--sl-surface));
+  color: var(--md-typeset-color);
+  font-size: .75rem;
+}
+.md-typeset .admonition:is(.note, .tip, .warning, .danger) > .admonition-title {
+  color: var(--sl-tone);
+}
+.md-typeset .admonition:is(.note, .tip, .warning, .danger) > .admonition-title::before {
+  background-color: var(--sl-tone);
+}
+
+/* Match the app toolbar's 32px brand mark at 1.2× without growing the bar. */
+.md-header__button.md-logo img {
+  transform: scale(1.6);
 }
