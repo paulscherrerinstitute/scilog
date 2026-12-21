@@ -1,3 +1,10 @@
+# [6.13.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.12.0...v6.13.0) (2026-12-21)
+
+### Features
+
+* **web:** add emoji picker and autocomplete ([#1112](https://github.com/paulscherrerinstitute/scilog/issues/1112)) ([830dd93](https://github.com/paulscherrerinstitute/scilog/commit/830dd93434a380430e96591144d9d183ddea22eb)), closes [#39](https://github.com/paulscherrerinstitute/scilog/issues/39)
+* **web:** add seasonal and science day logos ([#1113](https://github.com/paulscherrerinstitute/scilog/issues/1113)) ([a9ea294](https://github.com/paulscherrerinstitute/scilog/commit/a9ea294e6b0e47db4ec2514ba8544f6f0cfb5af1))
+
 # [6.12.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.11.0...v6.12.0) (2026-12-21)
 
 ### Features
