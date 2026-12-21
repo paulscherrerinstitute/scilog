@@ -1,3 +1,9 @@
+## [6.13.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.13.0...v6.13.1) (2026-12-21)
+
+### Bug Fixes
+
+* **web:** preserve websocket on tab resume ([#1070](https://github.com/paulscherrerinstitute/scilog/issues/1070)) ([8f6d423](https://github.com/paulscherrerinstitute/scilog/commit/8f6d4234fe461514010fe0f52040beaf4f81aede))
+
 # [6.13.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.12.0...v6.13.0) (2026-12-21)
 
 ### Features
