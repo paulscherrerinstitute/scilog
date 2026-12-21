@@ -42,26 +42,6 @@
       <!-- A mouse sees the usual actions beside the menu button when it is over the entry. A finger
            and a narrow list get the menu button alone, where every action has its name. -->
       <div class="entry__tools" role="group" aria-label="Entry tools">
-        <button
-          mat-icon-button
-          class="entry__quick"
-          (click)="addCitation()"
-          aria-label="Reply"
-          matTooltip="Reply"
-        >
-          <mat-icon>reply</mat-icon>
-        </button>
-        @if (enableComments()) {
-          <button
-            mat-icon-button
-            class="entry__quick"
-            (click)="addComment()"
-            aria-label="Add comment"
-            matTooltip="Add comment"
-          >
-            <mat-icon>add_comment</mat-icon>
-          </button>
-        }
         @if (showEditButtons() && permissions.update && !activeEdit()) {
           <button
             mat-icon-button
@@ -73,6 +53,26 @@
             <mat-icon>edit</mat-icon>
           </button>
         }
+        @if (enableComments()) {
+          <button
+            mat-icon-button
+            class="entry__quick"
+            (click)="addComment()"
+            aria-label="Add comment"
+            matTooltip="Add comment"
+          >
+            <mat-icon>add_comment</mat-icon>
+          </button>
+        }
+        <button
+          mat-icon-button
+          class="entry__quick"
+          (click)="addCitation()"
+          aria-label="Reply"
+          matTooltip="Reply"
+        >
+          <mat-icon>reply</mat-icon>
+        </button>
         <button
           mat-icon-button
           class="entry__more"

@@ -603,10 +603,10 @@ describe('SnippetComponent', () => {
         .click();
     const editable = { ...snippetMock, expiresAt: '2099-01-01', updateACL: ['editor'] };
 
-    it('puts Reply, Add comment and Edit beside the menu button', () => {
+    it('puts Edit, Add comment and Reply beside the menu button', () => {
       fixture.componentRef.setInput('entry', editable);
       fixture.detectChanges();
-      expect(quick()).toEqual(['Reply', 'Add comment', 'Edit']);
+      expect(quick()).toEqual(['Edit', 'Add comment', 'Reply']);
       const tools = fixture.nativeElement.querySelector('.entry__tools');
       expect(tools.getAttribute('role')).toBe('group');
       expect(tools.lastElementChild.classList).toContain('entry__more');
@@ -618,22 +618,22 @@ describe('SnippetComponent', () => {
       const reply = vi.spyOn(component, 'addCitation').mockResolvedValue();
       const comment = vi.spyOn(component, 'addComment').mockReturnValue();
       const edit = vi.spyOn(component, 'editSnippet').mockReturnValue();
-      press('Reply');
-      press('Add comment');
       press('Edit');
-      expect(reply).toHaveBeenCalledOnce();
-      expect(comment).toHaveBeenCalledOnce();
       expect(edit).toHaveBeenCalledOnce();
+      press('Add comment');
+      expect(comment).toHaveBeenCalledOnce();
+      press('Reply');
+      expect(reply).toHaveBeenCalledOnce();
     });
 
     it('leaves out Edit while it is not allowed or someone else edits', () => {
       fixture.componentRef.setInput('entry', snippetMock);
       fixture.detectChanges();
-      expect(quick()).toEqual(['Reply', 'Add comment']);
+      expect(quick()).toEqual(['Add comment', 'Reply']);
       const lock = { snippetType: 'edit', updatedBy: 'Alice', createdAt: new Date().toISOString() };
       fixture.componentRef.setInput('entry', { ...editable, subsnippets: [lock] });
       fixture.detectChanges();
-      expect(quick()).toEqual(['Reply', 'Add comment']);
+      expect(quick()).toEqual(['Add comment', 'Reply']);
     });
 
     it('checks the permission again when the pointer comes over the entry', () => {
@@ -651,10 +651,10 @@ describe('SnippetComponent', () => {
       }
     });
 
-    it('gives a comment Reply and Edit, but no comment of its own', () => {
+    it('gives a comment Edit and Reply, but no comment of its own', () => {
       fixture.componentRef.setInput('entry', { ...editable, linkType: LinkType.COMMENT });
       fixture.detectChanges();
-      expect(quick()).toEqual(['Reply', 'Edit']);
+      expect(quick()).toEqual(['Edit', 'Reply']);
     });
 
     it('has no tools where the menu is hidden', () => {

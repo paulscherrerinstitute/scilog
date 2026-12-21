@@ -112,43 +112,61 @@
   display: none;
 }
 
-// A mouse gets a small group in the top right corner that appears with the entry: the usual
-// actions, then the menu.
+// Reserve the actions’ space so the author and timestamp stay put on hover.
 @media (hover: hover) and (pointer: fine) {
   .entry__tools {
-    position: absolute;
-    top: 8px;
-    right: 10px;
-    z-index: 1;
-    gap: 2px;
-    margin: 0;
-    padding: 2px;
-    border: 1px solid var(--sl-border);
-    border-radius: var(--sl-r-md);
-    background: var(--sl-overlay);
-    box-shadow: var(--sl-shadow-2);
     opacity: 0;
+    pointer-events: none;
     transition: opacity var(--sl-dur-1) var(--sl-ease);
-    --mat-icon-button-state-layer-size: 30px;
-    --mat-icon-button-container-shape: var(--sl-r-sm);
-    --mat-icon-button-icon-color: var(--sl-text-2);
-    --mat-icon-button-icon-size: 18px;
   }
 
-  // The entry under the pointer shows its group; a comment under the pointer shows its own instead.
+  // A nested comment owns its hover. Keep keyboard and open-menu actions reachable.
   .entry:hover:not(:has(.entry:hover)) > .entry__head > .entry__tools,
-  .entry__tools:focus-within,
-  .entry__tools:has([aria-expanded='true']) {
+  .entry__tools:has(:focus-visible, [aria-expanded='true']) {
     opacity: 1;
+    pointer-events: auto;
   }
 
-  .entry__quick {
-    display: inline-grid;
-  }
+  @container (width > 520px) {
+    .entry__tools {
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--sl-border);
+      border-radius: var(--sl-r-md);
+      background: color-mix(in srgb, var(--sl-overlay) 92%, transparent);
+      --mat-icon-button-state-layer-size: 30px;
+      --mat-icon-button-container-shape: var(--sl-r-sm);
+      --mat-icon-button-hover-state-layer-opacity: 0;
+      --mat-icon-button-icon-color: var(--sl-on-primary-tint);
+    }
 
-  .entry--comment > .entry__head > .entry__tools {
-    top: 4px;
-    right: 6px;
+    .entry__quick {
+      display: inline-grid;
+    }
+
+    .entry__more {
+      margin-left: 8px;
+    }
+
+    .entry__more::before {
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      left: -6px;
+      width: 1px;
+      background: var(--sl-border-strong);
+      content: '';
+    }
+
+    .entry__tools button:is(:hover, :focus-visible) {
+      background: var(--sl-primary-tint-2);
+      color: var(--sl-primary);
+    }
+
+    .entry__tools button:focus-visible {
+      outline: 2px solid var(--sl-focus);
+      outline-offset: -2px;
+    }
   }
 }
 
@@ -286,9 +304,5 @@
 
   .entry--comment {
     --indent: 0px;
-  }
-
-  .entry__quick {
-    display: none;
   }
 }
