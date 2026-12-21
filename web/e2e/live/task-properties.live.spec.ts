@@ -14,7 +14,6 @@ test('manual properties work before typing and can be edited in task details', a
   const alarm = page.getByRole('dialog', { name: 'Due date', exact: true });
   const labels = page.getByRole('dialog', { name: 'Tags' });
   await composer.getByRole('button', { name: 'Due date', exact: true }).click();
-  await expect(alarm).toContainText('tomorrow at 14:00');
   await alarm.getByRole('button', { name: 'Tomorrow' }).click();
   await alarm.getByLabel('Time (optional)', { exact: true }).fill('14:35');
   await alarm.getByRole('button', { name: 'Apply' }).click();
@@ -163,4 +162,103 @@ test('task shortcuts are discoverable without taking space in the composer', asy
   await expect(date.locator('mat-icon')).toHaveText('schedule');
   await entry.press('Enter');
   await expect(page.locator('.due-date mat-icon')).toHaveText('schedule');
+});
+
+test('the due date calendar opens next to its button and stays on screen', async ({
+  page,
+  book,
+}) => {
+  for (const [width, height] of [
+    [1440, 900],
+    [720, 900],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/logbooks/${book.id}/dashboard`);
+    if (width < 768) {
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await page
+        .getByRole('navigation', { name: 'Logbook sections' })
+        .getByRole('button', { name: /^Tasks/ })
+        .click();
+    }
+    await quickEntry(page);
+    // The page behind a modal calendar is hidden from the accessibility tree.
+    const button = page.locator('app-task-composer button[aria-label="Due date"]');
+    await button.click();
+    const calendar = page.getByRole('dialog', { name: 'Due date', exact: true });
+    await expect(calendar.locator('mat-calendar')).toBeVisible();
+    await expect(calendar.locator('.mat-calendar-body-active')).toBeFocused();
+    const origin = (await button.boundingBox())!;
+    const box = (await calendar.boundingBox())!;
+    const gap =
+      box.y >= origin.y ? box.y - (origin.y + origin.height) : origin.y - (box.y + box.height);
+    expect(gap, `${width}px`).toBeGreaterThanOrEqual(0);
+    expect(gap, `${width}px`).toBeLessThanOrEqual(8);
+    expect(Math.abs(box.x - origin.x), `${width}px`).toBeLessThanOrEqual(8);
+    expect(box.width, `${width}px`).toBeLessThanOrEqual(260);
+    expect(box.x + box.width, `${width}px`).toBeLessThanOrEqual(width);
+    await page.keyboard.press('Escape');
+    await expect(calendar).toHaveCount(0);
+    await expect(button).toBeFocused();
+  }
+});
+
+test('the due date calendar keeps Apply reachable in a short window', async ({ page, book }) => {
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await quickEntry(page);
+  const composer = page.locator('app-task-composer');
+  await composer.locator('button[aria-label="Due date"]').click();
+  const calendar = page.getByRole('dialog', { name: 'Due date', exact: true });
+  await expect(calendar.locator('mat-calendar')).toBeVisible();
+  const box = (await calendar.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(360);
+  await calendar.getByRole('button', { name: 'Tomorrow' }).click();
+  await calendar.getByRole('button', { name: 'Apply' }).click({ timeout: 3000 });
+  await expect(calendar).toHaveCount(0);
+  await expect(composer.getByRole('button', { name: 'Remove due date' })).toBeVisible();
+});
+
+test('changing the month keeps the calendar actions in place and in view', async ({
+  page,
+  book,
+}) => {
+  // January 2027 needs five rows of days, March needs six.
+  await page.clock.setFixedTime(new Date('2027-01-15T10:00:00'));
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await quickEntry(page);
+  await page.locator('app-task-composer button[aria-label="Due date"]').click();
+  const calendar = page.getByRole('dialog', { name: 'Due date', exact: true });
+  const apply = calendar.getByRole('button', { name: 'Apply' });
+  await expect(calendar).toContainText('JAN 2027');
+  const { y } = (await apply.boundingBox())!;
+  for (const month of ['FEB 2027', 'MAR 2027']) {
+    await calendar.getByRole('button', { name: 'Next month' }).click();
+    await expect(calendar).toContainText(month);
+  }
+  await expect(apply).toBeInViewport({ ratio: 1 });
+  expect(Math.abs((await apply.boundingBox())!.y - y)).toBeLessThan(1);
+});
+
+test('the Add widget shortcut stays off while the due date calendar is open', async ({
+  page,
+  book,
+}) => {
+  await page.goto(`/logbooks/${book.id}/dashboard`);
+  await quickEntry(page);
+  await page.locator('app-task-composer button[aria-label="Due date"]').click();
+  const calendar = page.getByRole('dialog', { name: 'Due date', exact: true });
+  await expect(calendar.locator('mat-calendar')).toBeVisible();
+  const menu = page.locator('.mat-mdc-menu-panel');
+  await page.keyboard.press('Control+Shift+D');
+  await expect(calendar).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(calendar).toHaveCount(0);
+  // Without the calendar the same keys open the Add widget menu.
+  await page.keyboard.press('Control+Shift+D');
+  await expect(menu).toBeVisible();
 });

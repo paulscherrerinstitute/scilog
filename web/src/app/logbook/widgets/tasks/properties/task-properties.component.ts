@@ -4,12 +4,16 @@ import {
   computed,
   DestroyRef,
   inject,
+  Injector,
   input,
   output,
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { Dialog } from '@angular/cdk/dialog';
+import { createFlexibleConnectedPositionStrategy } from '@angular/cdk/overlay';
+import { MatDialog } from '@angular/material/dialog';
+import { Observable } from 'rxjs';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { Tasks } from '@model/tasks';
@@ -28,6 +32,8 @@ export type TaskProperties = Pick<Tasks, 'dueAt' | 'dueHasTime' | 'tags' | 'pare
 })
 export class TaskPropertiesComponent {
   private readonly dialog = inject(MatDialog);
+  private readonly popover = inject(Dialog);
+  private readonly injector = inject(Injector);
   private readonly destroy = inject(DestroyRef);
   readonly task = input.required<TaskProperties>();
   readonly tags = input.required<string[]>();
@@ -57,28 +63,48 @@ export class TaskPropertiesComponent {
     this.changed.emit({ parentId });
   }
 
-  private watchPicker<C, T>(ref: MatDialogRef<C, T>, apply: (value: T) => void) {
+  private watchPicker<T>(
+    ref: { close(): void },
+    closed: Observable<T | undefined>,
+    apply: (value: T) => void,
+  ) {
     this.pickerOpen.set(true);
     const unregister = this.destroy.onDestroy(() => ref.close());
-    ref.afterClosed().subscribe((value) => {
+    closed.subscribe((value) => {
       unregister();
       this.pickerOpen.set(false);
       if (!this.destroy.destroyed && value !== undefined && !this.disabled()) apply(value);
     });
   }
 
-  editDate() {
+  editDate(button: HTMLElement) {
     const { dueAt, dueHasTime } = this.task();
-    const ref = this.dialog.open<TaskDateDialogComponent, TaskDate, TaskDate | null>(
+    // Open below the button, or above it when there is no room, and stay on screen.
+    const position = createFlexibleConnectedPositionStrategy(this.injector, button)
+      .withPositions([
+        { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
+        { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -4 },
+        { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
+        { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
+      ])
+      .withFlexibleDimensions(false)
+      .withPush(true)
+      .withViewportMargin(8);
+    const ref = this.popover.open<TaskDate | null, TaskDate | undefined, TaskDateDialogComponent>(
       TaskDateDialogComponent,
       {
-        width: '360px',
-        maxWidth: '96vw',
-        autoFocus: 'dialog',
+        ariaLabel: 'Due date',
+        positionStrategy: position,
+        backdropClass: 'cdk-overlay-transparent-backdrop',
+        // Arrow keys can move through the days right away.
+        autoFocus: '.mat-calendar-body-active',
+        restoreFocus: button,
         data: dueAt ? { dueAt, dueHasTime: !!dueHasTime } : undefined,
       },
     );
-    this.watchPicker(ref, (date) => this.changed.emit(date ?? { dueAt: null, dueHasTime: false }));
+    this.watchPicker(ref, ref.closed, (date) =>
+      this.changed.emit(date ?? { dueAt: null, dueHasTime: false }),
+    );
   }
 
   editTags() {
@@ -90,6 +116,6 @@ export class TaskPropertiesComponent {
         data: { selected: this.task().tags ?? [], available: this.tags() },
       },
     );
-    this.watchPicker(ref, (tags) => this.changed.emit({ tags }));
+    this.watchPicker(ref, ref.afterClosed(), (tags) => this.changed.emit({ tags }));
   }
 }

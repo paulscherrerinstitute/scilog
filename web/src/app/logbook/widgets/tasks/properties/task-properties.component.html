@@ -3,9 +3,10 @@
 <div class="metadata">
   <div class="chip" [class.active]="value.dueAt">
     <button
+      #dateButton
       type="button"
       [disabled]="disabled()"
-      (click)="editDate()"
+      (click)="editDate(dateButton)"
       aria-label="Due date"
       matTooltip="Set due date · Try “tomorrow at 14:00”"
     >

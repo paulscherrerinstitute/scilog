@@ -23,7 +23,7 @@ Use the arrow beside a section or task to collapse or expand it. The count besid
 
 Use the controls below the title when adding or editing a task. Select **Add task** or **Save** to keep your changes. You can also open **Task details** from the three-dot menu. In that dialog, applying a date or tags and choosing a section update the task immediately.
 
-- Select the **calendar** icon to open a calendar. Pick a day or select **Today**, **Tomorrow** or **Next week** (seven days from today). Optionally type a local time such as `14:35` or pick a time from the clock menu. Select **Apply**. To keep the day without the time, clear the time field and apply. Select **×** beside the date to remove it.
+- Select the **clock** icon (**Due date**) to open a small calendar next to it. Pick a day with the mouse, or move to it with the arrow keys and press **Enter**, or select **Today**, **Tomorrow** or **Next week** (seven days from today). Optionally type a local time such as `14:35` or pick one from the time menu. Select **Apply**. To keep the day without the time, clear the time field and apply. Select **×** beside the date to remove it.
 - Select the **tag** icon to choose existing labels or enter a new name and select **Add**. Select **Apply** to keep your choices.
 - Select the **section** icon to choose a section or **No section**. Moving a subtask to a section or the top level takes it out of its current parent and moves its own subtasks with it.
 
