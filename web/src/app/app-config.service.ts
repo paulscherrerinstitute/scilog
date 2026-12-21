@@ -21,6 +21,7 @@ export interface AppConfig {
   help?: string;
   logo?: string;
   gravatarEnabled?: boolean;
+  seasonalLogo?: boolean;
   scicat?: ScicatSettings;
 }
 

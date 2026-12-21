@@ -74,6 +74,43 @@ describe('LoginComponent', () => {
   });
 });
 
+describe('LoginComponent branding', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    { config: {}, decorated: true },
+    { config: { seasonalLogo: true }, decorated: true },
+    { config: { seasonalLogo: false }, decorated: false },
+    { config: { logo: 'assets/logo.png', seasonalLogo: true }, decorated: false },
+  ])('renders the February 11 mark and wordmark for $config', ({ config, decorated }) => {
+    vi.setSystemTime(new Date(2026, 1, 11));
+    TestBed.configureTestingModule({
+      imports: [RouterTestingModule, LoginComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AppConfigService, useValue: { getConfig: () => config } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LoginComponent);
+    fixture.detectChanges();
+    const brand: HTMLElement = fixture.nativeElement.querySelector('.login__brand');
+    const wordmark = brand.querySelector('app-brand-wordmark');
+    if (config.logo) {
+      expect(brand.querySelector('app-brand-mark img').getAttribute('src')).toBe(config.logo);
+    } else {
+      expect(brand.querySelector('app-brand-mark .bend')).not.toBeNull();
+    }
+    expect(brand.querySelectorAll('app-brand-mark svg path:not(.bend)').length > 0).toBe(decorated);
+    if (decorated) {
+      expect(wordmark.querySelector('svg.venus')).not.toBeNull();
+    } else {
+      expect(wordmark.querySelector('svg')).toBeNull();
+      expect(wordmark.textContent.trim()).toBe('SciLog');
+    }
+  });
+});
+
 describe('LoginComponent return address', () => {
   let router: MockedObject<Pick<Router, 'navigateByUrl'>>;
   let authService: MockedObject<Pick<AuthService, 'login' | 'setSession'>>;

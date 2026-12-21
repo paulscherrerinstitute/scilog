@@ -1,0 +1,123 @@
+@if (logo) {
+  <img [src]="logo" alt="" />
+} @else {
+  <svg
+    [class.synchrotron]="season() === 'synchrotron'"
+    viewBox="0 0 100 100"
+    aria-hidden="true"
+    focusable="false"
+  >
+    @if (tile()) {
+      <rect class="tile" width="100" height="100" rx="24" />
+    }
+    @if (showVenus()) {
+      <path
+        fill="#c2a3ff"
+        d="M44 81Q35 85 18 86Q34 79 29 67Q4 45 24 23Q42 3 70 19Q44 25 55 46Q69 73 44 81Z"
+      />
+      <path
+        fill="#53ebd0"
+        d="M72 23Q81 30 79 40L87 51Q88 54 80 54L78 63Q77 68 66 66L69 81L49 81Q71 72 61 48Q51 29 72 23Z"
+      />
+      <path
+        fill="#002435"
+        transform="translate(32 39) scale(1.1)"
+        d="M0-12Q1-1 11 0Q1 1 0 12Q-1 1-11 0Q-1-1 0-12"
+      />
+    }
+    @if (season() === 'synchrotron') {
+      <g fill="none" stroke="#55d8ff">
+        <ellipse cx="51" cy="41" rx="39" ry="17" stroke-width="3" />
+        <ellipse
+          cx="51"
+          cy="41"
+          rx="39"
+          ry="17"
+          stroke-width="6"
+          pathLength="200"
+          stroke-dasharray="8 12"
+        />
+        <ellipse
+          cx="51"
+          cy="41"
+          rx="39"
+          ry="17"
+          stroke-width="6"
+          pathLength="200"
+          stroke-dasharray="8 32"
+          stroke="#56e8c5"
+        />
+      </g>
+    }
+    @if (season() === 'world-science-day') {
+      <ellipse
+        cx="50"
+        cy="50"
+        rx="44"
+        ry="15"
+        transform="rotate(-28 50 50)"
+        stroke="#53ebd0"
+        stroke-width="4.5"
+        fill="none"
+      />
+      <circle cx="22" cy="53" r="6.4" fill="#ffd05a" />
+      <circle cx="80" cy="46" r="4.4" fill="#6acfff" />
+    }
+    <path
+      class="bend"
+      d="M84.5 15.6C70 13 44.5 16 44.4 33.8C44.3 46 54.5 51 54.6 62.5C54.7 73 38 80 18.1 85.2C42 82.5 61.4 77 61.5 62.5C61.6 50 51.3 45 51.2 33.8C51.1 23 66 17.5 84.5 15.6Z"
+    />
+    @switch (season()) {
+      @case ('synchrotron') {
+        <g transform="translate(59 24)">
+          <g class="beam">
+            <line x2="100" y2="9" stroke="#ffb63345" stroke-width="7" />
+            <line x2="100" y2="9" stroke="#ffd163" stroke-width="3" />
+          </g>
+          <g class="spark">
+            <path fill="#ffd163" d="M0-11Q1-1 9 0Q1 1 0 11Q-1 1-9 0Q-1-1 0-11" />
+            <circle r="2.6" fill="white" />
+          </g>
+        </g>
+      }
+      @case ('december') {
+        <path fill="#ff414d" d="M46 26Q57 -1 80 15L88 20Q68 16 62 30Z" />
+        <path stroke="white" stroke-width="6" stroke-linecap="round" d="M46 27Q54 21 64 26" />
+        <circle fill="white" cx="87" cy="19" r="5" />
+        <path
+          fill="#91e4ff"
+          d="M25 30Q26 42 37 43Q26 44 25 56Q24 44 13 43Q24 42 25 30M78 59Q79 68 88 69Q79 70 78 79Q77 70 68 69Q77 68 78 59"
+        />
+      }
+      @case ('easter') {
+        <path fill="#81d89a" d="M51 32Q61 14 78 25Q69 38 51 32" />
+        <g transform="rotate(-24 30 60)">
+          <ellipse fill="#ff8fb5" cx="30" cy="60" rx="10" ry="14" />
+          <path stroke="white" fill="none" stroke-width="3" d="M20 60L25 57L30 62L35 57L40 60" />
+        </g>
+        <ellipse fill="#ffca54" cx="43" cy="53" rx="9" ry="13" />
+        <path stroke="white" stroke-width="4" d="M34 50L52 56" />
+      }
+      @case ('summer') {
+        <circle cx="76" cy="39" r="10" fill="#ffc447" />
+        <path
+          stroke="#ffc447"
+          stroke-width="4"
+          stroke-linecap="round"
+          d="M76 23V20M76 55V58M60 39H57M92 39H95M65 28L63 26M87 50L89 52M65 50L63 52M87 28L89 26"
+        />
+        <path
+          stroke="#4edaf5"
+          stroke-width="4"
+          stroke-linecap="round"
+          fill="none"
+          d="M14 88Q25 85 37 88T65 87M25 95Q32 93 42 95"
+        />
+      }
+      @case ('swiss') {
+        <rect x="59" y="7" width="34" height="34" rx="7" fill="#ef263b" />
+        <path stroke="white" stroke-width="7" d="M76 13V35M65 24H87" />
+      }
+    }
+  </svg>
+}

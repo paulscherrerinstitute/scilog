@@ -17,8 +17,8 @@
       aria-label="SciLog, all logbooks"
       matTooltip="All logbooks"
     >
-      <app-brand-mark [tile]="false" />
-      <span class="bar__wordmark">SciLog</span>
+      <app-brand-mark #brand [seasonal]="true" [tile]="false" />
+      <span class="bar__wordmark"><app-brand-wordmark [venus]="brand.showVenus()" /></span>
     </a>
   }
 

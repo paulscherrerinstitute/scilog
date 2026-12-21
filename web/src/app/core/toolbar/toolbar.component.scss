@@ -38,9 +38,14 @@
 
 .bar__brand app-brand-mark {
   transform: scale(1.2);
+
+  @media (min-width: 960px) {
+    --sl-beam-length: 1.14;
+  }
 }
 
 .bar__wordmark {
+  --sl-venus: #c2a3ff;
   font-family: var(--sl-font-display);
   font-size: 17px;
   font-weight: var(--sl-fw-bold);
