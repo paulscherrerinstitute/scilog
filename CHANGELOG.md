@@ -1,3 +1,9 @@
+# [6.14.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.13.1...v6.14.0) (2026-12-21)
+
+### Features
+
+* **web:** show quick actions on entry hover ([#1114](https://github.com/paulscherrerinstitute/scilog/issues/1114)) ([693585f](https://github.com/paulscherrerinstitute/scilog/commit/693585f9b1e46805aba75b19d7fb1e31b9166191))
+
 ## [6.13.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.13.0...v6.13.1) (2026-12-21)
 
 ### Bug Fixes

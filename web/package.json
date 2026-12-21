@@ -1,6 +1,6 @@
 {
   "name": "web",
-  "version": "6.13.1",
+  "version": "6.14.0",
   "description": "SciLog web frontend",
   "license": "GPL-3.0-or-later",
   "scripts": {
