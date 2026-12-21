@@ -52,7 +52,6 @@ jobs:
               - *ci
               - docs/**
               - zensical.toml
-              - docs_macros.py
               - sdk/python/pyproject.toml
               - web/package.json
               - api/package.json

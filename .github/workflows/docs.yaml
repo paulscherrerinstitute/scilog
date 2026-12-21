@@ -6,7 +6,6 @@ on:
     paths:
       - docs/**
       - zensical.toml
-      - docs_macros.py
       - sdk/python/pyproject.toml
       - .github/workflows/ci.yaml
       - web/**
