@@ -1,3 +1,9 @@
+# [6.15.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.14.2...v6.15.0) (2026-12-22)
+
+### Features
+
+* add nested subtasks, sections and task quick entry ([#1108](https://github.com/paulscherrerinstitute/scilog/issues/1108)) ([d710407](https://github.com/paulscherrerinstitute/scilog/commit/d7104072f0a4780d1c81b446c82ef3e11637dada))
+
 ## [6.14.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.14.1...v6.14.2) (2026-12-22)
 
 ### Bug Fixes
