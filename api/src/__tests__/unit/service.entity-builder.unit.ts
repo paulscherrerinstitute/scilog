@@ -1,4 +1,5 @@
 import {expect} from '@loopback/testlab';
+import {ObjectId} from 'mongodb';
 import {Paragraph} from '../../models';
 import {Filesnippet} from '../../models/file.model';
 import {EntityBuilderService} from '../../services';
@@ -8,6 +9,14 @@ describe('EntityBuilderService (unit)', () => {
 
   beforeEach(() => {
     entityBuilder = new EntityBuilderService();
+  });
+
+  it('exports a literal filename for a legacy BSON filename', () => {
+    const file = new Filesnippet({_fileId: 'image-id', fileExtension: 'png'});
+    Object.assign(file, {filename: new ObjectId()});
+    expect(entityBuilder.buildFileEntity('entry', file).name).to.equal(
+      'image-id.png',
+    );
   });
 
   const testCases = [

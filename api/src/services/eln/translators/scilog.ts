@@ -12,6 +12,7 @@ import {Logbook, Paragraph} from '../../../models';
 import {Filesnippet} from '../../../models/file.model';
 import {LinkType} from '../../../models/paragraph.model';
 import {ElnError, ElnErrorCode} from '../errors';
+import {decodeCrateId} from '../crate-id';
 import {provenanceTags, sourceTag} from './provenance';
 import type {
   FileDraft,
@@ -115,7 +116,13 @@ function paragraphFromEntity(
 }
 
 function filesnippetFromFile(file: Entity): Partial<Filesnippet> {
-  const name = file.name?.[0] as string | undefined;
+  // Older SciLog exports can contain a dangling entity reference for the
+  // filename. The file's own @id still identifies its path inside the ZIP.
+  const label = file.name?.[0];
+  const name =
+    typeof label === 'string' && label
+      ? label
+      : path.posix.basename(decodeCrateId(file['@id'] as string));
   const contentSize = file.contentSize?.[0] as string | undefined;
   // path.extname returns '.jpg'; SciLog stores fileExtension without the dot.
   const ext = name ? path.extname(name) : '';
