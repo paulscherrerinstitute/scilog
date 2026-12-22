@@ -135,7 +135,6 @@ export function setHtmlTextcontent(data?: {
   htmlTextcontent?: string;
 }) {
   if (typeof data?.textcontent !== 'string') return;
-  const text = JSDOM.fragment(data.textcontent).textContent;
-  if (!text) return;
-  data.htmlTextcontent = text;
+  // An image-only edit must replace the previous searchable text too.
+  data.htmlTextcontent = JSDOM.fragment(data.textcontent).textContent ?? '';
 }
