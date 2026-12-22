@@ -22,7 +22,8 @@ import {
 } from '@angular/core';
 
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
-import { AddContentComponent } from '@shared/add-content/add-content.component';
+import isEqual from 'lodash/isEqual';
+import { AddContentComponent, EntryDraft } from '@shared/add-content/add-content.component';
 import { AddContentService } from '@shared/add-content.service';
 import { MatDialogConfig, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { v4 as uuid } from 'uuid';
@@ -69,6 +70,8 @@ import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
 
 const READER_SCROLL_MS = 800;
+/** The height of one line of text in the phone's box, with the padding under it. */
+const ONE_LINE = 34;
 
 @Component({
   selector: 'app-logbook-item',
@@ -115,10 +118,15 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   private destroyed = false;
   readonly mobile = inject(DashboardState).mobile;
+  private readonly host = inject(ElementRef);
 
   tag: string[] = [];
 
   readonly composerRests = signal(true);
+  /** On a phone the tags show only on request. */
+  protected readonly tagsOpen = signal(false);
+  /** The composer holds text, a picture or a file. Shows Send on a phone. */
+  protected readonly composerFilled = signal(false);
   private composerTimer?: ReturnType<typeof setTimeout>;
 
   messagesEnabled = false;
@@ -173,6 +181,11 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
         if (this.feed.count()) this.measureScrollPosition();
         else this.showNewest.set(false);
       },
+    });
+    // The send error stands between the feed and the box and takes from the box's room.
+    afterRenderEffect(() => {
+      this.sendError();
+      this.measureComposerRoom();
     });
     this.subscriptions.push(
       this.hotkeys
@@ -326,24 +339,83 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     return this.data.submitContent(msg, this.logbookInfo.logbookInfo);
   }
 
-  /** Inherit tags only when the newest entry is in this widget’s buffer. */
-  async openDialog(): Promise<void> {
+  /**
+   * Open the full editor. With `carryDraft`, the composer's draft moves into it and what is not
+   * sent comes back on Cancel. Without a draft, the tags come from the newest entry, and only when
+   * that entry is in this widget’s buffer.
+   */
+  async openDialog(carryDraft = false): Promise<void> {
     const current = this.feed.captureVisit();
     const scroll = this.logbookScrollService;
     const rows = await scroll.bufferedRows();
     if (this.destroyed || !current() || this.dialog.openDialogs.length) return;
+    const draft = carryDraft ? this.takeComposerDraft() : undefined;
     const newest = rows.length && this.hasNewest ? rows.at(this.isDescending ? 0 : -1) : undefined;
+    const defaultTags = draft ? draft.tags : newest?.tags;
     const dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
     dialogConfig.disableClose = true;
     dialogConfig.closeOnNavigation = false;
     dialogConfig.data = {
-      defaultTags: newest?.tags,
+      content: draft?.content,
+      files: draft?.files,
+      defaultTags,
       referenceEntry: structuredClone(this.logbookInfo.logbookInfo),
       config: this.config,
       originId: this.originId,
     };
-    this.dialog.open(AddContentComponent, dialogConfig);
+    const dialogRef = this.dialog.open<AddContentComponent, unknown, EntryDraft | true>(
+      AddContentComponent,
+      dialogConfig,
+    );
+    if (!carryDraft) return;
+    const fullEditor = dialogRef.componentInstance;
+    dialogRef.afterClosed().subscribe((result) => {
+      if (result === true) this.keepSentTags(fullEditor?.tag);
+      else if (result)
+        this.returnDraft(result, !!draft || !isEqual(result.tags, defaultTags ?? []));
+    });
+  }
+
+  /** Empty the composer and hand over what it held. Undefined when it holds nothing of its own. */
+  private takeComposerDraft(): EntryDraft | undefined {
+    const editor = this.editorContentRef?.editorInstance;
+    const tags = this.tagEditorRef;
+    if (!editor || this.sending() || this.uploading()) return undefined;
+    tags?.addTyped();
+    const content = editor.getData();
+    const files = [...(editor.fileAttachments ?? [])];
+    if (!content && !files.length && !tags?.tagsCtrl?.dirty) return undefined;
+    editor.fileAttachments = [];
+    editor.setData('');
+    this.sendError.set(null);
+    this.draftImages.clear();
+    return { content, files, tags: tags ? tags.tagsToStrings(tags.tag) : [] };
+  }
+
+  /** After a send from the full editor the composer holds the tags of that entry, as after its own send. */
+  private keepSentTags(tags?: string[]): void {
+    if (this.destroyed || !tags) return;
+    this.tag = [...tags];
+    this.tagEditorRef?.tagsCtrl?.markAsPristine();
+    this.cdr.markForCheck();
+  }
+
+  /**
+   * Put an unsent draft back. Anything written meanwhile stays in front of it. One without text and
+   * files only counts with `keepEmpty`.
+   */
+  private returnDraft(draft: EntryDraft, keepEmpty: boolean): void {
+    const editor = this.editorContentRef?.editorInstance;
+    if (this.destroyed || !editor) return;
+    if (!draft.content && !draft.files.length && !keepEmpty) return;
+    editor.setData(editor.getData() + draft.content);
+    editor.model.change((writer) => writer.setSelection(editor.model.document.getRoot(), 'end'));
+    editor.fileAttachments = [...(editor.fileAttachments ?? []), ...draft.files];
+    this.tag = [...draft.tags];
+    this.tagEditorRef?.tagsCtrl?.markAsDirty();
+    this.cdr.markForCheck();
+    this.setFocusToEditor();
   }
 
   /** Allow selecting the same photo again after an upload failure. */
@@ -379,10 +451,51 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     }
   }
 
+  /** Measure the composer's room now and whenever the keyboard changes what is visible. */
+  private trackComposerRoom(): void {
+    this.measureComposerRoom();
+    const visible = window.visualViewport;
+    if (!visible) return;
+    const measure = () => this.measureComposerRoom();
+    this.subscriptions.push(
+      fromEvent(visible, 'resize', { passive: true }).subscribe(measure),
+      fromEvent(visible, 'scroll', { passive: true }).subscribe(measure),
+    );
+  }
+
+  /**
+   * On a phone the box may grow until the feed above it is gone, so its text gets the visible
+   * height below the top of the feed, less the box's own frame and whatever else stands between
+   * the feed and the box. The keyboard shrinks the visible height, so the room follows it, down to
+   * one line.
+   */
+  measureComposerRoom(): void {
+    const composer: unknown = this.editorRef?.nativeElement;
+    if (!this.mobile() || !(composer instanceof HTMLElement)) return;
+    const dock = composer.parentElement;
+    const feed = composer.closest('.feed');
+    const text = composer.querySelector<HTMLElement>('.ck-editor__editable');
+    if (!dock || !feed || !text) return;
+    const visible = window.visualViewport;
+    const visibleTop = visible?.offsetTop ?? 0;
+    const visibleBottom = visibleTop + (visible?.height ?? window.innerHeight);
+    const top = Math.max(feed.getBoundingClientRect().top, visibleTop);
+    const style = getComputedStyle(dock);
+    const px = (value: string) => parseFloat(value) || 0;
+    const dockFrame = px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth);
+    const frame = dockFrame + composer.offsetHeight - text.offsetHeight;
+    const between = Array.from(feed.children)
+      .filter((part) => part !== dock && !part.classList.contains('feed__viewport'))
+      .reduce((height, part) => height + (part as HTMLElement).offsetHeight, 0);
+    const room = Math.max(ONE_LINE, Math.floor(visibleBottom - top - frame - between - 8));
+    this.host.nativeElement.style.setProperty('--sl-composer-room', `${room}px`);
+  }
+
   @HostListener('window:resize')
   onResized() {
     // CKEditor's mark hangs on <body> and does not follow the text area on its own.
     this.editorContentRef?.editorInstance?.ui?.update();
+    this.measureComposerRoom();
     const _heightRef =
       this.snippetContainerRef.nativeElement.parentElement.parentElement.parentElement.parentElement
         .offsetHeight;
@@ -455,6 +568,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
         }),
       );
     }
+    this.trackComposerRoom();
     // Notify the template only when the viewport crosses the newest edge.
     this.subscriptions.push(
       fromEvent(this.snippetContainerRef.nativeElement, 'scroll', { passive: true }).subscribe(
@@ -471,13 +585,19 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       .getEditableElement()
       .parentElement.insertBefore($event.ui.view.toolbar.element, $event.ui.getEditableElement());
     configureImageUploads($event, this.uploading);
+    const model = $event.model;
     $event.model?.document?.on('change:data', () => {
+      // Spaces alone are no entry: the editor's data is empty for them.
+      this.composerFilled.set(
+        model.hasContent(model.document.getRoot(), { ignoreWhitespaces: true }),
+      );
       if (this.composerRests() && this.hasDraft()) this.wakeComposer();
     });
     $event.ui.focusTracker?.on(
       'change:isFocused',
       (_event: unknown, _name: string, on: boolean) => {
         if (!on) this.restComposer();
+        else if (this.mobile()) this.wakeComposer();
       },
     );
     // CKEditor's own Alt+F10 only looks for a toolbar that is shown, so show it first.
@@ -491,9 +611,26 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     );
   }
 
+  /** Show the tag editor in place of the tag line and move the focus into it. */
+  protected openTags(): void {
+    this.tagsOpen.set(true);
+    // The pressed line leaves the page. Left without the focus, an empty box would rest and close
+    // the tags again.
+    this.cdr.detectChanges();
+    this.tagEditorRef?.tagInput?.nativeElement.focus();
+  }
+
   wakeComposer() {
     clearTimeout(this.composerTimer);
     this.composerRests.set(false);
+  }
+
+  /**
+   * On a phone the box wakes once the text has the focus. Waking it on the press would move the tag
+   * line under the finger, and the tap would open the tags.
+   */
+  protected onComposerPress(): void {
+    if (!this.mobile()) this.wakeComposer();
   }
 
   onComposerKey(event: KeyboardEvent) {
@@ -507,7 +644,9 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       const inUse =
         this.editorContentRef?.editorInstance?.ui?.focusTracker?.isFocused ||
         composer?.contains(document.activeElement);
-      if (!this.destroyed && !inUse && !this.hasDraft()) this.composerRests.set(true);
+      if (this.destroyed || inUse || this.hasDraft()) return;
+      this.composerRests.set(true);
+      this.tagsOpen.set(false);
     }, 250);
   }
 

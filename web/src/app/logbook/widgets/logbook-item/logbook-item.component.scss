@@ -21,6 +21,8 @@
   flex: 1 1 0;
   flex-direction: column;
   min-height: 0;
+  // The box can take all of the feed's room; what floats over the feed must not spill out then.
+  overflow: hidden;
 }
 
 .logbook-content {
@@ -212,40 +214,114 @@
   padding-top: 4px;
 }
 
-.quick {
+// On a phone: one line at rest, like a chat box; it grows while one writes.
+.feed .dock--phone {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 6px;
-  flex: none;
   padding: 8px 10px;
-  border-top: 1px solid var(--sl-border);
+  border-top-color: var(--sl-border);
   background: var(--sl-surface);
 }
 
-.quick__write {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--sl-border-strong);
-  border-radius: var(--sl-r-pill);
-  background: var(--sl-canvas);
-  color: var(--sl-text-3);
-  font-size: var(--sl-fs-lg);
-  text-align: left;
-  cursor: pointer;
+.dock__photo,
+.dock__send {
+  flex: none;
+  --mat-icon-button-state-layer-size: 44px;
 }
 
-.quick__write .mat-icon {
+.dock__send {
+  border-radius: 50%;
+}
+
+.dock__send:not(:disabled) {
+  background: var(--sl-primary);
+  color: var(--sl-on-primary);
+}
+
+.composer--compact {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-color: var(--sl-border-strong);
+  border-radius: 22px;
+}
+
+.feed--tile .composer--compact {
+  background: var(--sl-canvas);
+}
+
+.feed--tile .composer--compact:focus-within {
+  background: var(--sl-surface);
+}
+
+// The text spans the whole box, so its scrollbar runs along the right edge; the expand button
+// sits on top at the bottom right, just inside the scrollbar, and the text keeps clear of it.
+.composer--compact .composer__field {
+  position: relative;
+}
+
+.composer__tool {
+  position: absolute;
+  right: 10px;
+  bottom: 1px;
+  color: var(--sl-text-3);
+  --mat-icon-button-state-layer-size: 40px;
+}
+
+.composer__tool .mat-icon {
   width: 20px;
   height: 20px;
   font-size: 20px;
 }
 
-.quick__photo {
+// What the entry will be tagged with, shown while one writes. A press opens the tag editor.
+.composer__tagline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 16px 6px;
+  border: 0;
+  background: none;
+  color: var(--sl-text-3);
+  font-size: var(--sl-fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer__tagline span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer__tagline .mat-icon {
   flex: none;
-  --mat-icon-button-state-layer-size: 44px;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+
+.composer--rest .composer__tagline {
+  display: none;
+}
+
+// In landscape the keyboard leaves room for the text or the tag line, not for both.
+@media (max-height: 240px) {
+  .composer__tagline {
+    display: none;
+  }
+}
+
+// Many tags scroll in here, or with the keyboard up they would push the text off the screen.
+.composer--compact .composer__foot {
+  max-height: 112px;
+  padding: 0 8px 4px 4px;
+  overflow-y: auto;
+  border-top: 0;
+}
+
+.composer--compact:not(.composer--tags) .composer__foot {
+  display: none;
 }

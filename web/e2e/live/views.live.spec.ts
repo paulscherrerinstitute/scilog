@@ -442,7 +442,7 @@ for (const { what, size } of [
     await openLogbook(page, await nameOf(book));
     await expect(feed.getByText('Beam is back')).toBeVisible();
     if (size) {
-      await feed.getByRole('button', { name: 'Write an entry' }).click();
+      await feed.getByRole('button', { name: 'Open the full editor' }).click();
     } else {
       await entryAction(feed.locator('app-snippet'), 'Reply');
     }

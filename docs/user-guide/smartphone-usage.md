@@ -30,13 +30,13 @@ Open the logbook and tap **Menu** at the top left to switch between **Logbook**,
 
 - **Include a note**
 
-    Tap **Write an entry**. Describe the photo, insert it from the editor toolbar and send the entry.
+    Tap the box at the bottom and write your note. It grows with the text, and the tags it will get show under it. To add the photo, tap **Open the full editor** (the arrows in the box): your note and tags go with it. Insert the photo from the editor toolbar and tap **Add entry**. **Cancel** puts the note back into the box.
 
     ![Writing an observation on a phone](img/smartphone-edit-popup.jpg)
 
 - **Send just the photo**
 
-    Tap the camera icon (**Add a photo**) next to **Write an entry**. **Choosing a photo posts it immediately** as a separate entry.
+    Tap the camera icon (**Add a photo**) left of the box. **Choosing a photo posts it immediately** as a separate entry.
 
     ![Camera button in the logbook](img/smartphone-add-photo.jpg)
 

@@ -120,7 +120,7 @@ test('on a narrow screen a new entry starts with the tags of the newest entry', 
     timeline.getByRole('heading', { name: 'Scan block 12', exact: true }),
   ).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
-  await timeline.getByRole('button', { name: 'Write an entry', exact: true }).click();
+  await timeline.getByRole('button', { name: 'Open the full editor', exact: true }).click();
   const dialog = page.locator('mat-dialog-container');
   await expect(dialog.locator('app-tag-editor')).toBeVisible();
   await expect.poll(() => tagsIn(dialog)).toEqual(['block-12']);

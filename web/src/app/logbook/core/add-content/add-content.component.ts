@@ -24,9 +24,8 @@ import {
   MatDialogTitle,
   MatDialogContent,
   MatDialogActions,
-  MatDialogClose,
 } from '@angular/material/dialog';
-import { ClassicEditor } from '../ckeditor/editor';
+import { ClassicEditor, FileAttachment } from '../ckeditor/editor';
 import { AddContentService, EditLockLostError } from '../add-content.service';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
 import { WidgetItemConfig } from '@model/config';
@@ -59,9 +58,18 @@ type SaveState =
   | { status: 'idle' | 'saving' | 'failed' | 'saved' | 'conflict' }
   | { status: 'quotePending'; retry: () => Promise<void> };
 
+/** What a new entry holds before it is sent: the editor's HTML, its attached files and tags. */
+export interface EntryDraft {
+  content: string;
+  files: FileAttachment[];
+  tags: string[];
+}
+
 interface EditorDataInput {
   snippet?: ChangeStreamNotification;
+  /** For a new entry: the draft it starts from. */
   content?: string;
+  files?: FileAttachment[];
   defaultTags?: string[];
   config: WidgetItemConfig;
   originId?: string;
@@ -83,7 +91,6 @@ interface EditorDataInput {
     MatDialogActions,
     MatButton,
     MatIcon,
-    MatDialogClose,
   ],
 })
 export class AddContentComponent implements OnInit, OnDestroy {
@@ -106,12 +113,13 @@ export class AddContentComponent implements OnInit, OnDestroy {
   protected readonly blocked = computed(
     () => this.status() === 'saving' || this.status() === 'saved',
   );
-  private mode: EditorMode = 'create';
+  protected mode: EditorMode = 'create';
 
   tag: string[] = [];
   config: WidgetItemConfig;
   originId: string;
   private referenceEntry: ChangeStreamNotification;
+  private files: FileAttachment[];
   protected readonly uploading = signal(false);
   private readonly draftImages = new Map<string, File>();
   editor: any;
@@ -140,6 +148,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
     this.originId = data?.originId;
     this.referenceEntry = data?.referenceEntry;
     this.data = data?.content ?? '';
+    this.files = data?.files ?? [];
     this.tag = [...(data?.defaultTags ?? [])];
   }
 
@@ -165,7 +174,6 @@ export class AddContentComponent implements OnInit, OnDestroy {
   /** Initialize the draft and acquire a lock for existing entries. */
   setupComponent(): void {
     if (!this.message) {
-      this.data = '';
       this.mode = 'create';
       if (this.logbookInfo.logbookInfo == null) {
         console.error('Cannot initialize entry content without a logbook');
@@ -234,6 +242,10 @@ export class AddContentComponent implements OnInit, OnDestroy {
       .getEditableElement()
       .parentElement.insertBefore(editor.ui.view.toolbar.element, editor.ui.getEditableElement());
     configureImageUploads(editor, this.uploading);
+    if (this.mode === 'create' && this.initialData) {
+      editor.fileAttachments = [...this.files];
+      editor.model.change((writer) => writer.setSelection(editor.model.document.getRoot(), 'end'));
+    }
     editor.editing.view.focus();
     this.editor = editor;
     if (this.mode === 'edit') this.originalEditorHtml ??= editor.getData();
@@ -241,6 +253,21 @@ export class AddContentComponent implements OnInit, OnDestroy {
 
   send(): void {
     this.sendButton.nativeElement.click();
+  }
+
+  /** Close without saving. A new entry hands what it holds back to whoever opened it. */
+  cancel(): void {
+    if (this.mode !== 'create') {
+      this.dialog.close();
+      return;
+    }
+    this.tagEditor?.addTyped();
+    const draft: EntryDraft = {
+      content: this.editor?.getData() ?? this.data,
+      files: [...(this.editor?.fileAttachments ?? this.files)],
+      tags: [...this.tag],
+    };
+    this.dialog.close(draft);
   }
 
   /** Keep the draft open until its originating widget confirms the write. */
@@ -373,7 +400,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
    * taken on a change event can miss the newest file.
    */
   private knownFiles(): Filecontainer[] {
-    return [...(this.message?.files ?? []), ...(this.editor?.fileAttachments ?? [])];
+    return [...(this.message?.files ?? []), ...(this.editor?.fileAttachments ?? this.files)];
   }
 
   private async resumeEdit(): Promise<boolean> {

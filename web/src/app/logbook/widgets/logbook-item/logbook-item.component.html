@@ -67,71 +67,8 @@
     @if (sendError()) {
       <span role="alert">Send failed. Check the logbook before trying again.</span>
     }
-    <div class="dock" [hidden]="mobile()">
-      <div
-        #editor
-        class="composer sl-editor"
-        [class.composer--rest]="composerRests()"
-        (pointerdown)="wakeComposer()"
-        (keydown)="onComposerKey($event)"
-        (focusout)="restComposer()"
-        (appResized)="onResized()"
-        (appSendShortcut)="addContent()"
-      >
-        <ckeditor
-          #contentEditor
-          [config]="editorConfig"
-          [editor]="Editor"
-          [data]="dataEditor"
-          (ready)="onEditorReady($event)"
-        ></ckeditor>
-        <div class="composer__foot">
-          <app-tag-editor
-            class="composer__tags"
-            #tagEditor
-            [tagIn]="tag"
-            [config]="config"
-          ></app-tag-editor>
-          @if (audience.length) {
-            <span class="composer__groups" [matTooltip]="audienceHint">
-              <mat-icon>group</mat-icon>
-              @for (group of audience; track group) {
-                <span class="sl-id composer__access">{{ group }}</span>
-              }
-            </span>
-          }
-          @if (messagesEnabled) {
-            <button
-              mat-button
-              [disabled]="sending() || uploading()"
-              (click)="addMessage()"
-              matTooltip="Send as a message"
-            >
-              <mat-icon>message</mat-icon>
-              Message
-            </button>
-          }
-          <button
-            mat-flat-button
-            class="composer__send"
-            [disabled]="sending() || uploading()"
-            (click)="addContent()"
-            [matTooltip]="sendHint"
-            matTooltipPosition="left"
-          >
-            <mat-icon>send</mat-icon>
-            Send
-          </button>
-        </div>
-      </div>
-    </div>
-
-    @if (mobile()) {
-      <div class="quick">
-        <button type="button" class="quick__write" (click)="openDialog()">
-          <mat-icon>edit</mat-icon>
-          <span>Write an entry</span>
-        </button>
+    <div class="dock" [class.dock--phone]="mobile()">
+      @if (mobile()) {
         <input
           #fileInput
           class="sl-sr-only"
@@ -144,14 +81,114 @@
         <button
           mat-icon-button
           type="button"
-          class="quick__photo"
+          class="dock__photo"
           [disabled]="sending()"
           aria-label="Add a photo"
           (click)="fileInput.click()"
         >
           <mat-icon>add_a_photo</mat-icon>
         </button>
+      }
+      <div
+        #editor
+        class="composer sl-editor"
+        [class.composer--rest]="composerRests()"
+        [class.composer--compact]="mobile()"
+        [class.composer--tags]="tagsOpen()"
+        (pointerdown)="onComposerPress()"
+        (keydown)="onComposerKey($event)"
+        (focusout)="restComposer()"
+        (appResized)="onResized()"
+        (appSendShortcut)="addContent()"
+      >
+        <div class="composer__field">
+          <ckeditor
+            #contentEditor
+            [config]="editorConfig"
+            [editor]="Editor"
+            [data]="dataEditor"
+            (ready)="onEditorReady($event)"
+          ></ckeditor>
+          @if (mobile()) {
+            <button
+              mat-icon-button
+              type="button"
+              class="composer__tool"
+              [disabled]="sending() || uploading()"
+              aria-label="Open the full editor"
+              (click)="openDialog(true)"
+            >
+              <mat-icon>open_in_full</mat-icon>
+            </button>
+          }
+        </div>
+        @if (mobile() && !tagsOpen()) {
+          @let tagList = tagEditor.tagsToStrings(tagEditor.tag).join(' · ');
+          <button
+            type="button"
+            class="composer__tagline"
+            [attr.aria-label]="tagList ? 'Tags: ' + tagList : null"
+            (click)="openTags()"
+          >
+            <mat-icon>sell</mat-icon>
+            <span>{{ tagList || 'Add tags' }}</span>
+          </button>
+        }
+        <div class="composer__foot">
+          <app-tag-editor
+            class="composer__tags"
+            #tagEditor
+            [tagIn]="tag"
+            [config]="config"
+          ></app-tag-editor>
+          @if (!mobile()) {
+            @if (audience.length) {
+              <span class="composer__groups" [matTooltip]="audienceHint">
+                <mat-icon>group</mat-icon>
+                @for (group of audience; track group) {
+                  <span class="sl-id composer__access">{{ group }}</span>
+                }
+              </span>
+            }
+            @if (messagesEnabled) {
+              <button
+                mat-button
+                [disabled]="sending() || uploading()"
+                (click)="addMessage()"
+                matTooltip="Send as a message"
+              >
+                <mat-icon>message</mat-icon>
+                Message
+              </button>
+            }
+            <button
+              mat-flat-button
+              class="composer__send"
+              [disabled]="sending() || uploading()"
+              (click)="addContent()"
+              [matTooltip]="sendHint"
+              matTooltipPosition="left"
+            >
+              <mat-icon>send</mat-icon>
+              Send
+            </button>
+          }
+        </div>
       </div>
-    }
+      @if (mobile() && composerFilled()) {
+        <!-- Pressing it must not take the keyboard away, as in a chat. -->
+        <button
+          mat-icon-button
+          type="button"
+          class="dock__send"
+          [disabled]="sending() || uploading()"
+          aria-label="Send"
+          (pointerdown)="$event.preventDefault()"
+          (click)="addContent()"
+        >
+          <mat-icon>send</mat-icon>
+        </button>
+      }
+    </div>
   }
 </div>
