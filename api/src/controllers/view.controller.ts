@@ -1,3 +1,5 @@
+import {authenticate} from '@loopback/authentication';
+import {authorize} from '@loopback/authorization';
 import {
   Count,
   CountSchema,
@@ -17,7 +19,14 @@ import {
 } from '@loopback/rest';
 import {View} from '../models';
 import {ViewRepository} from '../repositories';
+import {basicAuthorization} from '../services/basic.authorizor';
+import {OPERATION_SECURITY_SPEC} from '../utils/security-spec';
 
+@authenticate('jwt')
+@authorize({
+  allowedRoles: ['any-authenticated-user'],
+  voters: [basicAuthorization],
+})
 export class ViewController {
   constructor(
     @repository(ViewRepository)
@@ -25,6 +34,7 @@ export class ViewController {
   ) {}
 
   @post('/views', {
+    security: OPERATION_SECURITY_SPEC,
     responses: {
       '200': {
         description: 'View model instance',
@@ -49,6 +59,7 @@ export class ViewController {
   }
 
   @get('/views/count', {
+    security: OPERATION_SECURITY_SPEC,
     responses: {
       '200': {
         description: 'View model count',
@@ -61,6 +72,7 @@ export class ViewController {
   }
 
   @get('/views', {
+    security: OPERATION_SECURITY_SPEC,
     responses: {
       '200': {
         description: 'Array of View model instances',
@@ -80,6 +92,7 @@ export class ViewController {
   }
 
   @patch('/views', {
+    security: OPERATION_SECURITY_SPEC,
     responses: {
       '200': {
         description: 'View PATCH success count',
@@ -102,6 +115,7 @@ export class ViewController {
   }
 
   @get('/views/{id}', {
+    security: OPERATION_SECURITY_SPEC,
     responses: {
       '200': {
         description: 'View model instance',
@@ -121,6 +135,7 @@ export class ViewController {
   }
 
   @patch('/views/{id}', {
+    security: OPERATION_SECURITY_SPEC,
     responses: {
       '204': {
         description: 'View PATCH success',
@@ -142,6 +157,7 @@ export class ViewController {
   }
 
   @del('/views/{id}', {
+    security: OPERATION_SECURITY_SPEC,
     responses: {
       '204': {
         description: 'View DELETE success',
