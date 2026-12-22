@@ -15,8 +15,9 @@ export interface EntryContent {
  * - Returns null only for `''`.
  * - A `data:` image gets a random `fileHash`. A draft may retain its immutable File across retries.
  * - An `http` image belongs to the known file whose `accessHash`, or `fileId`
- *   if it has no `accessHash`, is the last segment of the URL path. Throws if
- *   the URL is not valid or no known file matches.
+ *   if it has no `accessHash`, is the last segment of the URL path. The title
+ *   distinguishes references sharing the same URL. Throws if the URL is
+ *   not valid or no known file matches.
  * - Store the fileHash in the image title and leave src empty. The renderer
  *   resolves it for the current server when displaying the entry. Remove
  *   the renderer's image-only link when the editor keeps it inline.
@@ -68,9 +69,10 @@ export function entryContentFromEditorHtml(
     } else if (img.src.startsWith('http')) {
       // check for existing file
       const imageId = new URL(img.src).pathname.split('/').pop();
-      container = knownFiles.find(
-        (fileEntry) => (fileEntry.accessHash ?? fileEntry.fileId) === imageId,
-      );
+      const matches = (file: Filecontainer) => (file.accessHash ?? file.fileId) === imageId;
+      container =
+        knownFiles.find((file) => file.fileHash === img.title && matches(file)) ??
+        knownFiles.find(matches);
       if (!container) throw new Error(`No known file for image ${img.src}`);
     }
 

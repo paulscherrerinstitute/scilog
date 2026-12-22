@@ -19,6 +19,7 @@ const addedAttachment = { name: 'analysis.txt', content: 'Analysis added during 
 
 for (const style of ['block', 'resized', 'inline']) {
   const resize = style === 'resized';
+  const imageCount = resize ? 1 : 2;
   test(`editing an entry preserves existing and new attachments (${style} image)`, async ({
     page,
     context,
@@ -30,11 +31,14 @@ for (const style of ['block', 'resized', 'inline']) {
     const editor = richTextEditor(timeline);
     const marker = `Attachment editing ${Date.now()}`;
     await editor.replaceText(marker);
-    await editor.appendImage(join(__dirname, '../assets/attachment-edit.png'));
-    if (style === 'inline') {
-      await editor.editable.locator('img').click();
-      await page.getByRole('button', { name: 'In line', exact: true }).click();
-      await expect(editor.editable.locator('p img')).toBeVisible();
+    // Identical bytes share one upload, but each placement has its own fileHash.
+    for (let i = 0; i < imageCount; i++) {
+      await editor.appendImage(join(__dirname, '../assets/attachment-edit.png'));
+      if (style === 'inline') {
+        await editor.editable.locator('img').last().click();
+        await page.getByRole('button', { name: 'In line', exact: true }).click();
+        await expect(editor.editable.locator('p img')).toHaveCount(i + 1);
+      }
     }
     await editor.appendFiles(
       attachments.map(({ name, content }) => ({
@@ -57,7 +61,11 @@ for (const style of ['block', 'resized', 'inline']) {
     const beforeResponse = await book.api.get(`basesnippets/${entry.id}`);
     expect(beforeResponse.ok()).toBeTruthy();
     const before = await beforeResponse.json();
-    expect(before.files).toHaveLength(3);
+    expect(before.files).toHaveLength(attachments.length + imageCount);
+    const images = before.files.filter((file) => file.fileExtension.startsWith('image/'));
+    const hashes = images.map((file) => file.fileHash);
+    expect(new Set(images.map((file) => file.fileId)).size).toBe(1);
+    expect(new Set(hashes).size).toBe(imageCount);
     const card = entryCard(page, entry.id);
 
     let imageWidth: string | undefined;
@@ -66,7 +74,7 @@ for (const style of ['block', 'resized', 'inline']) {
       await entryAction(card, 'Edit');
       const dialog = page.getByRole('dialog');
       const edit = richTextEditor(dialog);
-      await expect(edit.editable.locator('img')).toBeVisible();
+      await expect(edit.editable.locator('img')).toHaveCount(imageCount);
       if (editNumber === 0) {
         if (resize) imageWidth = await edit.resizeImage(0.6);
         await edit.appendFiles({
@@ -105,11 +113,14 @@ for (const style of ['block', 'resized', 'inline']) {
       const persistedResponse = await book.api.get(`basesnippets/${entry.id}`);
       expect(persistedResponse.ok()).toBeTruthy();
       const after = await persistedResponse.json();
-      expect(after.files).toHaveLength(4);
+      expect(after.files).toHaveLength(before.files.length + 1);
       for (const file of before.files) expect(after.files).toContainEqual(file);
       expect(after.textcontent).toContain(marker);
-      const image = before.files.find((file) => file.fileExtension.startsWith('image/'));
-      expect(after.textcontent).toContain(`title="${image.fileHash}"`);
+      const titles = await page.evaluate((html: string) => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return Array.from(doc.images, (img) => img.title);
+      }, after.textcontent);
+      expect(titles).toEqual(hashes);
       expect(after.textcontent).not.toContain('/images/');
       for (const file of after.files.filter((file) => file.fileExtension.startsWith('file/'))) {
         expect(after.textcontent).toContain(`href="file:${file.fileHash}"`);
@@ -121,9 +132,11 @@ for (const style of ['block', 'resized', 'inline']) {
       .poll(() =>
         card
           .locator(style === 'inline' ? 'p img' : 'figure.image img')
-          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+          .evaluateAll(
+            (imgs: HTMLImageElement[]) => imgs.filter((img) => img.naturalWidth > 0).length,
+          ),
       )
-      .toBeGreaterThan(0);
+      .toBe(imageCount);
     for (const { name, content } of [...attachments, addedAttachment]) {
       const download = context.waitForEvent('page').then((popup) => popup.waitForEvent('download'));
       await card.getByRole('link', { name }).click();

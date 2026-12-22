@@ -113,6 +113,31 @@ describe('entryContentFromEditorHtml', () => {
       expect(links[1].textContent).toBe('Plot ');
     });
 
+    it('preserves the order of distinct references to the same uploaded image', () => {
+      const first = { fileHash: 'first', accessHash: 'shared' };
+      const second = { fileHash: 'second', accessHash: 'shared' };
+      const src = 'https://scilog.example/images/shared';
+      const content = entryContentFromEditorHtml(
+        `<figure><img src="${src}" title="second"></figure><p><img src="${src}" title="first"></p>`,
+        [first, second],
+      );
+
+      expect(content.files).toEqual([second, first]);
+      const images = parseBody(content.textcontent).querySelectorAll('img');
+      expect(Array.from(images, (img) => img.title)).toEqual(['second', 'first']);
+    });
+
+    it('ignores a stale title that points to a different image', () => {
+      const current = { fileHash: 'current', accessHash: 'new' };
+      const content = entryContentFromEditorHtml(
+        '<img src="https://scilog.example/images/new" title="previous">',
+        [{ fileHash: 'previous', accessHash: 'old' }, current],
+      );
+
+      expect(content.files).toEqual([current]);
+      expect(parseBody(content.textcontent).querySelector('img').title).toBe('current');
+    });
+
     it('links an image to a known file without accessHash by its fileId', () => {
       const content = entryContentFromEditorHtml(
         '<figure class="image"><img src="http://localhost/images/id1"></figure>',
