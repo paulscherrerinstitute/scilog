@@ -6,6 +6,8 @@ import {
   expect,
   frontendURL,
   isBufferRequest,
+  loadTimeline,
+  waitForEditorLayout,
   openTimeline,
   signInAsAdmin,
   submitEntry,
@@ -32,6 +34,38 @@ async function addEntry(
   expect(response.ok(), await response.text()).toBeTruthy();
   return (await response.json()) as { id: string; defaultOrder: number };
 }
+
+test('two short entries stay in place without a scroll range when the editor expands', async ({
+  page,
+  book,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await addEntry(book, '<p>First reading</p>');
+  await addEntry(book, '<p>Second reading</p>');
+  await loadTimeline(page, `/logbooks/${book.id}/dashboard`);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+  const entries = feed.locator('.feed__item');
+  const editor = timeline.locator('.composer .ck-editor__editable');
+  const toolbar = timeline.locator('.composer .ck-toolbar');
+  await expect(entries).toHaveCount(2);
+  const range = () => feed.evaluate((el) => el.scrollHeight - el.clientHeight);
+  const top = () => entries.first().evaluate((el) => el.getBoundingClientRect().top);
+  await expect(toolbar).toBeHidden();
+  await expect.poll(range).toBe(0);
+  const before = await top();
+
+  await editor.click();
+  await expect(toolbar).toBeVisible();
+  await waitForEditorLayout(page, editor, toolbar);
+  expect(await range()).toBe(0);
+  expect(await top()).toBeCloseTo(before, 0);
+
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await waitForEditorLayout(page, editor, toolbar);
+  expect(await range()).toBe(0);
+  expect(await top()).toBeCloseTo(before, 0);
+});
 
 const tagsIn = (scope: Locator) =>
   scope
