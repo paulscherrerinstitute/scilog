@@ -127,7 +127,8 @@ export class AutoAddRepository<
           ),
         );
     }
-    delete data.ownerGroup;
+    // The dashboard identifies personal views by username, not by ACL role.
+    if (data.snippetType !== 'view') delete data.ownerGroup;
     delete data.accessGroups;
   }
 
@@ -154,10 +155,13 @@ export class AutoAddRepository<
       accessGroups?: string[];
     },
   ) {
+    // A view can carry both its parent logbook and the logbook's location.
     const parentId =
-      data.snippetType !== 'location'
-        ? ((data as Logbook).location ?? data.parentId)
-        : false;
+      data.snippetType === 'view' && data.parentId
+        ? data.parentId
+        : data.snippetType !== 'location'
+          ? ((data as Logbook).location ?? data.parentId)
+          : false;
     let parentACL = {} as Basesnippet;
     if (parentId) {
       const baseSnippetRepository = await this.baseSnippetRepository();
@@ -287,12 +291,14 @@ export class AutoAddRepository<
   }
 
   private addOwnerGroupAccessGroups(data: {
+    snippetType?: string;
     ownerGroup: string;
     accessGroups: string[];
     readACL: string[];
   }) {
     if (data.readACL?.length > 0) {
-      data.ownerGroup = data.readACL[0];
+      if (data.snippetType !== 'view' || !data.ownerGroup)
+        data.ownerGroup = data.readACL[0];
       data.accessGroups = data.readACL;
     } else {
       data.ownerGroup = data.ownerGroup ?? '';

@@ -1,4 +1,6 @@
 import {authenticate} from '@loopback/authentication';
+import {inject} from '@loopback/core';
+import {SecurityBindings, UserProfile} from '@loopback/security';
 import {authorize} from '@loopback/authorization';
 import {
   Count,
@@ -10,6 +12,7 @@ import {
 } from '@loopback/repository';
 import {
   post,
+  HttpErrors,
   param,
   get,
   getModelSchemaRef,
@@ -29,6 +32,7 @@ import {OPERATION_SECURITY_SPEC} from '../utils/security-spec';
 })
 export class ViewController {
   constructor(
+    @inject(SecurityBindings.USER) private user: UserProfile,
     @repository(ViewRepository)
     public viewRepository: ViewRepository,
   ) {}
@@ -55,7 +59,17 @@ export class ViewController {
     })
     view: Omit<View, 'id'>,
   ): Promise<View> {
-    return this.viewRepository.create(view);
+    // Personal dashboards must not inherit access from the shared logbook.
+    if (view.ownerGroup && view.name === view.ownerGroup + '_personal') {
+      if (!this.user.email)
+        throw new HttpErrors.Forbidden(
+          'Personal views require an email address.',
+        );
+      const owner = [this.user.email];
+      view.readACL = view.updateACL = view.deleteACL = owner;
+      view.adminACL = view.shareACL = view.createACL = owner;
+    }
+    return this.viewRepository.create(view, {currentUser: this.user});
   }
 
   @get('/views/count', {
@@ -68,7 +82,7 @@ export class ViewController {
     },
   })
   async count(@param.where(View) where?: Where<View>): Promise<Count> {
-    return this.viewRepository.count(where);
+    return this.viewRepository.count(where, {currentUser: this.user});
   }
 
   @get('/views', {
@@ -88,7 +102,7 @@ export class ViewController {
     },
   })
   async find(@param.filter(View) filter?: Filter<View>): Promise<View[]> {
-    return this.viewRepository.find(filter);
+    return this.viewRepository.find(filter, {currentUser: this.user});
   }
 
   @patch('/views', {
@@ -111,7 +125,7 @@ export class ViewController {
     view: View,
     @param.where(View) where?: Where<View>,
   ): Promise<Count> {
-    return this.viewRepository.updateAll(view, where);
+    return this.viewRepository.updateAll(view, where, {currentUser: this.user});
   }
 
   @get('/views/{id}', {
@@ -131,7 +145,7 @@ export class ViewController {
     @param.path.string('id') id: string,
     @param.filter(View, {exclude: 'where'}) filter?: FilterExcludingWhere<View>,
   ): Promise<View> {
-    return this.viewRepository.findById(id, filter);
+    return this.viewRepository.findById(id, filter, {currentUser: this.user});
   }
 
   @patch('/views/{id}', {
@@ -153,7 +167,7 @@ export class ViewController {
     })
     view: View,
   ): Promise<void> {
-    await this.viewRepository.updateById(id, view);
+    await this.viewRepository.updateById(id, view, {currentUser: this.user});
   }
 
   @del('/views/{id}', {
@@ -165,6 +179,6 @@ export class ViewController {
     },
   })
   async deleteById(@param.path.string('id') id: string): Promise<void> {
-    await this.viewRepository.deleteById(id);
+    await this.viewRepository.deleteById(id, {currentUser: this.user});
   }
 }
