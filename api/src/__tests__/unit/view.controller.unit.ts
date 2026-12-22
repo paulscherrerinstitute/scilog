@@ -6,6 +6,7 @@ import {
   givenHttpServerConfig,
 } from '@loopback/testlab';
 import {SciLogDbApplication} from '../../application';
+import {cookieToToken} from '../../express-handlers/cookie-to-token';
 
 describe('ViewController (HTTP)', () => {
   let app: SciLogDbApplication;
@@ -21,6 +22,8 @@ describe('ViewController (HTTP)', () => {
     app
       .bind('datasources.config.mongo')
       .to({name: 'mongo', connector: 'memory'});
+    // The in-memory datasource has no MongoDB URL for session storage.
+    app.bind('middleware.sequence').to([cookieToToken]);
     await app.boot();
     await app.start();
     client = createRestAppClient(app);
