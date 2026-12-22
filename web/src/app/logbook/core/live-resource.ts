@@ -8,6 +8,8 @@ import type { ChangeStreamNotification } from './changestreamnotification.model'
 interface LiveUpdates<T> {
   refreshOn?: (event: ChangeStreamNotification) => boolean;
   refresh?: Observable<string>;
+  /** Keep the fallback timer and explicit refreshes when the socket reports a terminal error. */
+  keepHttpOnSocketError?: boolean;
   load: (id: string) => Observable<T>;
   filter?: WidgetItemConfig['filter'];
   defaultValue: T;
@@ -63,7 +65,9 @@ export function withLiveUpdates<T>(
           next: (event) => {
             if (!options.refreshOn || options.refreshOn(event)) refresh();
           },
-          error: (error) => subscriber.error(error),
+          error: (error) => {
+            if (!options.keepHttpOnSocketError) subscriber.error(error);
+          },
           complete: () => {
             // The session ended. Clear the previous user's snapshot and cancel any GET.
             subscriber.next(options.defaultValue);

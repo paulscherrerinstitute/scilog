@@ -10,6 +10,8 @@ On a phone, [switch panels from the menu](smartphone-usage.md#switching-sections
 
 Select **Tasks** in the sidebar to show or hide the task list, or use **Collapse Tasks** in its header. Your personal view remembers this choice. To put recent entries first, open **Widget preferences** on the logbook panel.
 
+See [Tasks](tasks.md) to organize work into sections, add subtasks and set due dates.
+
 ![Sidebar controls for widgets and tasks](img/logbook-enhanced.png)
 
 - To keep an entry visible for reference, open its **…** menu and select **Name on the dashboard**. Then choose **Add widget → Single entry** and select that name.

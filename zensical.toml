@@ -20,6 +20,7 @@ nav = [
     { "Sign in" = "user-guide/login.md" },
     { "Find or create a logbook" = "user-guide/dashboard.md" },
     { "Work with entries" = "user-guide/logbook.md" },
+    { "Tasks" = "user-guide/tasks.md" },
     { "Sharing and access" = "user-guide/sharing.md" },
     { "Add photos from a phone" = "user-guide/smartphone-usage.md" },
   ] },

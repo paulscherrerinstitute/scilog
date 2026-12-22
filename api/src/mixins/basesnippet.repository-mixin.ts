@@ -107,7 +107,12 @@ function UpdateAndDeleteRepositoryMixin<
       const currentUser = {currentUser: user};
       const baseSnippetRepository = await this.baseSnippetRepository();
       const children = await baseSnippetRepository.find(
-        {where: {parentId: basesnippet.id, snippetType: 'paragraph'}},
+        {
+          where: {
+            parentId: basesnippet.id,
+            snippetType: {inq: ['paragraph', 'task']},
+          },
+        },
         currentUser,
       );
       for (const child of children) {

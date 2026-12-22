@@ -1,0 +1,99 @@
+@let value = task();
+@let selected = destination();
+<div class="metadata">
+  <div class="chip" [class.active]="value.dueAt">
+    <button
+      type="button"
+      [disabled]="disabled()"
+      (click)="editDate()"
+      aria-label="Due date"
+      matTooltip="Set due date · Try “tomorrow at 14:00”"
+    >
+      <mat-icon>schedule</mat-icon>
+      @if (value.dueAt) {
+        {{ value.dueAt | date: (value.dueHasTime ? 'EEE, d MMM, HH:mm' : 'EEE, d MMM') }}
+      }
+    </button>
+    @if (value.dueAt) {
+      <button
+        type="button"
+        class="remove"
+        [disabled]="disabled()"
+        aria-label="Remove due date"
+        (click)="changed.emit({ dueAt: null, dueHasTime: false })"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    }
+  </div>
+
+  <button
+    type="button"
+    class="chip"
+    [disabled]="disabled()"
+    (click)="editTags()"
+    aria-label="Tags"
+    matTooltip="Add tags · Type &#64; in the title"
+  >
+    <mat-icon>label_outline</mat-icon>
+  </button>
+
+  <div class="chip" [class.active]="!!sectionName()">
+    <span class="section">
+      <mat-icon>{{
+        isSubtask() && selected === parentId() ? 'subdirectory_arrow_right' : 'view_agenda'
+      }}</mat-icon>
+      @if (sectionName()) {
+        <span>{{ sectionName() }}</span>
+      }
+      <select
+        #section
+        aria-label="Section"
+        matTooltip="Choose section · Type / in the title"
+        [disabled]="disabled()"
+        (change)="selectSection(section, selected)"
+      >
+        @if (isSubtask()) {
+          <option [value]="parentId()" [selected]="selected === parentId()">
+            Subtask of {{ context() }}
+          </option>
+        }
+        <option [value]="bookId()" [selected]="selected === bookId()">
+          {{ isSubtask() ? 'Move to top level' : 'No section' }}
+        </option>
+        @for (section of sections(); track section.id) {
+          <option [value]="section.id" [selected]="selected === section.id">
+            {{ isSubtask() ? 'Move to ' : '' }}{{ section.content }}
+          </option>
+        }
+        <option disabled>Type / in the title to choose a section</option>
+      </select>
+    </span>
+    @if (typedSection()) {
+      <button
+        type="button"
+        class="remove"
+        [disabled]="disabled()"
+        aria-label="Keep section as plain text"
+        (click)="dismissSection.emit()"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    }
+  </div>
+
+  @for (tag of value.tags; track tag) {
+    <button
+      type="button"
+      class="chip active"
+      [disabled]="!details() && disabled()"
+      [attr.aria-label]="details() ? 'Filter by tag ' + tag : 'Remove tag ' + tag"
+      (click)="tagClicked.emit(tag)"
+    >
+      <mat-icon>label_outline</mat-icon>{{ tag }}
+      @if (!details()) {
+        <mat-icon>close</mat-icon>
+      }
+    </button>
+  }
+</div>

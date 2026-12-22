@@ -154,9 +154,9 @@ test('search reveals a hidden tab and returns from Tasks on a phone', async ({ p
   await page.setViewportSize({ width: 392, height: 811 });
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: /^Tasks/ }).click();
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   await search();
-  await expect(page.getByPlaceholder('Add task')).toBeHidden();
+  await expect(page.locator('app-tasks')).toBeHidden();
   await expect(page.locator('app-logbook-item:visible').getByText(text)).toBeVisible();
 });
 

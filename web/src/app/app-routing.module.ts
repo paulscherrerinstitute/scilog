@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 import { mapToCanDeactivate, RouterModule, Routes } from '@angular/router';
 
 import { DashboardComponent } from './logbook/dashboard/dashboard.component';
-import { TodosComponent } from './logbook/widgets/todos/todos.component';
+import { TasksComponent } from './logbook/widgets/tasks/tasks.component';
 import { LogbookItemComponent } from './logbook/widgets/logbook-item/logbook-item.component';
 import { ChatComponent } from './logbook/widgets/chat/chat.component';
 import { LoginComponent } from './login/login.component';
@@ -37,7 +37,7 @@ export const routes: Routes = [
             component: DashboardComponent,
             canDeactivate: mapToCanDeactivate([NavigationGuardService]),
           },
-          { path: 'todos', component: TodosComponent },
+          { path: 'tasks', component: TasksComponent },
           { path: 'logbook', component: LogbookItemComponent },
           { path: 'snippetViewer', component: SnippetViewerComponent },
           { path: 'chat', component: ChatComponent },

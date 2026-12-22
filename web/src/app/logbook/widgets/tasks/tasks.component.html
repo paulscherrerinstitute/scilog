@@ -1,0 +1,288 @@
+<app-task-toolbar
+  [title]="widgetTitle()"
+  [remaining]="numTasks()"
+  [matching]="matchedCount()"
+  [disabled]="busy() || !!draggedId() || saving()"
+  (addTask)="beginAddTask()"
+>
+  <ng-content />
+</app-task-toolbar>
+
+@if (!view.manualOrder()) {
+  <div class="view-notice">
+    {{ view.computedGroups() ? 'Grouped view' : 'Sorted view' }}
+    <button type="button" (click)="view.manualView()">Use manual section view to reorder</button>
+  </div>
+}
+
+@if (!matchedCount() && view.hasCriteria()) {
+  <p class="display-empty">No tasks match these filters.</p>
+}
+
+@if (hiddenTaskId()) {
+  <div class="saved-notice" role="status">
+    Task saved outside the current view
+    <button mat-button (click)="showHiddenTask(hiddenTaskId())">Show task</button>
+  </div>
+}
+
+@if (error() || tasksService.loadError(); as message) {
+  <p class="error" role="alert">
+    {{ message }} <button mat-button (click)="retry()">Retry</button>
+  </p>
+}
+
+<div
+  #taskContainer
+  cdkDropList
+  [cdkDropListSortingDisabled]="true"
+  (cdkDropListDropped)="drop($event)"
+  class="task-container"
+  aria-label="Tasks"
+  [attr.aria-busy]="busy()"
+>
+  <ng-template #quickEntry>
+    <app-task-composer
+      [bookId]="bookId()"
+      [parentId]="composerParent()"
+      [context]="composerContext()"
+      [sections]="tasksService.sections()"
+      [tags]="tasksService.sortedTags()"
+      [saveTask]="createDraft"
+      [entryState]="entryState()"
+      [autofocus]="false"
+      (cancelled)="cancelAddTask($event === 'cancel')"
+    />
+  </ng-template>
+
+  @if (globalComposer()) {
+    <div class="global-composer"><ng-container *ngTemplateOutlet="quickEntry" /></div>
+  }
+
+  @for (group of groups(); track group.id) {
+    @let collapsed = view.collapsedSections().has(group.id);
+    <section
+      class="task-group"
+      [attr.aria-label]="group.section?.content ?? group.title ?? 'No section'"
+    >
+      @if (group.section) {
+        <div
+          cdkDrag
+          [cdkDragData]="group.section"
+          [cdkDragDisabled]="busy() || !!saving() || !canMove(group.section)"
+          (cdkDragStarted)="startDrag($event)"
+          (cdkDragMoved)="dragMoved($event)"
+          (cdkDragEnded)="endDrag()"
+          class="section-heading drop-row"
+          [attr.data-row-id]="group.id"
+          [class.drop-before]="dropHint()?.targetId === group.id && dropHint()?.mode === 'before'"
+          [class.drop-after]="dropHint()?.targetId === group.id && dropHint()?.mode === 'after'"
+          [class.drop-inside]="dropHint()?.targetId === group.id && dropHint()?.mode === 'inside'"
+        >
+          <button
+            cdkDragHandle
+            class="drag-grip"
+            [attr.aria-label]="'Drag section ' + group.section.content"
+            (keydown)="keyboardMove($event, group.section)"
+          >
+            <mat-icon>drag_indicator</mat-icon>
+          </button>
+          <button
+            class="disclose-section"
+            [disabled]="saving()"
+            (click)="view.toggleSection(group.id)"
+            [attr.aria-expanded]="!collapsed"
+            [attr.aria-label]="
+              (collapsed ? 'Expand section ' : 'Collapse section ') + group.section.content
+            "
+          >
+            <mat-icon>
+              {{ collapsed ? 'chevron_right' : 'expand_more' }}
+            </mat-icon>
+          </button>
+
+          @if (editingSection() === group.id && sectionTitle(); as title) {
+            <form
+              (ngSubmit)="renameSection(group.section)"
+              (keydown.escape)="cancelRename(group.id); $event.preventDefault()"
+            >
+              <input
+                #sectionInput
+                name="sectionTitle"
+                aria-label="Section title"
+                [(ngModel)]="title.text"
+                [readOnly]="busy()"
+              />
+            </form>
+          } @else {
+            <button class="section-title" (click)="editSection(group.section)">
+              {{ group.section.content }}
+            </button>
+          }
+          <span class="section-count">{{ sectionCounts().get(group.id) }}</span>
+
+          <button
+            class="section-menu"
+            mat-icon-button
+            [matMenuTriggerFor]="sectionMenu"
+            [attr.aria-label]="'Section options for ' + group.section.content"
+          >
+            <mat-icon>more_horiz</mat-icon>
+          </button>
+          <mat-menu #sectionMenu="matMenu">
+            <ng-template matMenuContent>
+              <button
+                mat-menu-item
+                (click)="editSection(group.section)"
+                [disabled]="!canEdit(group.section)"
+              >
+                <mat-icon>edit</mat-icon>Rename section
+              </button>
+              <button
+                mat-menu-item
+                (click)="deleteSection(group.section)"
+                [disabled]="!canDeleteSection(group.section)"
+              >
+                <mat-icon>delete_outline</mat-icon>Delete section
+              </button>
+            </ng-template>
+          </mat-menu>
+        </div>
+      }
+
+      @if (group.title) {
+        <div class="computed-heading">
+          <button
+            type="button"
+            [disabled]="saving()"
+            (click)="view.toggleSection(group.id)"
+            [attr.aria-expanded]="!collapsed"
+          >
+            <mat-icon>
+              {{ collapsed ? 'chevron_right' : 'expand_more' }}
+            </mat-icon>
+            {{ group.title }}
+          </button>
+          <span>{{ group.rows.length }}</span>
+        </div>
+      }
+
+      @if (!collapsed) {
+        @for (row of group.rows; track row.task.id) {
+          <div
+            cdkDrag
+            [cdkDragData]="row.task"
+            [cdkDragDisabled]="busy() || !!saving() || !canMove(row.task)"
+            (cdkDragStarted)="startDrag($event)"
+            (cdkDragMoved)="dragMoved($event)"
+            (cdkDragEnded)="endDrag()"
+            class="task-branch drop-row"
+            [attr.data-row-id]="row.task.id"
+            [class.computed-task]="!view.manualOrder()"
+            [class.drag-descendant]="
+              draggedId() && draggingIds().has(row.task.id) && draggedId() !== row.task.id
+            "
+            [class.drop-before]="
+              dropHint()?.targetId === row.task.id && dropHint()?.mode === 'before'
+            "
+            [class.drop-after]="
+              dropHint()?.targetId === row.task.id && dropHint()?.mode === 'after'
+            "
+            [class.drop-inside]="
+              dropHint()?.targetId === row.task.id && dropHint()?.mode === 'inside'
+            "
+            [style.margin-left.px]="row.depth * 24"
+          >
+            @if (view.manualOrder()) {
+              <button
+                cdkDragHandle
+                class="drag-grip"
+                [attr.aria-label]="'Drag ' + row.task.content"
+                (keydown)="keyboardMove($event, row.task)"
+                title="Drag to move. Alt + arrow keys to reorder or nest."
+              >
+                <mat-icon>drag_indicator</mat-icon>
+              </button>
+            }
+            <div class="task-projection">
+              @if (row.viewContext) {
+                <div class="task-context">
+                  <mat-icon>subdirectory_arrow_right</mat-icon>
+                  {{ row.viewContext }}
+                </div>
+              }
+
+              <app-task
+                [task]="row.task"
+                [taskSaved]="taskSaved"
+                [allowMoves]="!busy() && !saving() && canMove(row.task)"
+                [children]="row.children"
+                [expanded]="!!row.expanded"
+                [showDisclosure]="!view.computedGroups()"
+                [contextOnly]="row.contextOnly"
+                (moveRequested)="move(row.task, $event)"
+                (detailsRequested)="openDetails($event)"
+                (tagSelected)="!saving() && view.selectTag($event)"
+                (expansionChanged)="view.setExpanded(row.task.id, !row.expanded)"
+                (subtaskAdded)="view.setExpanded(row.task.id, true)"
+                (deletionRequested)="deleteTask(row)"
+              />
+            </div>
+          </div>
+        }
+
+        @if (!view.computedGroups()) {
+          <div
+            class="group-footer"
+            [class.section-footer]="!!group.section"
+            [attr.data-drop-parent]="group.id"
+            [class.drop-inside]="dropHint()?.parentId === group.id && dropHint()?.mode === 'inside'"
+          >
+            @if (group.section) {
+              @if (composerParent() === group.id) {
+                <ng-container *ngTemplateOutlet="quickEntry" />
+              } @else {
+                <button
+                  class="add-task-trigger"
+                  (click)="beginAddTask(group.id)"
+                  [disabled]="busy() || saving()"
+                >
+                  <mat-icon>add</mat-icon>Add task
+                </button>
+              }
+            } @else if (draggedId()) {
+              <span>No section</span>
+            }
+          </div>
+        }
+      }
+    </section>
+  }
+
+  @if (showSectionInput()) {
+    <form
+      class="section-composer"
+      (ngSubmit)="saveSection()"
+      (keydown.escape)="cancelSection(); $event.preventDefault()"
+    >
+      <input
+        #sectionInput
+        name="section"
+        aria-label="Name this section"
+        placeholder="Name this section"
+        [(ngModel)]="sectionDraft"
+        [readOnly]="busy()"
+      />
+      <button type="submit" [disabled]="busy() || !sectionDraft().trim()">Add section</button>
+      <button type="button" (click)="cancelSection()" [disabled]="busy()">Cancel</button>
+    </form>
+  } @else {
+    <button class="add-section-trigger" (click)="showSectionInput.set(true)">
+      <mat-icon>add</mat-icon>Add section
+    </button>
+  }
+</div>
+
+@if (dropHint()) {
+  <div class="drop-status" role="status">{{ dropHint().text }}</div>
+}

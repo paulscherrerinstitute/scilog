@@ -1,0 +1,215 @@
+<div class="task-row" [class.context-only]="contextOnly()" [attr.data-task-id]="task().id">
+  @if (editState(); as draft) {
+    <app-task-composer
+      #editor
+      class="task-edit"
+      label="Task text"
+      [editing]="true"
+      [bookId]="tasksService.bookId()"
+      [parentId]="task().parentId"
+      [entryState]="draft"
+      [editBusy]="busy()"
+      [readOnly]="!!isActionAllowed.tooltips.update"
+      [context]="editParent()?.content ?? 'No section'"
+      [isSubtask]="!!editParent() && editParent().kind !== 'section'"
+      [sections]="tasksService.sections()"
+      [tags]="tasksService.tags()"
+      (editSubmitted)="saveEdit()"
+      (cancelled)="cancelEdit($event === 'cancel')"
+    />
+  } @else {
+    <span class="disclosure">
+      @if (children().length && showDisclosure()) {
+        <button
+          mat-icon-button
+          (click)="expansionChanged.emit()"
+          [attr.aria-expanded]="expanded()"
+          [attr.aria-label]="(expanded() ? 'Collapse ' : 'Expand ') + task().content"
+        >
+          <mat-icon>{{ expanded() ? 'expand_more' : 'chevron_right' }}</mat-icon>
+        </button>
+      }
+    </span>
+
+    <mat-checkbox
+      (change)="toggleTaskIsDone($event)"
+      [checked]="task().isDone"
+      [disabled]="busy() || !!isActionAllowed.tooltips.update"
+      [matTooltip]="
+        isActionAllowed.tooltips.update ||
+        (task().isDone ? 'Reopen task and its parents' : 'Complete task')
+      "
+      [aria-label]="(task().isDone ? 'Reopen ' : 'Complete ') + task().content"
+    ></mat-checkbox>
+
+    <div class="task-body">
+      <button
+        type="button"
+        (click)="$event.detail === 0 && startEdit()"
+        (dblclick)="startEdit()"
+        title="Double-click to edit"
+        #titleButton
+        class="task-text"
+        [class.done]="task().isDone"
+      >
+        <span class="task-title" [textContent]="taskText().title"></span>
+        @if (showDetails()) {
+          <ng-container *ngTemplateOutlet="description" />
+        }
+      </button>
+      <ng-template #description>
+        @for (line of taskText().description; track $index) {
+          <span
+            class="task-description"
+            [class.bullet]="line.bullet"
+            [textContent]="line.text"
+          ></span>
+        }
+      </ng-template>
+
+      @if (!showDetails()) {
+        <button
+          class="description"
+          type="button"
+          aria-label="Edit description"
+          matTooltip="Edit description · Shift+Enter in the title"
+          (click)="editDescription()"
+          [disabled]="busy() || !!isActionAllowed.tooltips.update"
+        >
+          @if (taskText().description.length) {
+            <ng-container *ngTemplateOutlet="description" />
+          } @else {
+            <span class="task-description">Description</span>
+          }
+        </button>
+        <app-task-properties
+          [task]="task()"
+          [details]="true"
+          [tags]="tasksService.tags()"
+          [sections]="tasksService.sections()"
+          [bookId]="tasksService.bookId()"
+          [parentId]="task().parentId"
+          [context]="editParent()?.content"
+          [isSubtask]="!!editParent() && editParent().kind !== 'section'"
+          [disabled]="busy() || !!isActionAllowed.tooltips.update"
+          (changed)="updateProperties($event)"
+          (tagClicked)="tagSelected.emit($event)"
+        />
+      } @else if (task().tags?.length || task().dueAt) {
+        <div class="task-metadata">
+          @if (task().dueAt) {
+            <span class="due-date">
+              <mat-icon>schedule</mat-icon>
+              {{ task().dueAt | date: (task().dueHasTime ? 'EEE, d MMM, HH:mm' : 'EEE, d MMM') }}
+            </span>
+          }
+          @for (tag of task().tags; track tag) {
+            <button
+              type="button"
+              (click)="tagSelected.emit(tag)"
+              [attr.aria-label]="'Filter by tag ' + tag"
+            >
+              <mat-icon>label_outline</mat-icon>
+              {{ tag }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    @if (children().length) {
+      <span
+        class="progress"
+        [attr.aria-label]="completedChildren() + ' of ' + children().length + ' subtasks done'"
+      >
+        {{ completedChildren() }}/{{ children().length }}
+      </span>
+    }
+
+    <span class="task-actions">
+      <button
+        mat-icon-button
+        #actionsTrigger="matMenuTrigger"
+        [matMenuTriggerFor]="taskMenu"
+        (menuClosed)="actionsTrigger.restoreFocus = true"
+        [disabled]="busy()"
+        [attr.aria-label]="'More actions for ' + task().content"
+        matTooltip="More actions"
+      >
+        <mat-icon>more_horiz</mat-icon>
+      </button>
+
+      <mat-menu #taskMenu="matMenu">
+        <ng-template matMenuContent>
+          @if (showDetails()) {
+            <button mat-menu-item (click)="detailsRequested.emit(task().id)">
+              <mat-icon>open_in_new</mat-icon><span>Task details</span>
+            </button>
+          }
+
+          @if (allowMoves()) {
+            <button
+              mat-menu-item
+              (click)="moveRequested.emit('indent')"
+              [disabled]="!canMove('indent')"
+              aria-keyshortcuts="Alt+ArrowRight"
+            >
+              <mat-icon>format_indent_increase</mat-icon>Indent
+              <span class="shortcut">Alt + →</span>
+            </button>
+            <button
+              mat-menu-item
+              (click)="moveRequested.emit('outdent')"
+              [disabled]="!canMove('outdent')"
+              aria-keyshortcuts="Alt+ArrowLeft"
+            >
+              <mat-icon>format_indent_decrease</mat-icon>Outdent
+              <span class="shortcut">Alt + ←</span>
+            </button>
+          }
+          <button
+            mat-menu-item
+            (click)="startEdit()"
+            [disabled]="busy() || !!isActionAllowed.tooltips.update"
+          >
+            <mat-icon>edit</mat-icon><span>Edit task</span>
+          </button>
+          <button
+            mat-menu-item
+            (click)="actionsTrigger.restoreFocus = false; openSubtaskInput()"
+            [disabled]="busy() || task().isDone || !!isActionAllowed.tooltips.update"
+          >
+            <mat-icon>add</mat-icon><span>Add subtask</span>
+          </button>
+          <hr />
+
+          <button
+            mat-menu-item
+            (click)="deleteTask()"
+            [disabled]="busy() || !!isActionAllowed.tooltips.delete"
+          >
+            <mat-icon>delete_outline</mat-icon><span>Delete task</span>
+          </button>
+        </ng-template>
+      </mat-menu>
+    </span>
+  }
+</div>
+@if (!externalComposer() && subtaskDraft()) {
+  <app-task-composer
+    #subtaskEditor
+    [entryState]="subtaskDraft()"
+    [bookId]="tasksService.bookId()"
+    [parentId]="task().id"
+    [context]="task().content"
+    [isSubtask]="true"
+    [label]="'New subtask for ' + task().content"
+    [sections]="tasksService.sections()"
+    [tags]="tasksService.tags()"
+    [saveTask]="createSubtask"
+    (cancelled)="cancelSubtask($event === 'cancel')"
+  />
+}
+@if (error()) {
+  <p role="alert" class="error">{{ error() }}</p>
+}

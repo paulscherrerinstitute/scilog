@@ -9,13 +9,14 @@ import {
   password,
 } from './fixtures';
 import { richTextEditor, entryAction } from './rich-text-editor';
+import { quickEntry } from './task-helpers';
 
 test('a task needs text, keeps no surrounding spaces and is added only by Enter', async ({
   page,
   book,
 }) => {
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  const field = page.getByPlaceholder('Add task');
+  const field = await quickEntry(page);
   const tasks = page.locator('app-task');
   await expect(field).toBeVisible();
 
@@ -34,7 +35,7 @@ test('a task needs text, keeps no surrounding spaces and is added only by Enter'
 
   await field.fill('Calibrate');
   await field.press('Shift+Enter');
-  await page.waitForTimeout(500);
+  await expect(field).toHaveValue('Calibrate\n');
   await expect(tasks).toHaveCount(1);
   await field.press('Enter');
   await expect(tasks).toHaveCount(2);
@@ -83,7 +84,7 @@ test('the settings keep the open widget and its draft, and are one step for Back
   });
   await page.goto('/overview');
   await page.goto(`/logbooks/${book.id}/dashboard`);
-  await expect(page.getByPlaceholder('Add task')).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
   const feed = page.locator('app-logbook-item');
   const draft = richTextEditor(feed);
   await expect(draft.editable).toBeVisible();
