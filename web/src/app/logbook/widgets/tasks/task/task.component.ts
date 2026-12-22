@@ -19,6 +19,7 @@ import { TaskComposerComponent } from '../composer/task-composer.component';
 import { TaskDrafts, TaskEntryState, TaskEditState } from '../task-drafts';
 import { subtaskFromDraft, TaskDraft } from '../composer/task-entry';
 import { Tasks, TaskMove } from '@model/tasks';
+import { TagSuggestions } from '@shared/tag-suggestions';
 import { TasksService } from '@shared/tasks.service';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
 import { MatCheckbox, MatCheckboxChange } from '@angular/material/checkbox';
@@ -50,6 +51,7 @@ import { TaskActionsService } from '../task-actions.service';
 export class TaskComponent implements OnChanges {
   private readonly injector = inject(Injector);
   protected readonly tasksService = inject(TasksService);
+  protected readonly tagSuggestions = inject(TagSuggestions);
   private readonly actions = inject(TaskActionsService);
   protected readonly isActionAllowed = inject(IsAllowedService);
 

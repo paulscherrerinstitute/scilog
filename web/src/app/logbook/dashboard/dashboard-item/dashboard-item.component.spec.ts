@@ -7,6 +7,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { of, Subject } from 'rxjs';
 import { DashboardState } from '@shared/dashboard-state';
 import { LogbookInfoService } from '@shared/logbook-info.service';
+import { TagSuggestions } from '@shared/tag-suggestions';
 import { TasksService } from '@shared/tasks.service';
 import { WidgetConfig } from '@model/config';
 import { DashboardItemComponent } from './dashboard-item.component';
@@ -69,6 +70,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
       providers: [
         DashboardState,
         { provide: UserPreferencesService, useValue: { userInfo: {} } },
+        { provide: TagSuggestions, useValue: { names: () => [] } },
         {
           provide: TasksService,
           useValue: {

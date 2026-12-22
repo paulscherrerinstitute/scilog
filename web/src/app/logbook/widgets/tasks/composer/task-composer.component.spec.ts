@@ -253,6 +253,16 @@ describe('Task composer', () => {
     expect(component.draft()).toEqual({ content: 'Review #literal', tags: ['other'] });
   });
 
+  it('lists an exact match first and always offers to create the typed tag', async () => {
+    const { component, fixture } = await setup();
+    const many = ['beam1', 'beam2', 'beam3', 'beam4', 'beam5', 'beam6'];
+    fixture.componentRef.setInput('tags', [...many, 'beam']);
+    component.change('Scan #beam');
+    expect(component.suggestions()).toEqual(['beam', ...many.slice(0, 5)]);
+    fixture.componentRef.setInput('tags', many);
+    expect(component.suggestions()).toEqual([...many.slice(0, 5), 'beam']);
+  });
+
   it('accepts a tag suggestion before Enter can submit a task', async () => {
     const { component } = await setup();
     component.change('Align #beam');

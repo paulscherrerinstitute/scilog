@@ -61,7 +61,7 @@
           [isSubtask]="true"
           [label]="'New subtask for ' + task.content"
           [sections]="tasks.sections()"
-          [tags]="tasks.tags()"
+          [tags]="tagSuggestions.names()"
           [saveTask]="createSubtask"
           (cancelled)="cancelAdd($event === 'cancel')"
         />

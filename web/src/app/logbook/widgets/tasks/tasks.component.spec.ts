@@ -6,6 +6,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import { TasksComponent } from './tasks.component';
+import { TagSuggestions } from '@shared/tag-suggestions';
 import { TasksService } from '@shared/tasks.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TaskComponent } from './task/task.component';
@@ -53,6 +54,7 @@ describe('TasksComponent', () => {
       providers: [
         provideNoopAnimations(),
         { provide: TasksService, useValue: service },
+        { provide: TagSuggestions, useValue: { names: () => [] } },
         { provide: MatDialog, useValue: dialog },
         {
           provide: LogbookInfoService,

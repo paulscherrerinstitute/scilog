@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TagEditorComponent } from './tag-editor.component';
 import { TagService } from '../tag.service';
+import { TagSuggestions } from '../tag-suggestions';
 import { of, Subject } from 'rxjs';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatChipEditedEvent, MatChipInputEvent } from '@angular/material/chips';
@@ -15,10 +16,10 @@ describe('TagEditorComponent', () => {
     await TestBed.configureTestingModule({
       imports: [MatAutocompleteModule, TagEditorComponent],
       providers: [
+        { provide: TagSuggestions, useValue: { names } },
         {
           provide: TagService,
           useValue: {
-            tags: names,
             error: () => undefined,
             getLastTags$: vi.fn().mockReturnValue(of([])),
           },
@@ -39,6 +40,31 @@ describe('TagEditorComponent', () => {
     expect(component.filteredTags()).toEqual([]);
     names.set(['red', 'green']);
     expect(component.filteredTags()).toEqual([{ name: 'red' }]);
+  });
+
+  it('suggests the same tags with and without a leading #', () => {
+    names.set(['beamline', 'beam', 'dark beam']);
+    component.tagsCtrl.setValue('#beam');
+    expect(component.filteredTags()).toEqual([{ name: 'beam' }, { name: 'beamline' }]);
+    component.tagsCtrl.setValue('beam');
+    expect(component.filteredTags()).toEqual([{ name: 'beam' }, { name: 'beamline' }]);
+  });
+
+  it('saves #beamline as beamline and ignores a lone #', () => {
+    for (const value of ['#beamline', 'beamline', '#', 'C#'])
+      component.addTag({ value } as MatChipInputEvent);
+    expect(component.tag).toEqual([{ name: 'beamline' }, { name: 'C#' }]);
+    component.edit(component.tag[0], { value: '#sample' } as MatChipEditedEvent);
+    expect(component.tag[0]).toEqual({ name: 'sample' });
+  });
+
+  it.each(['dark frames', '#old'])('keeps %s when it is opened and not changed', (name) => {
+    const tag = { name };
+    component.tag = [tag];
+    const emitSpy = vi.spyOn(component.tagsUpdate, 'emit');
+    component.edit(tag, { value: name } as MatChipEditedEvent);
+    expect(tag.name).toBe(name);
+    expect(emitSpy).not.toHaveBeenCalled();
   });
 
   it('loads once on startup and drops a response superseded by a local edit', () => {

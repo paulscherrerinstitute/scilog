@@ -17,6 +17,7 @@ import { AppConfigService } from 'src/app/app-config.service';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { TagService } from '../tag.service';
+import { TagSuggestions } from '../tag-suggestions';
 import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 
 const getConfig = () => ({});
@@ -42,6 +43,7 @@ function configureTestingModule(dialogData: object) {
   return TestBed.configureTestingModule({
     imports: [MatDialogModule, AddContentComponent],
     providers: [
+      { provide: TagSuggestions, useValue: { names: () => [] } },
       { provide: TagService, useValue: { tags: () => [], error: () => null } },
       { provide: MAT_DIALOG_DATA, useValue: dialogData },
       { provide: MatDialogRef, useValue: { getState: () => MatDialogState.OPEN } },

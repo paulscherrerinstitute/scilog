@@ -20,6 +20,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Tasks, TaskMove } from '@model/tasks';
+import { TagSuggestions } from '@shared/tag-suggestions';
 import { TasksService } from '@shared/tasks.service';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { interval, map } from 'rxjs';
@@ -65,6 +66,7 @@ export class TasksComponent implements OnChanges, OnInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly tasksService = inject(TasksService);
+  protected readonly tagSuggestions = inject(TagSuggestions);
   private readonly logbookInfo = inject(LogbookInfoService);
   private readonly dialog = inject(MatDialog);
   private readonly allowed = inject(IsAllowedService);

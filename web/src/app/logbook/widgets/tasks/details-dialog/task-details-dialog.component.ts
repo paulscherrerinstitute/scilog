@@ -19,6 +19,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { Tasks } from '@model/tasks';
+import { TagSuggestions } from '@shared/tag-suggestions';
 import { TasksService } from '@shared/tasks.service';
 import { TaskComponent } from '../task/task.component';
 import { TaskComposerComponent } from '../composer/task-composer.component';
@@ -39,6 +40,7 @@ export class TaskDetailsDialogComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   protected readonly tasks = inject(TasksService);
+  protected readonly tagSuggestions = inject(TagSuggestions);
   private readonly ref = inject(MatDialogRef<TaskDetailsDialogComponent>);
   private readonly dialog = inject(MatDialog);
   private readonly allowed = inject(IsAllowedService);

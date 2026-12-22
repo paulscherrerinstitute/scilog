@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { TaskActionsService } from '../task-actions.service';
 import { TaskComponent } from './task.component';
+import { TagSuggestions } from '@shared/tag-suggestions';
 import { TasksService } from '@shared/tasks.service';
 import { IsAllowedService } from 'src/app/overview/is-allowed.service';
 import { TaskDrafts } from '../task-drafts';
@@ -39,6 +40,7 @@ describe('TaskComponent', () => {
         provideNoopAnimations(),
         TaskDrafts,
         { provide: TasksService, useValue: service },
+        { provide: TagSuggestions, useValue: { names: () => [] } },
         {
           provide: TaskActionsService,
           useValue: {

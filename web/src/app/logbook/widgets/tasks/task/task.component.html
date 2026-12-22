@@ -13,7 +13,7 @@
       [context]="editParent()?.content ?? 'No section'"
       [isSubtask]="!!editParent() && editParent().kind !== 'section'"
       [sections]="tasksService.sections()"
-      [tags]="tasksService.tags()"
+      [tags]="tagSuggestions.names()"
       (editSubmitted)="saveEdit()"
       (cancelled)="cancelEdit($event === 'cancel')"
     />
@@ -85,7 +85,7 @@
         <app-task-properties
           [task]="task()"
           [details]="true"
-          [tags]="tasksService.tags()"
+          [tags]="tagSuggestions.names()"
           [sections]="tasksService.sections()"
           [bookId]="tasksService.bookId()"
           [parentId]="task().parentId"
@@ -205,7 +205,7 @@
     [isSubtask]="true"
     [label]="'New subtask for ' + task().content"
     [sections]="tasksService.sections()"
-    [tags]="tasksService.tags()"
+    [tags]="tagSuggestions.names()"
     [saveTask]="createSubtask"
     (cancelled)="cancelSubtask($event === 'cancel')"
   />

@@ -68,7 +68,7 @@ Select **Search this logbook**, type a query and press **Enter**. To find a logb
 
 ![Searching for entries tagged alignment](img/search-enhanced.png)
 
-When writing an entry, enter tags without the `#`. Press **Enter**, type a space or use a comma to finish each tag. Selected tags can carry over to the next entry. Remove any that no longer apply, or use the button beside the tag field to reuse the last entry’s tags.
+When writing an entry, enter tags with or without the `#`: `#beamline` and `beamline` are the same tag. The suggestions list the tags of all entries and tasks in the logbook. Press **Enter**, type a space or use a comma to finish each tag. Selected tags can carry over to the next entry. Remove any that no longer apply, or use the button beside the tag field to reuse the last entry’s tags.
 
 <div id="defining-virtual-logbooks-inject-data"></div>
 

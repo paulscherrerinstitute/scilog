@@ -25,6 +25,7 @@ import {
 import { Tags } from '@model/metadata';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import { TagService } from '../tag.service';
+import { matchingTags, tagName, TagSuggestions } from '../tag-suggestions';
 import { UntypedFormControl, ReactiveFormsModule } from '@angular/forms';
 import {
   MatAutocompleteSelectedEvent,
@@ -66,12 +67,11 @@ export class TagEditorComponent implements OnChanges {
   readonly separatorKeysCodes: number[] = [ENTER, COMMA, SPACE];
   tagsCtrl = new UntypedFormControl();
   private readonly query = toSignal(this.tagsCtrl.valueChanges);
+  private readonly suggestions = inject(TagSuggestions);
   readonly filteredTags = computed(() => {
     const query = this.query();
-    const prefix = (typeof query === 'string' ? query : (query?.name ?? '')).toLowerCase();
-    return this.stringsToTags(
-      this.tagService.tags().filter((name) => name.toLowerCase().startsWith(prefix)),
-    );
+    const typed = typeof query === 'string' ? query : (query?.name ?? '');
+    return this.stringsToTags(matchingTags(this.suggestions.names(), typed));
   });
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly requested = linkedSignal(() => {
@@ -109,7 +109,7 @@ export class TagEditorComponent implements OnChanges {
   }
 
   private sanitizeTag(value: string): string {
-    return (value ?? '').replace(/[\s,]+/g, '');
+    return tagName((value ?? '').replace(/[\s,]+/g, ''));
   }
 
   addTag(event: MatChipInputEvent): void {
@@ -127,6 +127,8 @@ export class TagEditorComponent implements OnChanges {
   }
 
   edit(tagItem: Tags, event: MatChipEditedEvent): void {
+    // Keep a tag that was not changed, also one with a space from a task.
+    if (event.value?.trim() === tagItem.name) return;
     const name = this.sanitizeTag(event.value);
 
     if (!name) {

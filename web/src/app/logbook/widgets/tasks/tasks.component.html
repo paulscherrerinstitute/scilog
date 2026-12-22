@@ -47,7 +47,7 @@
       [parentId]="composerParent()"
       [context]="composerContext()"
       [sections]="tasksService.sections()"
-      [tags]="tasksService.sortedTags()"
+      [tags]="tagSuggestions.names()"
       [saveTask]="createDraft"
       [entryState]="entryState()"
       [autofocus]="false"
