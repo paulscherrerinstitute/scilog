@@ -439,6 +439,22 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   ngAfterViewInit(): void {
     this.updateViewHeights();
+    // When all entries are rendered, vscroll fills the remaining height with a spacer.
+    // It includes the viewport padding and stays at its old size when the editor grows.
+    // Discard only this filler after layout, never space reserved for unloaded entries.
+    const adapter = this.logbookScrollService.datasource?.adapter;
+    if (adapter?.isLoading$) {
+      this.subscriptions.push(
+        adapter.isLoading$.subscribe((loading) => {
+          if (loading || !adapter.bof || !adapter.eof) return;
+          const feed: HTMLElement = this.snippetContainerRef.nativeElement;
+          const spacer = feed.querySelector<HTMLElement>(
+            ':scope > [ui-scroll] > [data-padding-forward]',
+          );
+          if (spacer && spacer.style.height !== '0px') spacer.style.height = '0px';
+        }),
+      );
+    }
     // Notify the template only when the viewport crosses the newest edge.
     this.subscriptions.push(
       fromEvent(this.snippetContainerRef.nativeElement, 'scroll', { passive: true }).subscribe(
