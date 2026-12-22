@@ -70,6 +70,18 @@ describe('ScilogTranslator.toSciLog', () => {
   });
 
   describe('files', () => {
+    it('recovers the archive filename when an old export used a reference', () => {
+      const crate = validScilogCrate();
+      crate.setProperty('./book/file.txt', 'name', {'@id': 'entity-1'});
+      expect(translator.validate(crate)).to.be.empty();
+      const [message] = translator.toSciLog(crate).paragraphs;
+      expect(message.files[0].fields).to.containDeep({
+        name: 'file.txt',
+        filename: 'file.txt',
+        fileExtension: 'txt',
+      });
+    });
+
     it('embeds File entity fields on the paragraph that references them', () => {
       const [message] = translator.toSciLog(validScilogCrate()).paragraphs;
       expect(message.files).to.deepEqual([

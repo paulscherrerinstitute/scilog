@@ -84,7 +84,12 @@ export class EntityBuilderService {
         fileObj.fileExtension,
       ),
       '@type': 'File',
-      name: fileObj.filename ?? `${fileObj._fileId}.${fileObj.fileExtension}`,
+      // Some legacy filenames are BSON ObjectIds. RO-Crate treats objects
+      // as entity references, so use the archive filename in that case.
+      name:
+        typeof fileObj.filename === 'string' && fileObj.filename
+          ? fileObj.filename
+          : `${fileObj._fileId}.${fileObj.fileExtension}`,
       encodingFormat: fileObj.contentType,
     };
     if (fileObj.contentSize !== undefined) {
