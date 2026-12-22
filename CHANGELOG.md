@@ -1,3 +1,9 @@
+## [6.14.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.14.1...v6.14.2) (2026-12-22)
+
+### Bug Fixes
+
+* **api:** handle legacy filenames in ELN archives ([#1124](https://github.com/paulscherrerinstitute/scilog/issues/1124)) ([1c8edeb](https://github.com/paulscherrerinstitute/scilog/commit/1c8edeb791892142650c77d177b10c6eaec49f9f))
+
 ## [6.14.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.14.0...v6.14.1) (2026-12-22)
 
 ### Bug Fixes
