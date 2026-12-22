@@ -18,6 +18,7 @@ import { TaskPropertiesComponent, TaskProperties } from '../properties/task-prop
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { Tasks } from '@model/tasks';
+import { matchingTags } from '@shared/tag-suggestions';
 import {
   EntryField,
   EntrySpan,
@@ -181,9 +182,11 @@ export class TaskComposerComponent implements OnDestroy {
         .slice(0, 6)
         .map(({ id, content }) => ({ kind: 'section', key: 'section:' + id, name: content, id }));
     }
-    const names = this.tags().filter(starts);
-    if (typed && !names.includes(typed)) names.push(typed);
-    return names.slice(0, 6).map((name) => ({ kind: 'tag', key: 'tag:' + name, name }));
+    const matches = matchingTags(this.tags(), typed);
+    // Keep a row for creating the typed tag, however many others match.
+    const names =
+      typed && !matches.includes(typed) ? [...matches.slice(0, 5), typed] : matches.slice(0, 6);
+    return names.map((name) => ({ kind: 'tag', key: 'tag:' + name, name }));
   });
 
   readonly suggestions = computed(() => this.options().map((option) => option.name));

@@ -5,6 +5,7 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { tagName } from '@shared/tag-suggestions';
 
 export interface TaskTagChoices {
   selected: string[];
@@ -31,7 +32,7 @@ export interface TaskTagChoices {
         <mat-hint>Type # in the task title to add a tag.</mat-hint>
       </mat-form-field>
       @if (canAdd()) {
-        <button mat-button (click)="add()">Add “{{ search().trim() }}”</button>
+        <button mat-button (click)="add()">Add “{{ name() }}”</button>
       }
       @for (tag of choices(); track tag) {
         <mat-checkbox [checked]="selected().includes(tag)" (change)="toggle(tag, $event.checked)">
@@ -64,17 +65,16 @@ export class TaskTagsDialogComponent {
   private readonly data = inject<TaskTagChoices>(MAT_DIALOG_DATA);
   readonly selected = signal(this.data.selected);
   readonly search = signal('');
+  protected readonly name = computed(() => tagName(this.search()));
   private readonly available = signal([
     ...new Set([...this.data.selected, ...this.data.available]),
   ]);
   readonly choices = computed(() =>
     this.available().filter((tag) =>
-      tag.toLocaleLowerCase().includes(this.search().trim().toLocaleLowerCase()),
+      tag.toLocaleLowerCase().includes(this.name().toLocaleLowerCase()),
     ),
   );
-  readonly canAdd = computed(
-    () => this.search().trim() && !this.available().includes(this.search().trim()),
-  );
+  readonly canAdd = computed(() => this.name() && !this.available().includes(this.name()));
 
   toggle(tag: string, checked: boolean) {
     this.selected.update((tags) =>
@@ -83,7 +83,7 @@ export class TaskTagsDialogComponent {
   }
 
   add() {
-    const tag = this.search().trim();
+    const tag = this.name();
     if (!tag) return;
     if (this.canAdd()) this.available.update((tags) => [tag, ...tags]);
     if (!this.selected().includes(tag)) this.toggle(tag, true);

@@ -27,6 +27,7 @@ import { AppConfigService } from 'src/app/app-config.service';
 import { Component, ChangeDetectionStrategy, input } from '@angular/core';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { CKEditorModule } from '@ckeditor/ckeditor5-angular';
+import { TagSuggestions } from '@shared/tag-suggestions';
 
 class ChangeStreamServiceMock {}
 
@@ -128,6 +129,7 @@ describe('LogbookItemComponent', () => {
     await TestBed.configureTestingModule({
       imports: [MatDialogModule, BrowserAnimationsModule, LogbookItemComponent],
       providers: [
+        { provide: TagSuggestions, useValue: { names: () => [] } },
         DashboardState,
         MatSnackBarModule,
         { provide: MAT_DIALOG_DATA, useValue: {} },
