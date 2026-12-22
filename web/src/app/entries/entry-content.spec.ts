@@ -75,7 +75,7 @@ describe('entryContentFromEditorHtml', () => {
   });
 
   describe('existing images', () => {
-    it('links an http image to the known file with that accessHash', () => {
+    it('keeps the file reference without saving the rendered access URL', () => {
       const src = 'http://localhost/images/abc';
       const content = entryContentFromEditorHtml(
         `<figure class="image"><img src="${src}"></figure>`,
@@ -85,7 +85,32 @@ describe('entryContentFromEditorHtml', () => {
       expect(content.files[0].fileHash).toBe('h1');
       const img = parseBody(content.textcontent).querySelector('img');
       expect(img.title).toBe('h1');
-      expect(img.getAttribute('src')).toBe(src);
+      expect(img.getAttribute('src')).toBe('');
+    });
+
+    it('removes the rendered link around an inline image without changing its file reference', () => {
+      const src = 'https://scilog.example/api/v1/images/abc';
+      const file = { fileHash: 'h1', accessHash: 'abc' };
+      const content = entryContentFromEditorHtml(
+        `<p>Plot <a target="_blank" rel="noopener noreferrer" href="${src}"><img src="${src}"></a></p>`,
+        [file],
+      );
+
+      expect(content.files).toEqual([file]);
+      expect(content.textcontent).toBe('<p>Plot <img src="" title="h1"></p>');
+    });
+
+    it('preserves links to other destinations and links that also contain text', () => {
+      const src = 'https://scilog.example/api/v1/images/abc';
+      const content = entryContentFromEditorHtml(
+        `<p><a href="https://example.org/"><img src="${src}"></a>` +
+          `<a href="${src}">Plot <img src="${src}"></a></p>`,
+        [{ fileHash: 'h1', accessHash: 'abc' }],
+      );
+
+      const links = parseBody(content.textcontent).querySelectorAll('a');
+      expect(Array.from(links, (link) => link.href)).toEqual(['https://example.org/', src]);
+      expect(links[1].textContent).toBe('Plot ');
     });
 
     it('links an image to a known file without accessHash by its fileId', () => {

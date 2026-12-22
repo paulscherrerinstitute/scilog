@@ -17,7 +17,9 @@ export interface EntryContent {
  * - An `http` image belongs to the known file whose `accessHash`, or `fileId`
  *   if it has no `accessHash`, is the last segment of the URL path. Throws if
  *   the URL is not valid or no known file matches.
- * - For every image with a file, its `title` is set to the file's `fileHash`.
+ * - Store the fileHash in the image title and leave src empty. The renderer
+ *   resolves it for the current server when displaying the entry. Remove
+ *   the renderer's image-only link when the editor keeps it inline.
  * - A link adds the known file whose `fileHash` is the link's path without
  *   the leading `/`, as in `file:<fileHash>`. The scheme is not checked.
  * - When `webBaseUrl` is supplied, a download link under that application's
@@ -63,7 +65,6 @@ export function entryContentFromEditorHtml(
         fileHash: uuid(),
         fileExtension: type,
       };
-      img.src = '';
     } else if (img.src.startsWith('http')) {
       // check for existing file
       const imageId = new URL(img.src).pathname.split('/').pop();
@@ -75,7 +76,18 @@ export function entryContentFromEditorHtml(
 
     if (container != undefined) {
       snippetFiles.push(container);
-      img.title = container.fileHash;
+      if (container.fileHash) {
+        const link = img.parentElement;
+        if (
+          link instanceof HTMLAnchorElement &&
+          link.childNodes.length === 1 &&
+          link.href === img.src
+        ) {
+          link.replaceWith(img);
+        }
+        img.title = container.fileHash;
+        img.setAttribute('src', '');
+      }
     }
   }
 

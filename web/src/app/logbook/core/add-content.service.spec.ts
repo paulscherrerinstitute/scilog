@@ -254,16 +254,13 @@ describe('AddContentService', () => {
       );
       expect(upload).toHaveBeenCalledExactlyOnceWith(
         {
-          isPrivate: true,
-          snippetType: 'paragraph',
           textcontent: '<p>edited</p>',
           tags: ['updated'],
           files: [{ fileId: 'plot' }],
-          isMessage: true,
           id_session: 'session',
         },
         'entry',
-        canPatch,
+        { ownerGroup: 'source', accessGroups: ['readers'], isPrivate: true, canPatch },
       );
     } finally {
       storage.mockRestore();

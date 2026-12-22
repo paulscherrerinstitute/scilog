@@ -1,6 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect, openTimeline, reloadTimeline, reloadTimelineForEdit } from './fixtures';
+import {
+  apiURL,
+  test,
+  expect,
+  openTimeline,
+  reloadTimeline,
+  reloadTimelineForEdit,
+} from './fixtures';
 import { richTextEditor, entryCard, entryAction } from './rich-text-editor';
 
 const attachments = [
@@ -9,8 +17,9 @@ const attachments = [
 ];
 const addedAttachment = { name: 'analysis.txt', content: 'Analysis added during editing.\n' };
 
-for (const resize of [false, true]) {
-  test(`editing an entry preserves existing and new attachments (resize image=${resize})`, async ({
+for (const style of ['block', 'resized', 'inline']) {
+  const resize = style === 'resized';
+  test(`editing an entry preserves existing and new attachments (${style} image)`, async ({
     page,
     context,
     book,
@@ -22,6 +31,11 @@ for (const resize of [false, true]) {
     const marker = `Attachment editing ${Date.now()}`;
     await editor.replaceText(marker);
     await editor.appendImage(join(__dirname, '../assets/attachment-edit.png'));
+    if (style === 'inline') {
+      await editor.editable.locator('img').click();
+      await page.getByRole('button', { name: 'In line', exact: true }).click();
+      await expect(editor.editable.locator('p img')).toBeVisible();
+    }
     await editor.appendFiles(
       attachments.map(({ name, content }) => ({
         name,
@@ -94,12 +108,22 @@ for (const resize of [false, true]) {
       expect(after.files).toHaveLength(4);
       for (const file of before.files) expect(after.files).toContainEqual(file);
       expect(after.textcontent).toContain(marker);
+      const image = before.files.find((file) => file.fileExtension.startsWith('image/'));
+      expect(after.textcontent).toContain(`title="${image.fileHash}"`);
+      expect(after.textcontent).not.toContain('/images/');
       for (const file of after.files.filter((file) => file.fileExtension.startsWith('file/'))) {
         expect(after.textcontent).toContain(`href="file:${file.fileHash}"`);
       }
     }
 
     await reloadTimeline(page);
+    await expect
+      .poll(() =>
+        card
+          .locator(style === 'inline' ? 'p img' : 'figure.image img')
+          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
     for (const { name, content } of [...attachments, addedAttachment]) {
       const download = context.waitForEvent('page').then((popup) => popup.waitForEvent('download'));
       await card.getByRole('link', { name }).click();
@@ -107,3 +131,89 @@ for (const resize of [false, true]) {
     }
   });
 }
+
+test('a second logbook reader can download images and files added during an edit', async ({
+  page,
+  book,
+  request,
+}) => {
+  // The editor is the fixture admin. A separate reader must pass ordinary file ACL checks.
+  const email = `reader-${randomUUID()}@example.org`;
+  const password = randomUUID();
+  await expect(
+    await book.api.post('users', { data: { email, password, roles: [email] } }),
+  ).toBeOK();
+  const login = await request.post(apiURL + 'users/login', {
+    data: { principal: email, password },
+  });
+  await expect(login).toBeOK();
+  const headers = { Authorization: `Bearer ${(await login.json()).token}` };
+  const read = async (path: string) => {
+    const response = await request.get(apiURL + path, { headers });
+    await expect(response).toBeOK();
+    return response;
+  };
+  await expect(
+    await book.api.patch('logbooks/' + book.id, {
+      data: { readACL: ['admin', email] },
+    }),
+  ).toBeOK();
+  await read('logbooks/' + book.id);
+  const created = await book.api.post('basesnippets', {
+    data: {
+      parentId: book.id,
+      snippetType: 'paragraph',
+      textcontent: '<p>Shared beamline notes</p>',
+      tags: ['beamline'],
+      dashboardName: 'Run notes',
+      isPrivate: true,
+    },
+  });
+  await expect(created).toBeOK();
+  const { id } = await created.json();
+  const before = await (await read('basesnippets/' + id)).json();
+
+  await openTimeline(page, book);
+  await entryAction(entryCard(page, id), 'Edit');
+  const dialog = page.getByRole('dialog');
+  const edit = richTextEditor(dialog);
+  const image = join(__dirname, '../assets/attachment-edit.png');
+  await edit.appendImage(image);
+  await edit.appendFiles({
+    name: addedAttachment.name,
+    mimeType: 'text/plain',
+    buffer: Buffer.from(addedAttachment.content),
+  });
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const after = await (await read('basesnippets/' + id)).json();
+  for (const key of [
+    'parentId',
+    'createdAt',
+    'createdBy',
+    'defaultOrder',
+    'expiresAt',
+    'dashboardName',
+    'tags',
+    'isPrivate',
+    'readACL',
+    'updateACL',
+    'adminACL',
+  ]) {
+    expect(after[key], key).toEqual(before[key]);
+  }
+  expect(after.files).toHaveLength(2);
+  for (const file of after.files) {
+    const path = 'filesnippet/' + file.fileId;
+    const metadata = await (await read(path)).json();
+    expect(metadata.readACL.sort()).toEqual([...before.readACL].sort());
+    expect(metadata.isPrivate).toBe(true);
+    const bytes = await (await read(path + '/files')).body();
+    expect(bytes).toEqual(
+      file.fileExtension.startsWith('image/')
+        ? await readFile(image)
+        : Buffer.from(addedAttachment.content),
+    );
+  }
+});
