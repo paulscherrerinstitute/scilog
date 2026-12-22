@@ -22,7 +22,7 @@ test('display combines filters, grouping and sorting without changing the stored
   });
   await page.goto(`/logbooks/${book.id}/dashboard`);
   const entry = await quickEntry(page, 'Preparation');
-  await entry.fill('Unsaved tomorrow @beam');
+  await entry.fill('Unsaved tomorrow #beam');
   const openDisplay = () =>
     page.getByRole('button', { name: 'Task display options', exact: true }).click();
   await openDisplay();
@@ -36,7 +36,7 @@ test('display combines filters, grouping and sorting without changing the stored
     .click();
   await page.getByRole('checkbox', { name: 'beam', exact: true }).check();
   await page.keyboard.press('Escape');
-  await expect(entry).toHaveValue('Unsaved tomorrow @beam');
+  await expect(entry).toHaveValue('Unsaved tomorrow #beam');
   const beam = page.getByRole('region', { name: 'beam', exact: true });
   await expect(beam.locator('app-task')).toHaveCount(2);
   await expect(beam.locator('app-task').first()).toContainText('A child');

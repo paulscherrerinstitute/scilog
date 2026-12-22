@@ -468,7 +468,7 @@ describe('TasksComponent', () => {
     await fixture.whenStable();
     const composer = fixture.debugElement.query(By.directive(TaskComposerComponent))
       .componentInstance as TaskComposerComponent;
-    composer.change('Check detector tomorrow 14:00 @beamline');
+    composer.change('Check detector tomorrow 14:00 #beamline');
     composer.confirmDate();
     await composer.submit();
     expect(service.addTask).toHaveBeenCalledWith(
@@ -575,13 +575,13 @@ describe('TasksComponent', () => {
     await fixture.whenStable();
     let composer = fixture.debugElement.query(By.directive(TaskComposerComponent))
       .componentInstance as TaskComposerComponent;
-    composer.change('Review tomorrow @beam');
+    composer.change('Review tomorrow #beam');
     composer.makeLiteral('date');
     component.view.changeDisplay({ groupBy: 'date' });
     fixture.detectChanges();
     await fixture.whenStable();
     composer = fixture.debugElement.query(By.directive(TaskComposerComponent)).componentInstance;
-    expect(composer.text()).toBe('Review tomorrow @beam');
+    expect(composer.text()).toBe('Review tomorrow #beam');
     expect(composer.draft().dueAt).toBeUndefined();
     expect(composer.draft().content).toBe('Review tomorrow');
     expect(component.canMove(component.tasks()[0])).toBe(false);
@@ -590,7 +590,7 @@ describe('TasksComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     composer = fixture.debugElement.query(By.directive(TaskComposerComponent)).componentInstance;
-    expect(composer.text()).toBe('Review tomorrow @beam');
+    expect(composer.text()).toBe('Review tomorrow #beam');
     expect(component.view.manualOrder()).toBe(true);
   });
 

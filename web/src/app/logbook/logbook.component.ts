@@ -1,6 +1,6 @@
 import groupBy from 'lodash/groupBy';
 import { WidgetConfig } from '@model/config';
-import { MatDialog } from '@angular/material/dialog';
+import { Dialog } from '@angular/cdk/dialog';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { AppConfigService } from '../app-config.service';
 import { Hotkeys } from '@shared/hotkeys.service';
@@ -76,7 +76,8 @@ export class LogbookComponent implements OnInit, OnDestroy {
 
     protected dashboard: DashboardState,
     private hotkeys: Hotkeys,
-    private dialog: MatDialog,
+    // Material dialogs open through this service too, so it also knows the due date calendar.
+    private dialog: Dialog,
     appConfig: AppConfigService,
   ) {
     this.scicatEnabled = !!appConfig.getScicatSettings()?.scicatWidgetEnabled;

@@ -141,12 +141,12 @@ describe('TaskComponent', () => {
   it('preserves literal title words while previewing new metadata on edit', async () => {
     fixture.componentRef.setInput('task', {
       ...component.task(),
-      content: 'Review tomorrow @beam',
+      content: 'Review tomorrow #beam',
     });
     fixture.detectChanges();
     component.startEdit();
     fixture.detectChanges();
-    component.editor().change(component.editor().text() + ' Friday @new');
+    component.editor().change(component.editor().text() + ' Friday #new');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.metadata').textContent).toContain('new');
     fixture.nativeElement.querySelector('[aria-label="Dismiss date suggestion"]').click();
@@ -155,7 +155,7 @@ describe('TaskComponent', () => {
     await component.saveEdit();
     expect(service.updateTask).toHaveBeenCalledWith(
       expect.objectContaining({
-        content: 'Review tomorrow @beam Friday later',
+        content: 'Review tomorrow #beam Friday later',
         tags: ['new'],
       }),
       'parent',
@@ -231,7 +231,7 @@ describe('TaskComponent', () => {
     fixture.detectChanges();
     component.startEdit();
     fixture.detectChanges();
-    component.editor().change('Keep  spacing @beam');
+    component.editor().change('Keep  spacing #beam');
     fixture.componentRef.setInput('task', { ...component.task(), content: 'New title' });
     fixture.detectChanges();
     await component.saveEdit();

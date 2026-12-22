@@ -216,10 +216,19 @@ p {
     }
   }
 
+  .date-options {
+    display: contents;
+  }
+
   .accept-date {
     flex: 1;
     font-weight: 600;
     color: var(--sl-primary, #006b75);
+
+    &[aria-selected='true'] {
+      background: color-mix(in srgb, currentColor 12%, transparent);
+      box-shadow: inset 0 0 0 2px currentColor;
+    }
   }
 
   .suggestion-label {

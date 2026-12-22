@@ -23,7 +23,7 @@ Use the arrow beside a section or task to collapse or expand it. The count besid
 
 Use the controls below the title when adding or editing a task. Select **Add task** or **Save** to keep your changes. You can also open **Task details** from the three-dot menu. In that dialog, applying a date or tags and choosing a section update the task immediately.
 
-- Select the **calendar** icon to open a calendar. Pick a day or select **Today**, **Tomorrow** or **Next week** (seven days from today). Optionally type a local time such as `14:35` or pick a time from the clock menu. Select **Apply**. To keep the day without the time, clear the time field and apply. Select **×** beside the date to remove it.
+- Select the **clock** icon (**Due date**) to open a small calendar next to it. Pick a day with the mouse, or move to it with the arrow keys and press **Enter**, or select **Today**, **Tomorrow** or **Next week** (seven days from today). Optionally type a local time such as `14:35` or pick one from the time menu. Select **Apply**. To keep the day without the time, clear the time field and apply. Select **×** beside the date to remove it.
 - Select the **tag** icon to choose existing labels or enter a new name and select **Add**. Select **Apply** to keep your choices.
 - Select the **section** icon to choose a section or **No section**. Moving a subtask to a section or the top level takes it out of its current parent and moves its own subtasks with it.
 
@@ -34,18 +34,18 @@ Use the controls below the title when adding or editing a task. Select **Add tas
 With the **Preparation** section in place, select **Add task** in the toolbar and type the following line.
 
 ```text
-Check optics tomorrow at 14:00 @beamline /Preparation
+Check optics tomorrow at 14:00 #beamline /Preparation
 ```
 
 SciLog underlines the date phrase and shows a suggestion below the text. Keep typing to add more detail. If the tag or section menu is open, finish the selection first.
 
 ![Quick entry suggesting tomorrow at 14:00, with the Preparation section and beamline tag selected](img/task-entry.png)
 
-- **Set the date** by clicking or tapping the suggestion. With the keyboard, press **Tab** to focus it and **Enter** to accept. The underlined words move out of the title and the due date appears beside the tag. Press **Enter** in the text field to save **Check optics**.
+- **Set the date** by clicking or tapping the suggestion. With the keyboard, press **Down arrow** to highlight it and **Enter** or **Tab** to accept. **Up arrow** and **Down arrow** move through all open suggestions, tags and sections first, and back to the text. The underlined words move out of the title and the due date appears beside the tag. Press **Enter** in the text field to save **Check optics**.
 - **Keep the words** by pressing **Enter** in the text field or selecting **Add task** without accepting the date. For example, a dilution ratio such as `1:20` stays in the title. Press **Esc** or select **×** to dismiss the suggestion and keep typing.
 - **Change a date** by removing the confirmed date with **×** and typing a new one. Removing a date you just accepted restores the date words. If you edited the title in the meantime, SciLog appends them to preserve your edits.
 
-Try English date phrases such as `tomorrow at 14:00`, `at 14.00`, `2 pm` or `in 2 hours`. Use `@tag` for a label and `/section` for an existing section. Quote names with spaces, as in `/"Sample preparation"`.
+Try English date phrases such as `tomorrow at 14:00`, `at 14.00`, `2 pm` or `in 2 hours`. Use `#tag` for a label and `/section` for an existing section. Quote names with spaces, as in `/"Sample preparation"`. A tag starts with a letter, so `#12` stays in the title. Quote it to use a number as a tag, as in `#"2026"`.
 
 ## Find and move tasks
 
@@ -55,11 +55,11 @@ If you save a task that falls outside the current filter, select **Show task** i
 
 To reorder tasks, set **Group by** to **Sections** and **Sort by** to **Manual**. Drag a task by its handle to move it with its subtasks. You can also focus the handle with **Tab** and use these shortcuts.
 
-| Shortcut | Action |
-| --- | --- |
-| **Alt+Up** or **Alt+Down** | Move the task among its siblings |
-| **Alt+Right** | Make the task a subtask of the preceding task |
-| **Alt+Left** | Move the task out one level |
+| Shortcut                   | Action                                        |
+| -------------------------- | --------------------------------------------- |
+| **Alt+Up** or **Alt+Down** | Move the task among its siblings              |
+| **Alt+Right**              | Make the task a subtask of the preceding task |
+| **Alt+Left**               | Move the task out one level                   |
 
 ## Complete, reopen or delete tasks
 

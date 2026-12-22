@@ -55,7 +55,7 @@ describe('Task quick entry', () => {
 
   it('combines natural-language date/time, tags and section syntax', () => {
     const parsed = afterConfirmation(
-      'Align detector tomorrow at 14:00 @beamline /Preparation',
+      'Align detector tomorrow at 14:00 #beamline /Preparation',
       sections,
       now,
     );
@@ -78,20 +78,20 @@ describe('Task quick entry', () => {
   it('treats quoted metadata as one token without reinterpreting its contents', () => {
     const choices = [
       { id: 's', content: 'Scans' },
-      { id: 'q', content: 'Scans @beam data' },
+      { id: 'q', content: 'Scans #beam data' },
     ] as Tasks[];
     const task = { content: 'Align', tags: ['dark /Scans frames'] } as Tasks;
     expect(afterConfirmation(taskEntryText(task), choices, now)).toEqual({
       content: 'Align',
       tags: task.tags,
     });
-    expect(afterConfirmation('Align /"Scans @beam data"', choices, now)).toEqual({
+    expect(afterConfirmation('Align /"Scans #beam data"', choices, now)).toEqual({
       content: 'Align',
       tags: [],
       parentId: 'q',
     });
-    expect(afterConfirmation('Align /"Unknown tomorrow @beam"', choices, now)).toEqual({
-      content: 'Align /"Unknown tomorrow @beam"',
+    expect(afterConfirmation('Align /"Unknown tomorrow #beam"', choices, now)).toEqual({
+      content: 'Align /"Unknown tomorrow #beam"',
       tags: [],
     });
   });
@@ -109,7 +109,7 @@ describe('Task quick entry', () => {
 
   it('accepts quoted labels and sections and deduplicates tags', () => {
     const parsed = afterConfirmation(
-      'Scan @"dark frames" @beamline @beamline /"Reference scans"',
+      'Scan #"dark frames" #beamline #beamline /"Reference scans"',
       sections,
       now,
     );
@@ -117,6 +117,37 @@ describe('Task quick entry', () => {
       content: 'Scan',
       tags: ['dark frames', 'beamline'],
       parentId: 'measurements',
+    });
+  });
+
+  it('reads # followed by a letter as a tag and leaves @ as plain text', () => {
+    expect(parseTaskEntry('Align #beamline #Ü-2 @other', sections, now).draft).toEqual({
+      content: 'Align @other',
+      tags: ['beamline', 'Ü-2'],
+    });
+  });
+
+  it.each([
+    'Review PR #1108',
+    'Measure sample #3',
+    'Check # of frames',
+    'Write C# script',
+    'Open page.html#top',
+    '#12 needs a recheck',
+  ])('keeps "%s" as plain text without tags', (content) => {
+    expect(parseTaskEntry(content, sections, now)).toMatchObject({
+      draft: { content, tags: [] },
+      highlighted: [],
+    });
+  });
+
+  it('quotes tags that would not read back as a tag', () => {
+    expect(taskEntryText({ content: 'Scan', tags: ['beam', '2026', 'dark frames'] } as Tasks)).toBe(
+      'Scan #beam #"2026" #"dark frames"',
+    );
+    expect(parseTaskEntry('Scan #beam #"2026" #"dark frames"', sections, now).draft).toEqual({
+      content: 'Scan',
+      tags: ['beam', '2026', 'dark frames'],
     });
   });
 
@@ -193,7 +224,7 @@ describe('Task quick entry', () => {
     ['Review December 20', 'Review'],
     ['Review 20 Dec 2026', 'Review'],
     ['Review in 3 days', 'Review'],
-    ['Review Friday @beam', 'Review'],
+    ['Review Friday #beam', 'Review'],
     ['Take 10 s exposure Friday', 'Take 10 s exposure'],
     ['Set pressure at 5 bar tomorrow at 14:00', 'Set pressure at 5 bar'],
     ['Review 12/3 at 5 pm', 'Review 12/3'],
@@ -320,7 +351,7 @@ describe('Task quick entry', () => {
   ] as const)(
     'uses the explicit time in "%s" and highlights the original expression',
     (when, day, hour, minute) => {
-      const text = 'Scan ' + when + ' @beam /Preparation';
+      const text = 'Scan ' + when + ' #beam /Preparation';
       const spans = [];
       expect(afterConfirmation(text, sections, now, [], spans)).toEqual({
         content: 'Scan',
@@ -331,7 +362,7 @@ describe('Task quick entry', () => {
       });
       expect(spans.map((span) => text.slice(span.start, span.end))).toEqual([
         when,
-        '@beam',
+        '#beam',
         '/Preparation',
       ]);
     },
@@ -415,12 +446,12 @@ describe('Task quick entry', () => {
   );
 
   it('highlights the full deadline and leaves a following tag independent', () => {
-    const text = 'Check detector by Friday @beam';
+    const text = 'Check detector by Friday #beam';
     const spans = [];
     const parsed = afterConfirmation(text, sections, now, [], spans);
     expect(parsed).toMatchObject({ content: 'Check detector', tags: ['beam'], dueHasTime: false });
     expect(new Date(parsed.dueAt).getDay()).toBe(5);
-    expect(spans.map((span) => text.slice(span.start, span.end))).toEqual(['by Friday', '@beam']);
+    expect(spans.map((span) => text.slice(span.start, span.end))).toEqual(['by Friday', '#beam']);
   });
 
   it('keeps the preposition attached to a measurement before an explicit clock time', () => {
@@ -438,7 +469,7 @@ describe('Task quick entry', () => {
 
   it('extracts only intentional metadata alongside measurements and sample identifiers', () => {
     const content = 'Set sample 12/3 at 5 bar for 10 s';
-    const text = content + ' tomorrow at 14:00 @beam /Preparation';
+    const text = content + ' tomorrow at 14:00 #beam /Preparation';
     const spans = [];
     expect(afterConfirmation(text, sections, now, [], spans)).toEqual({
       content,
@@ -449,7 +480,7 @@ describe('Task quick entry', () => {
     });
     expect(spans.map((span) => text.slice(span.start, span.end))).toEqual([
       'tomorrow at 14:00',
-      '@beam',
+      '#beam',
       '/Preparation',
     ]);
   });
@@ -464,7 +495,7 @@ describe('Task quick entry', () => {
   });
 
   it('does not interpret words inside a label as dates', () => {
-    expect(afterConfirmation('Review @tomorrow', sections, now)).toEqual({
+    expect(afterConfirmation('Review #tomorrow', sections, now)).toEqual({
       content: 'Review',
       tags: ['tomorrow'],
     });
@@ -483,19 +514,19 @@ describe('Task quick entry', () => {
       dueHasTime: true,
     } as Tasks;
     const state = new TaskEditState(original, sections);
-    expect(state.value().text).toBe('Align @"dark frames"');
+    expect(state.value().text).toBe('Align #"dark frames"');
     expect(state.original).toMatchObject(original);
   });
 
   it('preserves line breaks and blank lines around parsed metadata', () => {
     const parsed = afterConfirmation(
-      'Align detector\nRecord reference @beam\n\nSave results',
+      'Align detector\nRecord reference #beam\n\nSave results',
       sections,
       now,
     );
     expect(parsed.content).toBe('Align detector\nRecord reference\n\nSave results');
     expect(parsed.tags).toEqual(['beam']);
-    expect(afterConfirmation('First\n@beam Second', sections, now).content).toBe('First\nSecond');
+    expect(afterConfirmation('First\n#beam Second', sections, now).content).toBe('First\nSecond');
     expect(taskEntryText({ content: parsed.content, tags: [] } as Tasks)).toBe(parsed.content);
   });
 
