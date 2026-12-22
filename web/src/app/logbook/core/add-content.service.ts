@@ -113,17 +113,12 @@ export class AddContentService {
 
     if (message.id) {
       const payload: ChangeStreamNotification = {
-        isPrivate: reference.isPrivate,
         tags: message.tags,
-        snippetType: 'paragraph',
         textcontent: message.textcontent,
         id_session: localStorage.getItem('id_session'),
         files: message.files,
       };
-      if (message.isMessage) {
-        payload.isMessage = true;
-      }
-      return this.logbookItemDataService.uploadParagraph(payload, message.id, reference.canPatch);
+      return this.logbookItemDataService.uploadParagraph(payload, message.id, reference);
     }
 
     if (

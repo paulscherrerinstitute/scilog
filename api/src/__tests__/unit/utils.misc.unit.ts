@@ -265,7 +265,10 @@ describe('Utils unit tests', function (this: Suite) {
   [
     {input: undefined, expected: undefined},
     {input: {textcontent: undefined}, expected: {textcontent: undefined}},
-    {input: {textcontent: '<p></p>'}, expected: {textcontent: '<p></p>'}},
+    {
+      input: {textcontent: '<p></p>'},
+      expected: {textcontent: '<p></p>', htmlTextcontent: ''},
+    },
     {
       input: {textcontent: '<p>a</p>'},
       expected: {textcontent: '<p>a</p>', htmlTextcontent: 'a'},
