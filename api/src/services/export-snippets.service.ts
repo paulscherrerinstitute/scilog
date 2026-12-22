@@ -1,6 +1,6 @@
 import {bind, BindingScope, ContextTags, inject} from '@loopback/core';
 import {EXPORT_SERVICE} from '../keys';
-import {Filecontainer, LinkType, Paragraph} from '../models';
+import {LinkType, Paragraph} from '../models';
 import {Browser, launch as puppeteerLaunc} from 'puppeteer';
 import {JSDOM} from 'jsdom';
 import {RestBindings, Server} from '@loopback/rest';
@@ -110,15 +110,18 @@ export class ExportService {
     if (!snippet.textcontent?.includes('<img')) return element;
     const imageElement = this.document.createElement('imageSnippet');
     imageElement.append(element);
-    snippet.files?.map(file => {
-      const image = imageElement.querySelector(
-        `[title="${file.fileHash}"]`,
-      ) as HTMLImageElement;
-      if (image)
-        image.src = `${this.server.url}/images/${
-          (file as Filecontainer & {accessHash: string}).accessHash
-        }`;
-    });
+    // Older edits can leave multiple images pointing to the same fileHash.
+    const sources = new Map<string, string>();
+    for (const file of snippet.files ?? []) {
+      if (file.fileHash && file.accessHash)
+        sources.set(file.fileHash, file.accessHash);
+    }
+    imageElement
+      .querySelectorAll<HTMLImageElement>('img[title]')
+      .forEach(image => {
+        const accessHash = sources.get(image.title);
+        if (accessHash) image.src = `${this.server.url}/images/${accessHash}`;
+      });
     return imageElement;
   };
 
