@@ -22,6 +22,7 @@ import { LogbookFeed } from '../logbook-feed';
 import { LogbookScrollService } from '../logbook-scroll.service';
 import { AddContentComponent } from '../add-content/add-content.component';
 import { DashboardState, SearchRequest } from 'src/app/core/dashboard-state';
+import { FeedTagFilter } from '../feed-tag-filter';
 
 describe('SnippetComponent', () => {
   let component: SnippetComponent;
@@ -959,6 +960,63 @@ describe('SnippetComponent', () => {
 
       expect(asked).toEqual([]);
       expect(selected).toHaveBeenCalledExactlyOnceWith(tagged);
+    });
+  });
+
+  describe('tags in a feed', () => {
+    const tagged: Paragraphs = { ...snippetMock, tags: ['handover', 'beam down'] };
+    let feedTags: FeedTagFilter;
+
+    const tags = (): HTMLElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('.entry__tags .sl-tag'));
+    const filter = () => feedTags;
+    const inFeed = (inputs = {}) =>
+      ({ tagFilter: feedTags, ...inputs }) as unknown as Partial<SnippetComponent>;
+
+    beforeEach(() => {
+      feedTags = new FeedTagFilter();
+    });
+
+    it('narrows the feed to a tag, without the search or selecting the entry', () => {
+      const asked: SearchRequest[] = [];
+      TestBed.inject(DashboardState).searchRequests.subscribe((request) => asked.push(request));
+      show(tagged, inFeed());
+      const selected = vi.fn();
+      component.selected.subscribe(selected);
+      const pickedOn: string[] = [];
+      feedTags.changed.subscribe((entry) => pickedOn.push(entry));
+      const [handover, twoWords] = tags();
+
+      expect(handover.tagName).toBe('BUTTON');
+      expect(handover.getAttribute('aria-label')).toBe('Show only entries with the tag handover');
+      handover.click();
+      twoWords.click();
+
+      expect(filter().tags()).toEqual(['handover', 'beam down']);
+      expect(pickedOn).toEqual([tagged.id, tagged.id]);
+      expect(asked).toEqual([]);
+      expect(selected).not.toHaveBeenCalled();
+    });
+
+    it('lets a tag on a comment open the search, since the feed holds whole threads', () => {
+      const asked: SearchRequest[] = [];
+      TestBed.inject(DashboardState).searchRequests.subscribe((request) => asked.push(request));
+      show(tagged, inFeed({ thread: {} }));
+      const [handover] = tags();
+
+      expect(handover.getAttribute('aria-label')).toBe('Search for the tag handover');
+      handover.click();
+
+      expect(feedTags.active()).toBe(false);
+      expect(asked).toEqual([{ query: '#handover', feed: component.config }]);
+    });
+
+    it('keeps plain labels where the entry is there to be picked', () => {
+      show(tagged, inFeed({ pickOnly: true }));
+      tags()[0].click();
+
+      expect(tags().map((tag) => tag.tagName)).toEqual(['SPAN', 'SPAN']);
+      expect(filter().active()).toBe(false);
     });
   });
 

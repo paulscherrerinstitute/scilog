@@ -902,24 +902,41 @@ test('the viewer pages through the pictures of an entry with what the author wro
   }
 });
 
-test('a tag on an entry opens the search for that tag', async ({ page, book }) => {
+test('a tag on an entry shows only the entries with that tag', async ({ page, book }) => {
   await addEntry(book, '<p>Mirror pitch realigned</p>', ['alignment']);
   await addEntry(book, '<p>Ion pump restarted</p>', ['vacuum']);
   await addEntry(book, '<p>Slits recentred</p>', ['alignment', 'optics']);
+  await addEntry(book, '<p>Window flange checked</p>', ['optics']);
   await openTimeline(page, book);
-  await page
-    .locator('app-logbook-item')
-    .getByRole('button', { name: 'Search for the tag alignment', exact: true })
+  const feed = page.locator('app-logbook-item');
+  const entries = feed.locator('app-snippet');
+  await expect(entries).toHaveCount(4);
+
+  await feed
+    .getByRole('button', { name: 'Show only entries with the tag alignment', exact: true })
     .first()
     .click();
-  await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('#alignment');
-  const results = page.locator('app-search app-snippet');
-  await expect(results).toHaveCount(2);
-  await expect(results.filter({ hasText: 'Mirror pitch realigned' })).toHaveCount(1);
-  await expect(results.filter({ hasText: 'Slits recentred' })).toHaveCount(1);
-  await expect(
-    page.locator('app-search').getByRole('button', { name: /^Search for the tag/ }),
-  ).toHaveCount(0);
+  const bar = feed.getByRole('group', { name: 'Tag filter' });
+  await expect(bar.getByRole('status')).toHaveText('2 entries');
+  await expect(entries).toHaveCount(2);
+  await expect(entries.filter({ hasText: 'Ion pump restarted' })).toHaveCount(0);
+  await expect(page.locator('app-search')).toHaveCount(0);
+
+  await feed
+    .getByRole('button', { name: 'Show only entries with the tag optics', exact: true })
+    .click();
+  await expect(bar.getByRole('status')).toHaveText('1 entry');
+  await expect(entries).toHaveText([/Slits recentred/]);
+
+  await bar.getByRole('button', { name: 'Remove the tag alignment from the filter' }).click();
+  await expect(bar.getByRole('status')).toHaveText('2 entries');
+  await expect(entries).toHaveText([/Slits recentred/, /Window flange checked/]);
+  await expect(bar.getByRole('button', { name: /^Remove the tag/ })).toHaveAccessibleName(
+    'Remove the tag optics from the filter',
+  );
+  await bar.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(entries).toHaveCount(4);
 });
 
 async function showFeeds(book: LiveBook, feeds: { title: string; tags: string[] }[]) {
@@ -936,15 +953,12 @@ async function showFeeds(book: LiveBook, feeds: { title: string; tags: string[] 
   await expect(await book.api.patch(view, { data: { configuration } })).toBeOK();
 }
 
-test('a tag looks in the feed it was clicked in, and the result is shown there', async ({
-  page,
-  book,
-}) => {
+test('a tag narrows only the feed it was clicked in', async ({ page, book }) => {
   await showFeeds(book, [
     { title: 'Shift', tags: ['beam'] },
     { title: 'Logbook view', tags: ['ops'] },
   ]);
-  const { id } = await addEntry(book, '<p>Shared handover</p>', ['handover', 'beam', 'ops']);
+  await addEntry(book, '<p>Shared handover</p>', ['handover', 'beam', 'ops']);
   await addEntry(book, '<p>Handover for the operators</p>', ['handover', 'ops']);
   for (let index = 1; index <= 25; index++) {
     await addEntry(book, `<h2>Scan ${index}</h2><p>Counts as expected.</p>`, ['beam', 'ops']);
@@ -952,29 +966,245 @@ test('a tag looks in the feed it was clicked in, and the result is shown there',
   await addEntry(book, '<p>Handover at the beamline</p>', ['handover', 'beam']);
   await page.goto(`/logbooks/${book.id}/dashboard`);
   const [shift, usual] = [0, 1].map((index) => page.locator('app-logbook-item').nth(index));
-  const shared = (feed: Locator) => feed.locator(`[data-entry-id="${id}"]`);
   await expect(shift.getByText('Handover at the beamline')).toBeInViewport();
   await expect(usual.getByRole('heading', { name: 'Scan 25', exact: true })).toBeInViewport();
-  await expect(shared(shift)).not.toBeInViewport();
 
   await shift
-    .getByRole('button', { name: 'Search for the tag handover', exact: true })
+    .getByRole('button', { name: 'Show only entries with the tag handover', exact: true })
     .first()
     .click();
-  const search = page.locator('app-search-window');
-  await expect(search.locator('.search__fixed')).toContainText('#beam');
-  const results = search.locator('app-snippet');
-  await expect(results).toHaveCount(2);
-  await expect(results.filter({ hasText: 'Handover at the beamline' })).toHaveCount(1);
-  await results.filter({ hasText: 'Shared handover' }).click();
-  await expect(search).toHaveCount(0);
-  await expect(shared(shift)).toBeInViewport();
-  await expect(shared(usual)).not.toBeInViewport();
+  await expect(shift.getByRole('group', { name: 'Tag filter' }).getByRole('status')).toHaveText(
+    '2 entries',
+  );
+  await expect(shift.locator('app-snippet')).toHaveText([
+    /Handover at the beamline/,
+    /Shared handover/,
+  ]);
+  await expect(usual.getByRole('group', { name: 'Tag filter' })).toHaveCount(0);
   await expect(usual.getByRole('heading', { name: 'Scan 25', exact: true })).toBeInViewport();
+});
 
-  await page.getByRole('button', { name: 'Search this logbook' }).click();
-  await expect(search.locator('.search__fixed')).toContainText('#ops');
-  await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('');
+test('a picked tag shows its entries with their comments and with what they reply to', async ({
+  page,
+  book,
+}) => {
+  const under = async (parentId: string, linkType: string, text: string, tags: string[]) =>
+    expect(
+      await book.api.post('basesnippets', {
+        data: {
+          snippetType: 'paragraph',
+          linkType,
+          parentId,
+          ownerGroup: 'admin',
+          textcontent: `<p>${text}</p>`,
+          tags,
+        },
+      }),
+    ).toBeOK();
+  // The comment was written before its entry got "followup"; the reply quotes an entry without it.
+  const entry = await addEntry(book, '<p>Mirror pitch realigned</p>', ['alignment', 'followup']);
+  await under(entry.id, 'comment', 'Checked again after the fill', ['alignment']);
+  const reply = await addEntry(book, '<p>Agreed, repeat tomorrow</p>', ['followup']);
+  await under(reply.id, 'quote', 'Beam position drifted overnight', ['alignment']);
+  await addEntry(book, '<p>Ion pump restarted</p>', ['vacuum']);
+  await openTimeline(page, book);
+  const feed = page.locator('app-logbook-item');
+
+  await feed
+    .getByRole('button', { name: 'Show only entries with the tag followup', exact: true })
+    .first()
+    .click();
+  await expect(feed.getByRole('group', { name: 'Tag filter' }).getByRole('status')).toHaveText(
+    '2 entries',
+  );
+  await expect(feed.getByText('Ion pump restarted')).toHaveCount(0);
+  await expect(feed.getByText('Checked again after the fill')).toBeVisible();
+  await expect(
+    feed.locator('blockquote').getByText('Beam position drifted overnight'),
+  ).toBeVisible();
+
+  await under(entry.id, 'comment', 'And once more at noon', []);
+  await expect(feed.getByText('And once more at noon')).toBeVisible();
+
+  await feed
+    .getByRole('button', { name: 'Search for the tag alignment', exact: true })
+    .first()
+    .click();
+  await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('#alignment');
+  await expect(
+    page.locator('app-search app-snippet').filter({ hasText: 'Mirror pitch realigned' }),
+  ).toHaveCount(1);
+});
+
+test('entry numbers are hidden while a picked tag narrows the feed', async ({ page, book }) => {
+  const view = `views/${book.viewId}`;
+  const { configuration } = await (await book.api.get(view)).json();
+  configuration.widgetConfig[0].config.view.showSnippetHeader = true;
+  await expect(await book.api.patch(view, { data: { configuration } })).toBeOK();
+  await addEntry(book, '<p>Mirror pitch realigned</p>', ['alignment']);
+  await addEntry(book, '<p>Ion pump restarted</p>', ['vacuum']);
+  await openTimeline(page, book);
+  const feed = page.locator('app-logbook-item');
+  const numbers = feed.locator('.entry__no');
+  await expect(numbers).toHaveText(['#1', '#2']);
+
+  await feed
+    .getByRole('button', { name: 'Show only entries with the tag vacuum', exact: true })
+    .click();
+  await expect(feed.locator('app-snippet')).toHaveCount(1);
+  await expect(numbers).toHaveCount(0);
+
+  await feed
+    .getByRole('group', { name: 'Tag filter' })
+    .getByRole('button', { name: 'Clear', exact: true })
+    .click();
+  await expect(numbers).toHaveText(['#1', '#2']);
+});
+
+test('the focus follows the tag filter when the keyboard changes it', async ({ page, book }) => {
+  await addEntry(book, '<p>Mirror pitch realigned</p>', ['alignment', 'optics']);
+  await addEntry(book, '<p>Ion pump restarted</p>', ['vacuum']);
+  await openTimeline(page, book);
+  const feed = page.locator('app-logbook-item');
+  const entries = feed.locator('app-snippet');
+  const bar = feed.getByRole('group', { name: 'Tag filter' });
+  const remove = (tag: string) =>
+    bar.getByRole('button', { name: `Remove the tag ${tag} from the filter` });
+
+  for (const tag of ['alignment', 'optics']) {
+    await feed
+      .getByRole('button', { name: `Show only entries with the tag ${tag}`, exact: true })
+      .focus();
+    await page.keyboard.press('Enter');
+    await expect(remove(tag)).toBeFocused();
+    await expect(entries).toHaveCount(1);
+    await expect(remove(tag)).toBeFocused();
+  }
+
+  await remove('alignment').focus();
+  await page.keyboard.press('Enter');
+  await expect(remove('optics')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(bar).toHaveCount(0);
+  await expect(feed.locator('.logbook-content')).toBeFocused();
+  await expect(entries).toHaveCount(2);
+
+  await feed
+    .getByRole('button', { name: 'Show only entries with the tag vacuum', exact: true })
+    .focus();
+  await page.keyboard.press('Enter');
+  await expect(remove('vacuum')).toBeFocused();
+  await bar.getByRole('button', { name: 'Clear', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(feed.locator('.logbook-content')).toBeFocused();
+});
+
+for (const onTop of ['oldest', 'newest']) {
+  test(`an older entry stays where it is read when its tag is picked and cleared, with the ${onTop} on top`, async ({
+    page,
+    book,
+  }) => {
+    if (onTop === 'newest') await showNewestOnTop(book);
+    for (let scan = 1; scan <= 60; scan++) {
+      await addEntry(book, `<h2>Scan ${scan}</h2><p>${'Counts as expected. '.repeat(12)}</p>`, [
+        scan % 2 ? 'odd' : 'even',
+      ]);
+    }
+    await openTimeline(page, book);
+    const timeline = page.locator('app-logbook-item');
+    const feed = timeline.locator('.logbook-content');
+    const bar = timeline.getByRole('group', { name: 'Tag filter' });
+    const reading = timeline.getByRole('heading', { name: 'Scan 21', exact: true });
+    await scrollToRead(feed, reading, onTop === 'newest' ? 'down' : 'up');
+    const before = await topIn(feed, reading);
+
+    await timeline
+      .locator('app-snippet')
+      .filter({ has: page.getByRole('heading', { name: 'Scan 21', exact: true }) })
+      .getByRole('button', { name: 'Show only entries with the tag odd', exact: true })
+      .click();
+    await expect(bar.getByRole('status')).toHaveText('30 entries');
+    await expect(timeline.getByRole('heading', { name: 'Scan 20', exact: true })).toHaveCount(0);
+    // The bar takes its height from the feed, so the entry stands that much higher on the page.
+    await expect.poll(() => topIn(feed, reading)).toBeCloseTo(before, -1);
+
+    // Widening the feed puts entries between the ones shown: the first one in sight stays.
+    const first = timeline.getByRole('heading', {
+      name: `Scan ${onTop === 'newest' ? 23 : 19}`,
+      exact: true,
+    });
+    const firstAt = await topIn(feed, first);
+    await bar.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(bar).toHaveCount(0);
+    await expect(timeline.getByRole('heading', { name: 'Scan 20', exact: true })).toBeVisible();
+    await expect.poll(() => topIn(feed, first)).toBeCloseTo(firstAt, -1);
+    await expect(reading).toBeInViewport();
+  });
+}
+
+for (const onTop of ['oldest', 'newest']) {
+  test(`clearing a tag that few entries have goes back to what was read, with the ${onTop} on top`, async ({
+    page,
+    book,
+  }) => {
+    if (onTop === 'newest') await showNewestOnTop(book);
+    for (let scan = 1; scan <= 60; scan++) {
+      await addEntry(book, `<h2>Scan ${scan}</h2><p>${'Counts as expected. '.repeat(12)}</p>`, [
+        scan === 5 || scan === 21 ? 'rare' : 'usual',
+      ]);
+    }
+    await openTimeline(page, book);
+    const timeline = page.locator('app-logbook-item');
+    const feed = timeline.locator('.logbook-content');
+    const bar = timeline.getByRole('group', { name: 'Tag filter' });
+    const reading = timeline.getByRole('heading', { name: 'Scan 21', exact: true });
+    await scrollToRead(feed, reading, onTop === 'newest' ? 'down' : 'up');
+
+    await timeline
+      .locator('app-snippet')
+      .filter({ has: page.getByRole('heading', { name: 'Scan 21', exact: true }) })
+      .getByRole('button', { name: 'Show only entries with the tag rare', exact: true })
+      .click();
+    await expect(bar.getByRole('status')).toHaveText('2 entries');
+    await expect(timeline.locator('app-snippet')).toHaveCount(2);
+
+    await bar.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(bar).toHaveCount(0);
+    await expect(timeline.getByRole('heading', { name: 'Scan 22', exact: true })).toBeAttached();
+    await expect(reading).toBeInViewport();
+  });
+}
+
+test('with the newest on top, a new entry above the one whose tag was picked is announced', async ({
+  page,
+  book,
+}) => {
+  await showNewestOnTop(book);
+  const text = `<p>${'Counts as expected. '.repeat(12)}</p>`;
+  for (let scan = 1; scan <= 40; scan++) {
+    await addEntry(book, `<h2>Scan ${scan}</h2>${text}`, [scan <= 21 ? 'early' : 'late']);
+  }
+  await openTimeline(page, book);
+  const timeline = page.locator('app-logbook-item');
+  const feed = timeline.locator('.logbook-content');
+  const reading = timeline.getByRole('heading', { name: 'Scan 21', exact: true });
+  await scrollToRead(feed, reading, 'down');
+  await timeline
+    .locator('app-snippet')
+    .filter({ has: page.getByRole('heading', { name: 'Scan 21', exact: true }) })
+    .getByRole('button', { name: 'Show only entries with the tag early', exact: true })
+    .click();
+  const count = timeline.getByRole('group', { name: 'Tag filter' }).getByRole('status');
+  await expect(count).toHaveText('21 entries');
+  await expect(timeline.getByRole('heading', { name: 'Scan 22', exact: true })).toHaveCount(0);
+  await expect(reading).toBeInViewport();
+
+  await addEntry(book, `<h2>Repeat of scan 21</h2>${text}`, ['early']);
+  await expect(count).toHaveText('22 entries');
+  const jump = timeline.locator('button.float');
+  await expect(jump).toContainText('1 new entry');
+  await jump.click();
+  await expect(timeline.getByRole('heading', { name: 'Repeat of scan 21' })).toBeInViewport();
 });
 
 async function countStartsAgain(feed: Locator, jump: Locator, deltaY: number) {

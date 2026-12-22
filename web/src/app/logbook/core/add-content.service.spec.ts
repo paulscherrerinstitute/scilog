@@ -407,6 +407,35 @@ describe('AddContentService', () => {
     sub.unsubscribe();
     expect(await service.changeMessage({}, 'origin')).toBe(false);
   });
+  it('tells the owning widget about a save only once it succeeded', async () => {
+    const saved = vi.fn();
+    const failed = new Error('offline');
+    const handler = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(failed);
+    const sub = service.handleMessages('origin', handler, saved);
+
+    await service.changeMessage({ textcontent: 'first' }, 'origin');
+    await expect(service.changeMessage({ textcontent: 'second' }, 'origin')).rejects.toBe(failed);
+
+    expect(saved).toHaveBeenCalledExactlyOnceWith({ textcontent: 'first' });
+    sub.unsubscribe();
+    expect(await service.changeMessage({}, 'origin')).toBe(false);
+    expect(saved).toHaveBeenCalledOnce();
+  });
+
+  it('does not tell a widget that took over while the save was on its way', async () => {
+    const saved = vi.fn();
+    let finish: () => void;
+    const sent = new Promise<void>((resolve) => (finish = resolve));
+    service.handleMessages('origin', () => sent);
+
+    const pending = service.changeMessage({ textcontent: 'late' }, 'origin');
+    service.handleMessages('origin', vi.fn(), saved);
+    finish();
+    await pending;
+
+    expect(saved).not.toHaveBeenCalled();
+  });
+
   it('should deliver a message only to the matching widget', () => {
     const firstHandler = vi.fn();
     const secondHandler = vi.fn();

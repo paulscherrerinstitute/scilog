@@ -1,4 +1,10 @@
-import { matchesTags, tagClauses, tagConditions } from './tag-filter';
+import {
+  entryTagClauses,
+  matchesEntryTags,
+  matchesTags,
+  tagClauses,
+  tagConditions,
+} from './tag-filter';
 
 describe('logbook tags', () => {
   it('requires any included tag and gives exclusions precedence', () => {
@@ -71,5 +77,28 @@ describe('structured tag conditions', () => {
         ],
       },
     ]);
+  });
+});
+
+describe('tags picked in a feed', () => {
+  const filter = { tags: ['ops'], excludeTags: ['draft'], entryTags: ['plan', 'S1', 'plan'] };
+
+  it('asks an entry for every picked tag on top of the conditions of the view', () => {
+    expect(entryTagClauses(filter)).toEqual([
+      { tags: { inq: ['ops'] } },
+      { tags: { nin: ['draft'] } },
+      { tags: { inq: ['plan'] } },
+      { tags: { inq: ['S1'] } },
+    ]);
+    expect(matchesEntryTags(filter, ['ops', 'plan', 'S1'])).toBe(true);
+    expect(matchesEntryTags(filter, ['ops', 'plan'])).toBe(false);
+    expect(matchesEntryTags(filter, ['plan', 'S1'])).toBe(false);
+    expect(matchesEntryTags(filter, ['ops', 'plan', 'S1', 'draft'])).toBe(false);
+  });
+
+  it('leaves them out of what a reply has to match', () => {
+    expect(tagClauses(filter)).toEqual([{ tags: { inq: ['ops'] } }, { tags: { nin: ['draft'] } }]);
+    expect(matchesTags(filter, ['ops'])).toBe(true);
+    expect(matchesTags(filter, ['plan', 'S1'])).toBe(false);
   });
 });

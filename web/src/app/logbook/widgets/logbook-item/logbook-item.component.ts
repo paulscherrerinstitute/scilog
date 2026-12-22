@@ -1,20 +1,25 @@
 import { EditMarker } from '@model/edits';
 import { DashboardState } from '@shared/dashboard-state';
 import { LogbookFeed, matchesFeed } from '../../core/logbook-feed';
+import { FeedTagFilter, withTags } from '../../core/feed-tag-filter';
+import { FeedTagFilterBarComponent } from '../../core/feed-tag-filter-bar/feed-tag-filter-bar.component';
 import {
   Component,
   computed,
   inject,
   signal,
   ChangeDetectorRef,
+  afterNextRender,
   afterRenderEffect,
   ElementRef,
   HostListener,
+  Injector,
   Input,
   OnInit,
   OnChanges,
   SimpleChanges,
   QueryList,
+  viewChild,
   ViewChild,
   ViewChildren,
   AfterViewInit,
@@ -36,7 +41,7 @@ import {
   Subject,
   Subscription,
   catchError,
-  EMPTY,
+  of,
   merge,
   filter,
   take,
@@ -65,16 +70,21 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { dayHeading } from 'src/app/core/format/time';
 import { MatTooltip } from '@angular/material/tooltip';
+import { MatSnackBarRef, TextOnlySnackBar } from '@angular/material/snack-bar';
+import { SnackbarService } from '@shared/snackbar.service';
 import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent as TagEditorComponent_1 } from '../../core/tag-editor/tag-editor.component';
 
 const READER_SCROLL_MS = 800;
 
+/** An entry, and how far below the top of the feed it stands. */
+type HeldEntry = { id: string; offset: number };
+
 @Component({
   selector: 'app-logbook-item',
   templateUrl: './logbook-item.component.html',
   styleUrls: ['./logbook-item.component.scss'],
-  providers: [LogbookScrollService, LogbookFeed],
+  providers: [LogbookScrollService, LogbookFeed, FeedTagFilter],
   imports: [
     ResizedDirective,
     SendShortcutDirective,
@@ -86,6 +96,7 @@ const READER_SCROLL_MS = 800;
     MatTooltip,
     CKEditorModule,
     TagEditorComponent_1,
+    FeedTagFilterBarComponent,
   ],
 })
 export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, OnDestroy {
@@ -115,6 +126,10 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   private destroyed = false;
   readonly mobile = inject(DashboardState).mobile;
+  readonly tagFilter = inject(FeedTagFilter);
+  private readonly tagBar = viewChild(FeedTagFilterBarComponent);
+  private readonly snackbars = inject(SnackbarService);
+  private readonly injector = inject(Injector);
 
   tag: string[] = [];
 
@@ -138,6 +153,10 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   get isDescending(): boolean {
     return isDescending(this.config);
+  }
+
+  get feedConfig(): WidgetItemConfig {
+    return withTags(this.config, this.tagFilter.tags());
   }
 
   get isReadOnly(): boolean {
@@ -203,8 +222,10 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     this.logbookScrollService.containerRef = this.snippetContainerRef;
 
     this.dataService?.unsubscribe();
-    this.dataService = this.data.handleMessages(this.originId, (message) =>
-      this.submitContent(message),
+    this.dataService = this.data.handleMessages(
+      this.originId,
+      (message) => this.submitContent(message),
+      (message) => this.noticeSaved(message),
     );
 
     this.subscriptions.push(
@@ -220,6 +241,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       this.feed.removed.subscribe((id) =>
         this.unseen.update((ids) => new Set([...ids].filter((other) => other !== id))),
       ),
+      this.tagFilter.changed.subscribe((pickedOn) => this.onTagsChanged(pickedOn)),
     );
 
     this.scrollToElement();
@@ -231,7 +253,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
   private scrollToElement() {
     this.subscriptions.push(
       this.scrollToElementService.$selectedItem.subscribe(async (selection) => {
-        const request = ++this.searchJumpRequest;
+        let request = ++this.searchJumpRequest;
         this.cancelIndex.next();
         const config = this.config;
         const id = selection?.event?.id;
@@ -246,14 +268,13 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
         this.logbookScrollService.clearSearchAnchor();
         ++this.readerIntent;
-        const index = await firstValueFrom(
-          this.logbookItemDataService.getIndex$(id, config).pipe(
-            takeUntil(this.cancelIndex),
-            catchError(() => EMPTY),
-          ),
-          { defaultValue: -1 },
-        );
-        if (request !== this.searchJumpRequest || !(index >= 0)) return;
+        let index = await this.indexOf(id);
+        if (request === this.searchJumpRequest && index === -1 && this.tagFilter.active()) {
+          this.showAll();
+          request = this.searchJumpRequest;
+          index = await this.indexOf(id);
+        }
+        if (request !== this.searchJumpRequest || index === null || index < 0) return;
         this.entryOpenedBy = request;
         this.pinnedToEnd = false;
         // A phone search can mount a feed. Its initial placement must finish before the jump.
@@ -267,18 +288,125 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     );
   }
 
+  /** Null when the lookup failed or was cancelled; -1 when the feed does not hold the entry. */
+  private indexOf(id: string): Promise<number | null> {
+    return firstValueFrom(
+      this.logbookItemDataService.getIndex$(id, this.feedConfig).pipe(
+        takeUntil(this.cancelIndex),
+        catchError(() => of(null)),
+      ),
+      { defaultValue: null },
+    );
+  }
+
+  /** Load the feed for the changed tags, and leave the focus and the reader where they were. */
+  private onTagsChanged(pickedOn?: string): void {
+    this.hiddenNotice?.dismiss();
+    // The pressed tag goes away with its entry: its place in the bar takes the focus.
+    if (pickedOn && this.snippetContainerRef.nativeElement.contains(document.activeElement))
+      afterNextRender(() => this.tagBar()?.focusTag(), { injector: this.injector });
+    // Until the feed is back at the held entry, its rows say nothing about the reader.
+    const reading = this.placing ? this.held : this.entryRead(pickedOn);
+    this.loadFeed(this.config);
+    this.held = reading;
+    if (!reading) return;
+    const placing = this.keepInSight(reading.id, reading.offset).finally(() => {
+      if (this.placing !== placing) return;
+      this.placing = undefined;
+      if (!this.tagFilter.active()) this.held = undefined;
+    });
+    this.placing = placing;
+  }
+
+  /** The entry held for a reader away from the newest one, while tags are picked. */
+  private held?: HeldEntry;
+  private placing?: Promise<void>;
+
+  /**
+   * The entry to hold in place while the feed loads again: the one whose tag was picked, else the
+   * first one in sight. None for a reader at the newest entry, who stays there. The end of a list
+   * that the picked tags made short is no such place: there the entry held before stays.
+   */
+  private entryRead(pickedOn?: string): HeldEntry | undefined {
+    const adapter = this.logbookScrollService.datasource?.adapter;
+    if (!this.feed.count() || !adapter) return undefined;
+    const atNewest = this.hasNewest && this.isAtNewest();
+    if (atNewest && !this.held) return undefined;
+    const feed = (this.snippetContainerRef.nativeElement as HTMLElement).getBoundingClientRect();
+    const rowOf = (id: string): HTMLElement | undefined =>
+      this.childSnippets?.find((entry) => entry.snippet?.id === id)?.host.nativeElement
+        .parentElement;
+    let id = pickedOn;
+    if (!id && atNewest) {
+      const box = rowOf(this.held.id)?.getBoundingClientRect();
+      if (box && box.bottom > feed.top && box.top < feed.bottom) id = this.held.id;
+    }
+    let row: Element | undefined = id ? rowOf(id) : undefined;
+    if (!row) {
+      id = (adapter.firstVisible?.data as Basesnippets)?.id;
+      row = adapter.firstVisible?.element;
+    }
+    if (!id || !row) return undefined;
+    const { clientTop } = this.snippetContainerRef.nativeElement;
+    return { id, offset: row.getBoundingClientRect().top - feed.top - clientTop };
+  }
+
+  private async keepInSight(id: string, offset: number): Promise<void> {
+    const request = this.searchJumpRequest;
+    const index = await this.indexOf(id);
+    if (request !== this.searchJumpRequest || index === null || index < 0) return;
+    this.pinnedToEnd = false;
+    // The held entry can stand at the top of the feed: a new one above it is announced, not shown.
+    this.entryOpenedBy = request;
+    await this.initialFeed;
+    if (request !== this.searchJumpRequest || this.feed.error()) return;
+    await this.logbookScrollService.goToSnippetIndex(index);
+    if (request === this.searchJumpRequest) await this.logbookScrollService.holdEntry(id, offset);
+  }
+
+  /** Drop the picked tags to show an entry they hide: the feed starts again for that entry. */
+  private showAll(): void {
+    this.tagFilter.reset();
+    this.hiddenNotice?.dismiss();
+    this.loadFeed(this.config);
+  }
+
   ngOnChanges(changes: SimpleChanges): void {
+    if (!changes.config && !changes.widgetId) return;
+    const scope = this.feedScope();
+    const dropsTags = scope !== this.scope && this.tagFilter.active();
+    if (scope !== this.scope) {
+      this.tagFilter.reset();
+      this.hiddenNotice?.dismiss();
+    }
+    this.scope = scope;
     if (changes.config) this.initializeView(this.config);
+    else if (dropsTags) this.loadFeed(this.config);
+  }
+
+  private scope?: string;
+
+  private feedScope(): string {
+    const { targetId, additionalLogbooks = [] } = this.config?.filter ?? {};
+    return JSON.stringify([this.widgetId ?? null, targetId ?? null, additionalLogbooks]);
   }
 
   private initializeView(config: WidgetItemConfig): void {
-    this.cancelSearchJump();
     this.draftImages.clear();
     this.sendError.set(null);
+    this.loadFeed(config);
+  }
+
+  private loadFeed(config: WidgetItemConfig): void {
+    this.cancelSearchJump();
+    this.held = undefined;
     ++this.readerIntent;
+    this.readerScrollsUntil = 0;
     this.pinnedToEnd = !!config && !this.isDescending;
     this.unseen.set(new Set());
-    this.initialFeed = this.feed.initialize(config).then(() => this.keepPinned());
+    this.initialFeed = this.feed
+      .initialize(withTags(config, this.tagFilter.tags()))
+      .then(() => this.keepPinned());
   }
 
   /** Reinitialize the viewport only when setup failed before live updates started. */
@@ -291,7 +419,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     const request = this.searchJumpRequest;
     const index = this.isDescending
       ? 0
-      : (await firstValueFrom(this.logbookItemDataService.getCount$(this.config))).count - 1;
+      : (await firstValueFrom(this.logbookItemDataService.getCount$(this.feedConfig))).count - 1;
     if (request !== this.searchJumpRequest) return;
     await this.logbookScrollService.goToSnippetIndex(index);
     if (request === this.searchJumpRequest) this.scrollToNewest();
@@ -367,11 +495,13 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       textcontent: '<figure class="image"><img src="" title="' + fileHash + '"></figure>',
       files: snippetFiles,
     };
-    const current = this.feed.captureVisit();
+    const target = notification.parentId;
+    const current = () => !this.destroyed && this.config?.filter.targetId === target;
     this.sending.set(true);
     this.sendError.set(null);
     try {
       await this.submitContent(notification);
+      if (current()) this.noticeSaved(notification);
     } catch (error) {
       if (current()) this.sendError.set(error);
     } finally {
@@ -665,6 +795,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
 
   private goToNewest() {
     this.cancelSearchJump();
+    this.held = undefined;
     this.pinnedToEnd = !this.isDescending;
     if (this.hasNewest) this.scrollToNewest();
     else void this.jumpToNewest();
@@ -722,10 +853,11 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       notification.isMessage = isMessage;
       notification.tags = tags.tag.map((tag) => tag.name);
 
-      const shown = matchesFeed(this.config.filter, notification);
       await this.submitContent(notification);
       // A saved entry shows at the newest end, unless it is filtered out or the reader moved on.
+      const shown = matchesFeed(this.feedConfig.filter, notification);
       if (current() && shown && intent === this.readerIntent) this.goToNewest();
+      if (current()) this.noticeSaved(notification);
       if (current() && editor.model.document.version === version) {
         this.draftImages.clear();
         if (
@@ -745,6 +877,24 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
     }
   }
 
+  private hiddenNotice?: MatSnackBarRef<TextOnlySnackBar>;
+
+  noticeSaved(entry: ChangeStreamNotification): void {
+    if (this.destroyed || !this.config || entry.id || entry.snippetType === 'edit') return;
+    if (entry.linkType === LinkType.COMMENT) return;
+    if (matchesFeed(this.feedConfig.filter, entry) || !matchesFeed(this.config.filter, entry))
+      return;
+    const tags = this.tagFilter.tags();
+    this.hiddenNotice = this.snackbars.showNotice(
+      'Sent. The tag filter hides it.',
+      'Show all',
+      8000,
+    );
+    this.hiddenNotice?.onAction().subscribe(() => {
+      if (this.tagFilter.tags() === tags) this.showAll();
+    });
+  }
+
   _indexOrder(i: number) {
     if (this.isDescending) {
       return this.feed.count() - i;
@@ -762,6 +912,7 @@ export class LogbookItemComponent implements OnChanges, OnInit, AfterViewInit, O
       dialogRef.close();
     });
 
+    this.hiddenNotice?.dismiss();
     clearTimeout(this.composerTimer);
     clearTimeout(this.dayChipTimer);
     if (this.dataService != null) {

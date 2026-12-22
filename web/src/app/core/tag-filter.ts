@@ -57,7 +57,13 @@ export function tagClauses(filter?: Filter): TagClause[] {
   });
 }
 
-export function matchesTags(filter: Filter, values?: string[]): boolean {
+/** The clauses for the entries themselves: those of the view, and each tag picked in the feed. */
+export function entryTagClauses(filter?: Filter): TagClause[] {
+  const picked = [...new Set(filter?.entryTags ?? [])];
+  return [...tagClauses(filter), ...picked.map((tag) => ({ tags: { inq: [tag] } }))];
+}
+
+function satisfies(clauses: TagClause[], values?: string[]): boolean {
   function matches(clause: TagClause): boolean {
     if ('or' in clause) return clause.or.some((group) => group.and.every(matches));
     const { tags } = clause;
@@ -65,5 +71,15 @@ export function matchesTags(filter: Filter, values?: string[]): boolean {
       ? tags.inq.some((tag) => values?.includes(tag))
       : !tags.nin.some((tag) => values?.includes(tag));
   }
-  return tagClauses(filter).every(matches);
+  return clauses.every(matches);
+}
+
+/** Whether the view's own conditions hold, as they must for an entry and for each of its replies. */
+export function matchesTags(filter: Filter, values?: string[]): boolean {
+  return satisfies(tagClauses(filter), values);
+}
+
+/** Whether an entry itself belongs in the feed: the view's conditions and the picked tags. */
+export function matchesEntryTags(filter: Filter, values?: string[]): boolean {
+  return satisfies(entryTagClauses(filter), values);
 }

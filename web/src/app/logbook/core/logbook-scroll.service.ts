@@ -76,7 +76,12 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
   }
 
   async anchorSearchResult(id: string): Promise<void> {
-    this.searchAnchor = { id, offset: 0 };
+    await this.holdEntry(id, 0);
+  }
+
+  /** Hold an entry this far below the top of the feed while the rows around it settle. */
+  async holdEntry(id: string, offset: number): Promise<void> {
+    this.searchAnchor = { id, offset };
     await this.alignSearchAnchor();
   }
 

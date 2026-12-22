@@ -45,6 +45,16 @@ export class SnackbarService {
     });
   }
 
+  /** A passing notice with one action. It stands back while a warning that has to stay is up. */
+  showNotice(
+    message: string,
+    action: string,
+    duration: number,
+  ): MatSnackBarRef<TextOnlySnackBar> | undefined {
+    if (this.serverMessage || this.protocolMessage) return undefined;
+    return this.matSnackbar.open(message, action, { duration, verticalPosition: 'top' });
+  }
+
   // Set a `null` duration for sticky notifications that stay until Dismissed
   showSnackbarMessage(
     message: string,

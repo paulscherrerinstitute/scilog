@@ -38,6 +38,7 @@ import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/p
 import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
 import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
 import { DashboardState } from 'src/app/core/dashboard-state';
+import { FeedTagFilter } from '../feed-tag-filter';
 
 /**
  * Entries a reply is being prepared for. A reply to a comment first reads the comment's parent, and
@@ -66,6 +67,8 @@ export class SnippetComponent implements OnChanges, OnDestroy {
   private readonly feed = inject(LogbookFeed, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly dashboard = inject(DashboardState, { optional: true });
+  private readonly tagFilter = inject(FeedTagFilter, { optional: true });
+  private readonly thread = inject(SnippetComponent, { optional: true, skipSelf: true });
   /** The entry on the page, for the feed to see which ones are in sight. */
   readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
@@ -338,6 +341,15 @@ export class SnippetComponent implements OnChanges, OnDestroy {
         referenceEntry: { ownerGroup, accessGroups, isPrivate },
       },
     });
+  }
+
+  canFilterTag(): boolean {
+    return !this.pickOnly && !!this.tagFilter && !this.thread;
+  }
+
+  filterByTag(tag: string, event: Event): void {
+    event.stopPropagation();
+    this.tagFilter?.add(tag, this.entry().id);
   }
 
   canSearchTag(tag: string): boolean {

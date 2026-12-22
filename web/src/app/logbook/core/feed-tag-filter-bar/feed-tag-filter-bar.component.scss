@@ -1,0 +1,102 @@
+:host {
+  display: block;
+  flex: none;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px var(--gutter, 12px);
+  border-bottom: 1px solid var(--sl-border);
+  background: var(--sl-primary-tint);
+  font-size: var(--sl-fs-sm);
+}
+
+.bar__count {
+  margin-right: 4px;
+  color: var(--sl-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 3px 0 8px;
+  border: 1px solid var(--sl-border);
+  border-radius: var(--sl-r-pill);
+  background: var(--sl-surface);
+  color: var(--sl-text);
+  font-weight: var(--sl-fw-semibold);
+}
+
+.chip > .mat-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--sl-text-3);
+  font-size: 16px;
+}
+
+.chip__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip__remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sl-text-2);
+  cursor: pointer;
+}
+
+.chip__remove:hover {
+  background: var(--sl-surface-3);
+}
+
+.chip__remove .mat-icon {
+  width: 14px;
+  height: 14px;
+  font-size: 14px;
+}
+
+.bar__clear {
+  height: 26px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--sl-r-control);
+  background: none;
+  color: var(--sl-primary);
+  font: inherit;
+  font-weight: var(--sl-fw-semibold);
+  cursor: pointer;
+}
+
+.bar__clear:hover {
+  text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+  .bar {
+    gap: 18px 10px;
+    padding-block: 14px;
+  }
+
+  .chip__remove {
+    margin-left: 10px;
+  }
+}

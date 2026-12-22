@@ -96,6 +96,32 @@ describe('SnackbarService', () => {
     });
   });
 
+  describe('showNotice', () => {
+    const warning = () => ({ dismiss: vi.fn(), afterDismissed: () => new Subject<void>() });
+
+    it('opens a passing notice with its action', () => {
+      service.showNotice('Sent.', 'Show all', 8000);
+
+      expect(matSnackbar.open).toHaveBeenCalledExactlyOnceWith('Sent.', 'Show all', {
+        duration: 8000,
+        verticalPosition: 'top',
+      });
+    });
+
+    it.each([
+      ['the connection is lost', () => service.showServerMessage(Symbol())],
+      ['a refresh is required', () => service.showProtocolMismatchMessage()],
+    ])('stands back while %s', (_, warn) => {
+      const sticky = warning();
+      (matSnackbar.open as ReturnType<typeof vi.fn>).mockReturnValue(sticky);
+      warn();
+
+      expect(service.showNotice('Sent.', 'Show all', 8000)).toBeUndefined();
+      expect(matSnackbar.open).toHaveBeenCalledTimes(1);
+      expect(sticky.dismiss).not.toHaveBeenCalled();
+    });
+  });
+
   describe('showSnackbarMessage', () => {
     it('opens a snackbar with the 4s default duration when none is given', () => {
       service.showSnackbarMessage('Edit successful', 'resolved');

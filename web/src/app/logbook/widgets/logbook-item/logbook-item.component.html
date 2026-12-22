@@ -1,4 +1,8 @@
 <div class="feed feed--tile" (appResized)="onResized()">
+  <app-feed-tag-filter-bar
+    [count]="feed.count()"
+    (closed)="snippetContainer.focus({ preventScroll: true })"
+  />
   <div class="feed__viewport">
     <div
       #snippetContainer
@@ -20,7 +24,7 @@
           [index]="i + 1"
           [config]="config"
           [originId]="originId"
-          [indexOrdered]="_indexOrder(i)"
+          [indexOrdered]="tagFilter.active() ? undefined : _indexOrder(i)"
         >
         </app-snippet>
       </div>
@@ -28,10 +32,16 @@
 
     @if (isEmpty) {
       <div class="sl-empty feed__empty">
-        <mat-icon>edit_note</mat-icon>
-        <p class="sl-empty__title">No entries yet</p>
-        @if (!isReadOnly) {
-          <p>Write the first one below.</p>
+        @if (tagFilter.active()) {
+          <mat-icon>filter_list</mat-icon>
+          <p class="sl-empty__title">No entries match</p>
+          <p>Remove a tag from the filter to see more.</p>
+        } @else {
+          <mat-icon>edit_note</mat-icon>
+          <p class="sl-empty__title">No entries yet</p>
+          @if (!isReadOnly) {
+            <p>Write the first one below.</p>
+          }
         }
       </div>
     }

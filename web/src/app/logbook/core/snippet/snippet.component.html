@@ -158,7 +158,19 @@
       <ul class="entry__tags" aria-label="Tags">
         @for (tag of snippet.tags; track $index) {
           <li>
-            @if (canSearchTag(tag)) {
+            @if (canFilterTag()) {
+              <button
+                type="button"
+                class="sl-tag"
+                [attr.aria-label]="'Show only entries with the tag ' + tag"
+                matTooltip="Show only entries with this tag"
+                matTooltipShowDelay="700"
+                matTooltipTouchGestures="off"
+                (click)="filterByTag(tag, $event)"
+              >
+                {{ tag }}
+              </button>
+            } @else if (canSearchTag(tag)) {
               <button
                 type="button"
                 class="sl-tag"

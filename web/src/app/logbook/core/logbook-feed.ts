@@ -1,4 +1,4 @@
-import { matchesTags, tagClauses } from '@shared/tag-filter';
+import { entryTagClauses, matchesEntryTags, matchesTags } from '@shared/tag-filter';
 import { inject, Injectable, OnDestroy, signal } from '@angular/core';
 import {
   auditTime,
@@ -276,8 +276,10 @@ export class LogbookFeed implements OnDestroy {
       else pending.snippet = { ...pending.snippet, ...patch };
       if (!parent) return;
     }
+    // Tags picked in the feed choose entries. A reply only answers to the view's own conditions.
+    const matches = parent ? matchesTags : matchesEntryTags;
     const remove =
-      patch.deleted || (patch.tags !== undefined && !matchesTags(this.config.filter, patch.tags));
+      patch.deleted || (patch.tags !== undefined && !matches(this.config.filter, patch.tags));
     if (parent) {
       const subsnippets = parent.subsnippets.flatMap((child) =>
         child.id !== id ? [child] : remove ? [] : [{ ...child, ...patch }],
@@ -370,7 +372,7 @@ export class LogbookFeed implements OnDestroy {
   }
 
   private hasTagFilter(): boolean {
-    return tagClauses(this.config.filter).length > 0;
+    return entryTagClauses(this.config.filter).length > 0;
   }
 
   private async lock(rows: Basesnippets[], lock: Edits): Promise<void> {
@@ -454,15 +456,16 @@ function sameBuffer(rows: Basesnippets[], fresh: Basesnippets[]): boolean {
 
 type FeedFilter = WidgetItemConfig['filter'];
 
-/** Match live entries against the selected logbooks and tags. Replies reference their parent entry. */
+/**
+ * Match live entries against the selected logbooks and tags. Replies reference their parent entry,
+ * and come with it: the tags picked in a feed are asked of entries only.
+ */
 export function matchesFeed(filter: FeedFilter, snippet: Basesnippets): boolean {
   const { targetId, additionalLogbooks = [] } = filter;
+  if (snippet.linkType === 'comment' || snippet.linkType === 'quote')
+    return matchesTags(filter, snippet.tags);
   return (
-    matchesTags(filter, snippet.tags) &&
-    (snippet.linkType === 'comment' ||
-      snippet.linkType === 'quote' ||
-      !targetId ||
-      snippet.parentId === targetId ||
-      additionalLogbooks.includes(snippet.parentId))
+    matchesEntryTags(filter, snippet.tags) &&
+    (!targetId || snippet.parentId === targetId || additionalLogbooks.includes(snippet.parentId))
   );
 }
