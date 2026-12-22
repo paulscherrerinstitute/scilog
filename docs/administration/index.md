@@ -57,24 +57,6 @@ Gravatar avatars are enabled by default. Set `"gravatarEnabled": false` in the w
 
 The [editing deadline](../user-guide/logbook.md#when-does-editing-expire) controls changes to an entry’s content. Expiration leaves the entry in the database and preserves read access. The API sets the three-day default in `api/src/repositories/autoadd.repository.base.ts` when an entry is created without [`expiresAt`](../integrations/rest-api.md#check-the-editing-deadline). Changing the default leaves existing deadlines in place.
 
-## Upgrade saved dashboard views
-
-The `/views` endpoints now enforce snippet permissions. Existing views keep their stored ACLs. A view without a matching `readACL` disappears from the user's dashboard, even if the user can open its parent logbook. The record remains available to administrators.
-
-Before users resume saving layouts, sign in as an administrator and review `GET /views` for missing or empty `readACL`, `updateACL` and `deleteACL` fields. Verify the intended owner and sharing groups independently. Earlier versions accepted `ownerGroup` and other metadata from anonymous clients.
-
-For a verified personal view, send `PATCH /views/{id}` with the owner's actual sign-in email in the missing ACLs. For example, a layout without any permissions could use this body.
-
-```json
-{
-  "readACL": ["alice@example.org"],
-  "updateACL": ["alice@example.org"],
-  "deleteACL": ["alice@example.org"]
-}
-```
-
-Preserve the existing name, `ownerGroup` and configuration. For shared views, confirm the groups allowed to read, edit and delete separately. Keep intentionally restricted permissions in place. Verify that the owner can reopen and save the layout and that unrelated accounts cannot see it.
-
 ## Check a running instance
 
 Use the API base URL configured for your deployment. The local examples use `http://localhost:3000/api/v1`.
