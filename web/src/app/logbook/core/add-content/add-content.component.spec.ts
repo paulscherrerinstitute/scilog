@@ -405,7 +405,9 @@ describe('AddContentComponent', () => {
   it('prevents cancellation during a save and explains a failure before retry', async () => {
     const pending = deferred<boolean>();
     vi.mocked(TestBed.inject(AddContentService).changeMessage).mockReturnValueOnce(pending.promise);
-    const cancel = fixture.nativeElement.querySelector('button[mat-dialog-close]');
+    const cancel = [...fixture.nativeElement.querySelectorAll('button')].find(
+      (button: HTMLButtonElement) => button.textContent.trim() === 'Cancel',
+    );
     const save = component.addContent(null);
     fixture.detectChanges();
     expect(cancel.disabled).toBe(true);
@@ -1149,11 +1151,116 @@ describe('AddContentComponent opened for editing', () => {
     }
   });
 
+  it('hands nothing back when an edit is cancelled', () => {
+    const dialog = TestBed.inject(MatDialogRef);
+    dialog.close = vi.fn();
+    const fixture = TestBed.createComponent(AddContentComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.cancel();
+    expect(dialog.close).toHaveBeenCalledExactlyOnceWith();
+  });
+
   it('should give the editor the message content', () => {
     const fixture = TestBed.createComponent(AddContentComponent);
     fixture.detectChanges();
 
     expect(getEditorStub(fixture).data()).toBe('<p>message</p>');
+  });
+});
+
+describe('AddContentComponent opened with a draft from the phone composer', () => {
+  const picture = { file: new File(['x'], 'a.png'), fileHash: 'hash', fileExtension: 'image/png' };
+  let fixture: ComponentFixture<AddContentComponent>;
+  let component: AddContentComponent;
+  let html: string;
+  const setSelection = vi.fn();
+  const editor = () =>
+    ({
+      ui: {
+        getEditableElement: () => ({ parentElement: { insertBefore: vi.fn() } }),
+        view: { toolbar: { element: {} } },
+      },
+      plugins: { get: () => ({ loaders: [] }) },
+      listenTo: vi.fn(),
+      editing: { view: { focus: vi.fn() } },
+      model: {
+        change: (write: (w: unknown) => void) => write({ setSelection }),
+        document: { getRoot: () => 'root' },
+      },
+      getData: () => html,
+    }) as any;
+
+  beforeEach(async () =>
+    configureTestingModule({
+      content: '<p>Beam is back</p>',
+      files: [picture],
+      defaultTags: ['shift'],
+      originId: 'widget-1',
+    }),
+  );
+  beforeEach(() => {
+    html = '<p>Beam is back</p>';
+    setSelection.mockClear();
+    TestBed.inject(MatDialogRef).close = vi.fn();
+    fixture = TestBed.createComponent(AddContentComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('starts a new entry from the draft, with the cursor at its end', () => {
+    expect(fixture.nativeElement.querySelector('h2').textContent).toContain('New entry');
+    expect(getEditorStub(fixture).data()).toBe('<p>Beam is back</p>');
+    const ready = editor();
+    component.onEditorReady(ready);
+    expect(ready.fileAttachments).toEqual([picture]);
+    expect(setSelection).toHaveBeenCalledExactlyOnceWith('root', 'end');
+    expect(component.tag).toEqual(['shift']);
+  });
+
+  it.each([true, false])('sends the files of the draft (editor ready: %s)', async (ready) => {
+    const send = vi.spyOn(component['dataService'], 'changeMessage').mockResolvedValue(true);
+    component.data = html = '<p>Beam is back <a href="file:hash">a.png</a></p>';
+    if (ready) component.onEditorReady(editor());
+    await component.addContent(undefined);
+    expect(send.mock.lastCall[0].files).toEqual([picture]);
+  });
+
+  it('hands the draft back whole on Cancel before the editor is ready', () => {
+    component.cancel();
+    expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledExactlyOnceWith({
+      content: '<p>Beam is back</p>',
+      files: [picture],
+      tags: ['shift'],
+    });
+  });
+
+  it('cannot be cancelled while an image is still being read', () => {
+    const cancel = [...fixture.nativeElement.querySelectorAll('button')].find(
+      (button: HTMLButtonElement) => button.textContent.trim() === 'Cancel',
+    );
+    expect(cancel.disabled).toBe(false);
+    component['uploading'].set(true);
+    fixture.detectChanges();
+    expect(cancel.disabled).toBe(true);
+    component['uploading'].set(false);
+    fixture.detectChanges();
+    expect(cancel.disabled).toBe(false);
+  });
+
+  it('hands what it holds back on Cancel, a tag still being typed included', () => {
+    component.onEditorReady(editor());
+    html = '<p>Beam is back, 400 mA</p>';
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('.tags__input');
+    input.value = 'beam';
+    const cancel = [...fixture.nativeElement.querySelectorAll('button')].find(
+      (button: HTMLButtonElement) => button.textContent.trim() === 'Cancel',
+    );
+    cancel.click();
+    expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledExactlyOnceWith({
+      content: '<p>Beam is back, 400 mA</p>',
+      files: [picture],
+      tags: ['shift', 'beam'],
+    });
   });
 });
 

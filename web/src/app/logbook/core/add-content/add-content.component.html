@@ -52,7 +52,15 @@
   } @else if (status() === 'failed') {
     <span role="alert">Save failed. Your draft is still here.</span>
   }
-  <button mat-button type="button" [disabled]="blocked()" mat-dialog-close>Cancel</button>
+  <!-- A new entry goes back to the composer on Cancel; an image still being read would get lost. -->
+  <button
+    mat-button
+    type="button"
+    [disabled]="blocked() || (mode === 'create' && uploading())"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
   <button
     #sendButton
     mat-flat-button

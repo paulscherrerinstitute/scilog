@@ -1838,6 +1838,289 @@ describe('LogbookItemComponent', () => {
     },
   );
 
+  describe('the phone composer and the full editor', () => {
+    type Closed = Subject<unknown>;
+    let html: string;
+    let editor: {
+      getData: () => string;
+      setData: (text: string) => void;
+      fileAttachments: { file: File; fileHash: string; fileExtension: string }[];
+      ui: { getEditableElement: () => { getClientRects: () => unknown[] }; update: () => void };
+      editing: { view: { focus: () => void } };
+      model: {
+        document: { getRoot: () => string };
+        change: (edit: (writer: { setSelection: typeof select }) => void) => void;
+      };
+    };
+    const select = vi.fn();
+    let closed: Closed;
+    let open: MockInstance;
+    const picture = {
+      file: new File(['x'], 'a.png'),
+      fileHash: 'hash',
+      fileExtension: 'image/png',
+    };
+    const phone = () => {
+      window.innerWidth = 390;
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => {
+      html = '';
+      editor = {
+        getData: () => html,
+        setData: (text: string) => (html = text),
+        fileAttachments: [],
+        ui: { getEditableElement: () => ({ getClientRects: () => [{}] }), update: vi.fn() },
+        editing: { view: { focus: vi.fn() } },
+        model: {
+          document: { getRoot: () => 'root' },
+          change: (edit) => edit({ setSelection: select }),
+        },
+      };
+      component.editorContentRef = { editorInstance: editor } as any;
+      closed = new Subject();
+      open = vi
+        .spyOn(component.dialog, 'open')
+        .mockReturnValue({ afterClosed: () => closed } as unknown as MatDialogRef<unknown>);
+    });
+
+    it('moves the draft, its files and its tags into the full editor', async () => {
+      html = '<p>Beam is back</p>';
+      editor.fileAttachments = [picture];
+      component.tagEditorRef.tag = [{ name: 'shift' }];
+      await component.openDialog(true);
+      expect(open.mock.lastCall[1].data).toMatchObject({
+        content: '<p>Beam is back</p>',
+        files: [picture],
+        defaultTags: ['shift'],
+        originId: component.originId,
+      });
+      expect(html).toBe('');
+      expect(editor.fileAttachments).toEqual([]);
+    });
+
+    it('drops the error of a failed send with the draft it is about', async () => {
+      html = '<p>Beam is back</p>';
+      component.sendError.set(new Error('offline'));
+      await component.openDialog(true);
+      expect(component.sendError()).toBeNull();
+    });
+
+    it('takes a tag typed but not yet confirmed along', async () => {
+      html = '<p>note</p>';
+      component.tagEditorRef.tag = [];
+      vi.spyOn(component.tagEditorRef, 'addTyped').mockImplementation(() =>
+        component.tagEditorRef.tag.push({ name: 'typed' }),
+      );
+      await component.openDialog(true);
+      expect(open.mock.lastCall[1].data.defaultTags).toEqual(['typed']);
+    });
+
+    it('keeps the tags of the newest entry when there is no draft', async () => {
+      const scroll = component.logbookScrollService;
+      vi.spyOn(scroll, 'isEOF', 'get').mockReturnValue(true);
+      vi.mocked(scroll.bufferedRows).mockResolvedValue([{ id: 'b', tags: ['last'] }]);
+      component.tagEditorRef.tag = [{ name: 'shift' }];
+      await component.openDialog(true);
+      expect(open.mock.lastCall[1].data).toMatchObject({
+        content: undefined,
+        defaultTags: ['last'],
+      });
+    });
+
+    it('takes back what was not sent and puts the cursor in it', async () => {
+      html = '<p>Beam is back</p>';
+      await component.openDialog(true);
+      closed.next({ content: '<p>Beam is back, 400 mA</p>', files: [picture], tags: ['beam'] });
+      expect(html).toBe('<p>Beam is back, 400 mA</p>');
+      expect(editor.fileAttachments).toEqual([picture]);
+      expect(component.tag).toEqual(['beam']);
+      expect(component.tagEditorRef.tagsCtrl.dirty).toBe(true);
+      expect(select).toHaveBeenLastCalledWith('root', 'end');
+      expect(editor.editing.view.focus).toHaveBeenCalled();
+    });
+
+    it('keeps what was written meanwhile in front of the draft that comes back', async () => {
+      html = '<p>first</p>';
+      await component.openDialog(true);
+      html = '<p>meanwhile</p>';
+      closed.next({ content: '<p>first</p>', files: [], tags: [] });
+      expect(html).toBe('<p>meanwhile</p><p>first</p>');
+    });
+
+    it('stays empty after a send from the full editor', async () => {
+      html = '<p>Beam is back</p>';
+      await component.openDialog(true);
+      closed.next(true);
+      expect(html).toBe('');
+      expect(component.hasDraft()).toBe(false);
+    });
+
+    it('holds the tags of the entry that the full editor sent', async () => {
+      html = '<p>Beam is back</p>';
+      component.tagEditorRef.tag = [{ name: 'alpha' }];
+      component.tagEditorRef.tagsCtrl.markAsDirty();
+      const fullEditor = { tag: ['alpha'] };
+      open.mockReturnValue({
+        afterClosed: () => closed,
+        componentInstance: fullEditor,
+      } as unknown as MatDialogRef<unknown>);
+      await component.openDialog(true);
+      fullEditor.tag = ['beta'];
+      closed.next(true);
+      fixture.detectChanges();
+      expect(component.tagEditorRef.tagsToStrings(component.tagEditorRef.tag)).toEqual(['beta']);
+      expect(component.tagEditorRef.tagsCtrl.dirty).toBe(false);
+    });
+
+    it('ignores an empty full editor that was opened without a draft', async () => {
+      const scroll = component.logbookScrollService;
+      vi.spyOn(scroll, 'isEOF', 'get').mockReturnValue(true);
+      vi.mocked(scroll.bufferedRows).mockResolvedValue([{ id: 'b', tags: ['inherited'] }]);
+      component.tag = ['kept'];
+      await component.openDialog(true);
+      closed.next({ content: '', files: [], tags: ['inherited'] });
+      expect(component.tag).toEqual(['kept']);
+      expect(editor.editing.view.focus).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['added', ['inherited', 'pending']],
+      ['removed', []],
+    ])('takes back tags that were %s before anything was written', async (_what, tags) => {
+      const scroll = component.logbookScrollService;
+      vi.spyOn(scroll, 'isEOF', 'get').mockReturnValue(true);
+      vi.mocked(scroll.bufferedRows).mockResolvedValue([{ id: 'b', tags: ['inherited'] }]);
+      component.tag = ['inherited'];
+      await component.openDialog(true);
+      closed.next({ content: '', files: [], tags });
+      expect(component.tag).toEqual(tags);
+      expect(component.tagEditorRef.tagsCtrl.dirty).toBe(true);
+    });
+
+    it('gives back no draft to a widget that is gone', async () => {
+      html = '<p>draft</p>';
+      await component.openDialog(true);
+      fixture.destroy();
+      closed.next({ content: '<p>draft</p>', files: [], tags: [] });
+      expect(html).toBe('');
+    });
+
+    it('does not take the draft while it is being sent', async () => {
+      html = '<p>draft</p>';
+      component.sending.set(true);
+      await component.openDialog(true);
+      expect(open.mock.lastCall[1].data.content).toBeUndefined();
+      expect(html).toBe('<p>draft</p>');
+    });
+
+    it('shows the chat box on a phone, with Send only for a draft', () => {
+      phone();
+      const dock = fixture.nativeElement.querySelector('.dock');
+      expect(dock.hidden).toBe(false);
+      expect(dock.querySelector('.composer').classList).toContain('composer--compact');
+      expect(dock.querySelector('.composer__send')).toBeNull();
+      expect(dock.querySelector('.dock__send')).toBeNull();
+      component['composerFilled'].set(true);
+      fixture.detectChanges();
+      expect(dock.querySelector('.dock__send')).not.toBeNull();
+    });
+
+    it('opens the full editor with the draft from the expand button', () => {
+      phone();
+      const expand = vi.spyOn(component, 'openDialog').mockResolvedValue(undefined);
+      fixture.nativeElement.querySelector('[aria-label="Open the full editor"]').click();
+      expect(expand).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
+    it.each([
+      // 500 visible, less the 100 above the feed, the dock's 16 px padding, the box's 40 px frame
+      // around its text and an 8 px margin.
+      { what: 'the feed above it is gone', error: 0, room: '336px' },
+      { what: 'a send error is left standing', error: 20, room: '316px' },
+    ])('lets the box grow until $what', ({ error, room }) => {
+      phone();
+      if (error) {
+        component.sendError.set(new Error('offline'));
+        fixture.detectChanges();
+        Object.defineProperty(fixture.nativeElement.querySelector('[role=alert]'), 'offsetHeight', {
+          configurable: true,
+          value: error,
+        });
+      }
+      const composer: HTMLElement = fixture.nativeElement.querySelector('.composer');
+      const text = document.createElement('div');
+      text.className = 'ck-editor__editable';
+      composer.querySelector('.composer__field').append(text);
+      Object.defineProperty(composer, 'offsetHeight', { configurable: true, value: 300 });
+      Object.defineProperty(text, 'offsetHeight', { configurable: true, value: 260 });
+      vi.spyOn(composer.closest('.feed'), 'getBoundingClientRect').mockReturnValue({
+        top: 100,
+      } as DOMRect);
+      Object.defineProperty(window, 'visualViewport', {
+        configurable: true,
+        value: { offsetTop: 0, height: 500 },
+      });
+      onTestFinished(() => {
+        delete (window as { visualViewport?: unknown }).visualViewport;
+      });
+      component.measureComposerRoom();
+      expect(fixture.nativeElement.style.getPropertyValue('--sl-composer-room')).toBe(room);
+    });
+
+    it('keeps a resting box still while the expand button is pressed', () => {
+      phone();
+      const expand = fixture.nativeElement.querySelector('[aria-label="Open the full editor"]');
+      expand.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      fixture.detectChanges();
+      expect(component.composerRests()).toBe(true);
+      expect(fixture.nativeElement.querySelector('.composer').classList).toContain(
+        'composer--rest',
+      );
+    });
+
+    it('shows the tags as a line and opens the tag editor on a press', () => {
+      phone();
+      component.tagEditorRef.tag = [{ name: 'scan' }, { name: 'sampleB' }];
+      component.wakeComposer();
+      fixture.detectChanges();
+      const line = fixture.nativeElement.querySelector('.composer__tagline');
+      expect(line.textContent).toContain('scan · sampleB');
+      expect(line.getAttribute('aria-label')).toBe('Tags: scan · sampleB');
+      line.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.composer').classList).toContain(
+        'composer--tags',
+      );
+      expect(fixture.nativeElement.querySelector('.composer__tagline')).toBeNull();
+    });
+
+    it('moves the focus from the pressed tag line into the tag editor', () => {
+      phone();
+      component.wakeComposer();
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('.composer__tagline').click();
+      expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.tags__input'));
+    });
+
+    it('does not wake on the press, which would put the tag line under the finger', () => {
+      phone();
+      const box = fixture.nativeElement.querySelector('.composer');
+      box.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      expect(component.composerRests()).toBe(true);
+    });
+
+    it('keeps the desktop composer as it was', () => {
+      const dock = fixture.nativeElement.querySelector('.dock');
+      expect(dock.classList).not.toContain('dock--phone');
+      expect(dock.querySelector('.composer').classList).not.toContain('composer--compact');
+      expect(dock.querySelector('.composer__send')).not.toBeNull();
+      expect(dock.querySelector('.dock__photo, .composer__tool, .composer__tagline')).toBeNull();
+    });
+  });
+
   it('sends only when the shortcut is pressed in the editor or its tags', () => {
     const add = vi.spyOn(component, 'addContent').mockResolvedValue(undefined);
     const press = (target: EventTarget) => {
@@ -1862,7 +2145,7 @@ describe('LogbookItemComponent', () => {
     const input: HTMLInputElement = fixture.nativeElement.querySelector('input[type=file]');
     const photo = new File(['picture'], 'camera.png');
     Object.defineProperty(input, 'files', { value: [photo] });
-    const button = fixture.nativeElement.querySelector('.quick__photo');
+    const button = fixture.nativeElement.querySelector('.dock__photo');
     const clear = vi.spyOn(input, 'value', 'set');
     const upload = deferred();
     const submit = vi
@@ -2113,7 +2396,7 @@ describe('LogbookItemComponent', () => {
             view: { toolbar: { element: {} } },
             focusTracker: { isFocused: false, on: listen },
           },
-          model: { document: { on: listen } },
+          model: { document: { on: listen, getRoot: () => ({}) }, hasContent: () => true },
           keystrokes: {
             set: (key: string, press: (...args: unknown[]) => void, options: unknown) =>
               (keys[key] = { press, options }),
@@ -2142,6 +2425,16 @@ describe('LogbookItemComponent', () => {
         expect(box().classList).not.toContain('composer--rest');
         expect(cancel).not.toHaveBeenCalled();
         expect(keys['Alt+F10'].options).toEqual({ priority: 'high' });
+      });
+
+      it('wakes the box on a phone when the text gets the cursor', () => {
+        ready();
+        listeners['change:isFocused'](undefined, 'isFocused', true);
+        expect(component.composerRests()).toBe(true);
+        window.innerWidth = 390;
+        window.dispatchEvent(new Event('resize'));
+        listeners['change:isFocused'](undefined, 'isFocused', true);
+        expect(component.composerRests()).toBe(false);
       });
 
       it('hides the tools when the editor loses the cursor with nothing written', async () => {

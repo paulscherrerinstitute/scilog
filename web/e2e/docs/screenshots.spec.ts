@@ -424,7 +424,7 @@ test('iPhone 17 documentation screenshots', async ({ page }) => {
   const backdrop = page.locator('.shell__scrim');
   if (await backdrop.isVisible()) await backdrop.click();
   await ready(page);
-  await page.getByRole('button', { name: 'Write an entry', exact: true }).click();
+  await page.getByRole('button', { name: 'Open the full editor', exact: true }).click();
   await expect(
     page.getByRole('dialog').locator('.ck-editor__editable[role=textbox]'),
   ).toBeVisible();
@@ -433,6 +433,8 @@ test('iPhone 17 documentation screenshots', async ({ page }) => {
     .locator('.ck-editor__editable[role=textbox]')
     .fill('Alignment checked. Ready for the next sample.');
   await capture(page, 'smartphone-edit-popup.jpg');
+  // Cancel would put the note back into the box; the next picture shows the box at rest.
+  await page.getByRole('dialog').locator('.ck-editor__editable[role=textbox]').fill('');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add a photo', exact: true })).toBeVisible();
   await capture(page, 'smartphone-add-photo.jpg');

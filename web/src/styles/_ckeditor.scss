@@ -176,6 +176,29 @@ a.ck.ck-button {
   .ck.ck-editor__editable_inline > :last-child {
     margin-bottom: 2px;
   }
+
+  // The phone's chat box: no toolbar, one line at rest, growing until the feed above it is gone.
+  &.composer--compact .ck.ck-toolbar {
+    display: none;
+  }
+
+  &.composer--compact .ck.ck-editor__main > .ck-editor__editable.ck-editor__editable_inline {
+    min-height: 0;
+    max-height: var(--sl-composer-room, 60dvh);
+    // The small top and right insets keep the scrollbar clear of the rounded corner; the right
+    // padding keeps the text clear of the expand button.
+    margin: 12px 3px 0 0;
+    padding: 0 49px 8px 16px;
+    border-bottom-width: 0;
+  }
+
+  &.composer--compact .ck.ck-editor__editable_inline > :first-child {
+    margin-top: 0;
+  }
+
+  &.composer--compact .ck.ck-editor__editable_inline > :last-child {
+    margin-bottom: 0;
+  }
 }
 
 .sl-editor--roomy .ck.ck-editor__editable_inline {

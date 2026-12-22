@@ -453,15 +453,18 @@ test('drafts survive crossing the phone breakpoint in both directions', async ({
   const width = (width: number) => page.setViewportSize({ width, height: 800 });
   await width(959);
   await expect(page.locator('.dv-shell')).toHaveCount(0);
-  await page.getByText('Write an entry').click();
+  await expect(editor).toHaveText('Entry draft');
+  await page.getByRole('button', { name: 'Open the full editor' }).click();
   const dialog = page.getByRole('dialog');
   const mobileEditor = dialog.locator('.ck-editor__editable').first();
+  await expect(mobileEditor).toHaveText('Entry draft');
   await mobileEditor.fill('Phone draft');
   await width(1024);
   await expect(page.locator('.dv-shell')).toHaveCount(1);
   await expect(mobileEditor).toHaveText('Phone draft');
-  await expect(editor).toHaveText('Entry draft');
   await expect(task).toHaveValue('Task draft');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor).toHaveText('Phone draft');
 });
 
 test('each Tasks click takes effect even just before switching to a phone', async ({
@@ -483,7 +486,7 @@ test('each Tasks click takes effect even just before switching to a phone', asyn
   await expect(input).toBeVisible();
   await tasks.click();
   await page.setViewportSize({ width: 390, height: 800 });
-  await expect(page.getByText('Write an entry')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open the full editor' })).toBeVisible();
   await expect(input).toBeHidden();
   await page.setViewportSize({ width: 1200, height: 800 });
   await expect(tasks).toHaveAttribute('aria-expanded', 'false');
