@@ -42,7 +42,10 @@ function configureTestingModule(dialogData: object) {
   return TestBed.configureTestingModule({
     imports: [MatDialogModule, AddContentComponent],
     providers: [
-      { provide: TagService, useValue: { tags: () => [], error: () => null } },
+      {
+        provide: TagService,
+        useValue: { tags: () => [], error: () => null, autoReuse: () => false },
+      },
       { provide: MAT_DIALOG_DATA, useValue: dialogData },
       { provide: MatDialogRef, useValue: { getState: () => MatDialogState.OPEN } },
       { provide: AddContentService, useClass: AddContentServiceMock },

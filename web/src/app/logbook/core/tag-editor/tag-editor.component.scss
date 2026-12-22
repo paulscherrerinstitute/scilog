@@ -6,7 +6,8 @@
 .tags {
   display: flex;
   align-items: center;
-  gap: 2px;
+  // The Material chip row extends 8px toward the reuse button.
+  gap: 10px;
   min-height: 36px;
 }
 
@@ -24,6 +25,7 @@
   background: none;
   color: var(--sl-text-3);
   cursor: pointer;
+  touch-action: manipulation;
   transition:
     background-color var(--sl-dur-1) var(--sl-ease),
     color var(--sl-dur-1) var(--sl-ease);
@@ -32,6 +34,11 @@
 .tags__reuse:hover {
   background: var(--sl-surface-3);
   color: var(--sl-text);
+}
+
+.tags__reuse[aria-pressed='true'] {
+  background: var(--sl-primary-tint);
+  color: var(--sl-primary);
 }
 
 .tags__reuse .mat-icon {
