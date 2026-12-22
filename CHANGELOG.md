@@ -1,3 +1,9 @@
+## [6.14.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.14.0...v6.14.1) (2026-12-22)
+
+### Bug Fixes
+
+* **web:** remove extra scrolling in short timelines ([#1123](https://github.com/paulscherrerinstitute/scilog/issues/1123)) ([e64d372](https://github.com/paulscherrerinstitute/scilog/commit/e64d372bc4359ab1796858f55215750aefd45a6d))
+
 # [6.14.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.13.1...v6.14.0) (2026-12-21)
 
 ### Features

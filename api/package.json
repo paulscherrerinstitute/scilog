@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "6.14.0",
+  "version": "6.14.1",
   "description": "SciLog REST API backend",
   "keywords": [
     "loopback-application",
