@@ -1,3 +1,10 @@
+# [6.16.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.15.0...v6.16.0) (2026-12-22)
+
+### Features
+
+* **web:** compact calendar, # tags and arrow keys in task entry ([#1120](https://github.com/paulscherrerinstitute/scilog/issues/1120)) ([28b0895](https://github.com/paulscherrerinstitute/scilog/commit/28b0895e42c461233190904bf1d384b64236cc45)), references [#1108](https://github.com/paulscherrerinstitute/scilog/issues/1108)
+* **web:** share tags between entries and tasks ([#1126](https://github.com/paulscherrerinstitute/scilog/issues/1126)) ([61f0849](https://github.com/paulscherrerinstitute/scilog/commit/61f0849d252e03bbee7ab09a0d891ad47669fac3)), references [#1120](https://github.com/paulscherrerinstitute/scilog/issues/1120) [#1108](https://github.com/paulscherrerinstitute/scilog/issues/1108)
+
 # [6.15.0](https://github.com/paulscherrerinstitute/scilog/compare/v6.14.2...v6.15.0) (2026-12-22)
 
 ### Features
