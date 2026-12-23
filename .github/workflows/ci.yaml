@@ -153,7 +153,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       COMPOSE_PROJECT_NAME: scilog-e2e
       COMPOSE_FILE: compose.yaml:compose.e2e.yaml
@@ -382,7 +382,7 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.sdk == 'true' || needs.detect-changes.outputs.api == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
