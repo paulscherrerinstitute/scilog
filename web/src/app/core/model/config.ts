@@ -1,4 +1,4 @@
-export type WidgetType = 'logbook' | 'tasks' | 'snippetViewer' | 'scicatViewer';
+export type WidgetType = 'logbook' | 'snippetViewer' | 'scicatViewer';
 
 export interface TagCondition {
   mode: 'any' | 'all' | 'none' | 'exactlyOne';

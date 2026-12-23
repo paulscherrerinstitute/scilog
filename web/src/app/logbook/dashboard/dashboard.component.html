@@ -14,14 +14,7 @@
 </ng-template>
 
 <div #dock class="dash__dock" [hidden]="dashboard.mobile()"></div>
-<div #phone class="dash__dock" [hidden]="!dashboard.mobile()">
-  @if (dashboard.mobile() && dashboard.mounted() && !dashboard.activeId()) {
-    <div class="sl-empty">
-      <p class="sl-empty__title">No widgets in this view</p>
-      <p>Choose another view from Views or add widgets on desktop.</p>
-    </div>
-  }
-</div>
+<div #phone class="dash__dock" [hidden]="!dashboard.mobile()"></div>
 <ng-template #widget let-item>
   <div
     class="dash__widget"

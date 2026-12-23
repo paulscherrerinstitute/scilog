@@ -89,10 +89,9 @@ export const viewConfigurationSchema = z.looseObject({
       },
     ),
     z.refine(
-      items =>
-        items.filter(item => item.config.general.type === 'tasks').length <= 1,
+      items => items.every(item => item.config.general.type !== 'tasks'),
       {
-        error: 'Only one Tasks sidebar is supported.',
+        error: 'Tasks is built into the sidebar. Remove it from widgetConfig.',
       },
     ),
   ),

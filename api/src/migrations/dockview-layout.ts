@@ -3,28 +3,57 @@ import type {
   WidgetConfig,
 } from '../models/view-configuration';
 
-/**
- * Reproduce DockviewLayout.add on a reference 1200 x 800 desktop. Dockview
- * scales the grid on restore. Gridster coordinates never determined the
- * client's fallback order. Graph widgets have no mounted panel.
- */
-export function defaultDockviewLayout(
-  widgets: WidgetConfig[],
-): NonNullable<ViewConfiguration['dockviewLayout']> {
-  const mounted = widgets.filter(item => item.config.general.type !== 'graph');
-  const tasks = mounted.find(item => item.config.general.type === 'tasks');
-  const main = mounted.filter(item => item !== tasks);
-  const sidebar = 350;
-  const width = tasks ? 1200 - sidebar - 6 : 1200;
+type Layout = NonNullable<ViewConfiguration['dockviewLayout']>;
+type Sidebar = {id: string; title: string; visible: boolean};
+const sidebarWidth = 350;
+
+/** Keep saved splits, tabs and sidebar state. A dashboard without Tasks
+ * gains a collapsed edge group without changing the main grid. */
+export function dashboardLayout(
+  configuration: ViewConfiguration,
+  tasks: Sidebar,
+): Layout {
+  const layout =
+    configuration.dockviewLayout ??
+    defaultGrid(configuration.widgetConfig, tasks.visible);
+  if (layout.edgeGroups?.left) return layout;
+  layout.panels[tasks.id] = {
+    id: tasks.id,
+    contentComponent: 'widget',
+    tabComponent: 'widget',
+    title: tasks.title,
+    renderer: 'onlyWhenVisible',
+  };
+  layout.edgeGroups = {
+    ...layout.edgeGroups,
+    left: {
+      size: sidebarWidth,
+      visible: tasks.visible,
+      minimumSize: 240,
+      collapsedSize: 35,
+      group: {
+        id: 'tasks',
+        views: [tasks.id],
+        activeView: tasks.id,
+        locked: 'no-drop-target',
+        hideHeader: true,
+        headerPosition: 'left',
+      },
+    },
+  };
+  if (!layout.activeGroup && tasks.visible) layout.activeGroup = 'tasks';
+  return layout;
+}
+
+/** Reproduce the client's side-by-side fallback on a reference 1200 x 800
+ * desktop. Dockview scales the grid on restore. Graph widgets have no panel. */
+function defaultGrid(widgets: WidgetConfig[], visible: boolean): Layout {
+  const main = widgets.filter(item => item.config.general.type !== 'graph');
+  const width = visible ? 1200 - sidebarWidth - 6 : 1200;
   const height = 800;
-  const group = (id: string, widget: WidgetConfig) => ({
-    id,
-    views: [widget.id],
-    activeView: widget.id,
-  });
   const data = main.map((widget, index) => ({
     type: 'leaf',
-    data: group(String(index + 1), widget),
+    data: {id: String(index + 1), views: [widget.id], activeView: widget.id},
     // Leave space for the dividers between columns.
     size: Math.max(
       1,
@@ -32,22 +61,20 @@ export function defaultDockviewLayout(
     ),
   }));
   const panels = Object.fromEntries(
-    mounted.map(widget => [
-      widget.id,
+    main.map(({id, config}) => [
+      id,
       {
-        id: widget.id,
+        id,
         contentComponent: 'widget',
         tabComponent: 'widget',
-        // An empty title uses the same fallback as the web client.
-        title:
-          // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-          widget.config.general.title ||
-          (widget === tasks ? 'Tasks' : 'New widget'),
-        renderer: widget === tasks ? 'onlyWhenVisible' : 'always',
+        title: config.general.title?.length
+          ? config.general.title
+          : 'New widget',
+        renderer: 'always',
       },
     ]),
   );
-  const layout: NonNullable<ViewConfiguration['dockviewLayout']> = {
+  return {
     grid: {
       root: {type: 'branch', data, size: height},
       width,
@@ -55,25 +82,6 @@ export function defaultDockviewLayout(
       orientation: 'HORIZONTAL',
     },
     panels,
+    ...(main.length ? {activeGroup: String(main.length)} : {}),
   };
-  if (tasks) {
-    layout.edgeGroups = {
-      left: {
-        size: sidebar,
-        visible: true,
-        minimumSize: 240,
-        collapsedSize: 35,
-        group: {
-          ...group('tasks', tasks),
-          locked: 'no-drop-target',
-          hideHeader: true,
-          headerPosition: 'left',
-        },
-      },
-    };
-  }
-  if (mounted.length)
-    layout.activeGroup =
-      mounted[mounted.length - 1] === tasks ? 'tasks' : String(main.length);
-  return layout;
 }

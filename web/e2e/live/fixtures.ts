@@ -128,14 +128,6 @@ export const test = base.extend<{ book: LiveBook }>({
             view: { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false },
           },
         },
-        {
-          id: 'tasks',
-          config: {
-            general: { type: 'tasks', title: 'Tasks' },
-            filter: { targetId: id },
-            view: {},
-          },
-        },
       ];
       const view = await api.post('views', {
         data: {

@@ -29,11 +29,15 @@ describe('Saved view configuration', function (this: Suite) {
     await app.stop();
   });
 
+  const tasks = {
+    id: 'tasks',
+    config: {general: {type: 'tasks'}, filter: {}, view: {}},
+  };
+
   function layout(filter: object) {
     return {
       isTemplate: false,
       widgetConfig: [
-        {id: 'tasks', config: {general: {type: 'tasks'}, filter: {}, view: {}}},
         {id: 'feed', config: {general: {type: 'logbook'}, filter, view: {}}},
       ],
     };
@@ -67,18 +71,12 @@ describe('Saved view configuration', function (this: Suite) {
     const saved = await snippets.findOne({_id: viewId});
     assert.ok(saved);
     const {widgetConfig, dockviewLayout, isTemplate} = saved.configuration;
-    const [first, tasks, second, third] = widgetConfig;
+    const [first, second, third] = widgetConfig;
     assert.equal(isTemplate, false);
-    assert.equal(widgetConfig.length, 5);
+    assert.equal(widgetConfig.length, 4);
     assert.deepEqual(first, {id: first.id, config: feed});
     assert.equal(second.id, reserved);
     assert.equal(new Set([first.id, second.id, third.id]).size, 3);
-    assert.equal(tasks.id, `tasks-${viewId}`);
-    assert.deepEqual(tasks.config, {
-      general: {type: 'tasks'},
-      filter: {},
-      view: {},
-    });
     const {grid, panels, edgeGroups} = dockviewLayout;
     assert.equal(grid.orientation, 'HORIZONTAL');
     assert.deepEqual(
@@ -88,7 +86,7 @@ describe('Saved view configuration', function (this: Suite) {
     assert.equal(panels[first.id].title, 'Shift');
     assert.equal(panels.graph, undefined);
     assert.equal(edgeGroups.left.group.id, 'tasks');
-    assert.equal(edgeGroups.left.group.activeView, tasks.id);
+    assert.equal(edgeGroups.left.group.activeView, `tasks-${viewId}`);
     assert.equal(edgeGroups.left.visible, true);
     assert.equal(await migration.wouldChange(db), false);
     assert.equal(await migration.migrate(db), 0);
@@ -141,6 +139,7 @@ describe('Saved view configuration', function (this: Suite) {
         },
       },
     };
+    configuration.widgetConfig.unshift(tasks);
     configuration.widgetConfig.push({
       ...configuration.widgetConfig[1],
       id: 'other',
@@ -154,7 +153,7 @@ describe('Saved view configuration', function (this: Suite) {
     assert.equal(await migration.migrate(db), 1);
     const saved = await snippets.findOne({_id: insertedId});
     assert.deepEqual(saved?.configuration.dockviewLayout, dockviewLayout);
-    assert.deepEqual(saved?.configuration.widgetConfig[1].config.filter, {
+    assert.deepEqual(saved?.configuration.widgetConfig[0].config.filter, {
       tagConditions: [{mode: 'none', tags: ['hidden']}],
     });
     assert.equal(await migration.wouldChange(db), false);
@@ -180,7 +179,7 @@ describe('Saved view configuration', function (this: Suite) {
     assert.equal(await migration.migrate(db), 2);
     for (const [index, id] of Object.entries(insertedIds)) {
       const saved = await snippets.findOne({_id: id});
-      assert.deepEqual(saved?.configuration.widgetConfig[1].config.filter, {
+      assert.deepEqual(saved?.configuration.widgetConfig[0].config.filter, {
         additionalLogbooks: index === '0' ? [] : ['other'],
         tagConditions: [{mode: 'any', tags: ['red']}],
       });
@@ -204,7 +203,7 @@ describe('Saved view configuration', function (this: Suite) {
     assert.equal(await migration.migrate(db), 1);
     const saved = await snippets.findOne({_id: insertedId});
     assert.deepEqual(
-      saved?.configuration.widgetConfig[1].config.filter.tagConditions,
+      saved?.configuration.widgetConfig[0].config.filter.tagConditions,
       [
         {mode: 'exactlyOne', tags: ['a', 'b', 'c', 'd', 'e']},
         {mode: 'any', tags},
@@ -213,10 +212,74 @@ describe('Saved view configuration', function (this: Suite) {
     assert.equal(await migration.migrate(db), 0);
   });
 
+  it('adds a collapsed sidebar without changing an existing main grid', async () => {
+    const snippets = db.collection('Basesnippet');
+    const grid = {
+      width: 900,
+      height: 600,
+      orientation: 'VERTICAL',
+      root: {
+        type: 'branch',
+        data: [
+          {
+            type: 'leaf',
+            data: {id: 'custom', views: ['feed'], activeView: 'feed'},
+          },
+        ],
+      },
+    };
+    const dockviewLayout = {
+      grid,
+      panels: {feed: {id: 'feed', contentComponent: 'widget'}},
+      activeGroup: 'custom',
+    };
+    const {insertedId} = await snippets.insertOne({
+      snippetType: 'view',
+      configuration: {...layout({}), dockviewLayout},
+    });
+    const migration = new ViewConfigurationMigration();
+    assert.equal(await migration.migrate(db), 1);
+    const saved = await snippets.findOne({_id: insertedId});
+    const converted = saved?.configuration.dockviewLayout;
+    assert.deepEqual(converted.grid, grid);
+    assert.equal(converted.activeGroup, 'custom');
+    assert.equal(converted.edgeGroups.left.visible, false);
+    assert.equal(
+      converted.panels[converted.edgeGroups.left.group.activeView].title,
+      'Tasks',
+    );
+    assert.equal(await migration.migrate(db), 0);
+  });
+
+  it('moves the first legacy Tasks identity and title into a single built-in sidebar', async () => {
+    const snippets = db.collection('Basesnippet');
+    const {insertedId} = await snippets.insertOne({
+      snippetType: 'view',
+      configuration: {
+        widgetConfig: [
+          {
+            id: 'my-tasks',
+            config: {general: {type: 'tasks', title: 'Shift tasks'}},
+          },
+          tasks,
+        ],
+      },
+    });
+    const migration = new ViewConfigurationMigration();
+    assert.equal(await migration.migrate(db), 1);
+    const saved = await snippets.findOne({_id: insertedId});
+    assert.deepEqual(saved?.configuration.widgetConfig, []);
+    const converted = saved?.configuration.dockviewLayout;
+    assert.deepEqual(Object.keys(converted.panels), ['my-tasks']);
+    assert.equal(converted.panels['my-tasks'].title, 'Shift tasks');
+    assert.equal(converted.edgeGroups.left.visible, true);
+    assert.equal(await migration.wouldChange(db), false);
+  });
+
   for (const route of ['/views', '/basesnippets']) {
     it('rejects malformed configurations through ' + route, async () => {
       const configuration = layout({});
-      const [tasks, feed] = configuration.widgetConfig;
+      const [feed] = configuration.widgetConfig;
       for (const invalid of [
         undefined,
         layout({targetId: 123}),
@@ -227,7 +290,8 @@ describe('Saved view configuration', function (this: Suite) {
         }),
         layout({tagConditions: [{mode: 'invalid', tags: ['red']}]}),
         layout({tagConditions: [{mode: 'all', tags: [3]}]}),
-        {...configuration, widgetConfig: [tasks, {...feed, id: tasks.id}]},
+        {...configuration, widgetConfig: [feed, feed]},
+        {...configuration, widgetConfig: [tasks]},
         {...configuration, widgetConfig: [{...feed, cols: 2}]},
         {...configuration, dockviewLayout: {panels: {}}},
       ]) {

@@ -549,7 +549,6 @@ Run "npm run migrate" before starting SciLog.`,
               widget('feed4', {
                 tagConditions: [{mode: 'none', tags: ['private']}],
               }),
-              other,
             ],
           },
         });

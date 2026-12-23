@@ -101,14 +101,6 @@ test.beforeEach(async ({ playwright, context, browser }, testInfo) => {
             view: { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false },
           },
         },
-        {
-          id: 'tasks',
-          config: {
-            general: { type: 'tasks', title: 'Tasks' },
-            filter: { targetId: id },
-            view: {},
-          },
-        },
       ],
     },
   });

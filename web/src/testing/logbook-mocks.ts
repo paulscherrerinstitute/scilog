@@ -4,7 +4,7 @@ import { Views } from '@model/views';
 import { Logbooks } from '@model/logbooks';
 
 export class ViewsServiceMock {
-  readonly widgetConfigs = signal<WidgetConfig[]>([]);
+  readonly dashboardPanels = signal<WidgetConfig[]>([]);
   public views: Views[] = [];
   private _currentView: Views = null;
   personalViewIndex: number = null;
@@ -44,6 +44,6 @@ export class ViewsServiceMock {
         },
       },
     ];
-    this.widgetConfigs.set(this.defaultConfig);
+    this.dashboardPanels.set(this.defaultConfig);
   }
 }

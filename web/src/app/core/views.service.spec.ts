@@ -64,26 +64,37 @@ describe('ViewsService', () => {
     service = TestBed.inject(ViewsService);
   });
 
-  it('keeps one Tasks panel and gives saved widgets stable identities without grid positions', async () => {
-    const task = { config: { general: { type: 'tasks' }, filter: {}, view: {} } };
-    const timeline = { ...widgets(3)[0], x: 1, y: 0, rows: 3, cols: 4 };
-    api.getViews$.mockReturnValue(
-      of([
-        {
-          ...personal('A'),
-          configuration: { isTemplate: false, widgetConfig: [task, timeline, task] },
-        },
-      ]),
-    );
+  it('keeps the built-in Tasks panel separate from saved widgets across edits', async () => {
+    const view = personal('A');
+    view.configuration.dockviewLayout = {
+      grid: {
+        width: 900,
+        height: 700,
+        orientation: 'HORIZONTAL',
+        root: { type: 'branch', size: 700, data: [] },
+      },
+      panels: { sidebar: { id: 'sidebar', title: 'Shift tasks', contentComponent: 'widget' } },
+      edgeGroups: { left: { size: 320, visible: false, group: { activeView: 'sidebar' } } },
+    } as Views['configuration']['dockviewLayout'];
+    api.getViews$.mockReturnValue(of([view]));
     await open(book('A'));
-    const [tasks, logbook] = service.widgetConfigs();
-    expect(service.widgetConfigs()).toHaveLength(2);
-    expect(tasks.id).toBeTruthy();
-    service.setView(0);
-    expect(service.widgetConfigs()[0].id).toBe(tasks.id);
-    expect(logbook).toEqual(widgets(3)[0]);
+    const [logbook, tasks] = service.dashboardPanels();
+    expect(tasks.id).toBe('sidebar');
+    expect(tasks.config.general).toEqual({ type: 'tasks', title: 'Shift tasks' });
     service.updateWidgetConfig({ ...logbook.config, general: { title: 'Edited' } }, logbook.id);
-    expect(service.widgetConfigs().map((item) => item.id)).toEqual([tasks.id, '3']);
+    expect(service.dashboardPanels()[1]).toBe(tasks);
+    expect(service.view().configuration.widgetConfig).toEqual([logbook]);
+    service.setView(0);
+    expect(service.dashboardPanels()[1].id).toBe('sidebar');
+  });
+
+  it('offers Tasks even in a view with no widgets or layout', async () => {
+    const view = personal('A');
+    view.configuration.widgetConfig = [];
+    api.getViews$.mockReturnValue(of([view]));
+    await open(book('A'));
+    expect(service.dashboardPanels().map((item) => item.config.general.type)).toEqual(['tasks']);
+    expect(service.widgetConfigs()).toEqual([]);
   });
 
   it('repairs duplicate widget IDs and discards ambiguous panel placement', async () => {
@@ -203,7 +214,7 @@ describe('ViewsService', () => {
     const created = deferred<Views>();
     api.postView.mockReturnValueOnce(created.promise);
     await open(book('A'));
-    expect(service.view().configuration.widgetConfig[1].config.filter.targetId).toBe('A');
+    expect(service.view().configuration.widgetConfig[0].config.filter.targetId).toBe('A');
     service.updateAllWidgets(widgets(2));
     service.updateWidgetConfig(widgets(1)[0].config, '2');
     service.updateAllWidgets(widgets(4));
@@ -715,7 +726,7 @@ describe('ViewsService', () => {
     await open(book('A'));
     const grid = service.view().configuration.widgetConfig;
 
-    grid[0].config.general.type = 'snippetViewer';
+    grid.unshift(service.newWidget('snippetViewer', 'Pinned'));
     grid[0].config.filter.targetId = 'pin';
     const external = structuredClone(grid[1]);
     external.config.general.readonly = true;

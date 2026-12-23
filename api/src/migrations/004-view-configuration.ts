@@ -3,6 +3,8 @@
  * and flat tag filters. Dockview needs stable panel IDs and WebSocket v2
  * reads grouped conditions. Convert both together so opening a saved view
  * preserves its filters and uses the same placement as the desktop client.
+ * Tasks belongs to the logbook. Move its title and identity into the left
+ * sidebar, initially collapsed for views that had no Tasks widget.
  * Omit null logbook destinations so templates resolve them on opening.
  * Keep Dockview state and explicit conditions, applying the web client's
  * five-distinct-tag limit to oversized exactlyOne groups.
@@ -15,7 +17,7 @@ import {
   viewConfigurationSchema,
 } from '../models/view-configuration';
 import {planUpdates} from './apply-updates';
-import {defaultDockviewLayout} from './dockview-layout';
+import {dashboardLayout} from './dockview-layout';
 import type {Migration} from './migration';
 
 export default class ViewConfigurationMigration implements Migration {
@@ -56,7 +58,12 @@ const legacyConfiguration = z.looseObject({
     z.looseObject({
       id: z.optional(z.unknown()),
       config: z.looseObject({
-        general: z.optional(z.looseObject({type: z.optional(z.string())})),
+        general: z.optional(
+          z.looseObject({
+            type: z.optional(z.string()),
+            title: z.optional(z.string()),
+          }),
+        ),
         filter: z.optional(z.looseObject({})),
       }),
     }),
@@ -68,18 +75,13 @@ function convert(input: unknown, viewId: string) {
   const widgets = configuration.widgetConfig;
   const reserved = new Set(widgets.map(item => item.id));
   const seen = new Set<string>();
-  const firstTasks = widgets.findIndex(
-    item => item.config.general?.type === 'tasks',
-  );
+  const tasks = widgets.find(item => item.config.general?.type === 'tasks');
   const widgetConfig = widgets.flatMap((item, index) => {
     const {config} = item;
-    const tasks = config.general?.type === 'tasks';
-    // The web client opens only the first Tasks sidebar.
-    if (tasks && index !== firstTasks) return [];
+    if (config.general?.type === 'tasks') return [];
     let id = typeof item.id === 'string' ? item.id : '';
     if (!id.trim() || seen.has(id)) {
-      // Keep the client key for local Tasks preferences across upgrades.
-      const base = tasks ? `tasks-${viewId}` : `widget-${viewId}-${index}`;
+      const base = `widget-${viewId}-${index}`;
       id = base;
       for (let suffix = 1; reserved.has(id); suffix++) id = `${base}-${suffix}`;
       reserved.add(id);
@@ -115,7 +117,17 @@ function convert(input: unknown, viewId: string) {
     ...configuration,
     widgetConfig,
   });
-  result.dockviewLayout ??= defaultDockviewLayout(result.widgetConfig);
+  // Only the first legacy Tasks widget was displayed. Keep its local
+  // preference key, unless a regular widget already owns that ID.
+  const base = `tasks-${viewId}`;
+  let id = typeof tasks?.id === 'string' && tasks.id.trim() ? tasks.id : base;
+  for (let suffix = 1; seen.has(id); suffix++) id = `${base}-${suffix}`;
+  const title = tasks?.config.general?.title;
+  result.dockviewLayout = dashboardLayout(result, {
+    id,
+    title: title?.length ? title : 'Tasks',
+    visible: !!tasks,
+  });
   return result;
 }
 
