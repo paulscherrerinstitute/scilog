@@ -234,6 +234,8 @@ export class LogbookFeed implements OnDestroy {
       if (saved.parentId !== entry.parentId) return this.apply({ operationType: 'replace' });
       // Preserve the feed's nested replies and lock history.
       const { subsnippets, parentId, ...fields } = saved;
+      // Only a change in tags needs to reconcile the filtered timeline.
+      if (isEqual(fields.tags, entry.tags)) delete fields.tags;
       return this.apply({ operationType: 'update', id, content: fields });
     }
     if (event.operationType === 'update' && patch.parentId && !patch.deleted) {

@@ -1052,6 +1052,35 @@ describe('LogbookItemComponent', () => {
     },
   );
 
+  it('reloads a filtered feed only when a saved edit changes its tags', async () => {
+    const scroll = component.logbookScrollService;
+    const data = component['logbookItemDataService'];
+    const filter = {
+      ...component.config.filter,
+      tagConditions: [{ mode: 'any' as const, tags: ['beam'] }],
+    };
+    component.feed.config = { ...component.config, filter };
+    const row = { id: 'entry', parentId: filter.targetId, tags: ['beam'], textcontent: 'old' };
+    vi.mocked(scroll.bufferedRows).mockResolvedValue([row]);
+    const replace = vi.spyOn(scroll, 'replaceRow').mockResolvedValue(undefined);
+    const reload = vi.spyOn(scroll, 'reload').mockResolvedValue(undefined);
+    vi.spyOn(scroll, 'updateViewportEstimate').mockResolvedValue(undefined);
+    const count = vi.spyOn(data, 'getCount$').mockReturnValue(of({ count: 0 }));
+    vi.spyOn(data, 'getBasesnippet$')
+      .mockReturnValueOnce(of({ ...row, tags: ['beam'], textcontent: 'new' }))
+      .mockReturnValueOnce(of({ ...row, tags: [] }));
+
+    await component.feed.apply({ operationType: 'saved', id: row.id });
+    expect(replace).toHaveBeenCalledExactlyOnceWith({ ...row, textcontent: 'new' });
+    expect(count).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+
+    await component.feed.apply({ operationType: 'saved', id: row.id });
+    expect(count).toHaveBeenCalledOnce();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(replace).toHaveBeenCalledOnce();
+  });
+
   it('refreshes a saved comment after an unrelated update advances its revision', async () => {
     const scroll = component.logbookScrollService;
     const comment = { id: 'comment', parentId: 'entry', updatedAt: 'before', textcontent: 'old' };
@@ -1080,7 +1109,7 @@ describe('LogbookItemComponent', () => {
     vi.mocked(scroll.bufferedRows).mockResolvedValue([]);
     component.feed.refreshSavedEdit(comment.id);
     await vi.advanceTimersByTimeAsync(0);
-    expect(read).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledExactlyOnceWith(comment.id, component.feed.config.filter);
     expect(replace).toHaveBeenCalledTimes(2);
   });
 
