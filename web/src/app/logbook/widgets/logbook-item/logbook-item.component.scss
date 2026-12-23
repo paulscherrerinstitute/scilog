@@ -129,22 +129,23 @@
 
 .dock {
   flex: none;
-  padding: 3px calc(var(--gutter) + var(--feed-scrollbar, 0px)) 16px var(--gutter);
+  padding: 12px calc(var(--gutter) + var(--feed-scrollbar, 0px)) 14px var(--gutter);
+  border-top: 1px solid var(--sl-border-strong);
+  background: var(--sl-surface);
 }
 
 .composer {
-  border: 1px solid var(--sl-border-strong);
-  border-radius: var(--sl-r-card);
-  background: var(--sl-surface);
-  box-shadow: var(--sl-shadow-1);
+  border: 1px solid var(--sl-border-control);
+  border-radius: var(--sl-r-md);
+  background: var(--sl-canvas);
   transition:
     border-color var(--sl-dur-1) var(--sl-ease),
-    box-shadow var(--sl-dur-1) var(--sl-ease);
+    background-color var(--sl-dur-1) var(--sl-ease);
 }
 
 .composer:focus-within {
   border-color: var(--sl-focus);
-  box-shadow: 0 0 0 3px var(--sl-focus-halo);
+  background: var(--sl-surface);
 }
 
 .composer__foot {
@@ -153,6 +154,10 @@
   gap: 10px;
   padding: 6px 8px 6px 6px;
   border-top: 1px solid var(--sl-border);
+}
+
+.composer--rest .composer__foot {
+  border-top-color: transparent;
 }
 
 .composer__tags {
@@ -189,7 +194,13 @@
 }
 
 .feed--tile .dock {
-  padding-bottom: 10px;
+  padding-block: 10px;
+  border-top-color: var(--sl-border);
+  background: var(--sl-surface-2);
+}
+
+.feed--tile .composer {
+  background: var(--sl-surface);
 }
 
 .feed--tile .composer__groups {

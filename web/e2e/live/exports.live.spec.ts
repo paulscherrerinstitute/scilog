@@ -8,6 +8,7 @@ test('file upload/download and PDF/ELN exports use Docker storage and rendering'
   book,
 }) => {
   await openTimeline(page, book);
+  await page.locator('app-logbook-item .ck-editor__editable').click();
   const fileChooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Insert file', exact: true }).click();
   const content = 'Actual Docker GridFS attachment\n';

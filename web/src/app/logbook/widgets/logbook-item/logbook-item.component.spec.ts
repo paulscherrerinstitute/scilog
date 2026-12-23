@@ -1619,6 +1619,86 @@ describe('LogbookItemComponent', () => {
       expect(component.newEntries).toBe(0);
     }));
 
+    it('counts again after the entry the reader has sent', fakeAsync(() => {
+      spyOn<any>(component, 'scrollWindowTo');
+      component.forceScrollToEnd = true;
+
+      void arrives('own', 5);
+      flushMicrotasks();
+      tick(50);
+      void arrives('other', 6);
+      flushMicrotasks();
+      tick(50);
+
+      expect(component.newEntries).toBe(1);
+    }));
+
+    describe('with the newest entry on top', () => {
+      let prepend: jasmine.Spy;
+      let prependInPlace: jasmine.Spy;
+      let loadedToStart: jasmine.Spy;
+      let top: jasmine.Spy;
+
+      const newer = (id: string) => {
+        void arrives(id, 5);
+        flushMicrotasks();
+        tick(50);
+      };
+
+      beforeEach(() => {
+        const scroll = component['logbookScrollService'];
+        component.isDescending = true;
+        (component.childSnippets.toArray as jasmine.Spy).and.returnValue(
+          [...rendered].reverse() as any,
+        );
+        loadedToStart = Object.getOwnPropertyDescriptor(scroll, 'isBOF').get as jasmine.Spy;
+        loadedToStart.and.returnValue(true);
+        prepend = spyOn(scroll, 'prependToBOF').and.resolveTo();
+        prependInPlace = spyOn(scroll, 'prependInPlace').and.resolveTo();
+        top = spyOn<any>(component, 'scrollWindowTo');
+      });
+
+      it('counts an entry and leaves a reader further down where they are', fakeAsync(() => {
+        newer('one');
+
+        expect(prependInPlace).toHaveBeenCalledTimes(1);
+        expect(top).not.toHaveBeenCalled();
+        expect(component.newEntries).toBe(1);
+      }));
+
+      it('follows for a reader who is near the top', fakeAsync(() => {
+        near = true;
+        prepend.and.callFake(async () => {
+          near = false;
+        });
+
+        newer('one');
+
+        expect(top).toHaveBeenCalledOnceWith('start');
+        expect(component.newEntries).toBe(0);
+      }));
+
+      it('goes to the entry the reader has just sent', fakeAsync(() => {
+        component.forceScrollToEnd = true;
+
+        newer('own');
+
+        expect(top).toHaveBeenCalledOnceWith('start');
+        expect(component.newEntries).toBe(0);
+      }));
+
+      it('goes to the top for an own entry sent from far below', fakeAsync(() => {
+        loadedToStart.and.returnValue(false);
+        loadedToEnd.and.returnValue(false);
+        const scrollTo = spyOn<any>(component, 'scrollTo').and.resolveTo();
+        component.forceScrollToEnd = true;
+
+        newer('own');
+
+        expect(scrollTo).toHaveBeenCalledOnceWith('start');
+      }));
+    });
+
     it('takes an entry out of the count when it is deleted before the reader saw it', async () => {
       spyOn(component['logbookScrollService'], 'remove');
       await arrives('one', 5);
@@ -1779,6 +1859,18 @@ describe('LogbookItemComponent', () => {
 
       expect(component.entryLinkBase).toBe(
         new URL('logbooks/logbook%201/dashboard-item?id=1&entry=', document.baseURI).href,
+      );
+    }));
+
+    it('names the view in that address', fakeAsync(() => {
+      component.logbookId = 'logbook 1';
+      component['views'] = { ...component['views'], view: { id: 'view 2' } } as any;
+
+      loadView();
+
+      expect(component.entryLinkBase).toBe(
+        new URL('logbooks/logbook%201/dashboard-item?id=1&view=view%202&entry=', document.baseURI)
+          .href,
       );
     }));
 

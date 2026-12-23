@@ -35,7 +35,6 @@ import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Clipboard } from '@angular/cdk/clipboard';
-import { SearchRequestService } from 'src/app/core/search-request.service';
 import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/people';
 import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
 import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
@@ -140,7 +139,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     protected isActionAllowed: IsAllowedService,
     private clipboard: Clipboard,
     private snackBar: MatSnackBar,
-    private searchRequests: SearchRequestService,
   ) {}
 
   ngOnInit(): void {
@@ -403,15 +401,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
       'Dismiss',
       { duration: 3000, verticalPosition: 'top' },
     );
-  }
-
-  canSearchTag(tag: string): boolean {
-    return !this.pickOnly && /^\S+$/.test(tag ?? '');
-  }
-
-  searchTag(tag: string, event: Event) {
-    event.stopPropagation();
-    this.searchRequests.open(`#${tag}`);
   }
 
   showInfo() {

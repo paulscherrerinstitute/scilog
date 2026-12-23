@@ -1,5 +1,5 @@
 :root {
-  --ck-z-panel: 1001;
+  --ck-z-panel: 1002;
 
   --ck-font-face: var(--sl-font-ui);
   --ck-font-size-base: 13px;
@@ -111,6 +111,10 @@ a.ck.ck-button {
     background: transparent;
   }
 
+  &.composer--rest .ck.ck-toolbar {
+    display: none;
+  }
+
   .ck.ck-toolbar > .ck-toolbar__items > :not(.ck-toolbar__line-break),
   .ck.ck-toolbar > .ck.ck-toolbar__grouped-dropdown {
     margin-top: 3px;
@@ -178,6 +182,7 @@ a.ck.ck-button {
 @media (max-width: 599px) {
   .sl-sheet .sl-editor--roomy {
     ckeditor,
+    ckeditor-editor-element,
     .ck.ck-editor,
     .ck.ck-editor__main {
       display: flex;

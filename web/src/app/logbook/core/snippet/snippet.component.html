@@ -42,12 +42,6 @@
         <mat-icon>more_horiz</mat-icon>
       </button>
       <mat-menu #menu="matMenu" xPosition="before">
-        @if (showInfoButton) {
-          <button mat-menu-item (click)="showInfo()">
-            <mat-icon>info</mat-icon>
-            <span>Info</span>
-          </button>
-        }
         @if (showEditButtons) {
           <button
             mat-menu-item
@@ -59,15 +53,6 @@
             <span>Edit</span>
           </button>
         }
-        <button
-          mat-menu-item
-          (click)="setDashboardName()"
-          [disabled]="!enableEdit.update"
-          matTooltip="{{ isActionAllowed.tooltips.update }}"
-        >
-          <mat-icon>label</mat-icon>
-          <span>Name on the dashboard</span>
-        </button>
         @if (enableComments) {
           <button mat-menu-item (click)="addComment()">
             <mat-icon>add_comment</mat-icon>
@@ -78,12 +63,28 @@
           <mat-icon>reply</mat-icon>
           <span>Reply</span>
         </button>
+        <mat-divider />
         @if (canCopyLink) {
           <button mat-menu-item (click)="copyLink()">
             <mat-icon>link</mat-icon>
             <span>Copy link</span>
           </button>
         }
+        @if (showInfoButton) {
+          <button mat-menu-item (click)="showInfo()">
+            <mat-icon>info</mat-icon>
+            <span>Info</span>
+          </button>
+        }
+        <button
+          mat-menu-item
+          (click)="setDashboardName()"
+          [disabled]="!enableEdit.update"
+          matTooltip="{{ isActionAllowed.tooltips.update }}"
+        >
+          <mat-icon>label</mat-icon>
+          <span>Name on the dashboard</span>
+        </button>
         @if (showEditButtons) {
           <mat-divider />
           <button
@@ -120,20 +121,7 @@
       <ul class="entry__tags" aria-label="Tags">
         @for (tag of snippet.tags; track $index) {
           <li>
-            @if (canSearchTag(tag)) {
-              <button
-                type="button"
-                class="sl-tag"
-                [attr.aria-label]="'Search for the tag ' + tag"
-                matTooltip="Show the entries with this tag"
-                matTooltipShowDelay="700"
-                (click)="searchTag(tag, $event)"
-              >
-                {{ tag }}
-              </button>
-            } @else {
-              <span class="sl-tag">{{ tag }}</span>
-            }
+            <span class="sl-tag">{{ tag }}</span>
           </li>
         }
       </ul>
@@ -142,6 +130,10 @@
 
   @if (comments.length) {
     <div class="entry__comments">
+      <p class="entry__count">
+        <mat-icon>forum</mat-icon
+        >{{ comments.length === 1 ? '1 comment' : comments.length + ' comments' }}
+      </p>
       @for (comment of comments; track comment.id; let i = $index) {
         <app-snippet
           [snippet]="comment"
