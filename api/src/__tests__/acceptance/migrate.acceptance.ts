@@ -271,17 +271,20 @@ describe('Migrate', function (this: Suite) {
 
     it('invalidates old history before a destructive rebuild', async () => {
       await app.migrateSchema();
+      const history = db.collection('Migration');
+      assert.ok((await history.countDocuments()) > 0);
       await assert.rejects(
         runMigrations(
           db,
           async () => {
+            assert.equal(await history.countDocuments(), 0);
             throw new Error('rebuild interrupted');
           },
           {existingSchema: 'drop'},
         ),
         /rebuild interrupted/,
       );
-      assert.equal(await db.collection('Migration').countDocuments(), 0);
+      assert.equal(await history.countDocuments(), 0);
       assert.equal(
         (await db.collection('MigrationState').findOne({}))?.status,
         'failed',
