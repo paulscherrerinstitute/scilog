@@ -711,7 +711,7 @@ test('returning to desktop restores the selected tab and its draft', async ({ pa
   await expect(editable).toHaveText('Unfinished measurement');
 });
 
-test('duplicated saved widget IDs keep titles, drafts and removal actions separate', async ({
+test('reject duplicate widget IDs and keep titles, drafts and removal actions separate', async ({
   page,
   book,
 }) => {
@@ -723,6 +723,9 @@ test('duplicated saved widget IDs keep titles, drafts and removal actions separa
   const another = structuredClone(original);
   another.config.general.title = 'Another logbook';
   configuration.widgetConfig.push(another);
+  const duplicate = await book.api.patch('views/' + book.viewId, { data: { configuration } });
+  expect(duplicate.status()).toBe(422);
+  another.id = 'another';
   await expect(await book.api.patch('views/' + book.viewId, { data: { configuration } })).toBeOK();
   await page.goto('/logbooks/' + book.id + '/dashboard');
   const editors = page.locator('app-logbook-item .ck-editor__editable:visible');

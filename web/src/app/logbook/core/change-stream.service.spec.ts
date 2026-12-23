@@ -33,7 +33,9 @@ describe('ChangeStreamService shared connection', () => {
   let visibilityListener: EventListenerOrEventListenerObject;
   let reload: ReturnType<typeof vi.fn>;
   const firstConfig = { filter: { snippetType: ['task'] } } as WidgetItemConfig;
-  const secondConfig = { filter: { tags: ['alignment'] } } as WidgetItemConfig;
+  const secondConfig = {
+    filter: { tagConditions: [{ mode: 'any' as const, tags: ['alignment'] }] },
+  } as WidgetItemConfig;
   const run = (body: () => void | Promise<void>) => async () => {
     try {
       await body();

@@ -9,6 +9,7 @@ import {juggler} from '@loopback/repository';
 import {SciLogDbApplication, SciLogApplicationConfig} from '../..';
 import {clearDatabase, createUserToken, setupApplication} from './test-helper';
 import {ParagraphRepository} from '../../repositories';
+import ViewConfigurationMigration from '../../migrations/004-view-configuration';
 import ParagraphSearchTextMigration from '../../migrations/001-paragraph-search-text';
 import ImageSizesMigration from '../../migrations/002-image-sizes';
 import {migrations} from '../../migrations/registry.generated';
@@ -302,6 +303,12 @@ describe('Migrate', function (this: Suite) {
           .slice(2)
           .map(({id, name}) => String(id).padStart(3, '0') + '-' + name);
         assert.equal(pending[0], '003-file-metadata');
+        assert.equal(pending[1], '004-view-configuration');
+        const labels = pending.map((label, i) =>
+          new migrations[i + 2].MigrationClass().breaking
+            ? label + ' [BREAKING]'
+            : label,
+        );
         await assert.rejects(candidate.start(), {
           message: `Database schema is outdated.
 
@@ -309,7 +316,7 @@ Current migration: 002-image-sizes
 Required migration: ${pending[pending.length - 1]}
 
 Pending migrations:
-  ${pending.join('\n  ')}
+  ${labels.join('\n  ')}
 
 Run "npm run migrate" before starting SciLog.`,
         });
@@ -456,6 +463,136 @@ Run "npm run migrate" before starting SciLog.`,
       } finally {
         check.restore();
         await candidate.stop();
+      }
+    });
+
+    it('preflights all breaking steps and migrates only saved views', async () => {
+      const snippets = db.collection('Basesnippet');
+      const migration = new ViewConfigurationMigration();
+      const widget = (id: string, filter: object) => ({
+        id,
+        config: {general: {type: 'logbook'}, filter, view: {}},
+      });
+      const legacy = {
+        targetId: 'book',
+        tags: ['red', 'blue', 'red'],
+        excludeTags: ['blue', 'hidden'],
+      };
+      const modern = [{mode: 'all', tags: ['red', 'green']}];
+      const other = {
+        id: 'tasks',
+        config: {general: {type: 'tasks'}, filter: {}, view: {}},
+      };
+      const configuration = {
+        isTemplate: true,
+        widgetConfig: [
+          widget('feed0', legacy),
+          widget('feed1', {tags: [], excludeTags: []}),
+          widget('feed2', {tags: ['stale'], tagConditions: modern}),
+          widget('feed3', {excludeTags: ['stale'], tagConditions: []}),
+          widget('feed4', {excludeTags: ['private']}),
+          other,
+        ],
+      };
+      const view = {
+        snippetType: 'view',
+        name: 'shared',
+        tags: ['keep'],
+        configuration,
+      };
+      const paragraph = {
+        snippetType: 'paragraph',
+        textcontent: '<p>first step</p>',
+        configuration,
+      };
+      const {insertedIds} = await snippets.insertMany([view, paragraph]);
+      const candidate = await startupApp();
+      try {
+        assert.equal(await migration.wouldChange(db), true);
+        await assert.rejects(
+          candidate.start(),
+          /004-view-configuration \[BREAKING\]/,
+        );
+        assert.equal(await db.collection('Migration').countDocuments(), 0);
+        assert.deepEqual(await snippets.findOne({_id: insertedIds[0]}), {
+          ...view,
+          _id: insertedIds[0],
+        });
+        assert.equal(
+          (await snippets.findOne({_id: insertedIds[1]}))?.htmlTextcontent,
+          undefined,
+        );
+        await app.migrateSchema();
+        const migrated = await snippets.findOne({_id: insertedIds[0]});
+        assert.equal(
+          migrated?.configuration.dockviewLayout.edgeGroups.left.group
+            .activeView,
+          'tasks',
+        );
+        assert.deepEqual(migrated, {
+          ...view,
+          _id: insertedIds[0],
+          configuration: {
+            ...configuration,
+            dockviewLayout: migrated?.configuration.dockviewLayout,
+            widgetConfig: [
+              widget('feed0', {
+                targetId: 'book',
+                tagConditions: [
+                  {mode: 'any', tags: ['red', 'blue']},
+                  {mode: 'none', tags: ['blue', 'hidden']},
+                ],
+              }),
+              widget('feed1', {tagConditions: []}),
+              widget('feed2', {tagConditions: modern}),
+              widget('feed3', {tagConditions: []}),
+              widget('feed4', {
+                tagConditions: [{mode: 'none', tags: ['private']}],
+              }),
+              other,
+            ],
+          },
+        });
+        assert.deepEqual(
+          (await snippets.findOne({_id: insertedIds[1]}))?.configuration,
+          configuration,
+        );
+        assert.equal(
+          await db.collection('Migration').countDocuments({
+            name: 'view-configuration',
+            breaking: true,
+            processed: 1,
+          }),
+          1,
+        );
+        assert.equal(await migration.wouldChange(db), false);
+        assert.equal(await migration.migrate(db), 0);
+        await candidate.start();
+      } finally {
+        await snippets.deleteMany({_id: {$in: Object.values(insertedIds)}});
+        await candidate.stop();
+      }
+    });
+
+    it('refuses to discard malformed saved filters', async () => {
+      const snippets = db.collection('Basesnippet');
+      const configuration = {
+        widgetConfig: [{config: {filter: {tags: 'invalid'}}}],
+      };
+      const {insertedId} = await snippets.insertOne({
+        snippetType: 'view',
+        configuration,
+      });
+      try {
+        const migration = new ViewConfigurationMigration();
+        await assert.rejects(migration.wouldChange(db), /list of strings/);
+        await assert.rejects(migration.migrate(db), /list of strings/);
+        assert.deepEqual(
+          (await snippets.findOne({_id: insertedId}))?.configuration,
+          configuration,
+        );
+      } finally {
+        await snippets.deleteOne({_id: insertedId});
       }
     });
 

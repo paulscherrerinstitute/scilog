@@ -157,7 +157,7 @@ export class ViewsService {
     if (type === 'tasks' || type === 'logbook') config.filter.targetId = this.visit().id;
     if (type === 'logbook') {
       config.filter.additionalLogbooks = [];
-      config.filter.tags = [];
+      config.filter.tagConditions = [];
       config.view = { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false };
     }
     return { id: uuid(), config };

@@ -34,7 +34,7 @@ export class ViewsServiceMock {
           filter: {
             targetId: null,
             additionalLogbooks: [],
-            tags: [],
+            tagConditions: [],
           },
           view: {
             order: ['defaultOrder ASC'],

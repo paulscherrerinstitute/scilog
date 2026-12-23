@@ -35,7 +35,7 @@ test('one admin session socket isolates restricted entries and survives widget r
     config: {
       ...original.config,
       general: { ...original.config.general, title: `${tag} entries` },
-      filter: { ...original.config.filter, tags: [tag] },
+      filter: { ...original.config.filter, tagConditions: [{ mode: 'any', tags: [tag] }] },
     },
   }));
   await expect(

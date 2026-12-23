@@ -189,9 +189,13 @@ describe('ViewsService', () => {
     expect(service.view().parentId).toBe('beam');
     const first = service.newWidget('logbook', 'One');
     const second = service.newWidget('logbook', 'Two');
-    first.config.filter.tags.push('only-one');
+    first.config.filter.tagConditions.push({ mode: 'any', tags: ['only-one'] });
     expect(second.id).not.toBe(first.id);
-    expect(second.config.filter).toEqual({ targetId: 'A', additionalLogbooks: [], tags: [] });
+    expect(second.config.filter).toEqual({
+      targetId: 'A',
+      additionalLogbooks: [],
+      tagConditions: [],
+    });
   });
 
   it('creates a personal view only once and uses its ID for the next snapshot', async () => {

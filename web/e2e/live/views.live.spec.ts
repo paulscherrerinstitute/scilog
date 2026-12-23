@@ -254,13 +254,19 @@ test('two steps back in the history show the logbook of that address, nothing of
 });
 
 const feedOf = (parentId: string, title = 'Logbook view', tags: string[] = []) => ({
+  id: 'logbook',
   config: {
     general: { type: 'logbook', title },
-    filter: { targetId: parentId, additionalLogbooks: [], tags, excludeTags: [] },
+    filter: {
+      targetId: parentId,
+      additionalLogbooks: [],
+      tagConditions: tags.length ? [{ mode: 'any', tags }] : [],
+    },
     view: { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false },
   },
 });
 const tasksOf = (parentId: string) => ({
+  id: 'tasks',
   config: { general: { type: 'tasks', title: 'Tasks' }, filter: { targetId: parentId }, view: {} },
 });
 const showing = (...widgetConfig: unknown[]) => ({

@@ -63,7 +63,13 @@ describe('live feed membership', () => {
     { tags: ['hidden'], expected: false },
     { tags: ['blue', 'hidden'], expected: false },
   ])('matches any included tag unless excluded for $tags', ({ tags, expected }) => {
-    const filter = { targetId: 'book', tags: ['red', 'blue'], excludeTags: ['hidden'] };
+    const filter = {
+      targetId: 'book',
+      tagConditions: [
+        { mode: 'any' as const, tags: ['red', 'blue'] },
+        { mode: 'none' as const, tags: ['hidden'] },
+      ],
+    };
     expect(matchesFeed(filter, { parentId: 'book', tags })).toBe(expected);
   });
 });
@@ -102,7 +108,7 @@ describe('LogbookItemComponent', () => {
         filter: {
           targetId: '12345parentID',
           additionalLogbooks: [],
-          tags: [],
+          tagConditions: [],
         },
         view: {
           order: ['defaultOrder ASC'],
@@ -205,7 +211,6 @@ describe('LogbookItemComponent', () => {
       ...component.config,
       filter: {
         targetId: 'a',
-        tags: ['old'],
         tagConditions: [
           { mode: 'none', tags: ['test'] },
           { mode: 'exactlyOne', tags: ['red', 'blue'] },
@@ -317,7 +322,10 @@ describe('LogbookItemComponent', () => {
     const { reload, count, page } = prepareJoin();
     component.feed.config = {
       ...component.config,
-      filter: { ...component.config.filter, excludeTags: ['hidden'] },
+      filter: {
+        ...component.config.filter,
+        tagConditions: [{ mode: 'none' as const, tags: ['hidden'] }],
+      },
     };
     const event = { operationType: 'update', id: 'hidden', content: { deleted: true } } as const;
     await component.feed.apply(event);
@@ -569,7 +577,10 @@ describe('LogbookItemComponent', () => {
       component.config = {
         ...component.config,
         view: { order: ['defaultOrder DESC'] },
-        filter: { ...component.config.filter, tags: [tag] },
+        filter: {
+          ...component.config.filter,
+          tagConditions: [{ mode: 'any' as const, tags: [tag] }],
+        },
       };
       component.editorContentRef = {
         editorInstance: {
@@ -1202,7 +1213,10 @@ describe('LogbookItemComponent', () => {
   it('applies the same tag exclusions to new and retagged comments', async () => {
     component.feed.config = {
       ...component.config,
-      filter: { ...component.config.filter, excludeTags: ['hidden'] },
+      filter: {
+        ...component.config.filter,
+        tagConditions: [{ mode: 'none' as const, tags: ['hidden'] }],
+      },
     };
     const child = {
       id: 'comment',
@@ -1406,7 +1420,11 @@ describe('LogbookItemComponent', () => {
     async (moved, clipped) => {
       const scroll = component.logbookScrollService;
       const data = component['logbookItemDataService'];
-      const filter = { targetId: 'book', additionalLogbooks: ['extra'], tags: ['beam'] };
+      const filter = {
+        targetId: 'book',
+        additionalLogbooks: ['extra'],
+        tagConditions: [{ mode: 'any' as const, tags: ['beam'] }],
+      };
       component.feed.config = { ...component.config, filter };
       const [a, b, c, d, e] = ['A', 'B', 'C', 'D', 'E'].map((id) => ({
         id,
@@ -1439,7 +1457,10 @@ describe('LogbookItemComponent', () => {
   it('matches any requested tag and preserves membership on partial patches', async () => {
     component.feed.config = component.config = {
       ...component.config,
-      filter: { ...component.config.filter, tags: ['red', 'blue'] },
+      filter: {
+        ...component.config.filter,
+        tagConditions: [{ mode: 'any' as const, tags: ['red', 'blue'] }],
+      },
     };
     const snippet = {
       id: 'row',
@@ -1533,15 +1554,39 @@ describe('LogbookItemComponent', () => {
 
   [
     { input: [{ deleted: true }], expected: 1 },
-    { input: [{ tags: [] }, { tags: ['a'] }], expected: 1 },
-    { input: [{ tags: ['a'] }, { tags: ['a'] }], expected: 1 },
-    { input: [{ tags: ['a', 'b'] }, { tags: ['a'] }], expected: 1 },
-    { input: [{ tags: ['a'] }, { tags: ['a', 'b'] }], expected: 1 },
-    { input: [{ tags: [] }, { tags: [] }], expected: 0 },
-    { input: [{ tags: ['c'] }, { excludeTags: ['c'] }], expected: 1 },
-    { input: [{ tags: ['c'] }, { excludeTags: ['c', 'd'] }], expected: 1 },
-    { input: [{ tags: ['c'] }, { excludeTags: ['d'] }], expected: 1 },
-    { input: [{ tags: ['c', 'd'] }, { excludeTags: ['d'] }], expected: 1 },
+    {
+      input: [{ tags: [] }, { tagConditions: [{ mode: 'any' as const, tags: ['a'] }] }],
+      expected: 1,
+    },
+    {
+      input: [{ tags: ['a'] }, { tagConditions: [{ mode: 'any' as const, tags: ['a'] }] }],
+      expected: 1,
+    },
+    {
+      input: [{ tags: ['a', 'b'] }, { tagConditions: [{ mode: 'any' as const, tags: ['a'] }] }],
+      expected: 1,
+    },
+    {
+      input: [{ tags: ['a'] }, { tagConditions: [{ mode: 'any' as const, tags: ['a', 'b'] }] }],
+      expected: 1,
+    },
+    { input: [{ tags: [] }, { tagConditions: [] }], expected: 0 },
+    {
+      input: [{ tags: ['c'] }, { tagConditions: [{ mode: 'none' as const, tags: ['c'] }] }],
+      expected: 1,
+    },
+    {
+      input: [{ tags: ['c'] }, { tagConditions: [{ mode: 'none' as const, tags: ['c', 'd'] }] }],
+      expected: 1,
+    },
+    {
+      input: [{ tags: ['c'] }, { tagConditions: [{ mode: 'none' as const, tags: ['d'] }] }],
+      expected: 1,
+    },
+    {
+      input: [{ tags: ['c', 'd'] }, { tagConditions: [{ mode: 'none' as const, tags: ['d'] }] }],
+      expected: 1,
+    },
   ].forEach((t, i) => {
     it(`reconciles a buffered row when the changed fields can affect membership: ${i}`, async () => {
       vi.spyOn(component['logbookScrollService'], 'reload').mockResolvedValue(undefined);

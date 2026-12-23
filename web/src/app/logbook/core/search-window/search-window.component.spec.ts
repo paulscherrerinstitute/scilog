@@ -77,7 +77,13 @@ describe('SearchWindowComponent', () => {
       {
         config: {
           general: { type: 'logbook', title: 'Logbook view' },
-          filter: { targetId: 'id', tags: ['red', 'blue'], excludeTags: ['blue'] },
+          filter: {
+            targetId: 'id',
+            tagConditions: [
+              { mode: 'any' as const, tags: ['red', 'blue'] },
+              { mode: 'none' as const, tags: ['blue'] },
+            ],
+          },
         },
       },
     ]);
@@ -176,11 +182,23 @@ describe('SearchWindowComponent', () => {
     const config = {
       ...component.defaultConfig,
       general: { type: 'logbook', title: 'Shift notes' },
-      filter: { targetId: 'id', tags: ['a', 'b'], excludeTags: ['c', 'd'] },
+      filter: {
+        targetId: 'id',
+        tagConditions: [
+          { mode: 'any' as const, tags: ['a', 'b'] },
+          { mode: 'none' as const, tags: ['c', 'd'] },
+        ],
+      },
     };
     component.configsArray = [{ config }];
     const prepared = component['_prepareConfig']();
-    expect(prepared.filter).toEqual({ targetId: 'id', tags: ['a', 'b'], excludeTags: ['c', 'd'] });
+    expect(prepared.filter).toEqual({
+      targetId: 'id',
+      tagConditions: [
+        { mode: 'any' as const, tags: ['a', 'b'] },
+        { mode: 'none' as const, tags: ['c', 'd'] },
+      ],
+    });
     expect(component.searchStringFromConfig).toBe('Any of #a #b · None of #c #d');
     const reset = vi.spyOn(component['searchScrollService'], 'reset').mockReturnValue(undefined);
     component.searchString = ' #analysis ';
@@ -190,20 +208,31 @@ describe('SearchWindowComponent', () => {
 
   [
     {
-      config: { filter: { tags: ['a', 'b', 'c'], excludeTags: ['c', 'd'] } },
+      config: {
+        filter: {
+          tagConditions: [
+            { mode: 'any' as const, tags: ['a', 'b', 'c'] },
+            { mode: 'none' as const, tags: ['c', 'd'] },
+          ],
+        },
+      },
       tags: ['a', 'b', 'c', 'd'],
       expected: ['a', 'b'],
     },
-    { config: { filter: { tags: ['a'] } }, tags: ['a', 'b', 'c', 'd'], expected: ['a'] },
     {
-      config: { filter: { excludeTags: ['c'] } },
+      config: { filter: { tagConditions: [{ mode: 'any' as const, tags: ['a'] }] } },
+      tags: ['a', 'b', 'c', 'd'],
+      expected: ['a'],
+    },
+    {
+      config: { filter: { tagConditions: [{ mode: 'none' as const, tags: ['c'] }] } },
       tags: ['a', 'b', 'c', 'd'],
       expected: ['a', 'b', 'd'],
     },
     { config: { filter: {} }, tags: ['a', 'b', 'c', 'd'], expected: ['a', 'b', 'c', 'd'] },
     { config: {}, tags: ['a', 'b', 'c', 'd'], expected: ['a', 'b', 'c', 'd'] },
     {
-      config: { filter: { tags: [], excludeTags: [] } },
+      config: { filter: { tagConditions: [] } },
       tags: ['a', 'b', 'c', 'd'],
       expected: ['a', 'b', 'c', 'd'],
     },
@@ -259,20 +288,26 @@ describe('SearchWindowComponent', () => {
           {
             config: {
               general: { type: 'logbook', title: 'Logbook view' },
-              filter: { targetId: 'id', tags: ['beam'] },
+              filter: { targetId: 'id', tagConditions: [{ mode: 'any' as const, tags: ['beam'] }] },
             } as WidgetItemConfig,
           },
         ],
       });
 
       expect(look).toHaveBeenCalledExactlyOnceWith('#handover');
-      expect(component.config.filter.tags, 'and keeps to the view').toEqual(['beam']);
+      expect(component.config.filter.tagConditions[0].tags, 'and keeps to the view').toEqual([
+        'beam',
+      ]);
     });
 
     describe('in a view with two feeds', () => {
       const feedOf = (title: string, tags: string[], targetId = 'id'): WidgetConfig => ({
         id: title,
-        config: { general: { type: 'logbook', title }, filter: { targetId, tags }, view: {} },
+        config: {
+          general: { type: 'logbook', title },
+          filter: { targetId, tagConditions: [{ mode: 'any', tags }] },
+          view: {},
+        },
       });
       const shift = feedOf('Shift', ['beam'], 'another logbook');
       const limits = () =>

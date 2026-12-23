@@ -66,7 +66,13 @@ describe('SnippetViewerComponent', () => {
   it('drops feed filters when subscribing to a pinned entry', () => {
     fixture.componentRef.setInput('config', {
       general: { type: 'snippetViewer' },
-      filter: { targetId: 'two', tags: ['old'], excludeTags: ['beam'] },
+      filter: {
+        targetId: 'two',
+        tagConditions: [
+          { mode: 'any' as const, tags: ['old'] },
+          { mode: 'none' as const, tags: ['beam'] },
+        ],
+      },
       view: {},
     });
     fixture.detectChanges();

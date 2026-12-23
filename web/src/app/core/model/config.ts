@@ -20,9 +20,6 @@ export interface WidgetItemConfig {
     targetId?: string;
     additionalLogbooks?: string[];
     tagConditions?: TagCondition[];
-    /** Legacy views store a single inclusion and exclusion group. */
-    tags?: string[];
-    excludeTags?: string[];
     ownerGroup?: string;
     accessGroups?: string[];
     snippetType?: string[];

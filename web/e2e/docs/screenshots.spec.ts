@@ -94,21 +94,15 @@ test.beforeEach(async ({ playwright, context, browser }, testInfo) => {
       isTemplate: false,
       widgetConfig: [
         {
-          cols: 2,
-          rows: 4,
-          x: 1,
-          y: 0,
+          id: 'feed',
           config: {
             general: { type: 'logbook', title: 'Logbook view' },
-            filter: { targetId: id, additionalLogbooks: [books[1].id], tags: [], excludeTags: [] },
+            filter: { targetId: id, additionalLogbooks: [books[1].id], tagConditions: [] },
             view: { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false },
           },
         },
         {
-          cols: 1,
-          rows: 4,
-          x: 0,
-          y: 0,
+          id: 'tasks',
           config: {
             general: { type: 'tasks', title: 'Tasks' },
             filter: { targetId: id },
