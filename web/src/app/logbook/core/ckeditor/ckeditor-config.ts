@@ -27,7 +27,7 @@ export let CKeditorConfig = {
   },
   toolbar: [
     'heading',
-    'alignment',
+    'contextAlignment',
     '|',
     'bold',
     'italic',
@@ -68,6 +68,7 @@ export let CKeditorConfig = {
     ],
   },
   table: {
+    tableProperties: { defaultProperties: { alignment: 'blockLeft' } },
     contentToolbar: ['tableColumn', 'tableRow', 'mergeTableCells'],
   },
   link: {

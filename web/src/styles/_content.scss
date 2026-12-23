@@ -271,6 +271,15 @@
   width: auto;
   max-width: 100%;
   overflow-x: auto;
+
+  // The scroll container spans the entry, so align the table inside it.
+  &.table-style-align-center > table {
+    margin-inline: auto;
+  }
+
+  &.table-style-block-align-right > table {
+    margin-left: auto;
+  }
 }
 
 .ck-content.ck-content:not(.ck-editor__editable)

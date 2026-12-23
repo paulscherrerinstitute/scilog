@@ -1,5 +1,5 @@
 import {
-  Alignment,
+  AlignmentEditing,
   Autoformat,
   Autosave,
   BlockQuote,
@@ -51,6 +51,7 @@ import {
   Undo,
 } from 'ckeditor5';
 
+import { ContextAlignment } from './context-alignment.plugin';
 import { EmojiSuggestions } from './emoji-suggestions.plugin';
 import { InsertFile } from './insert-file.plugin';
 import { MentionPosition } from './mention-position.plugin';
@@ -70,7 +71,7 @@ declare module 'ckeditor5' {
 export { ClassicEditor };
 
 export const PLUGINS = [
-  Alignment,
+  AlignmentEditing,
   Autoformat,
   Autosave,
   BlockQuote,
@@ -80,6 +81,7 @@ export const PLUGINS = [
   MentionPosition,
   CKFinderUploadAdapter,
   Clipboard,
+  ContextAlignment,
   Code,
   CodeBlock,
   Emoji,
