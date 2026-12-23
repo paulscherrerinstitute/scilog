@@ -34,6 +34,7 @@ nav = [
     "administration/index.md",
     { "Try Docker Compose" = "administration/docker-compose.md" },
     { "Run without containers" = "administration/run-without-containers.md" },
+    { "Run database migrations" = "administration/migrations.md" },
     { "Plan a Kubernetes deployment" = "administration/kubernetes.md" },
   ] },
   { "API explorer at PSI" = "https://scilog.psi.ch/api/v1/explorer" },

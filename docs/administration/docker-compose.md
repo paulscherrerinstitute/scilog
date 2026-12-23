@@ -17,13 +17,15 @@ cd scilog
 cp api/datasource.example.json api/datasource.json
 cp api/functionalAccounts.example.json api/functionalAccounts.json
 cp web/config.example.json web/config.json
-docker compose up -d
+docker compose up --build -d
 docker compose ps -a
 ```
 
-The first build can take several minutes. Expect `mongo`, `api-development` and `web-development` to keep running. The `mongo-seed` container creates the sample locations and exits with code 0.
+The first build can take several minutes. Expect `mongo`, `api-development` and `web-development` to keep running. The `mongo-seed` container creates the sample locations. Then `api-migrate` applies pending migrations. Both jobs must exit with code 0 before the API starts.
 
-Open the [API readiness check](http://localhost:3000/api/v1/health). Wait until the response shows `"status": "pass"`. If startup fails, inspect `docker compose logs mongo mongo-seed api-development web-development`.
+For an existing stack, see [Run database migrations with Docker Compose](migrations.md#run-with-docker-compose).
+
+Open the [API readiness check](http://localhost:3000/api/v1/health). Wait until the response shows `"status": "pass"`. If startup fails, inspect `docker compose logs mongo mongo-seed api-migrate api-development web-development`.
 
 ## Create a test logbook
 

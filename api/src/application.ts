@@ -38,11 +38,13 @@ import {
 import {ServiceMixin} from '@loopback/service-proxy';
 import {PasswordHasherBindings, SESSION_SECRET} from './keys';
 import {User} from './models';
+import {MongoDataSource} from './datasources';
+import type {Db} from 'mongodb';
 import {
-  BasesnippetRepository,
-  FileRepository,
-  ParagraphRepository,
-} from './repositories';
+  checkMigrations,
+  MigrationOptions,
+  runMigrations,
+} from './migrations/runner';
 import {MySequence} from './sequence';
 import {BcryptHasher} from './services/hash.password.bcryptjs';
 import {JWTService} from './services/jwt-service';
@@ -84,10 +86,15 @@ export class NewUser extends User {
   password: string;
 }
 
+export interface SciLogApplicationConfig extends ApplicationConfig {
+  /** Defaults to MIGRATION_MODE, then auto. */
+  migrationMode?: 'auto' | 'all' | 'skip' | 'manual';
+}
+
 export class SciLogDbApplication extends BootMixin(
   ServiceMixin(RepositoryMixin(RestApplication)),
 ) {
-  constructor(options: ApplicationConfig = {}) {
+  constructor(options: SciLogApplicationConfig = {}) {
     super(options);
 
     // Bind authentication component related elements
@@ -207,14 +214,25 @@ export class SciLogDbApplication extends BootMixin(
     if (!this.isBound(SESSION_SECRET)) {
       throw new Error('SESSION_SECRET must be set to sign session cookies');
     }
-    // Use `databaseSeeding` flag to control if products/users should be pre
-    // populated into the database. Its value is default to `true`.
-    if (this.options.databaseSeeding !== false) {
-      console.error(
-        'Warning: Database seeding enabled' +
-          JSON.stringify(this.options, null, 3),
-      );
-      await this.migrateSchema();
+    const mode =
+      this.options.migrationMode ?? process.env.MIGRATION_MODE ?? 'auto';
+    switch (mode) {
+      case 'manual':
+        await checkMigrations(await this.migrationDatabase());
+        break;
+      case 'auto':
+      case 'all':
+        await this.migrateSchema({guardBreaking: mode === 'auto'});
+        break;
+      case 'skip':
+        console.warn(
+          'Skipping database migration checks (migrationMode=skip).',
+        );
+        break;
+      default:
+        throw new Error(
+          `Invalid migrationMode "${mode}". Expected auto, all, manual or skip.`,
+        );
     }
     return super.start();
   }
@@ -223,24 +241,27 @@ export class SciLogDbApplication extends BootMixin(
     return startWebsocket(this);
   }
 
-  async migrateSchema(options?: SchemaMigrationOptions): Promise<void> {
-    const paragraphRepo = await this.getRepository(ParagraphRepository);
-    await paragraphRepo.migrateHtmlTexcontent();
+  private async migrationDatabase(): Promise<Db> {
+    const source = await this.get<MongoDataSource>('datasources.mongo');
+    await source.connect();
+    return source.connector!.db;
+  }
 
-    const basesnippetRepo = await this.getRepository(BasesnippetRepository);
-    await basesnippetRepo.migrateImageSizes();
-
-    const fileRepo = await this.getRepository(FileRepository);
-    await fileRepo.migrateFileMetadata();
-
-    const createFunctionalAccountsObserver: CreateFunctionalAccountsObserver =
-      await this.get('lifeCycleObservers.CreateFunctionalAccountsObserver');
-    await createFunctionalAccountsObserver.migrateUnxGroup();
-
-    await super.migrateSchema(options);
-
-    // TODO adjust to SciLog case Delete existing shopping carts
-    // cconst cartRepo = await this.getRepository(ShoppingCartRepository);
-    // await cartRepo.deleteAll();
+  async migrateSchema(
+    options: SchemaMigrationOptions & MigrationOptions = {},
+  ): Promise<void> {
+    const db = await this.migrationDatabase();
+    await runMigrations(
+      db,
+      async () => {
+        // Functional account groups can change after the last numbered migration.
+        const observer = await this.get<CreateFunctionalAccountsObserver>(
+          'lifeCycleObservers.CreateFunctionalAccountsObserver',
+        );
+        await observer.migrateUnxGroup();
+        await super.migrateSchema(options);
+      },
+      options,
+    );
   }
 }

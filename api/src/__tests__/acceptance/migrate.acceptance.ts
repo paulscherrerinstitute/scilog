@@ -1,13 +1,16 @@
-import {expect} from '@loopback/testlab';
+import {expect, givenHttpServerConfig, sinon} from '@loopback/testlab';
 import {Suite} from 'mocha';
-import {SciLogDbApplication} from '../..';
+import {juggler} from '@loopback/repository';
+import {SciLogDbApplication, SciLogApplicationConfig} from '../..';
 import {clearDatabase, setupApplication} from './test-helper';
-import {
-  BasesnippetRepository,
-  FileRepository,
-  ParagraphRepository,
-} from '../../repositories';
-import {Db, GridFSBucket} from 'mongodb';
+import {ParagraphRepository} from '../../repositories';
+import ParagraphSearchTextMigration from '../../migrations/001-paragraph-search-text';
+import ImageSizesMigration from '../../migrations/002-image-sizes';
+import {migrations} from '../../migrations/registry.generated';
+import {runMigrations} from '../../migrations/runner';
+import FileMetadataMigration from '../../migrations/003-file-metadata';
+import {strict as assert} from 'assert';
+import {Db, ObjectId, GridFSBucket} from 'mongodb';
 import fs from 'fs';
 import {testdb} from '../testdb.datasource';
 import path from 'path';
@@ -19,6 +22,637 @@ describe('Migrate', function (this: Suite) {
   before('setupApplication', async () => {
     app = (await setupApplication()).app;
     await clearDatabase(app);
+  });
+
+  after(async () => app.stop());
+
+  describe('numbered migrations', () => {
+    let db: Db;
+    beforeEach(async () => {
+      db = testdb.connector!.db;
+      await db.collection('Migration').deleteMany({});
+      await db.collection('MigrationState').deleteMany({});
+    });
+    afterEach(async () => {
+      await clearDatabase(app);
+      await db.collection('Migration').deleteMany({});
+      await db.collection('MigrationState').deleteMany({});
+    });
+
+    async function startupApp(
+      migrationMode?: SciLogApplicationConfig['migrationMode'],
+      source = testdb,
+    ) {
+      const candidate = new SciLogDbApplication({
+        rest: givenHttpServerConfig(),
+        sessionSecret: 'test-session-secret',
+        migrationMode,
+      });
+      await candidate.boot();
+      candidate.dataSource(source);
+      return candidate;
+    }
+
+    it('checks the database before listening without applying any migrations', async () => {
+      const candidate = await startupApp('manual');
+      const history = db.collection<{
+        _id: number;
+        name: string;
+        status: string;
+      }>('Migration');
+      const locks = db.collection<{_id: string}>('MigrationLock');
+      try {
+        await assert.rejects(
+          candidate.start(),
+          /001-paragraph-search-text[\s\S]*npm run migrate/,
+        );
+        assert.equal(await history.countDocuments(), 0);
+        assert.equal(await locks.countDocuments(), 0);
+        await app.migrateSchema();
+        const current = await history.find().sort({_id: 1}).toArray();
+        await locks.insertOne({_id: 'schema'});
+        try {
+          await assert.rejects(candidate.start(), /MigrationLock/);
+          assert.equal(await locks.countDocuments(), 1);
+        } finally {
+          await locks.deleteOne({_id: 'schema'});
+        }
+        const latest = migrations.length;
+        const future = latest + 1;
+        await history.insertOne({
+          _id: future,
+          name: 'future',
+          status: 'completed',
+        });
+        await assert.rejects(
+          candidate.start(),
+          /Missing or invalid breaking flag/,
+        );
+        await history.deleteOne({_id: future});
+        for (const status of ['failed', 'running']) {
+          await history.updateOne({_id: latest}, {$set: {status}});
+          await assert.rejects(candidate.start(), /npm run migrate/);
+          assert.equal((await history.findOne({_id: latest}))?.status, status);
+        }
+        await history.updateOne({_id: latest}, {$set: {status: 'completed'}});
+        await history.deleteOne({_id: 2});
+        await assert.rejects(candidate.start(), /Unexpected migration 3/);
+        await history.insertOne(current[1]);
+        await candidate.start();
+        assert.deepEqual(
+          await history.find().sort({_id: 1}).toArray(),
+          current,
+        );
+      } finally {
+        await candidate.stop();
+      }
+    });
+
+    for (const mode of ['manual', 'auto', 'all'] as const) {
+      it(`allows compatible rollback in ${mode} mode without changing migration state`, async () => {
+        await app.migrateSchema();
+        const history = db.collection<{
+          _id: number;
+          breaking: boolean;
+          name: string;
+          status: string;
+        }>('Migration');
+        const records = await history.find().sort({_id: 1}).toArray();
+        assert.deepEqual(
+          records.map(r => r.breaking),
+          migrations.map(step => new step.MigrationClass().breaking),
+        );
+        const future = migrations.length + 1;
+        await history.insertMany(
+          [future, future + 1].map(_id => ({
+            _id,
+            name: 'future',
+            breaking: false,
+            status: 'completed',
+          })),
+        );
+        const state = db.collection('MigrationState');
+        const before = await state.findOne({});
+        const candidate = await startupApp(mode);
+        const warn = sinon.spy(console, 'warn');
+        try {
+          await candidate.start();
+          assert.ok(warn.calledWithMatch(/newer than this release/));
+          assert.deepEqual(await state.findOne({}), before);
+        } finally {
+          warn.restore();
+          await candidate.stop();
+        }
+      });
+    }
+
+    it('checks every newer migration and rejects incomplete or incompatible history', async () => {
+      await app.migrateSchema();
+      const history = db.collection<{
+        _id: number;
+        breaking: boolean;
+        name: string;
+        status: string;
+      }>('Migration');
+      const future = migrations.length + 1;
+      const next = {
+        _id: future,
+        name: 'future',
+        breaking: true,
+        status: 'completed',
+      };
+      const candidate = await startupApp();
+      try {
+        await history.insertOne({...next, _id: future + 1, breaking: false});
+        await assert.rejects(candidate.start(), /Unexpected migration/);
+        await history.insertOne(next);
+        await assert.rejects(candidate.start(), /newer breaking migration/);
+        await assert.rejects(app.migrateSchema(), /newer breaking migration/);
+        for (const status of ['running', 'failed']) {
+          await history.updateOne(
+            {_id: future},
+            {$set: {breaking: false, status}},
+          );
+          await assert.rejects(candidate.start(), /Incomplete newer migration/);
+        }
+        await history.updateOne({_id: future}, {$set: {status: 'completed'}});
+        await history.updateOne({_id: 2}, {$set: {breaking: false}});
+        await assert.rejects(candidate.start(), /Breaking flag mismatch/);
+        await history.updateOne({_id: 2}, {$set: {breaking: true}});
+        await db
+          .collection('MigrationState')
+          .updateOne({}, {$set: {status: 'failed'}});
+        await assert.rejects(candidate.start(), /did not finish successfully/);
+        await assert.rejects(
+          app.migrateSchema(),
+          /did not finish successfully/,
+        );
+      } finally {
+        await candidate.stop();
+      }
+    });
+
+    it('blocks manual startup after a failed schema update until a successful retry', async () => {
+      const candidate = await startupApp('manual');
+      const state = db.collection('MigrationState');
+      try {
+        await app.migrateSchema();
+        const history = await db
+          .collection('Migration')
+          .find()
+          .sort({_id: 1})
+          .toArray();
+        await assert.rejects(
+          runMigrations(db, async () => {
+            throw new Error('index build failed');
+          }),
+          /index build failed/,
+        );
+        assert.equal((await state.findOne({}))?.status, 'failed');
+        await app.migrateSchema({dryRun: true});
+        await assert.rejects(candidate.start(), /did not finish successfully/);
+        await app.migrateSchema();
+        assert.deepEqual(
+          await db.collection('Migration').find().sort({_id: 1}).toArray(),
+          history,
+        );
+        await candidate.start();
+      } finally {
+        await candidate.stop();
+      }
+    });
+
+    it('invalidates old history before a destructive rebuild', async () => {
+      await app.migrateSchema();
+      await assert.rejects(
+        runMigrations(
+          db,
+          async () => {
+            throw new Error('rebuild interrupted');
+          },
+          {existingSchema: 'drop'},
+        ),
+        /rebuild interrupted/,
+      );
+      assert.equal(await db.collection('Migration').countDocuments(), 0);
+      assert.equal(
+        (await db.collection('MigrationState').findOne({}))?.status,
+        'failed',
+      );
+    });
+
+    it('lists only the pending steps in manual mode', async () => {
+      const candidate = await startupApp('manual');
+      try {
+        await app.migrateSchema();
+        await db
+          .collection<{_id: number}>('Migration')
+          .deleteMany({_id: {$gt: 2}});
+        const pending = migrations
+          .slice(2)
+          .map(({id, name}) => String(id).padStart(3, '0') + '-' + name);
+        assert.equal(pending[0], '003-file-metadata');
+        await assert.rejects(candidate.start(), {
+          message: `Database schema is outdated.
+
+Current migration: 002-image-sizes
+Required migration: ${pending[pending.length - 1]}
+
+Pending migrations:
+  ${pending.join('\n  ')}
+
+Run "npm run migrate" before starting SciLog.`,
+        });
+      } finally {
+        await candidate.stop();
+      }
+    });
+
+    it('initializes an empty database by default, including breaking steps', async () => {
+      const database = 'fresh_' + new ObjectId().toHexString();
+      const source = new juggler.DataSource({
+        ...testdb.settings,
+        url: '',
+        database,
+      });
+      const candidate = await startupApp(undefined, source);
+      try {
+        await source.connect();
+        assert.equal(source.connector!.db.databaseName, database);
+        await candidate.start();
+        const fresh: Db = source.connector!.db;
+        assert.equal(
+          await fresh
+            .collection('Migration')
+            .countDocuments({status: 'completed'}),
+          migrations.length,
+        );
+      } finally {
+        const fresh: Db | undefined = source.connector?.db;
+        if (fresh?.databaseName === database) await fresh.dropDatabase();
+        await candidate.stop();
+      }
+    });
+
+    it('blocks the entire batch on existing data without history until an explicit run', async () => {
+      const candidate = await startupApp();
+      const snippets = db.collection('Basesnippet');
+      const entry = {
+        textcontent: '<p>unchanged</p><img title="h1">',
+        files: [{fileHash: 'h1', style: {width: '50%'}}],
+      };
+      const {insertedId} = await snippets.insertOne(entry);
+      try {
+        await assert.rejects(
+          candidate.start(),
+          /Automatic migration blocked[\s\S]*001-paragraph-search-text[\s\S]*002-image-sizes \[BREAKING\][\s\S]*003-file-metadata[\s\S]*npm run migrate/,
+        );
+        assert.deepEqual(await snippets.findOne({_id: insertedId}), {
+          ...entry,
+          _id: insertedId,
+        });
+        for (const name of ['Migration', 'MigrationState', 'MigrationLock']) {
+          assert.equal(await db.collection(name).countDocuments(), 0);
+        }
+        await app.migrateSchema();
+        assert.equal(
+          (await snippets.findOne({_id: insertedId}))?.htmlTextcontent,
+          'unchanged',
+        );
+        await candidate.start();
+      } finally {
+        await snippets.deleteOne({_id: insertedId});
+        await candidate.stop();
+      }
+    });
+
+    it('records a breaking no-op and continues on existing data without history', async () => {
+      const candidate = await startupApp();
+      const snippets = db.collection('Basesnippet');
+      const entry = {
+        textcontent: '<p>caption</p><img title="h1">',
+        files: [
+          {fileHash: 'h1', style: {width: 'auto'}},
+          {fileHash: 'unmatched', style: {width: '50%'}},
+        ],
+      };
+      const {insertedId} = await snippets.insertOne(entry);
+      const migrate = sinon.spy(ImageSizesMigration.prototype, 'migrate');
+      try {
+        await candidate.start();
+        assert.equal(migrate.called, false);
+        const history = db.collection<{
+          _id: number;
+          status: string;
+          processed: number;
+          breaking: boolean;
+        }>('Migration');
+        const step = await history.findOne({_id: 2});
+        assert.equal(step?.status, 'completed');
+        assert.equal(step?.processed, 0);
+        assert.equal(step?.breaking, true);
+        assert.equal(
+          await history.countDocuments({status: 'completed'}),
+          migrations.length,
+        );
+        assert.deepEqual(await snippets.findOne({_id: insertedId}), {
+          ...entry,
+          _id: insertedId,
+          htmlTextcontent: 'caption',
+        });
+      } finally {
+        migrate.restore();
+        await snippets.deleteOne({_id: insertedId});
+        await candidate.stop();
+      }
+    });
+
+    it('checks search text and metadata without writing either backfill', async () => {
+      const snippets = db.collection('Basesnippet');
+      const search = new ParagraphSearchTextMigration();
+      const metadata = new FileMetadataMigration();
+      await snippets.insertOne({textcontent: '<p></p>'});
+      assert.equal(await search.wouldChange(db), false);
+      const {insertedId} = await snippets.insertOne({
+        textcontent: '<p>caption</p>',
+      });
+      const file = await givenFileSnippet();
+      assert.equal(await search.wouldChange(db), true);
+      assert.equal(await metadata.wouldChange(db), true);
+      assert.equal(
+        (await snippets.findOne({_id: insertedId}))?.htmlTextcontent,
+        undefined,
+      );
+      assert.equal(
+        (await snippets.findOne({_id: file}))?.contentSize,
+        undefined,
+      );
+      assert.equal(await search.migrate(db), 1);
+      assert.equal(await metadata.migrate(db), 1);
+      assert.equal(await search.wouldChange(db), false);
+      assert.equal(await metadata.wouldChange(db), false);
+    });
+
+    it('leaves the batch pending when the impact check fails', async () => {
+      const candidate = await startupApp('auto');
+      const check = sinon
+        .stub(ImageSizesMigration.prototype, 'wouldChange')
+        .rejects(new Error('impact check failed'));
+      try {
+        await assert.rejects(candidate.start(), /impact check failed/);
+        for (const name of ['Migration', 'MigrationState', 'MigrationLock']) {
+          assert.equal(await db.collection(name).countDocuments(), 0);
+        }
+      } finally {
+        check.restore();
+        await candidate.stop();
+      }
+    });
+
+    it('checks metadata changes even when image HTML already has a width', async () => {
+      await app.migrateSchema();
+      const history = db.collection<{_id: number}>('Migration');
+      await history.deleteMany({_id: {$gte: 2}});
+      const state = await db.collection('MigrationState').findOne({});
+      const candidate = await startupApp('auto');
+      const snippets = db.collection('Basesnippet');
+      const {insertedId} = await snippets.insertOne({
+        textcontent: '<img title="h1" style="width: 50%;">',
+        files: [{fileHash: 'h1', style: {width: 'auto'}}],
+      });
+      try {
+        await assert.rejects(candidate.start(), /002-image-sizes \[BREAKING\]/);
+        assert.equal(await history.countDocuments(), 1);
+        assert.deepEqual(
+          await db.collection('MigrationState').findOne({}),
+          state,
+        );
+        await snippets.deleteOne({_id: insertedId});
+        await candidate.start();
+        assert.equal(await history.countDocuments(), migrations.length);
+      } finally {
+        await snippets.deleteOne({_id: insertedId});
+        await candidate.stop();
+      }
+    });
+
+    it('requires explicit recovery if an interrupted breaking step has no work left', async () => {
+      await app.migrateSchema();
+      const history = db.collection<{_id: number; status: string}>('Migration');
+      await history.deleteMany({_id: {$gt: 2}});
+      const candidate = await startupApp('auto');
+      try {
+        for (const status of ['running', 'failed']) {
+          await history.updateOne({_id: 2}, {$set: {status}});
+          await assert.rejects(
+            candidate.start(),
+            /002-image-sizes \[BREAKING\]/,
+          );
+          assert.equal((await history.findOne({_id: 2}))?.status, status);
+        }
+      } finally {
+        await candidate.stop();
+      }
+    });
+
+    it('runs breaking steps in all mode only after acquiring the lock', async () => {
+      const previous = process.env.MIGRATION_MODE;
+      const candidate = await startupApp();
+      const locks = db.collection<{_id: string}>('MigrationLock');
+      const history = db.collection('Migration');
+      await locks.insertOne({_id: 'schema'});
+      try {
+        process.env.MIGRATION_MODE = 'all';
+        await assert.rejects(candidate.start(), /MigrationLock/);
+        assert.equal(await history.countDocuments(), 0);
+        await locks.deleteOne({_id: 'schema'});
+        await db
+          .collection<{_id: string; status: string}>('MigrationState')
+          .insertOne({_id: 'schema', status: 'failed'});
+        await candidate.start();
+        assert.equal(
+          await history.countDocuments({status: 'completed'}),
+          migrations.length,
+        );
+        assert.equal(
+          await history.countDocuments({breaking: true, name: 'image-sizes'}),
+          1,
+        );
+      } finally {
+        if (previous === undefined) delete process.env.MIGRATION_MODE;
+        else process.env.MIGRATION_MODE = previous;
+        await locks.deleteOne({_id: 'schema'});
+        await candidate.stop();
+      }
+    });
+
+    it('auto mode blocks startup on failure and resumes after repair', async () => {
+      await app.migrateSchema();
+      await db
+        .collection<{_id: number}>('Migration')
+        .deleteMany({_id: {$gt: 2}});
+      const candidate = await startupApp('auto');
+      const snippets = db.collection('Basesnippet');
+      const {insertedId} = await snippets.insertOne({
+        snippetType: 'image',
+        _fileId: new ObjectId(),
+      });
+      try {
+        await assert.rejects(candidate.start(), /FileNotFound/);
+        const history = db.collection('Migration');
+        assert.equal(await history.countDocuments({status: 'completed'}), 2);
+        await snippets.deleteOne({_id: insertedId});
+        await candidate.start();
+        assert.equal(
+          await history.countDocuments({status: 'completed'}),
+          migrations.length,
+        );
+      } finally {
+        await candidate.stop();
+      }
+    });
+
+    it('rejects an invalid environment mode before writing', async () => {
+      const candidate = await startupApp();
+      const previous = process.env.MIGRATION_MODE;
+      try {
+        process.env.MIGRATION_MODE = 'invalid';
+        await assert.rejects(candidate.start(), /Invalid migrationMode/);
+        assert.equal(await db.collection('Migration').countDocuments(), 0);
+      } finally {
+        if (previous === undefined) delete process.env.MIGRATION_MODE;
+        else process.env.MIGRATION_MODE = previous;
+        await candidate.stop();
+      }
+    });
+
+    it('allows skip mode without creating history', async () => {
+      const candidate = await startupApp('skip');
+      try {
+        await candidate.start();
+        assert.equal(await db.collection('Migration').countDocuments(), 0);
+      } finally {
+        await candidate.stop();
+      }
+    });
+
+    it('persists progress, stops on missing files and skips completed steps on retry', async () => {
+      const snippets = db.collection('Basesnippet');
+      const history = db.collection<{_id: number; status: string}>('Migration');
+      const original = {updatedAt: new Date(123), updatedBy: 'author'};
+      const {insertedId} = await snippets.insertOne({
+        ...original,
+        snippetType: 'paragraph',
+        textcontent: '<p>Hello</p>',
+      });
+      const broken = await snippets.insertOne({
+        snippetType: 'image',
+        _fileId: new ObjectId(),
+      });
+      await app.migrateSchema({dryRun: true});
+      assert.equal(await history.countDocuments(), 0);
+      assert.equal(
+        (await snippets.findOne({_id: insertedId}))?.htmlTextcontent,
+        undefined,
+      );
+      await assert.rejects(app.migrateSchema(), /FileNotFound/);
+      const paragraph = await snippets.findOne({_id: insertedId});
+      assert.equal(paragraph?.htmlTextcontent, 'Hello');
+      assert.equal(paragraph?.updatedBy, original.updatedBy);
+      assert.deepEqual(paragraph?.updatedAt, original.updatedAt);
+      assert.deepEqual(
+        (await history.find().sort({_id: 1}).toArray()).map(r => r.status),
+        ['completed', 'completed', 'failed'],
+      );
+      await snippets.deleteOne({_id: broken.insertedId});
+      const late = await snippets.insertOne({
+        snippetType: 'paragraph',
+        textcontent: 'late',
+      });
+      await app.migrateSchema();
+      assert.equal(
+        await history.countDocuments({status: 'completed'}),
+        migrations.length,
+      );
+      assert.equal(
+        (await snippets.findOne({_id: late.insertedId}))?.htmlTextcontent,
+        undefined,
+      );
+      const completed = await history.find().sort({_id: 1}).toArray();
+      await app.migrateSchema();
+      assert.deepEqual(
+        await history.find().sort({_id: 1}).toArray(),
+        completed,
+      );
+    });
+
+    it('rejects stale metadata if the underlying file changes before the batch is written', async () => {
+      const id = await givenFileSnippet();
+      const snippets = db.collection('Basesnippet');
+      const replacement = {
+        _fileId: new ObjectId(),
+      };
+      // Replace the file after the cursor selected it, before the write.
+      const original = snippets.bulkWrite.bind(snippets);
+      const write = sinon
+        .stub(snippets, 'bulkWrite')
+        .callsFake(async operations => {
+          await snippets.updateOne({_id: id}, {$set: replacement});
+          return original(operations);
+        });
+      const collection = sinon.stub(db, 'collection').callThrough();
+      collection.withArgs('Basesnippet').returns(snippets);
+      try {
+        await assert.rejects(
+          new FileMetadataMigration().migrate(db),
+          /changed during migration/,
+        );
+        assert.deepEqual(await snippets.findOne({_id: id}), {
+          _id: id,
+          snippetType: 'image',
+          ...replacement,
+        });
+      } finally {
+        collection.restore();
+        write.restore();
+      }
+    });
+
+    it('rejects gaps and later steps after an incomplete migration before writing', async () => {
+      const history = db.collection<{
+        _id: number;
+        name: string;
+        status: string;
+      }>('Migration');
+      const second = {_id: 2, name: 'image-sizes', status: 'completed'};
+      await history.insertOne(second);
+      await assert.rejects(app.migrateSchema(), /Unexpected migration 2/);
+      assert.deepEqual(await history.find().toArray(), [second]);
+      const first = {
+        _id: 1,
+        name: 'paragraph-search-text',
+        breaking: false,
+        status: 'failed',
+      };
+      await history.insertOne(first);
+      await assert.rejects(app.migrateSchema(), /Unexpected migration 2/);
+      assert.deepEqual(await history.find().sort({_id: 1}).toArray(), [
+        first,
+        second,
+      ]);
+    });
+
+    it('leaves another runner’s lock intact', async () => {
+      const locks = db.collection<{_id: string}>('MigrationLock');
+      await locks.insertOne({_id: 'schema'});
+      try {
+        await assert.rejects(app.migrateSchema(), /MigrationLock/);
+        assert.equal(await locks.countDocuments(), 1);
+        assert.equal(await db.collection('Migration').countDocuments(), 0);
+      } finally {
+        await locks.deleteOne({_id: 'schema'});
+      }
+    });
   });
 
   it('test migrateHtmlTexcontent', async () => {
@@ -33,7 +667,7 @@ describe('Migrate', function (this: Suite) {
       ownerGroup: 'paragraphAcceptance',
       textcontent: '<p>h &hearts;</p>',
     });
-    await paragraph.migrateHtmlTexcontent();
+    await new ParagraphSearchTextMigration().migrate(testdb.connector!.db);
     expect(
       (
         await paragraph.execute('Paragraph', 'findOne', {
@@ -51,9 +685,8 @@ describe('Migrate', function (this: Suite) {
   });
 
   it('test migrateFileMetadata', async () => {
-    const fileRepo = await app.getRepository(FileRepository);
     const id = await givenFileSnippet();
-    await fileRepo.migrateFileMetadata();
+    await new FileMetadataMigration().migrate(testdb.connector!.db);
     const db: Db = testdb?.connector?.db;
     const updatedDoc = await db.collection('Basesnippet').findOne({_id: id});
     expect(updatedDoc).to.have.property('contentSize', 14);
@@ -287,8 +920,7 @@ describe('Migrate', function (this: Suite) {
 
     it('changes nothing when it runs again', async () => {
       const first = await givenMigratedSnippet(figure(), {width: '302px'});
-      const repository = await app.getRepository(BasesnippetRepository);
-      await repository.migrateImageSizes();
+      await new ImageSizesMigration().migrate(testdb.connector!.db);
       const db: Db = testdb?.connector?.db;
       const second = await db
         .collection('Basesnippet')
@@ -313,8 +945,7 @@ describe('Migrate', function (this: Suite) {
       const {insertedId} = await db
         .collection('Basesnippet')
         .insertOne(snippet);
-      const repository = await app.getRepository(BasesnippetRepository);
-      await repository.migrateImageSizes();
+      await new ImageSizesMigration().migrate(testdb.connector!.db);
       const doc = await db.collection('Basesnippet').findOne({_id: insertedId});
       return doc!;
     }

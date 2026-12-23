@@ -1,11 +1,10 @@
 import * as fs from 'fs';
-import {ApplicationConfig} from '@loopback/core';
-import {SciLogDbApplication} from './application';
+import {SciLogApplicationConfig, SciLogDbApplication} from './application';
 const path = require('path');
 
 export * from './application';
 
-export async function main(options: ApplicationConfig = {}) {
+export async function main(options: SciLogApplicationConfig = {}) {
   const app = new SciLogDbApplication(options);
   await app.boot();
   await app.start();
@@ -38,7 +37,6 @@ if (require.main === module) {
       },
       websocket: {port},
     },
-    databaseSeeding: false,
     oidcOptions: fs.existsSync(path.resolve(__dirname, '../oidc.json'))
       ? require('../oidc.json')
       : undefined,
