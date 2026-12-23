@@ -1,5 +1,7 @@
 import {Client, expect} from '@loopback/testlab';
 import {Suite} from 'mocha';
+import {ObjectId} from 'mongodb';
+import {BasesnippetRepository} from '../../repositories';
 import {SciLogDbApplication} from '../..';
 import {
   clearDatabase,
@@ -906,5 +908,88 @@ describe('Basesnippet', function (this: Suite) {
       .catch(err => {
         throw err;
       });
+  });
+
+  it('scopes fuzzy discussion matches to readable entries and comments in one logbook', async () => {
+    const repo = await app.getRepository(BasesnippetRepository);
+    const book = new ObjectId();
+    const commentId = new ObjectId();
+    const privateBook = new ObjectId();
+    const entry = new ObjectId();
+    const hidden = new ObjectId();
+    const other = new ObjectId();
+    const paragraph = {
+      snippetType: 'paragraph',
+      readACL: ['basesnippetAcceptance'],
+      deleted: false,
+    };
+    const comment = {
+      ...paragraph,
+      linkType: 'comment',
+      htmlTextcontent: 'Detector calibration',
+    };
+    await repo.execute('Basesnippet', 'insertMany', [
+      {...paragraph, _id: book, snippetType: 'logbook'},
+      {
+        ...paragraph,
+        _id: privateBook,
+        snippetType: 'logbook',
+        readACL: ['admin'],
+      },
+      {...paragraph, _id: entry, parentId: book},
+      {...paragraph, _id: hidden, parentId: book, readACL: ['admin']},
+      {...paragraph, _id: other, parentId: new ObjectId()},
+      {...comment, _id: commentId, parentId: entry},
+      {...comment, parentId: commentId, htmlTextcontent: 'Monochromator'},
+      {
+        ...comment,
+        parentId: entry,
+        htmlTextcontent: 'Confidential',
+        readACL: ['admin'],
+      },
+      {...comment, parentId: hidden, htmlTextcontent: 'Confidential'},
+      {...comment, parentId: other, htmlTextcontent: 'Confidential'},
+    ]);
+    const filter = {
+      include: [
+        {
+          relation: 'subsnippets',
+          scope: {where: {and: [{snippetType: 'paragraph'}, {deleted: false}]}},
+        },
+      ],
+    };
+    const search = (term: string) =>
+      client
+        .get('/basesnippets/search=' + encodeURIComponent(term))
+        .set('Authorization', 'Bearer ' + token)
+        .query({
+          fuzzy: true,
+          logbookId: String(book),
+          filter: JSON.stringify(filter),
+        })
+        .expect(200);
+    await client
+      .get('/basesnippets/search=detector')
+      .set('Authorization', 'Bearer ' + token)
+      .query({fuzzy: true, logbookId: String(privateBook)})
+      .expect(404);
+    const {body} = await search('detecotr calibratoin');
+    expect(body).to.have.length(1);
+    expect(body[0].id).to.equal(String(entry));
+    expect(body[0].subsnippets).to.have.length(1);
+    expect(
+      (await search('monochromator')).body.map((row: {id: string}) => row.id),
+    ).to.eql([String(entry)]);
+    expect((await search('confidential')).body).to.eql([]);
+
+    // Relation scopes add parentId alongside an AND. Check before the
+    // inclusion resolver can discard rows it fetched for unrelated parents.
+    const children = await repo.find(
+      {where: {parentId: String(entry), and: [{snippetType: 'paragraph'}]}},
+      {currentUser: {roles: ['basesnippetAcceptance']}},
+    );
+    expect(
+      children.map((row: {parentId?: string}) => String(row.parentId)),
+    ).to.eql([String(entry)]);
   });
 });
