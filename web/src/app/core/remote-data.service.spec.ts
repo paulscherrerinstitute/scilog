@@ -527,7 +527,7 @@ describe('LogbookItemDataService', () => {
   it('applies upload dimensions to matching images without changing the display width or draft', async () => {
     const draft = {
       textcontent:
-        '<figure style="width: 35%;"><img title="first" width="2" height="3" style="aspect-ratio:2/3"></figure><img title="second"><img title="old">',
+        '<img title="second"><figure style="width: 35%;"><img title="first" width="2" height="3" style="aspect-ratio:2/3"></figure><img title="old">',
       files: ['first', 'second', 'old'].map((fileHash) => ({
         fileHash,
         file: new File(['abc'], 'photo.png'),
@@ -545,11 +545,12 @@ describe('LogbookItemDataService', () => {
     const payload = post.mock.calls[0][1] as { textcontent: string; files: unknown[] };
     const html = new DOMParser().parseFromString(payload.textcontent, 'text/html');
     expect(html.querySelector('figure').style.width).toBe('35%');
-    expect(html.images[0].style.aspectRatio.replaceAll(' ', '')).toBe('1920/1080');
-    expect(Array.from(html.images, (img) => [img.width, img.height])).toEqual([
-      [1920, 1080],
-      [600, 800],
-      [0, 0],
+    const first = html.querySelector<HTMLImageElement>('img[title="first"]');
+    expect(first.style.aspectRatio.replaceAll(' ', '')).toBe('1920/1080');
+    expect(Array.from(html.images, (img) => [img.title, img.width, img.height])).toEqual([
+      ['second', 600, 800],
+      ['first', 1920, 1080],
+      ['old', 0, 0],
     ]);
     expect(payload.files[0]).not.toHaveProperty('imageDimensions');
     expect(draft.textcontent).toContain('width="2"');

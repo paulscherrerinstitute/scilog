@@ -87,7 +87,7 @@ def test_send_logbook_message_with_file(scilog, tmpdir):
 
 
 def test_upload_dimensions_only_update_the_matching_image(scilog):
-    html = '<img src="" title="a"><figure style="width:50%;"><img src="" title="b"></figure>'
+    html = '<figure style="width:50%;"><img src="" title="b"></figure><img src="" title="a">'
     payload = {
         "textcontent": html,
         "files": [{"fileHash": key, "filepath": key + ".png"} for key in ("a", "b")],
@@ -323,18 +323,21 @@ def test_append_files_to_snippet_calls_patch(scilog):
         id="file1", accessHash="hash1", imageDimensions={"width": 80, "height": 120}
     )
 
+    def check_patch(payload):
+        assert isinstance(payload.files, list)
+        assert payload.files[0]["fileId"] == "file1"
+        assert payload.files[0]["accessHash"] == "hash1"
+        assert 'width="80" height="120"' in payload.textcontent
+        assert "filepath" not in payload.files[0]
+        return payload
+
     with mock.patch.object(log.core, "post_file", return_value=fsnippet) as post_file:
-        with mock.patch.object(log.core, "patch_snippet", return_value=snippet) as patch_snippet:
+        with mock.patch.object(log.core, "patch_snippet", side_effect=check_patch) as patch_snippet:
             result = log.core.append_files_to_snippet(snippet, ["/tmp/test.png"])
 
     assert result is snippet
     post_file.assert_called_once_with("/tmp/test.png")
     patch_snippet.assert_called_once_with(snippet)
-    assert isinstance(snippet.files, list)
-    assert snippet.files[0]["fileId"] == "file1"
-    assert snippet.files[0]["accessHash"] == "hash1"
-    assert 'width="80" height="120"' in snippet.textcontent
-    assert "filepath" not in snippet.files[0]
 
 
 def test_get_logbooks_with_kwargs_builds_filter_and_calls_http(scilog):
