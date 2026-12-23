@@ -5,16 +5,15 @@ import {createSandbox, SinonSandbox, match} from 'sinon';
 import {ExportService} from '../../services/export-snippets.service';
 import {LinkType, Paragraph} from '../../models';
 import {Server} from '@loopback/rest';
-import PDFMerger from 'pdf-merger-js';
+import {JSDOM} from 'jsdom';
+import {logbookHtml} from '../../services/logbook-pdf-template';
 import type {Browser, Page} from 'puppeteer';
 import fspromise from 'fs/promises';
 import fs from 'fs';
-import {isAbsolute} from 'path';
 
 describe('Export service unit', function (this: Suite) {
-  let tests: string[] | string[][];
   let sandbox: SinonSandbox;
-  let textElement: Element;
+
   let exportService: ExportService;
   const textcontent = '<img src="" title="123"><img src="" title="456">';
   const date = new Date(2023, 3, 13, 11, 13, 15);
@@ -52,13 +51,12 @@ describe('Export service unit', function (this: Suite) {
   });
 
   function textContentToHTML(p: Paragraph) {
-    const emptyElement = exportService['createDivEmptyElement']();
-    return exportService['textContentToHTML'](p, emptyElement);
+    return new JSDOM(p.textcontent).window.document.body;
   }
 
   beforeEach(() => {
     exportService = new ExportService({url: 'http://localhost:3000'} as Server);
-    textElement = textContentToHTML(paragraph);
+
     sandbox = createSandbox();
   });
 
@@ -66,157 +64,131 @@ describe('Export service unit', function (this: Suite) {
     sandbox.restore();
   });
 
-  it('createDivEmptyElement', () => {
-    const emptyElement = exportService['createDivEmptyElement']();
-    expect(emptyElement.outerHTML).to.be.eql('<div></div>');
+  it('prints an empty logbook with a title and no invented entries', () => {
+    const doc = new JSDOM(
+      logbookHtml([], 0, 'Empty log', exportService['prepareContent']),
+    ).window.document;
+    expect(doc.title).to.equal('Empty log');
+    expect(doc.body.textContent).to.containEql('No entries');
+    expect(doc.querySelector('article')).to.be.null();
   });
 
-  it('textContentToHTML', () => {
-    const emptyElement = exportService['createDivEmptyElement']();
-    const element = exportService['textContentToHTML'](paragraph, emptyElement);
-    expect(element.innerHTML).to.be.eql(textcontent);
-    expect(element.outerHTML).to.be.eql(`<div>${textcontent}</div>`);
-  });
-
-  it('figure', () => {
-    const figure = exportService['figure'](paragraph, textElement);
-    expect(figure.innerHTML).to.be.eql(
-      '<div><img src="http://localhost:3000/images/abc" title="123"><img src="http://localhost:3000/images/def" title="456"></div>',
+  it('renders metadata, quotes, comments and replies without duplicating the entry', () => {
+    const html = logbookHtml(
+      [new Paragraph({...paragraph, subsnippets})],
+      0,
+      'Test log',
+      exportService['prepareContent'],
     );
-    expect(figure.outerHTML).to.be.eql(
-      '<imagesnippet><div><img src="http://localhost:3000/images/abc" title="123"><img src="http://localhost:3000/images/def" title="456"></div></imagesnippet>',
+    const doc = new JSDOM(html).window.document;
+    expect(doc.title).to.equal('Test log');
+    expect(doc.querySelectorAll('article')).to.have.length(1);
+    expect(
+      doc.querySelector('article > header time')?.textContent,
+    ).to.containEql('13 Apr 2023');
+    expect(doc.querySelector('article > header strong')?.textContent).to.equal(
+      'test',
     );
-  });
-
-  it('tags', () => {
-    const tags = exportService['tags'](paragraph, textElement);
-    expect(tags.innerHTML).to.be.eql(
-      `${textcontent}<snippet-tag>tag1</snippet-tag><snippet-tag>tag2</snippet-tag>`,
+    expect(doc.querySelector('blockquote section')?.textContent).to.equal(
+      'a quote',
     );
-    expect(tags.outerHTML).to.be.eql(
-      `<div>${textcontent}<snippet-tag>tag1</snippet-tag><snippet-tag>tag2</snippet-tag></div>`,
+    expect(doc.querySelector('aside.comment section')?.textContent).to.equal(
+      'a comment',
     );
-  });
-
-  it('dateAndAuthor', () => {
-    const dateAndAuthor = exportService['dateAndAuthor'](
-      paragraph,
-      textElement,
+    expect(doc.querySelector('aside:last-child section')?.textContent).to.equal(
+      'a paragraph sub',
     );
-    expect(dateAndAuthor.innerHTML).to.be.eql(
-      `<snippet-header>1 / 13 Apr 2023, 11:13:15 / test</snippet-header>${textcontent}`,
-    );
-    expect(dateAndAuthor.outerHTML).to.be.eql(
-      `<div><snippet-header>1 / 13 Apr 2023, 11:13:15 / test</snippet-header>${textcontent}</div>`,
-    );
-  });
-
-  it('comment', () => {
-    const subsnippet = subsnippets[0];
-    const subTextElement = textContentToHTML(subsnippet);
-    exportService['comment'](subsnippet, subTextElement);
-    expect(exportService.body.innerHTML).to.be.eql(
-      '<snippetcomment><div><p>a comment</p></div></snippetcomment>',
-    );
-  });
-
-  it('appendSnippet', () => {
-    exportService['appendSnippet'](textElement, {'data-test': 'test'});
-    expect(exportService.body.innerHTML).to.be.eql(
-      `<snippet data-test="test"><div>${textcontent}</div></snippet>`,
-    );
-  });
-
-  tests = [
-    ['<snippetquote><div><p>a quote</p></div></snippetquote>'],
-    [
-      `<snippetquote><div><p>a quote</p></div></snippetquote><snippet data-quote="keep"><div>${textcontent}</div></snippet>`,
-      'lastElement',
-    ],
-  ];
-  tests.forEach(t => {
-    it(`quote ${t[1]}`, () => {
-      if (t[1])
-        exportService['appendSnippet'](textElement, {
-          'data-quote': 'remove-if-last',
-        });
-      const subsnippet = subsnippets[1];
-      const subTextElement = textContentToHTML(subsnippet);
-      exportService['quote'](subsnippet, subTextElement);
-      expect(exportService.body.innerHTML).to.be.eql(t[0]);
-    });
-  });
-
-  it('otherSubsnippet', () => {
-    const subsnippet = subsnippets[2];
-    const subTextElement = textContentToHTML(subsnippet);
-    exportService['otherSubsnippet'](subsnippet, subTextElement);
-    expect(exportService.body.innerHTML).to.be.eql(
-      '<snippet><div><p>a paragraph sub</p></div></snippet>',
-    );
-  });
-
-  it('addTitle', () => {
-    sandbox
-      .stub(Date.prototype, 'toLocaleDateString')
-      .returns('13 Apr 2023, 11:13:15');
-    exportService['addTitle']('Some test');
-    expect(exportService.body.innerHTML).to.be.eql(
-      '<h1>Some test: 13 Apr 2023, 11:13:15</h1><hr style="border-top: 5px solid;">',
-    );
-  });
-
-  it('deep', () => {
-    const deep = exportService['deep'](paragraph);
-    expect(deep.innerHTML).to.be.eql(
-      '<snippet-header>1 / 13 Apr 2023, 11:13:15 / test</snippet-header><div><img src="http://localhost:3000/images/abc" title="123"><img src="http://localhost:3000/images/def" title="456"></div><snippet-tag>tag1</snippet-tag><snippet-tag>tag2</snippet-tag>',
-    );
-    expect(deep.outerHTML).to.be.eql(
-      '<imagesnippet><snippet-header>1 / 13 Apr 2023, 11:13:15 / test</snippet-header><div><img src="http://localhost:3000/images/abc" title="123"><img src="http://localhost:3000/images/def" title="456"></div><snippet-tag>tag1</snippet-tag><snippet-tag>tag2</snippet-tag></imagesnippet>',
-    );
-  });
-
-  tests = [
-    '<snippetcomment><div><p>a comment</p></div></snippetcomment>',
-    '<snippetquote><div><p>a quote</p></div></snippetquote>',
-    '<snippet><div><p>a paragraph sub</p></div></snippet>',
-  ];
-  tests.forEach((t, i) => {
-    it(`wide ${i}`, () => {
-      const subsnippet = subsnippets[i];
-      const subTextElement = textContentToHTML(subsnippet);
-      exportService['wide'](subsnippet, subTextElement);
-      expect(exportService.body.innerHTML).to.be.eql(t);
-    });
-  });
-
-  const subsnippetTest = [
-    '<snippet data-quote="remove-if-last"><imagesnippet><snippet-header>1 / 13 Apr 2023, 11:13:15 / test</snippet-header><div><img src="http://localhost:3000/images/abc" title="123"><img src="http://localhost:3000/images/def" title="456"></div><snippet-tag>tag1</snippet-tag><snippet-tag>tag2</snippet-tag></imagesnippet></snippet><snippetcomment><div><snippet-header>1.1 / 13 Apr 2023, 11:13:15 / test</snippet-header><p>a comment</p></div></snippetcomment><snippet><div><snippet-header>1.2 /  13 Apr 2023, 11:13:15 / test</snippet-header><p>a paragraph sub</p></div></snippet>',
-    '<snippetquote><div><snippet-header>1 / 13 Apr 2023, 11:13:15 / test</snippet-header><p>a quote</p></div></snippetquote><snippet data-quote="keep"><imagesnippet><div><img src="http://localhost:3000/images/abc" title="123"><img src="http://localhost:3000/images/def" title="456"></div><snippet-tag>tag1</snippet-tag><snippet-tag>tag2</snippet-tag></imagesnippet></snippet>',
-  ];
-  subsnippetTest.forEach((t, i) => {
-    it(`paragraphToHTML ${i}`, () => {
-      const paragraphCopy = Object.assign({}, paragraph);
-      paragraphCopy.subsnippets = [subsnippets[i]];
-      if (i === 0) paragraphCopy.subsnippets.push(subsnippets[2]);
-      exportService['paragraphToHTML'](paragraphCopy);
-      expect(exportService.body.innerHTML).to.be.eql(t);
-    });
-  });
-
-  it('mergePDFs', async () => {
-    const pdfAdd = sandbox.stub(PDFMerger.prototype, 'add').resolves();
-    const pdfSave = sandbox.stub(PDFMerger.prototype, 'save');
-    await exportService['mergePDFs'](5, 'aFile');
-    expect(pdfAdd.callCount).to.be.eql(5);
-    expect(pdfAdd.args.map(a => a[0])).to.be.eql([
-      'aFile.0',
-      'aFile.1',
-      'aFile.2',
-      'aFile.3',
-      'aFile.4',
+    expect(
+      Array.from(
+        doc.querySelectorAll('article > footer span'),
+        e => e.textContent,
+      ),
+    ).to.eql(['tag1', 'tag2']);
+    expect(
+      Array.from(doc.querySelectorAll('article > section img'), e =>
+        e.getAttribute('src'),
+      ),
+    ).to.eql([
+      'http://localhost:3000/images/abc',
+      'http://localhost:3000/images/def',
     ]);
-    expect(pdfSave.args[0]).to.be.eql(['aFile']);
+    expect(
+      Array.from(doc.querySelectorAll('header small'), e => e.textContent),
+    ).to.eql(['#1', 'In reply to', '#1.1', '#1.2']);
+  });
+
+  it('prints a media reference as a readable link', () => {
+    const url = 'https://www.youtube.com/watch?v=55555555555';
+    const entry = new Paragraph({
+      ...paragraph,
+      textcontent: `<figure class="media"><oembed url="${url}"></oembed></figure>`,
+    });
+    const doc = new JSDOM(
+      logbookHtml([entry], 0, 'Measurement', exportService['prepareContent']),
+    ).window.document;
+    const link = doc.querySelector('section figure.media a');
+    expect(link?.textContent).to.equal(url);
+    expect(link?.getAttribute('href')).to.equal(url);
+    expect(link?.hasAttribute('target')).to.be.false();
+    expect(doc.querySelector('oembed, iframe')).to.be.null();
+  });
+
+  it('treats metadata as text and sanitizes legacy HTML before printing', () => {
+    const label = '<b>raw & untrusted</b>';
+    const entry = new Paragraph({
+      ...paragraph,
+      createdBy: label,
+      tags: [label],
+      textcontent:
+        '<p onclick="bad()" class="overlay" style="position:fixed;text-align:right;">keep</p><script>bad()</script><style>body{display:none}</style>',
+    });
+    const doc = new JSDOM(
+      logbookHtml([entry], 0, label, exportService['prepareContent']),
+    ).window.document;
+    expect(doc.title).to.equal(label);
+    for (const selector of ['header strong', 'footer span'])
+      expect(doc.querySelector(selector)?.textContent).to.equal(label);
+    expect(doc.querySelector('section')?.innerHTML).to.equal(
+      '<p style="text-align:right;">keep</p>',
+    );
+    expect(doc.body.querySelector('b,script,style')).to.be.null();
+  });
+
+  it('keeps quoted titles and style end tags inside the running title', () => {
+    const title = 'Phase "β" </style><b>test</b>';
+    const doc = new JSDOM(
+      logbookHtml([paragraph], 2000, title, exportService['prepareContent']),
+    ).window.document;
+    expect(doc.title).to.equal(title);
+    expect(doc.querySelector('b')).to.be.null();
+    expect(doc.querySelector('header small')?.textContent).to.equal('#2001');
+  });
+
+  it('preserves attachment links through sanitization and image resolution', () => {
+    const entry = new Paragraph({
+      ...paragraph,
+      textcontent: '<a class="fileLink" href="file:123">data.csv</a>',
+    });
+    const doc = new JSDOM(
+      logbookHtml([entry], 0, 'Log', exportService['prepareContent']),
+    ).window.document;
+    expect(doc.querySelector('filelink')?.textContent).to.equal(
+      'attachments/data.csv',
+    );
+    expect(exportService.attachments).to.eql([['data.csv', 'abc']]);
+  });
+
+  it('prints unresolved attachments as labels without local links', () => {
+    const entry = new Paragraph({
+      ...paragraph,
+      textcontent: '<a class="fileLink" href="file:missing">missing.csv</a>',
+    });
+    const doc = new JSDOM(
+      logbookHtml([entry], 0, 'Log', exportService['prepareContent']),
+    ).window.document;
+    expect(doc.querySelector('section')?.textContent).to.equal('missing.csv');
+    expect(doc.querySelector('section [href]')).to.be.null();
+    expect(exportService.attachments).to.eql([]);
   });
 
   const testsExport = [
@@ -237,10 +209,6 @@ describe('Export service unit', function (this: Suite) {
         exportService,
         <keyof ExportService>'htmlToPDF',
       );
-      const addTitle = sandbox.spy(
-        exportService,
-        <keyof ExportService>'addTitle',
-      );
       sandbox.stub(exportService, <keyof ExportService>'mergePDFs');
       const exportFile = await exportService['exportToPdf'](
         paragraphs,
@@ -248,7 +216,18 @@ describe('Export service unit', function (this: Suite) {
         {authorization: 'Bearer XXXX'},
         'aTitle',
       );
-      expect(addTitle.callCount).to.be.eql(1);
+      const documents = htmlToPDF.args.map(
+        args => new JSDOM(String(args[2])).window.document,
+      );
+      for (const doc of documents) expect(doc.title).to.equal('aTitle');
+      expect(
+        documents.flatMap(doc =>
+          Array.from(
+            doc.querySelectorAll('article > header small'),
+            e => e.textContent,
+          ),
+        ),
+      ).to.eql(paragraphs.map((_, index) => '#' + (index + 1)));
       expect(exportService.authorizationHeader).to.be.eql({
         authorization: 'Bearer XXXX',
       });
@@ -415,14 +394,14 @@ describe('Export service unit', function (this: Suite) {
     expect(clock.countTimers()).to.equal(0);
   });
 
-  it('htmlToPDF loads pdf.css anchored at the module, not the cwd', async () => {
-    const addStyleTag = sandbox.stub().resolves();
+  it('prints CSS page sizes and backgrounds with scripting disabled', async () => {
+    const setJavaScriptEnabled = sandbox.stub().resolves();
     const setNavigationTimeout = sandbox.stub();
     const pdf = sandbox.stub().resolves();
     const page: Partial<Page> = {
       setDefaultNavigationTimeout: setNavigationTimeout,
       setContent: sandbox.stub().resolves(),
-      addStyleTag,
+      setJavaScriptEnabled,
       emulateMediaType: sandbox.stub().resolves(),
       pdf,
     };
@@ -437,42 +416,23 @@ describe('Export service unit', function (this: Suite) {
     ).to.be.true();
     expect(pdf.firstCall.args[0].timeout).to.equal(12 * 60 * 1000);
 
-    const cssPath = addStyleTag.args
-      .map(([opts]) => opts.path)
-      .find(p => p?.endsWith('pdf.css'));
-
-    expect(cssPath).to.not.be.undefined();
-    expect(isAbsolute(cssPath)).to.be.true();
-    expect(fs.existsSync(cssPath)).to.be.true();
-  });
-
-  const countTest = [
-    [LinkType.PARAGRAPH, 1],
-    [LinkType.QUOTE, 0],
-    [LinkType.COMMENT, '0.1'],
-  ];
-  countTest.forEach(([t, c]) => {
-    it(`countSnippets ${t}`, () => {
-      const count = exportService['countSnippets'](t as LinkType);
-      expect(count).to.be.eql(c);
-    });
+    expect(setJavaScriptEnabled.calledOnceWithExactly(false)).to.be.true();
+    expect(pdf.firstCall.args[0].preferCSSPageSize).to.be.true();
+    expect(pdf.firstCall.args[0].printBackground).to.be.true();
   });
 
   it('code', () => {
-    textElement = textContentToHTML({
+    const textElement = textContentToHTML({
       textcontent: `<pre><code class="language-python">def foo():
     return 1</code></pre>`,
     } as Paragraph);
-    const code = exportService['code'](paragraph, textElement);
+    const code = exportService['code'](textElement);
     expect(code.innerHTML).to.be
       .eql(`<pre class="language-python" tabindex="0"><code class="language-python"><span class="token keyword">def</span> <span class="token function">foo</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
     <span class="token keyword">return</span> <span class="token number">1</span></code></pre>`);
-    expect(code.outerHTML).to.be
-      .eql(`<div><pre class="language-python" tabindex="0"><code class="language-python"><span class="token keyword">def</span> <span class="token function">foo</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
-    <span class="token keyword">return</span> <span class="token number">1</span></code></pre></div>`);
   });
 
-  tests = [
+  const tests = [
     ['<p>not a table</p>', '<p>not a table</p>'],
     [
       '<figure class="table"><table><tbody><tr><td>a</td></tr></tbody></table></figure><p>&nbsp;</p>',
@@ -484,7 +444,7 @@ describe('Export service unit', function (this: Suite) {
     ],
     [
       '<figure class="table"><table><tbody><tr><td>someLongsomeLongsomeLongsomeLongsomeLongsomeLong</td><td>someLongsomeLongsomeLongsomeLongsomeLongsomeLongsomeLongsomeLong</td></tr><tr><td>1</td><td>1</td></tr></tbody></table></figure>',
-      '<figure class="table table-with-space"><table class="table-landscape"><tbody><tr><td>someLongsomeLongsomeLongsomeLongsomeLongsomeLong</td><td>someLongsomeLongsomeLongsomeLongsomeLongsomeLongsomeLongsomeLong</td></tr><tr><td>1</td><td>1</td></tr></tbody></table></figure>',
+      '<figure class="table"><table class="table-landscape"><tbody><tr><td>someLongsomeLongsomeLongsomeLongsomeLongsomeLong</td><td>someLongsomeLongsomeLongsomeLongsomeLongsomeLongsomeLongsomeLong</td></tr><tr><td>1</td><td>1</td></tr></tbody></table></figure>',
     ],
     [
       '<figure class="table"><table><tbody><tr><td>someLongsomeLongsomeLongsomeLongsomeLongsomeLong</td><td>someLongsomeLongsomeLongsomeLongsomeLongsomeLongsomeLongsomeLong</td></tr><tr><td>1</td><td>1</td></tr></tbody></table></figure><p>&nbsp;</p>',
@@ -494,9 +454,7 @@ describe('Export service unit', function (this: Suite) {
   tests.forEach((t, i) => {
     it(`table ${i}`, () => {
       const element = textContentToHTML({textcontent: t[0]} as Paragraph);
-      expect(
-        exportService['table']({} as Paragraph, element).innerHTML,
-      ).to.be.eql(t[1]);
+      expect(exportService['table'](element).innerHTML).to.be.eql(t[1]);
     });
   });
 
