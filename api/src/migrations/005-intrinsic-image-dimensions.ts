@@ -6,7 +6,9 @@
  * Match image titles to file hashes independently of migration 002. Read
  * the first GridFS chunk and fill missing dimensions in the entry HTML.
  * Preserve display sizes, complete dimension pairs and attachment metadata.
- * Leave unresolvable references and unsupported image headers untouched.
+ * Leave explicit height hints and unfamiliar widths untouched. Turning
+ * a height attribute into inline CSS overrides the viewer's automatic
+ * height and can distort the image. Skip unresolved or unsupported files.
  */
 
 import {JSDOM} from 'jsdom';
@@ -51,13 +53,13 @@ export default class IntrinsicImageDimensionsMigration implements Migration {
       for (const file of files) {
         if (!file?.fileHash || !file.fileId) continue;
         const missing = images.filter(
-          img => img.title === file.fileHash && (!img.width || !img.height),
+          img => img.title === file.fileHash && !img.hasAttribute('height'),
         );
         if (!missing.length) continue;
         const size = await intrinsicSize(db, file.fileId);
         if (!size) continue;
         for (const img of missing) {
-          preserveDisplaySize(img);
+          if (!preserveDisplayWidth(img)) continue;
           img.width = size.width;
           img.height = size.height;
           changed = true;
@@ -72,31 +74,20 @@ export default class IntrinsicImageDimensionsMigration implements Migration {
   }
 }
 
-// A single dimension may be the only record of a user-selected display size.
-function preserveDisplaySize(img: HTMLImageElement) {
-  const dimension = img.width ? 'width' : 'height';
-  const value = img.getAttribute(dimension);
-  if (!value || !img[dimension] || img.style[dimension]) return;
-  const match = /^(\d+(?:\.\d+)?)(px|%)?$/.exec(value);
-  if (!match) return;
-  const cssValue = match[1] + (match[2] ?? 'px');
-  if (dimension === 'height') {
-    img.style.height = cssValue;
-    return;
-  }
+// Read the raw attribute because jsdom reports zero for widths with units.
+function preserveDisplayWidth(img: HTMLImageElement): boolean {
+  const width = img.getAttribute('width')?.trim();
+  if (!width) return true;
+  const match = /^(\d+(?:\.\d+)?)(px|%)?$/i.exec(width);
+  if (!match || Number(match[1]) <= 0) return false;
 
   // CKEditor stores block widths on the figure and inline widths on the image.
-  let target: HTMLElement = img;
-  for (let el = img.parentElement; el; el = el.parentElement) {
-    if (el.localName === 'figure' && el.classList.contains('image')) {
-      target = el;
-      break;
-    }
-  }
-  if (!target.style.width) {
-    target.style.width = cssValue;
-    target.classList.add('image_resized');
-  }
+  const target = img.closest<HTMLElement>('figure.image') ?? img;
+  if (img.style.width || target.style.width) return true;
+  target.style.width = match[1] + (match[2] ?? 'px');
+  if (!target.style.width) return false;
+  target.classList.add('image_resized');
+  return true;
 }
 
 async function intrinsicSize(db: Db, fileId: string) {

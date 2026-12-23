@@ -741,6 +741,78 @@ Run "npm run migrate" before starting SciLog.`,
       }
     });
 
+    it('preserves display widths without file style metadata', async () => {
+      const migration = new IntrinsicImageDimensionsMigration();
+      const snippets = db.collection('Basesnippet');
+      const files = [await givenImage()];
+      const textcontent =
+        '<p><img title="h1" width="50%"></p>' +
+        '<figure class="image"><img title="h1" width="320px"></figure>' +
+        '<img title="h1" width="50%" style="width:40%">';
+      const {insertedId} = await snippets.insertOne({files, textcontent});
+      assert.equal(await migration.wouldChange(db), true);
+      assert.equal(await migration.migrate(db), 1);
+      const result = await snippets.findOne({_id: insertedId});
+      assert.deepEqual(result?.files, files);
+      assert.equal(
+        result?.textcontent,
+        '<p><img title="h1" width="2" style="width: 50%;" class="image_resized" height="1"></p>' +
+          '<figure class="image image_resized" style="width: 320px;"><img title="h1" width="2" height="1"></figure>' +
+          '<img title="h1" width="2" style="width:40%" height="1">',
+      );
+      assert.equal(await migration.wouldChange(db), false);
+      assert.equal(await migration.migrate(db), 0);
+    });
+
+    it('leaves height hints and ambiguous display sizes untouched', async () => {
+      const migration = new IntrinsicImageDimensionsMigration();
+      const snippets = db.collection('Basesnippet');
+      const textcontent =
+        '<img title="h1" height="200">' +
+        '<img title="h1" height="50%">' +
+        '<img title="h1" width="50%" height="200">' +
+        '<img title="h1" width="12em">';
+      const {insertedId} = await snippets.insertOne({
+        files: [await givenImage()],
+        textcontent,
+      });
+      assert.equal(await migration.wouldChange(db), false);
+      assert.equal(await migration.migrate(db), 0);
+      assert.equal(
+        (await snippets.findOne({_id: insertedId}))?.textcontent,
+        textcontent,
+      );
+    });
+
+    it('matches repeated images by hash independently of attachment order', async () => {
+      const snippets = db.collection('Basesnippet');
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jY1kAAAAASUVORK5CYII=',
+        'base64',
+      );
+      const files = [
+        await givenImage(),
+        await givenImage('h2', png),
+        await givenImage('bad', Buffer.from('unsupported')),
+      ];
+      const image = '<img title="h2">';
+      const {insertedId} = await snippets.insertOne({
+        files,
+        textcontent: image + '<img title="h1"><img title="bad">' + image,
+      });
+      const migration = new IntrinsicImageDimensionsMigration();
+      assert.equal(await migration.migrate(db), 1);
+      const result = await snippets.findOne({_id: insertedId});
+      assert.deepEqual(result?.files, files);
+      assert.equal(
+        result?.textcontent,
+        '<img title="h2" width="1" height="1">' +
+          '<img title="h1" width="2" height="1"><img title="bad">' +
+          '<img title="h2" width="1" height="1">',
+      );
+      assert.equal(await migration.wouldChange(db), false);
+    });
+
     it('automatically upgrades SDK entries after migrations 001–004', async () => {
       await app.migrateSchema();
       const history = db.collection<{_id: number; processed: number}>(
@@ -1301,24 +1373,25 @@ Run "npm run migrate" before starting SciLog.`,
     }
   });
 
-  async function givenImage() {
+  async function givenImage(
+    fileHash = 'h1',
+    bytes = Buffer.from(
+      'R0lGODlhAgABAIAAAAAAAP///ywAAAAAAgABAAACAkwKADs=',
+      'base64',
+    ),
+  ) {
     const db: Db = testdb?.connector?.db;
-    const upload = new GridFSBucket(db).openUploadStream('image.gif');
+    const upload = new GridFSBucket(db).openUploadStream(fileHash);
     await new Promise<void>((resolve, reject) => {
       upload.on('finish', () => resolve());
       upload.on('error', reject);
-      upload.end(
-        Buffer.from(
-          'R0lGODlhAgABAIAAAAAAAP///ywAAAAAAgABAAACAkwKADs=',
-          'base64',
-        ),
-      );
+      upload.end(bytes);
     });
     const {insertedId} = await db.collection('Basesnippet').insertOne({
       snippetType: 'image',
       _fileId: upload.id,
     });
-    return {fileId: insertedId.toString(), fileHash: 'h1'};
+    return {fileId: insertedId.toString(), fileHash};
   }
 
   async function givenFileSnippet() {
