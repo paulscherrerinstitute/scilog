@@ -298,18 +298,22 @@
   }
 }
 
-.bar__back {
+.bar__menu {
   display: grid;
   place-items: center;
   flex: none;
   width: 40px;
   height: 40px;
+  padding: 0;
+  border: 0;
   border-radius: var(--sl-r-icon);
+  background: none;
   color: var(--sl-bar-text);
+  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.bar__back:hover {
+.bar__menu:hover {
   background: var(--sl-bar-hover);
 }
 

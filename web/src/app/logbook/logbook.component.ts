@@ -1,9 +1,10 @@
 import { Component, HostListener, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
-import { Subscription } from 'rxjs';
+import { Subscription, filter } from 'rxjs';
 import {
   ActivatedRoute,
+  NavigationEnd,
   Router,
   RouterLink,
   RouterLinkActive,
@@ -20,6 +21,7 @@ import { ResizedDirective } from '../core/directives/resized.directive';
 import { MatDrawerMode } from '@angular/material/sidenav';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { NavigationButtonComponent } from './navigation-button/navigation-button.component';
 import { LogbookDataService } from '@shared/remote-data.service';
 
@@ -38,6 +40,7 @@ import { LogbookDataService } from '@shared/remote-data.service';
     MatIcon,
     NavigationButtonComponent,
     RouterOutlet,
+    CdkTrapFocus,
   ],
 })
 export class LogbookComponent implements OnInit, OnDestroy {
@@ -114,6 +117,12 @@ export class LogbookComponent implements OnInit, OnDestroy {
     );
 
     this.subscriptions.push(
+      this.router.events
+        .pipe(filter((event) => event instanceof NavigationEnd))
+        .subscribe(() => this.closeMenu()),
+    );
+
+    this.subscriptions.push(
       this.route.paramMap.subscribe((params) => {
         this.logbookId = params.get('logbookId');
         this.updateLogbookInfo();
@@ -132,7 +141,15 @@ export class LogbookComponent implements OnInit, OnDestroy {
   }
 
   openMenu() {
-    this.sidenavOpened = !this.sidenavOpened;
+    if (this.sidenavOpened) this.closeMenu();
+    else this.sidenavOpened = true;
+  }
+
+  closeMenu() {
+    if (!this.mobile || !this.sidenavOpened) return;
+    this.sidenavOpened = false;
+    if (document.activeElement?.closest('#logbook-menu'))
+      document.querySelector<HTMLElement>('.bar__menu')?.focus();
   }
 
   deactivateLogbook() {
@@ -155,15 +172,15 @@ export class LogbookComponent implements OnInit, OnDestroy {
   }
 
   private setMobileDependentOptions() {
-    this.mobile = window.innerWidth < 959;
+    const mobile = window.innerWidth < 959;
+    if (mobile !== this.mobile) this.sidenavOpened = !mobile;
+    this.mobile = mobile;
     if (this.mobile) {
-      this.sidenavOpened = false;
       this.sidenavOver = 'over';
       if (this.route.snapshot.queryParams.id) {
         this.dashboardView = false;
       }
     } else {
-      this.sidenavOpened = true;
       this.sidenavOver = 'side';
     }
   }

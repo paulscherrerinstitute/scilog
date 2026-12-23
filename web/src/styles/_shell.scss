@@ -49,10 +49,12 @@
 
 .sl-rail-item.is-active {
   color: var(--sl-rail-active-text);
+  font-weight: var(--sl-fw-bold);
 }
 
 .sl-rail-item.is-active .sl-rail-item__icon {
   background: var(--sl-rail-active-bg);
+  color: var(--sl-rail-active-icon);
 }
 
 .sl-rail-item.is-active .mat-icon {
@@ -88,10 +90,21 @@
 
 @media (max-width: 959px) {
   .sl-rail-item {
-    flex: 1 1 0;
-    width: auto;
-    max-width: 128px;
-    padding-top: 4px;
-    padding-bottom: 4px;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: 12px;
+    padding: 6px 8px;
+    font-size: 14px;
+    text-align: left;
+  }
+
+  .sl-rail-item__icon {
+    width: 44px;
+    height: 32px;
+  }
+
+  .sl-rail-item__badge {
+    left: 34px;
   }
 }

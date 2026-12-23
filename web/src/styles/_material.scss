@@ -244,8 +244,9 @@ html {
   --mat-chip-label-text-weight: var(--sl-fw-medium);
   --mat-chip-label-text-tracking: 0;
   --mat-chip-label-text-color: var(--sl-tag-text);
-  --mat-chip-outline-width: 0;
-  --mat-chip-elevated-container-color: var(--sl-tag-bg);
+  --mat-chip-outline-width: 1px;
+  --mat-chip-outline-color: var(--sl-tag-border);
+  --mat-chip-elevated-container-color: var(--sl-surface);
   --mat-chip-with-trailing-icon-trailing-icon-color: var(--sl-tag-text);
   --mat-slide-toggle-track-width: 36px;
   --mat-slide-toggle-track-height: 20px;
@@ -535,7 +536,7 @@ div.mat-mdc-autocomplete-panel {
 }
 
 .mat-mdc-chip.mat-mdc-standard-chip {
-  --mat-chip-elevated-container-color: var(--sl-tag-bg);
+  --mat-chip-elevated-container-color: var(--sl-surface);
 }
 
 .mat-mdc-chip-remove.mat-mdc-chip-remove {

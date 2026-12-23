@@ -53,8 +53,8 @@
 }
 
 .settings__link.is-active {
-  background: var(--sl-primary-tint);
-  color: var(--sl-on-primary-tint);
+  background: var(--sl-rail-active-bg);
+  color: var(--sl-rail-active-icon);
   font-weight: var(--sl-fw-semibold);
 }
 

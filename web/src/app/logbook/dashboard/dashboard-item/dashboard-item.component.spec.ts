@@ -82,3 +82,54 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
     expect(el.querySelector('.sl-empty')).toBeNull();
   });
 });
+
+describe('DashboardItemComponent and a link to an entry', () => {
+  const widget = (type: string): WidgetConfig => ({
+    x: 0,
+    y: 0,
+    cols: 1,
+    rows: 1,
+    config: { general: { type, title: type }, filter: {}, view: {} },
+  });
+  let widgetsOfView: BehaviorSubject<WidgetConfig[]>;
+  let openView: jasmine.Spy;
+
+  const open = (params: Record<string, string>) => {
+    widgetsOfView = new BehaviorSubject<WidgetConfig[]>(null);
+    openView = jasmine.createSpy('openView');
+    TestBed.overrideComponent(DashboardItemComponent, { set: { template: '', imports: [] } });
+    TestBed.configureTestingModule({
+      imports: [DashboardItemComponent],
+      providers: [
+        {
+          provide: ActivatedRoute,
+          useValue: { queryParamMap: new BehaviorSubject(convertToParamMap(params)) },
+        },
+        { provide: ViewsService, useValue: { currentWidgetConfigs: widgetsOfView, openView } },
+        { provide: MatDialog, useValue: {} },
+      ],
+    });
+    const fixture = TestBed.createComponent(DashboardItemComponent);
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  };
+
+  it('opens the view the link is from', () => {
+    open({ id: '1', view: 'abc', entry: 'x' });
+    expect(openView).toHaveBeenCalledOnceWith('abc');
+  });
+
+  it('shows a logbook where the view of the reader has something else', () => {
+    const component = open({ id: '0', view: 'abc', entry: 'x' });
+    widgetsOfView.next([widget('tasks'), widget('logbook')]);
+    expect(component.configIndex).toBe(1);
+    expect(component.config.general.type).toBe('logbook');
+  });
+
+  it('keeps to the widget of the address without an entry', () => {
+    const component = open({ id: '0' });
+    widgetsOfView.next([widget('tasks'), widget('logbook')]);
+    expect(component.configIndex).toBe(0);
+    expect(openView).not.toHaveBeenCalled();
+  });
+});

@@ -7,9 +7,11 @@ import {
   OnDestroy,
   ViewChild,
   ChangeDetectionStrategy,
+  inject,
 } from '@angular/core';
 import {
   MAT_DIALOG_DATA,
+  MatDialogRef,
   MatDialogTitle,
   MatDialogContent,
   MatDialogActions,
@@ -19,7 +21,7 @@ import { ClassicEditor } from '../ckeditor/editor';
 import { AddContentService } from '../add-content.service';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
 import { LinkType } from '@model/paragraphs';
-import { Subscription } from 'rxjs';
+import { delay, Subscription } from 'rxjs';
 import { LogbookInfoService } from '@shared/logbook-info.service';
 import { HttpClient } from '@angular/common/http';
 import { CK5ImageUploadAdapter } from '../ckeditor/ck5-image-upload-adapter';
@@ -31,6 +33,7 @@ import { CKEditorModule, ChangeEvent } from '@ckeditor/ckeditor5-angular';
 import { TagEditorComponent } from '../tag-editor/tag-editor.component';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
+import { ResizedDirective } from 'src/app/core/directives/resized.directive';
 import { SendShortcutDirective } from 'src/app/core/directives/send-shortcut.directive';
 import { localPart } from '@shared/format/people';
 
@@ -56,6 +59,7 @@ interface editorDataInput {
     MatDialogContent,
     CKEditorModule,
     TagEditorComponent,
+    ResizedDirective,
     SendShortcutDirective,
     MatDialogActions,
     MatButton,
@@ -89,6 +93,7 @@ export class AddContentComponent implements OnInit, OnDestroy {
   editor: any;
   lastEdit: { message?: string; tags?: string } = {};
   private hasStoredEdit = false;
+  private readonly dialogRef = inject<MatDialogRef<AddContentComponent>>(MatDialogRef);
   quoted: { author: string; text: string } | null = null;
 
   constructor(
@@ -117,6 +122,12 @@ export class AddContentComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.setupComponent();
+    this.subscriptions.push(
+      this.dialogRef
+        .afterOpened()
+        .pipe(delay(100))
+        .subscribe(() => this.placeEditorMark()),
+    );
     // The editor only takes its content once: feeding later changes back into
     // it would reload the whole document, resetting the cursor and any drag.
     this.initialData = this.data;
@@ -242,6 +253,11 @@ export class AddContentComponent implements OnInit, OnDestroy {
     };
     editor.editing.view.focus();
     this.editor = editor;
+  }
+
+  /** CKEditor's mark hangs on <body> and does not follow the text area on its own. */
+  placeEditorMark() {
+    this.editor?.ui?.update();
   }
 
   send() {

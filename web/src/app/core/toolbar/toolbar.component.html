@@ -1,8 +1,15 @@
 <header class="bar" [class.bar--compact]="showMenuIcon">
   @if (showMenuIcon) {
-    <a class="bar__back sl-reach" routerLink="/overview" aria-label="Back to all logbooks">
-      <mat-icon>arrow_back</mat-icon>
-    </a>
+    <button
+      type="button"
+      class="bar__menu sl-reach"
+      aria-label="Menu"
+      aria-controls="logbook-menu"
+      [attr.aria-expanded]="menuOpen"
+      (click)="openSideMenu()"
+    >
+      <mat-icon>{{ menuOpen ? 'close' : 'menu' }}</mat-icon>
+    </button>
   } @else {
     <a
       class="bar__brand sl-reach"
@@ -164,7 +171,6 @@
         #searchWindow
         [configsArray]="config"
         [searched]="searched"
-        [query]="query"
         (closed)="closeSearch()"
         (overviewSearch)="setSearch($event)"
       ></app-search-window>

@@ -3,7 +3,7 @@
 }
 
 .entry {
-  --indent: 44px;
+  --indent: 34px;
 
   position: relative;
   padding: 12px 14px 14px;
@@ -13,21 +13,23 @@
   color: var(--sl-text);
   text-align: left;
   transition:
-    border-color 1.6s var(--sl-ease),
-    box-shadow 1.6s var(--sl-ease);
+    background-color 2.4s var(--sl-ease),
+    border-color 2.4s var(--sl-ease),
+    box-shadow 2.4s var(--sl-ease);
 }
 
 .entry.is-highlighted {
-  border-color: var(--sl-primary);
-  box-shadow: 0 0 0 3px var(--sl-focus-halo);
+  border-color: var(--sl-found-line);
+  background: var(--sl-found-bg);
+  box-shadow: inset 4px 0 0 var(--sl-found-line);
   transition-duration: var(--sl-dur-2);
 }
 
 .entry__head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 32px;
+  gap: 10px;
+  min-height: 28px;
 }
 
 .entry__meta {
@@ -45,16 +47,14 @@
 .entry__author {
   min-width: 0;
   overflow: hidden;
-  color: var(--sl-text);
-  font-size: var(--sl-fs-md);
-  font-weight: var(--sl-fw-semibold);
+  color: var(--sl-text-2);
+  font-weight: var(--sl-fw-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .entry__domain {
-  color: var(--sl-text-3);
-  font-weight: var(--sl-fw-regular);
+  display: none;
 }
 
 .entry__time {
@@ -118,12 +118,6 @@
   list-style: none;
 }
 
-@media (pointer: coarse) {
-  .entry__tags {
-    row-gap: 22px;
-  }
-}
-
 .quote {
   margin: 4px 0 12px;
   padding: 8px 12px 10px;
@@ -155,11 +149,27 @@
   gap: 6px;
   margin: 14px 0 0 var(--indent);
   padding-left: 12px;
-  border-left: 2px solid var(--sl-comment-line);
+  border-left: 3px solid var(--sl-comment-line);
+}
+
+.entry__count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-sm);
+  font-weight: var(--sl-fw-semibold);
+}
+
+.entry__count .mat-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--sl-primary);
+  font-size: 16px;
 }
 
 .entry--comment {
-  --indent: 34px;
+  --indent: 30px;
 
   padding: 8px 10px 10px;
   border-color: transparent;
@@ -172,8 +182,12 @@
   min-height: 28px;
 }
 
-.entry--comment > .entry__head > .sl-avatar {
+.entry__head > .sl-avatar {
   --size: 24px;
+}
+
+.entry--comment > .entry__head > .sl-avatar {
+  --size: 20px;
 }
 
 .entry--message,
@@ -218,14 +232,6 @@
 
   .entry__head {
     gap: 10px;
-  }
-
-  .entry__head > .sl-avatar {
-    --size: 26px;
-  }
-
-  .entry__domain {
-    display: none;
   }
 
   .entry__body {

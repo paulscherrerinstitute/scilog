@@ -1,5 +1,5 @@
 :root {
-  --ck-z-panel: 1001;
+  --ck-z-panel: 1002;
 
   --ck-font-face: var(--sl-font-ui);
   --ck-font-size-base: 13px;
@@ -71,6 +71,10 @@
   --ck-powered-by-border-color: var(--sl-border);
 }
 
+.ck.ck-balloon-panel.ck-powered-by-balloon {
+  display: none;
+}
+
 .ck.ck-balloon-panel,
 .ck.ck-dropdown__panel {
   border-radius: var(--sl-r-md);
@@ -109,6 +113,10 @@ a.ck.ck-button {
     border-bottom: 1px solid var(--sl-border);
     border-radius: 0;
     background: transparent;
+  }
+
+  &.composer--rest .ck.ck-toolbar {
+    display: none;
   }
 
   .ck.ck-toolbar > .ck-toolbar__items > :not(.ck-toolbar__line-break),
@@ -178,6 +186,7 @@ a.ck.ck-button {
 @media (max-width: 599px) {
   .sl-sheet .sl-editor--roomy {
     ckeditor,
+    ckeditor-editor-element,
     .ck.ck-editor,
     .ck.ck-editor__main {
       display: flex;

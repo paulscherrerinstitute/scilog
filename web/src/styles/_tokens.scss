@@ -54,23 +54,24 @@
   --sl-rail-text: var(--sl-text-2);
   --sl-rail-border: var(--sl-border);
   --sl-rail-hover: var(--sl-surface-3);
-  --sl-rail-active-bg: var(--sl-primary-tint);
-  --sl-rail-active-text: var(--sl-on-primary-tint);
+  --sl-rail-active-bg: var(--sl-primary);
+  --sl-rail-active-icon: var(--sl-on-primary);
+  --sl-rail-active-text: var(--sl-primary);
 
   --sl-entry-bg: var(--sl-surface);
   --sl-entry-border: var(--sl-border);
   --sl-comment-bg: var(--sl-surface-2);
-  --sl-comment-line: var(--sl-primary-tint-2);
+  --sl-comment-line: #8db9c4;
   --sl-quote-line: var(--sl-border-strong);
   --sl-code-bg: #f1f5f6;
   --sl-code-text: #0e3340;
   --sl-table-head: var(--sl-surface-2);
   --sl-mark: #fdf0b5;
-  --sl-tag-bg: var(--sl-primary-tint);
-  --sl-tag-text: var(--sl-on-primary-tint);
-  --sl-tag-border: transparent;
-  --sl-tag-bg-hover: var(--sl-primary-tint-2);
-  --sl-tag-border-hover: transparent;
+  --sl-found-bg: #fff8dc;
+  --sl-found-line: #d99a1b;
+  --sl-tag-bg: transparent;
+  --sl-tag-text: var(--sl-text-2);
+  --sl-tag-border: var(--sl-border-strong);
 
   --sl-syn-comment: #5c6d76;
   --sl-syn-keyword: #7b2f6e;
@@ -102,7 +103,7 @@
   --sl-r-icon: var(--sl-r-md);
   --sl-r-card: var(--sl-r-lg);
   --sl-r-dialog: var(--sl-r-xl);
-  --sl-r-tag: var(--sl-r-pill);
+  --sl-r-tag: var(--sl-r-xs);
 
   --sl-shadow-1: 0 1px 2px rgb(8 43 54 / 0.05);
   --sl-shadow-2: 0 8px 24px -6px rgb(8 43 54 / 0.16), 0 2px 6px -1px rgb(8 43 54 / 0.08);

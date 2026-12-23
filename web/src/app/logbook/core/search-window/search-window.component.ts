@@ -37,9 +37,6 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   @Input()
   searched: string;
 
-  @Input()
-  query = '';
-
   config: WidgetItemConfig;
 
   @Output() closed = new EventEmitter<void>();
@@ -85,11 +82,6 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
           this.submitSearch();
         }),
     );
-
-    if (this.query) {
-      this.searchString = this.query;
-      this.submitSearch();
-    }
   }
 
   submitSearch() {

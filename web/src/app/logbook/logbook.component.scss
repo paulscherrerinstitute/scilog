@@ -40,24 +40,53 @@
 
 @media (max-width: 959px) {
   .shell {
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .shell__scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: var(--sl-scrim);
+    animation: scrim-in var(--sl-dur-2) var(--sl-ease);
   }
 
   .rail {
-    order: 2;
-    flex-direction: row;
-    align-items: stretch;
-    justify-content: space-around;
-    gap: 0;
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--sl-rail-border);
-    border-right: 0;
-    overflow: visible;
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    z-index: 4;
+    width: min(280px, 82vw);
+    padding: 12px 10px calc(12px + env(safe-area-inset-bottom));
+    box-shadow: var(--sl-shadow-2);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform var(--sl-dur-2) var(--sl-ease),
+      visibility 0s linear var(--sl-dur-2);
   }
 
-  .rail__back,
-  .rail__rule {
-    display: none;
+  .rail--open {
+    visibility: visible;
+    transform: none;
+    transition: transform var(--sl-dur-2) var(--sl-ease);
+  }
+}
+
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail,
+  .rail--open {
+    transition: none;
+  }
+
+  .shell__scrim {
+    animation: none;
   }
 }

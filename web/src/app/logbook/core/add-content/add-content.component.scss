@@ -19,14 +19,11 @@
   border: 1px solid var(--sl-border-strong);
   border-radius: var(--sl-r-card);
   background: var(--sl-surface);
-  transition:
-    border-color var(--sl-dur-1) var(--sl-ease),
-    box-shadow var(--sl-dur-1) var(--sl-ease);
+  transition: border-color var(--sl-dur-1) var(--sl-ease);
 }
 
 .write__box:focus-within {
   border-color: var(--sl-focus);
-  box-shadow: 0 0 0 3px var(--sl-focus-halo);
 }
 
 .write__tags {
