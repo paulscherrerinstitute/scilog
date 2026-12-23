@@ -2,7 +2,6 @@ import {JsonSchema, Filter} from '@loopback/repository';
 import {HttpErrors} from '@loopback/rest';
 import _ from 'lodash';
 import {Basesnippet} from '../models';
-import {JSDOM} from 'jsdom';
 
 export const validateFieldsVSModel = (
   fields: object,
@@ -123,19 +122,4 @@ export function rejectOperatorKeys(key: string, value: unknown) {
       `Request body cannot contain "${key}" key.`,
     );
   return value;
-}
-
-/**
- * Sets `htmlTextcontent` to the plain text of the entry's HTML, which
- * search uses. The text is not safe to insert as HTML: escaped markup
- * such as `&lt;img&gt;` becomes `<img>`.
- */
-export function setHtmlTextcontent(data?: {
-  textcontent?: string;
-  htmlTextcontent?: string;
-}) {
-  if (typeof data?.textcontent !== 'string') return;
-  const text = JSDOM.fragment(data.textcontent).textContent;
-  if (!text) return;
-  data.htmlTextcontent = text;
 }
