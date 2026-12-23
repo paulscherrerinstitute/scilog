@@ -67,7 +67,13 @@ class Paragraph(Basesnippet):
     isMessage: str | None = None
 
 
+class ImageDimensions(BaseModel):
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+
+
 class Filesnippet(Basesnippet):
+    imageDimensions: ImageDimensions | None = None
     snippetType: str = "image"
     fileExtension: str | None = None
     accessHash: str | None = None

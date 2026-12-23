@@ -141,3 +141,21 @@ for (const resize of [false, true]) {
     }
   });
 }
+
+test('direct photo uploads save intrinsic dimensions without an editor', async ({ page, book }) => {
+  await openTimeline(page, book);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),
+  );
+  await page
+    .locator('app-logbook-item .quick input[type=file]')
+    .setInputFiles(join(__dirname, '../assets/attachment-edit.png'));
+  const response = await saved;
+  expect(response.ok()).toBeTruthy();
+  const entry = await response.json();
+  expect(entry.textcontent).toContain('width="1000"');
+  expect(entry.textcontent).toContain('height="600"');
+  expect(entry.files[0]).not.toHaveProperty('imageDimensions');
+});

@@ -1,3 +1,4 @@
+import { parseInertHtml } from '../entries/parse-inert-html';
 import { EditMarker } from '@model/edits';
 import { HttpClient, HttpHeaders, HttpParams, HttpEventType } from '@angular/common/http';
 import { tagClauses } from './tag-filter';
@@ -292,11 +293,10 @@ export class LogbookItemDataService extends BufferedDataService {
   // Retain successful uploads only until their paragraph commits or the draft drops the File.
   private readonly uploads = new WeakMap<File, { scope: string; result: Promise<UploadedFile> }>();
 
-  private async uploadAttachments(
-    { files, ownerGroup, accessGroups, isPrivate, parentId }: ChangeStreamNotification,
-    id?: string,
-  ): Promise<void> {
+  private async uploadAttachments(payload: ChangeStreamNotification, id?: string): Promise<void> {
+    const { files, ownerGroup, accessGroups, isPrivate, parentId } = payload;
     if (!files?.length) return;
+    const dimensions = new Map<string, NonNullable<Filesnippet['imageDimensions']>>();
     await Promise.all(
       files.map(async (attachment) => {
         if (!attachment.file) return;
@@ -323,8 +323,21 @@ export class LogbookItemDataService extends BufferedDataService {
         delete attachment.file;
         attachment.fileId = uploaded.id;
         attachment.accessHash = uploaded.accessHash;
+        if (attachment.fileHash && uploaded.imageDimensions) {
+          dimensions.set(attachment.fileHash, uploaded.imageDimensions);
+        }
       }),
     );
+    if (!dimensions.size || !payload.textcontent) return;
+    const body = parseInertHtml(payload.textcontent);
+    for (const image of body.querySelectorAll<HTMLImageElement>('img[title]')) {
+      const size = dimensions.get(image.title);
+      if (!size) continue;
+      image.width = size.width;
+      image.height = size.height;
+      if (image.style.aspectRatio) image.style.aspectRatio = `${size.width}/${size.height}`;
+    }
+    payload.textcontent = body.innerHTML;
   }
 
   /** Upload attachments and save the paragraph without mutating the editor draft. */

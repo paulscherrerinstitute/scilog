@@ -97,9 +97,9 @@ export class SnippetContentComponent implements OnChanges, AfterViewChecked {
   }
 
   private markPictures() {
-    if (!this.viewPictures) return;
     for (const picture of this.pictures()) {
-      if (!this.opensViewer(picture)) continue;
+      if (!picture.complete && picture.closest('table')) this.reserveTableImageSpace(picture);
+      if (!this.viewPictures || !this.opensViewer(picture)) continue;
       const about = this.captionOf(picture);
       const label = about ? `View picture: ${about}` : 'View picture';
       const link = picture.closest('a');
@@ -111,6 +111,25 @@ export class SnippetContentComponent implements OnChanges, AfterViewChecked {
         picture.setAttribute('role', 'button');
       }
     }
+  }
+
+  // Auto-sized table columns need an intrinsic width even when CSS scales
+  // the image to a percentage. Keep src loading and only replace the painted
+  // content, so neither the saved HTML nor the viewer gets the placeholder.
+  private reserveTableImageSpace(image: HTMLImageElement) {
+    const width = Number(image.getAttribute('width'));
+    const height = Number(image.getAttribute('height'));
+    if (![width, height].every((value) => Number.isSafeInteger(value) && value > 0)) return;
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`;
+    image.style.content = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    const clear = () => {
+      image.style.removeProperty('content');
+      image.removeEventListener('load', clear);
+      image.removeEventListener('error', clear);
+    };
+    image.addEventListener('load', clear);
+    image.addEventListener('error', clear);
   }
 
   private openViewer(picture: HTMLImageElement) {

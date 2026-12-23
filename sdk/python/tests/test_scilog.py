@@ -48,12 +48,17 @@ def test_send_logbook_message_with_file(scilog, tmpdir):
     test_file = tmpdir.join("test_file.png")
     test_file.write("test content")
     msg = LogbookMessage()
-    msg.add_file(str(test_file))
+    msg.add_file(str(test_file), width=640)
     msg.add_text("some text")
 
     with mock.patch.object(log.http_client, "post_request") as post_request:
         post_request.side_effect = [
-            {"snippetType": "image", "id": "file1", "accessHash": "hash1"},
+            {
+                "snippetType": "image",
+                "id": "file1",
+                "accessHash": "hash1",
+                "imageDimensions": {"width": 1920, "height": 1080},
+            },
             {"snippetType": "paragraph", "id": "para1"},
         ]
         log.send_logbook_message(msg)
@@ -72,11 +77,28 @@ def test_send_logbook_message_with_file(scilog, tmpdir):
     assert payload["linkType"] == "paragraph"
     assert payload["snippetType"] == "paragraph"
     assert "figure" in payload["textcontent"]
-    assert "img src" in payload["textcontent"]
+    assert 'style="width:640px;"' in payload["textcontent"]
+    assert 'width="1920" height="1080"' in payload["textcontent"]
+    assert "imageDimensions" not in payload["files"][0]
     assert payload["files"][0]["fileId"] == "file1"
     assert payload["files"][0]["accessHash"] == "hash1"
     assert "style" not in payload["files"][0]
     assert "filepath" not in payload["files"][0]
+
+
+def test_upload_dimensions_only_update_the_matching_image(scilog):
+    html = '<img src="" title="a"><figure style="width:50%;"><img src="" title="b"></figure>'
+    payload = {
+        "textcontent": html,
+        "files": [{"fileHash": key, "filepath": key + ".png"} for key in ("a", "b")],
+    }
+    with mock.patch.object(scilog.core, "_post_filesnippet") as upload:
+        upload.side_effect = [
+            Filesnippet(id="old-api"),
+            Filesnippet(id="new-api", imageDimensions={"width": 12, "height": 34}),
+        ]
+        result = scilog.core.upload_files(payload)
+    assert result["textcontent"] == html.replace('title="b"', 'title="b" width="12" height="34"')
 
 
 def test_post_snippet(scilog):
@@ -297,7 +319,9 @@ def test_patch_snippet_requires_id(scilog):
 def test_append_files_to_snippet_calls_patch(scilog):
     log = scilog
     snippet = Paragraph(textcontent="start")
-    fsnippet = Filesnippet(id="file1", accessHash="hash1")
+    fsnippet = Filesnippet(
+        id="file1", accessHash="hash1", imageDimensions={"width": 80, "height": 120}
+    )
 
     with mock.patch.object(log.core, "post_file", return_value=fsnippet) as post_file:
         with mock.patch.object(log.core, "patch_snippet", return_value=snippet) as patch_snippet:
@@ -309,7 +333,8 @@ def test_append_files_to_snippet_calls_patch(scilog):
     assert isinstance(snippet.files, list)
     assert snippet.files[0]["fileId"] == "file1"
     assert snippet.files[0]["accessHash"] == "hash1"
-    assert "figure" in snippet.textcontent
+    assert 'width="80" height="120"' in snippet.textcontent
+    assert "filepath" not in snippet.files[0]
 
 
 def test_get_logbooks_with_kwargs_builds_filter_and_calls_http(scilog):
