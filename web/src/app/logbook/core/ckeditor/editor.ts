@@ -1,4 +1,5 @@
 import {
+  Alignment,
   Autoformat,
   Autosave,
   BlockQuote,
@@ -69,6 +70,7 @@ declare module 'ckeditor5' {
 export { ClassicEditor };
 
 export const PLUGINS = [
+  Alignment,
   Autoformat,
   Autosave,
   BlockQuote,

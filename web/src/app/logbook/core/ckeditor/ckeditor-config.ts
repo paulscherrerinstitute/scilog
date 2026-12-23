@@ -27,6 +27,7 @@ export let CKeditorConfig = {
   },
   toolbar: [
     'heading',
+    'alignment',
     '|',
     'bold',
     'italic',
@@ -57,7 +58,9 @@ export let CKeditorConfig = {
     },
     toolbar: [
       'imageStyle:inline',
+      'imageStyle:alignBlockLeft',
       'imageStyle:block',
+      'imageStyle:alignBlockRight',
       'imageStyle:side',
       '|',
       'toggleImageCaption',
