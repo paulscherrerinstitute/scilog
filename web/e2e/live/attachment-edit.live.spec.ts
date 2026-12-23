@@ -48,6 +48,27 @@ for (const resize of [false, true]) {
 
     let imageWidth: string | undefined;
     for (let editNumber = 0; editNumber < 2; editNumber++) {
+      if (resize && editNumber === 1) {
+        // The edit can succeed even if its live update never reaches this tab.
+        await page.addInitScript((id) => {
+          window.WebSocket = class extends WebSocket {
+            constructor(url: string | URL, protocols?: string | string[]) {
+              super(url, protocols);
+              this.addEventListener('message', (message) => {
+                const event = JSON.parse(message.data).event;
+                if (
+                  event?.operationType === 'update' &&
+                  event.documentKey._id === id &&
+                  event.updateDescription.updatedFields.textcontent
+                ) {
+                  message.stopImmediatePropagation();
+                  performance.mark('withheld-resize');
+                }
+              });
+            }
+          };
+        }, entry.id);
+      }
       await reloadTimelineForEdit(page);
       await entryAction(card, 'Edit');
       const dialog = page.getByRole('dialog');
@@ -66,6 +87,9 @@ for (const resize of [false, true]) {
             .locator('figure.image')
             .evaluate((element: HTMLElement) => element.style.width),
         ).toBe(imageWidth);
+        const previousWidth = imageWidth;
+        imageWidth = await edit.resizeImage(0.6);
+        expect(imageWidth).not.toBe(previousWidth);
       }
       const updated = page.waitForResponse(
         (response) =>
@@ -81,6 +105,16 @@ for (const resize of [false, true]) {
       const response = await updated;
       expect(response.ok(), `Saving the entry returned HTTP ${response.status()}`).toBeTruthy();
       await expect(dialog).toHaveCount(0);
+      if (resize && editNumber === 1) {
+        await page.waitForFunction(
+          () => performance.getEntriesByName('withheld-resize').length > 0,
+        );
+      }
+      if (imageWidth) {
+        await expect
+          .poll(() => card.locator('figure.image').evaluate((el: HTMLElement) => el.style.width))
+          .toBe(imageWidth);
+      }
       const release = await unlocked;
       expect(release.ok()).toBeTruthy();
       const locks = await book.api.get('basesnippets', {

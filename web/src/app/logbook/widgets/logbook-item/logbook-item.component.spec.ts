@@ -1052,6 +1052,38 @@ describe('LogbookItemComponent', () => {
     },
   );
 
+  it('refreshes a saved comment after an unrelated update advances its revision', async () => {
+    const scroll = component.logbookScrollService;
+    const comment = { id: 'comment', parentId: 'entry', updatedAt: 'before', textcontent: 'old' };
+    const parent = { id: 'entry', subsnippets: [comment] };
+    vi.mocked(scroll.bufferedRows).mockResolvedValue([parent]);
+    const replace = vi.spyOn(scroll, 'replaceRow').mockResolvedValue(undefined);
+    const saved = { ...comment, updatedAt: 'after', textcontent: 'new' };
+    const read = vi
+      .spyOn(component['logbookItemDataService'], 'getBasesnippet$')
+      .mockReturnValue(of(saved));
+    await component.feed.apply({
+      operationType: 'update',
+      id: comment.id,
+      content: { updatedAt: 'intermediate' },
+    });
+    const intermediate = { ...comment, updatedAt: 'intermediate' };
+    const updated = { ...parent, subsnippets: [intermediate] };
+    expect(replace).toHaveBeenCalledWith(updated);
+    vi.mocked(scroll.bufferedRows).mockResolvedValue([updated]);
+    component.feed['changes'].getNotification = vi.fn().mockReturnValue(new Subject());
+    component.feed.start();
+    component.feed.refreshSavedEdit(comment.id);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(replace).toHaveBeenLastCalledWith({ ...parent, subsnippets: [saved] });
+
+    vi.mocked(scroll.bufferedRows).mockResolvedValue([]);
+    component.feed.refreshSavedEdit(comment.id);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).toHaveBeenCalledOnce();
+    expect(replace).toHaveBeenCalledTimes(2);
+  });
+
   it('fetches and attaches a buffered child moved to a rendered parent', async () => {
     const child = {
       id: 'moving-comment',

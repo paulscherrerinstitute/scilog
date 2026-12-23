@@ -234,7 +234,15 @@ export class SnippetComponent implements OnChanges, OnDestroy {
   }
 
   editSnippet(): void {
-    this.openEditor(this.entry(), this.content);
+    const entry = this.entry();
+    const feed = this.feed;
+    const current = feed?.captureVisit();
+    // Edit locks can remount the row while its dialog is still open.
+    this.openEditor(entry, this.content)
+      ?.afterClosed()
+      .subscribe((saved) => {
+        if (saved && current?.()) feed.refreshSavedEdit(entry.id);
+      });
   }
 
   /** Edit from a button: the editing time may have run out, or someone else may have started, since the button was shown. */
