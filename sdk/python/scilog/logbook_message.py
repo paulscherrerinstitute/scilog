@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+import re
 import warnings
+from html import escape
 from typing import TYPE_CHECKING, List, Union
 
 from typeguard import typechecked
@@ -28,18 +30,31 @@ class LogbookMessage:
 
     @typechecked
     def add_text(self, msg: str):
-        """Add text to the paragraph. If the text does not start with
-        an html tag '<', it will be automatically embedded in a paragraph <p></p>.
+        """Escape the text and wrap it in a paragraph.
+
+        For compatibility, messages starting with an HTML tag are treated as HTML.
+        Use add_html() for intentional markup, including mixed text and inline tags.
 
         Args:
-            msg (str): Text that ought to be added to the paragraph.
+            msg (str): Text to add to the logbook message.
 
         Returns:
             LogbookMessage: The current logbook message.
         """
-        if not msg.startswith("<"):
-            msg = f"<p>{msg}</p>"
+        if re.match(r"<[a-zA-Z][\w:-]*(?:\s[^<>]*)?/?>", msg):
+            return self.add_html(msg)
+        return self.add_html(f"<p>{escape(msg, quote=False)}</p>")
 
+    @typechecked
+    def add_html(self, msg: str):
+        """Append an HTML fragment without wrapping or escaping it.
+
+        Args:
+            msg (str): HTML to add to the logbook message.
+
+        Returns:
+            LogbookMessage: The current logbook message.
+        """
         if self._content.textcontent:
             self._content.textcontent += msg
         else:
@@ -80,7 +95,7 @@ class LogbookMessage:
             self._content.files.append(file_info)
         else:
             self._content.files = [file_info]
-        self.add_text(textcontent)
+        self.add_html(textcontent)
         return self
 
     @typechecked

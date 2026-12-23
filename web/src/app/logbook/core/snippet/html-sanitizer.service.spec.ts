@@ -52,6 +52,14 @@ describe('HtmlSanitizerService', () => {
     );
   });
 
+  it('keeps resolved downloads and removes unresolved attachment destinations', () => {
+    expect(
+      sanitize('<div class="fileLink" href="file:abc">a</div><a href="/download/123">b</a>'),
+    ).toEqual(
+      '<div class="fileLink">a</div><a href="/download/123" target="_blank" rel="noopener noreferrer">b</a>',
+    );
+  });
+
   it('opens links in a new tab', () => {
     expect(sanitize('<a href="https://example.com">link</a>')).toEqual(
       '<a href="https://example.com" target="_blank" rel="noopener noreferrer">link</a>',
@@ -60,5 +68,13 @@ describe('HtmlSanitizerService', () => {
 
   it('keeps links to the same page in the same tab', () => {
     expect(sanitize('<a href="#top">top</a>')).toEqual('<a href="#top">top</a>');
+  });
+
+  it('renders semantic media as a link and drops invalid destinations', () => {
+    const url = 'https://www.youtube.com/watch?v=55555555555';
+    expect(sanitize(`<figure class="media"><oembed url="${url}"></oembed></figure>`)).toBe(
+      `<figure class="media"><a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a></figure>`,
+    );
+    expect(sanitize('<oembed url="javascript:bad()"></oembed>')).toBe('');
   });
 });

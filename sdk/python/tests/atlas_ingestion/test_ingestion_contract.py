@@ -52,7 +52,7 @@ def test_atlas_mixed_ingestion_multiple_targets(live_api, tmp_path, dimensions, 
             message._logbook = log
             path = tmp_path / "attachment.png"
             path.write_bytes(PNG)
-            message.add_text("before")
+            message.add_text("before: 1<x<10 cm")
             if "height" in dimensions:
                 with pytest.warns(DeprecationWarning, match="height"):
                     message.add_file(str(path), **dimensions)
@@ -62,7 +62,7 @@ def test_atlas_mixed_ingestion_multiple_targets(live_api, tmp_path, dimensions, 
             attachment = tmp_path / "scan.txt"
             attachment.write_bytes(b"scan data\n")
             message.add_file(str(attachment))
-            message.add_text("end")
+            message.add_html("<p><strong>end</strong></p>")
             message.add_tag([tag, "scan"])
             assert message.send() is None
             path.unlink()
@@ -73,6 +73,8 @@ def test_atlas_mixed_ingestion_multiple_targets(live_api, tmp_path, dimensions, 
             assert len(snippets) == 1
             snippet = snippets[0]
             assert snippet.parentId == logbook_id
+            assert "1&lt;x&lt;10 cm" in snippet.textcontent
+            assert "<strong>end</strong>" in snippet.textcontent
             assert snippet.tags == [tag, "scan"]
             assert (
                 snippet.textcontent.index("before")

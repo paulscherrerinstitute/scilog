@@ -16,6 +16,16 @@ def test_add_text(input_text, out_textcontent):
     assert msg._content.textcontent == out_textcontent
 
 
+def test_comparison_and_html_are_distinct():
+    msg = LogbookMessage()
+    msg.add_text("1<x<10 cm & rising").add_text("<5").add_html("value <strong>10</strong>")
+    msg.add_text("<p>legacy HTML</p>")
+    assert msg._content.textcontent == (
+        "<p>1&lt;x&lt;10 cm &amp; rising</p><p>&lt;5</p>"
+        "value <strong>10</strong><p>legacy HTML</p>"
+    )
+
+
 def test_add_file():
     msg = LogbookMessage()
     with pytest.raises(FileNotFoundError):
