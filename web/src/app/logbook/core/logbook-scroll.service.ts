@@ -50,6 +50,32 @@ export class LogbookScrollService extends ScrollBaseService implements OnDestroy
     await this.alignSearchAnchor();
   }
 
+  async prependInPlace(content: Basesnippets) {
+    const { adapter } = this.datasource;
+    const viewport: HTMLElement = this.containerRef.nativeElement;
+    let read: { id: string; top: number } | undefined;
+    await adapter.relax();
+    await adapter.fix({
+      updater: ({ data, element }) => {
+        if (read || !element) return;
+        const { top, bottom } = element.getBoundingClientRect();
+        if (bottom > viewport.getBoundingClientRect().top) {
+          read = { id: (data as Basesnippets).id, top };
+        }
+      },
+    });
+    await this.prependToBOF(content);
+    await adapter.relax();
+    if (!read || this.datasource?.adapter !== adapter) return;
+    await adapter.fix({
+      updater: ({ data, element }) => {
+        if (element && (data as Basesnippets).id === read.id) {
+          viewport.scrollTop += element.getBoundingClientRect().top - read.top;
+        }
+      },
+    });
+  }
+
   clearSearchAnchor() {
     this.searchAnchor = null;
   }

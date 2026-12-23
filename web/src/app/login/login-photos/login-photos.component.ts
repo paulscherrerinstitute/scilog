@@ -33,13 +33,15 @@ export class LoginPhotosComponent {
     try {
       await image.decode();
       this.ready.add(index);
-      if (index === 0) this.reach(1);
+      if (!this.ready.has(this.shown())) this.shown.set(index);
+      if (index === this.shown()) this.reach(index + 1);
     } catch {
       this.failed(index);
     }
   }
 
   failed(index: number) {
+    this.ready.delete(index);
     this.reach(index + 1);
   }
 

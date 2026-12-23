@@ -18,6 +18,7 @@ export class ViewsService implements OnDestroy {
   subscriptions: Subscription[] = [];
   personalViewIndex: number = null;
   private currentLogbook: Logbooks = null;
+  private linkedView: string | null = null;
 
   defaultConfig: WidgetConfig[];
 
@@ -96,7 +97,9 @@ export class ViewsService implements OnDestroy {
           },
         });
       }
-      this.setView();
+      const linked = this.views.findIndex((view) => view.id === this.linkedView);
+      this.linkedView = null;
+      this.setView(linked >= 0 ? linked : null);
       this.getPersonalView();
     } else {
       // unset views
@@ -142,6 +145,12 @@ export class ViewsService implements OnDestroy {
     console.log(this.views);
     this.widgetConfigs = this._currentView.configuration.widgetConfig;
     this.widgetConfigSource.next(this.widgetConfigs);
+  }
+
+  public openView(id: string) {
+    const index = this.views.findIndex((view) => view.id === id);
+    if (index < 0) this.linkedView = id;
+    else if (this.views[index] !== this._currentView) this.setView(index);
   }
 
   private updateView(config: WidgetConfig[]) {

@@ -19,7 +19,11 @@
       </span>
     </p>
   }
-  <div class="write__box sl-editor sl-editor--roomy" (appSendShortcut)="send()">
+  <div
+    class="write__box sl-editor sl-editor--roomy"
+    (appResized)="placeEditorMark()"
+    (appSendShortcut)="send()"
+  >
     <ckeditor
       #contentEditor
       [config]="editorConfig"

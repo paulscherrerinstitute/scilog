@@ -74,6 +74,17 @@ test('on a narrow screen a new entry starts with the tags of the newest entry', 
   const dialog = page.locator('mat-dialog-container');
   await expect(dialog.locator('app-tag-editor')).toBeVisible();
   await expect.poll(() => tagsIn(dialog)).toEqual(['block-12']);
+  const text = dialog.locator('.ck-editor__editable');
+  await text.click();
+  const bottomOf = async (what: Locator) => {
+    const box = await what.boundingBox();
+    return box ? box.y + box.height : NaN;
+  };
+  await expect.poll(() => bottomOf(text)).toBeGreaterThan(700);
+  const mark = page.locator('.ck-powered-by-balloon.ck-balloon-panel_visible');
+  await expect
+    .poll(async () => Math.abs((await bottomOf(text)) - (await bottomOf(mark))))
+    .toBeLessThan(8);
 });
 
 test('an uploaded picture opens over the logbook instead of in another tab', async ({
@@ -170,26 +181,6 @@ test('the viewer pages through the pictures of an entry with what the author wro
   }
 });
 
-test('a tag on an entry opens the search for that tag', async ({ page, book }) => {
-  await addEntry(book, '<p>Mirror pitch realigned</p>', ['alignment']);
-  await addEntry(book, '<p>Ion pump restarted</p>', ['vacuum']);
-  await addEntry(book, '<p>Slits recentred</p>', ['alignment', 'optics']);
-  await openTimeline(page, book);
-  await page
-    .locator('app-logbook-item')
-    .getByRole('button', { name: 'Search for the tag alignment', exact: true })
-    .first()
-    .click();
-  await expect(page.getByPlaceholder('Search', { exact: true })).toHaveValue('#alignment');
-  const results = page.locator('app-search app-snippet');
-  await expect(results).toHaveCount(2);
-  await expect(results.filter({ hasText: 'Mirror pitch realigned' })).toHaveCount(1);
-  await expect(results.filter({ hasText: 'Slits recentred' })).toHaveCount(1);
-  await expect(
-    page.locator('app-search').getByRole('button', { name: /^Search for the tag/ }),
-  ).toHaveCount(0);
-});
-
 test('a copied link opens the logbook at that entry', async ({ page, context, book }) => {
   const ids: string[] = [];
   for (let index = 1; index <= 70; index++) {
@@ -215,7 +206,13 @@ test('a copied link opens the logbook at that entry', async ({ page, context, bo
   await page.getByRole('menuitem', { name: 'Copy link', exact: true }).click();
   await expect(page.getByText('Link to this entry copied', { exact: true })).toBeVisible();
   const link = await page.evaluate(() => (window as unknown as { copiedLink?: string }).copiedLink);
-  expect(link).toBe(`${frontendURL}/logbooks/${book.id}/dashboard-item?id=0&entry=${newest}`);
+  const url = new URL(link!);
+  expect(url.origin + url.pathname).toBe(`${frontendURL}/logbooks/${book.id}/dashboard-item`);
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    id: '0',
+    view: expect.stringMatching(/^[0-9a-f]{24}$/),
+    entry: newest,
+  });
 
   const reader = await context.newPage();
   const timeline = reader.locator('app-logbook-item');

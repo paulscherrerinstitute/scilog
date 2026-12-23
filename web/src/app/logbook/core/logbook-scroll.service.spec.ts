@@ -107,4 +107,34 @@ describe('LogbookScrollService', () => {
     tick();
     expect(viewport.scrollTop).toBe(360);
   }));
+
+  it('leaves the reader at the entry they read when one is added on top', async () => {
+    const viewport = document.createElement('div');
+    Object.defineProperty(viewport, 'scrollTop', { value: 500, writable: true });
+    spyOn(viewport, 'getBoundingClientRect').and.returnValue({ top: 100 } as DOMRect);
+    const places = { above: 400, read: 580, below: 800 };
+    const items = Object.keys(places).map((id) => {
+      const element = document.createElement('div');
+      spyOn(element, 'getBoundingClientRect').and.callFake(() => {
+        const top = 100 + places[id] - viewport.scrollTop;
+        return { top, bottom: top + 90 } as DOMRect;
+      });
+      return { data: { id }, element };
+    });
+    const adapter = {
+      relax: async () => {},
+      fix: async ({ updater }) => items.forEach((item) => updater(item)),
+      prepend: jasmine.createSpy('prepend').and.callFake(async () => {
+        Object.keys(places).forEach((id) => (places[id] += 130));
+        viewport.scrollTop -= 50;
+      }),
+    };
+    service.datasource = { adapter } as unknown as IDatasource;
+    service.containerRef = { nativeElement: viewport };
+
+    await service.prependInPlace({ id: 'new' } as any);
+
+    expect(adapter.prepend).toHaveBeenCalledTimes(1);
+    expect(viewport.scrollTop).toBe(630);
+  });
 });
