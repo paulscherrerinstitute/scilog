@@ -274,6 +274,8 @@ test('reopening settings and changing the dashboard cannot alter a pending named
   book,
 }) => {
   const [personal] = await storedViews(book);
+  const expectedWidgets = personal.configuration.widgetConfig;
+  expect(expectedWidgets.length).toBeGreaterThan(0);
   const response = await book.api.post('views', {
     data: {
       name: 'Shift',
@@ -281,7 +283,7 @@ test('reopening settings and changing the dashboard cannot alter a pending named
       parentId: book.id,
       configuration: {
         ...personal.configuration,
-        widgetConfig: personal.configuration.widgetConfig.slice(0, 1),
+        widgetConfig: [],
       },
     },
   });
@@ -304,8 +306,9 @@ test('reopening settings and changing the dashboard cannot alter a pending named
   await dialog.getByText('Replace its layout with the current dashboard').click();
   let release: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
+  const viewURL = apiURL + 'views/' + id;
   await page.route(
-    apiURL + 'views/' + id,
+    viewURL,
     async (route) => {
       const committed = await route.fetch();
       await held;
@@ -314,7 +317,11 @@ test('reopening settings and changing the dashboard cannot alter a pending named
     { times: 1 },
   );
   try {
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    const [patch] = await Promise.all([
+      page.waitForRequest((request) => request.url() === viewURL && request.method() === 'PATCH'),
+      dialog.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    expect(patch.postDataJSON().configuration?.widgetConfig).toEqual(expectedWidgets);
     await expect
       .poll(async () => (await storedViews(book)).find((v) => v.id === id)?.name)
       .toBe('Night');
@@ -331,7 +338,7 @@ test('reopening settings and changing the dashboard cannot alter a pending named
   await menu.click();
   await page.getByRole('menuitemradio', { name: 'Night' }).click();
   await expect(page.locator('app-dashboard-item')).toHaveCount(2);
-  expect(
-    (await storedViews(book)).find((v) => v.id === id).configuration.widgetConfig,
-  ).toHaveLength(1);
+  expect((await storedViews(book)).find((v) => v.id === id).configuration.widgetConfig).toEqual(
+    expectedWidgets,
+  );
 });
