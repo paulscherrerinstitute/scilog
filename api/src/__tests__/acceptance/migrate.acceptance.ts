@@ -747,7 +747,7 @@ Run "npm run migrate" before starting SciLog.`,
       const files = [await givenImage()];
       const textcontent =
         '<p><img title="h1" width="50%"></p>' +
-        '<figure class="image"><img title="h1" width="320px"></figure>' +
+        '<figure class="image"><a href="#plot"><img title="h1" width="320px"></a></figure>' +
         '<img title="h1" width="50%" style="width:40%">';
       const {insertedId} = await snippets.insertOne({files, textcontent});
       assert.equal(await migration.wouldChange(db), true);
@@ -757,7 +757,7 @@ Run "npm run migrate" before starting SciLog.`,
       assert.equal(
         result?.textcontent,
         '<p><img title="h1" width="2" style="width: 50%;" class="image_resized" height="1"></p>' +
-          '<figure class="image image_resized" style="width: 320px;"><img title="h1" width="2" height="1"></figure>' +
+          '<figure class="image image_resized" style="width: 320px;"><a href="#plot"><img title="h1" width="2" height="1"></a></figure>' +
           '<img title="h1" width="2" style="width:40%" height="1">',
       );
       assert.equal(await migration.wouldChange(db), false);

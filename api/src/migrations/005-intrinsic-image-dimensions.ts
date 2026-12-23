@@ -17,6 +17,7 @@ import type {Filecontainer} from '../models';
 import {readImageDimensions} from '../utils/image-dimensions';
 import type {Migration} from './migration';
 import {planUpdates} from './apply-updates';
+import {imageFigure} from './image-figure';
 
 type Entry = {textcontent: string; files: Filecontainer[]};
 
@@ -82,7 +83,7 @@ function preserveDisplayWidth(img: HTMLImageElement): boolean {
   if (!match || Number(match[1]) <= 0) return false;
 
   // CKEditor stores block widths on the figure and inline widths on the image.
-  const target = img.closest<HTMLElement>('figure.image') ?? img;
+  const target = imageFigure(img) ?? img;
   if (img.style.width || target.style.width) return true;
   target.style.width = match[1] + (match[2] ?? 'px');
   if (!target.style.width) return false;
