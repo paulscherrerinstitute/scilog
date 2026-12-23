@@ -15,6 +15,7 @@ import ImageSizesMigration from '../../migrations/002-image-sizes';
 import {migrations} from '../../migrations/registry.generated';
 import {runMigrations} from '../../migrations/runner';
 import FileMetadataMigration from '../../migrations/003-file-metadata';
+import IntrinsicImageDimensionsMigration from '../../migrations/005-intrinsic-image-dimensions';
 import {createHash} from 'node:crypto';
 import {strict as assert} from 'assert';
 import {Db, ObjectId, GridFSBucket} from 'mongodb';
@@ -740,6 +741,61 @@ Run "npm run migrate" before starting SciLog.`,
       }
     });
 
+    it('automatically upgrades SDK entries after migrations 001–004', async () => {
+      await app.migrateSchema();
+      const history = db.collection<{_id: number; processed: number}>(
+        'Migration',
+      );
+      await history.deleteMany({_id: {$gte: 5}});
+      const previous = await history.find().sort({_id: 1}).toArray();
+      const file = await givenImage();
+      const snippets = db.collection('Basesnippet');
+      const image = '<img src="" title="h1">';
+      const complete = '<img src="" title="h1" width="55" height="44">';
+      const unmatched = '<img src="" title="other">';
+      const entries = [
+        '<figure class="image">',
+        '<figure class="image image_resized" style="width:35%;">',
+      ].map(figure => ({
+        snippetType: 'paragraph',
+        files: [file],
+        textcontent: figure + image + '</figure>' + complete + unmatched,
+      }));
+      const {insertedIds} = await snippets.insertMany(entries);
+      const migration = new IntrinsicImageDimensionsMigration();
+      assert.equal(await migration.wouldChange(db), true);
+      assert.equal(
+        (await snippets.findOne({_id: insertedIds[0]}))?.textcontent,
+        entries[0].textcontent,
+      );
+      const candidate = await startupApp();
+      try {
+        await candidate.start();
+      } finally {
+        await candidate.stop();
+      }
+      for (const [i, entry] of entries.entries()) {
+        assert.deepEqual(await snippets.findOne({_id: insertedIds[i]}), {
+          _id: insertedIds[i],
+          ...entry,
+          textcontent: entry.textcontent.replace(
+            image,
+            '<img src="" title="h1" width="2" height="1">',
+          ),
+        });
+      }
+      assert.deepEqual(
+        await history
+          .find({_id: {$lt: 5}})
+          .sort({_id: 1})
+          .toArray(),
+        previous,
+      );
+      assert.equal((await history.findOne({_id: 5}))?.processed, 2);
+      assert.equal(await migration.wouldChange(db), false);
+      assert.equal(await migration.migrate(db), 0);
+    });
+
     it('persists progress, stops on missing files and skips completed steps on retry', async () => {
       const snippets = db.collection('Basesnippet');
       const history = db.collection<{_id: number; status: string}>('Migration');
@@ -1162,6 +1218,56 @@ Run "npm run migrate" before starting SciLog.`,
       ]);
     });
 
+    it('restores intrinsic dimensions during width migration and on a later run', async () => {
+      const db: Db = testdb.connector!.db;
+      const file = await givenImage();
+      async function migrateBoth(snippet: object) {
+        const doc = await givenMigratedDoc(snippet);
+        await new IntrinsicImageDimensionsMigration().migrate(db);
+        return (await db.collection('Basesnippet').findOne({_id: doc._id}))!;
+      }
+      const style = {width: '50%', height: ''};
+      const first = await migrateBoth({
+        textcontent: figure(
+          '<img title="h1" width="50%" height="123" style="aspect-ratio:50%/123;">',
+        ),
+        files: [{...file, style}],
+      });
+      expect(first.textcontent).to.equal(
+        '<figure class="image image_resized" style="width: 50%;"><img title="h1" width="2" height="1"></figure>',
+      );
+      const edited =
+        '<figure class="image image_resized" style="width: 35%;"><img title="h1"></figure>';
+      const second = await migrateBoth({
+        textcontent: edited,
+        files: [{...file, legacyStyle: style}],
+      });
+      expect(second.textcontent).to.equal(
+        edited.replace('title="h1"', 'title="h1" width="2" height="1"'),
+      );
+      expect(second.files).to.eql(first.files);
+
+      const partial = await migrateBoth({
+        textcontent:
+          '<p><img title="h1" width="200"></p>' +
+          figure('<img title="h1" width="320">') +
+          edited.replace('title="h1"', 'title="h1" width="400"'),
+        files: [{...file, legacyStyle: style}],
+      });
+      expect(partial.textcontent).to.equal(
+        '<p><img title="h1" width="2" style="width: 200px;" class="image_resized" height="1"></p>' +
+          '<figure class="image image_resized" style="width: 320px;"><img title="h1" width="2" height="1"></figure>' +
+          second.textcontent,
+      );
+      assert.equal(
+        await new IntrinsicImageDimensionsMigration().migrate(db),
+        0,
+      );
+      expect(
+        await db.collection('Basesnippet').findOne({_id: second._id}),
+      ).to.eql(second);
+    });
+
     it('changes nothing when it runs again', async () => {
       const first = await givenMigratedSnippet(figure(), {width: '302px'});
       await new ImageSizesMigration().migrate(testdb.connector!.db);
@@ -1194,6 +1300,26 @@ Run "npm run migrate" before starting SciLog.`,
       return doc!;
     }
   });
+
+  async function givenImage() {
+    const db: Db = testdb?.connector?.db;
+    const upload = new GridFSBucket(db).openUploadStream('image.gif');
+    await new Promise<void>((resolve, reject) => {
+      upload.on('finish', () => resolve());
+      upload.on('error', reject);
+      upload.end(
+        Buffer.from(
+          'R0lGODlhAgABAIAAAAAAAP///ywAAAAAAgABAAACAkwKADs=',
+          'base64',
+        ),
+      );
+    });
+    const {insertedId} = await db.collection('Basesnippet').insertOne({
+      snippetType: 'image',
+      _fileId: upload.id,
+    });
+    return {fileId: insertedId.toString(), fileHash: 'h1'};
+  }
 
   async function givenFileSnippet() {
     const db: Db = testdb?.connector?.db;
