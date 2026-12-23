@@ -69,12 +69,7 @@ export class ViewsService {
           );
           const views = [...local, ...shared];
           if (!views.length) {
-            views.push(
-              layout.template([
-                this.newWidget('tasks', 'Tasks'),
-                this.newWidget('logbook', 'Logbook view'),
-              ]),
-            );
+            views.push(layout.template([this.newWidget('logbook', 'Logbook view')]));
           }
           return { views, layout };
         }),
@@ -123,6 +118,23 @@ export class ViewsService {
     ...(this.active()?.configuration.widgetConfig ?? []),
   ]);
 
+  // Tasks reads the active logbook. Only its Dockview placement is saved.
+  // Keep the panel stable across edits and saves within this selection.
+  private readonly tasksPanel = computed<WidgetConfig | null>(() => {
+    const view = this.selection();
+    if (!view) return null;
+    const { dockviewLayout, widgetConfig } = view.configuration;
+    const group = dockviewLayout?.edgeGroups?.left?.group as { activeView?: string } | undefined;
+    let id = group?.activeView ?? (view.id ? `tasks-${view.id}` : uuid());
+    if (widgetConfig.some((widget) => widget.id === id)) id = uuid();
+    const title = dockviewLayout?.panels?.[id]?.title || 'Tasks';
+    return { id, config: { general: { type: 'tasks', title }, filter: {}, view: {} } };
+  });
+  readonly dashboardPanels = computed(() => {
+    const tasks = this.tasksPanel();
+    return tasks ? [...this.widgetConfigs(), tasks] : [];
+  });
+
   readonly saving = computed(() => this.layout()?.writer.saving() ?? false);
   readonly dirty = computed(() => this.layout()?.writer.dirty() ?? false);
   readonly error = computed(() => this.layout()?.writer.error() ?? null);
@@ -154,10 +166,10 @@ export class ViewsService {
   /** Each widget owns its filters, including when opened from a shared view. */
   newWidget(type: WidgetType, title: string): WidgetConfig {
     const config: WidgetItemConfig = { general: { type, title }, filter: {}, view: {} };
-    if (type === 'tasks' || type === 'logbook') config.filter.targetId = this.visit().id;
     if (type === 'logbook') {
+      config.filter.targetId = this.visit().id;
       config.filter.additionalLogbooks = [];
-      config.filter.tags = [];
+      config.filter.tagConditions = [];
       config.view = { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false };
     }
     return { id: uuid(), config };
@@ -207,21 +219,13 @@ export class ViewsService {
     const working = structuredClone(selected);
     const config = working.configuration;
     const ids = new Set<string>();
-    const tasks = config.widgetConfig.findIndex((item) => item.config.general.type === 'tasks');
-    config.widgetConfig = config.widgetConfig
-      .filter((item, index) => item.config.general.type !== 'tasks' || index === tasks)
-      .map(({ id, config: settings }) => {
-        if (typeof id !== 'string' || !id.trim() || ids.has(id)) {
-          // Legacy views have one Tasks panel but no widget ID. Its local display
-          // preferences must survive reopening the view before any layout save.
-          const taskId = `tasks-${selected.id}`;
-          id =
-            settings.general.type === 'tasks' && selected.id && !ids.has(taskId) ? taskId : uuid();
-          delete config.dockviewLayout;
-        }
-        ids.add(id);
-        return { id, config: settings };
-      });
+    for (const item of config.widgetConfig) {
+      if (!item.id?.trim() || ids.has(item.id)) {
+        item.id = uuid();
+        delete config.dockviewLayout;
+      }
+      ids.add(item.id);
+    }
     for (const { config: widget } of config.widgetConfig) {
       if (!widget?.filter || widget.general?.type === 'snippetViewer') continue;
       const missingPrimary = widget.general?.type === 'logbook' && !widget.filter.targetId;

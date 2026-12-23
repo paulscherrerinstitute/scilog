@@ -52,7 +52,7 @@ describe('WidgetPreferencesComponent', () => {
               filter: {
                 targetId: '12345parentID',
                 additionalLogbooks: [],
-                tags: [],
+                tagConditions: [],
               },
               view: {
                 order: ['defaultOrder ASC'],
@@ -331,11 +331,13 @@ describe('WidgetPreferencesComponent', () => {
       ]);
     });
 
-    it('edits a legacy view without mutating it before Save', async () => {
+    it('edits a saved view without mutating it before Save', async () => {
       fixture.destroy();
       const { config } = TestBed.inject(MAT_DIALOG_DATA);
-      config.filter.tags = ['motor', 'detector'];
-      config.filter.excludeTags = ['test'];
+      config.filter.tagConditions = [
+        { mode: 'any', tags: ['motor', 'detector'] },
+        { mode: 'none', tags: ['test'] },
+      ];
       fixture = TestBed.createComponent(WidgetPreferencesComponent);
       component = fixture.componentInstance;
       fixture.autoDetectChanges();
@@ -344,11 +346,9 @@ describe('WidgetPreferencesComponent', () => {
       expect(page().textContent).toContain('None of');
       page().querySelector<HTMLButtonElement>('[aria-label="Remove tag motor"]').click();
       await fixture.whenStable();
-      expect(config.filter.tags).toEqual(['motor', 'detector']);
+      expect(config.filter.tagConditions[0].tags).toEqual(['motor', 'detector']);
       await open('Display');
       component.applyChanges();
-      expect(config.filter.tags).toBeUndefined();
-      expect(config.filter.excludeTags).toBeUndefined();
       expect(config.filter.tagConditions).toEqual([
         { mode: 'any', tags: ['detector'] },
         { mode: 'none', tags: ['test'] },

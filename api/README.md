@@ -121,3 +121,21 @@ Closing a task with unfinished subtasks requires `{ "isDone": true, "confirmed":
 on the completion endpoint. Otherwise the API returns 409. Reopening a task
 also reopens its ancestors and leaves its descendants unchanged. Bulk updates
 cannot change completion or move tasks.
+
+## WebSocket subscriptions
+
+Upgrade the API, web client and Python SDK together. WebSocket authentication
+requires protocol version 2, even on databases with no saved views to migrate.
+Run `npm run migrate` before starting the new API if legacy views are present.
+
+When saving a dashboard, use `filter.tagConditions` in each widget. The API
+rejects legacy `filter.tags` and `filter.excludeTags` with HTTP 422, even if
+empty. Refresh any tabs left open during the upgrade before saving again.
+
+Subscriptions use `filter.tagConditions`. All nonempty groups must match.
+Each group supports `any`, `all`, `none` or `exactlyOne`. Saved views and
+subscriptions accept at most five distinct tags per `exactlyOne` group.
+The Python SDK translates `tags=` into an `any` group. The server rejects
+flat `tags` and
+`excludeTags` fields. Clients should recheck updated entries because tag
+changes are delivered even when an entry leaves the matching set.

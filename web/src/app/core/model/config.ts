@@ -1,4 +1,4 @@
-export type WidgetType = 'logbook' | 'tasks' | 'snippetViewer' | 'scicatViewer';
+export type WidgetType = 'logbook' | 'snippetViewer' | 'scicatViewer';
 
 export interface TagCondition {
   mode: 'any' | 'all' | 'none' | 'exactlyOne';
@@ -20,9 +20,6 @@ export interface WidgetItemConfig {
     targetId?: string;
     additionalLogbooks?: string[];
     tagConditions?: TagCondition[];
-    /** Legacy views store a single inclusion and exclusion group. */
-    tags?: string[];
-    excludeTags?: string[];
     ownerGroup?: string;
     accessGroups?: string[];
     snippetType?: string[];

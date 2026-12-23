@@ -16,7 +16,7 @@ test('a later layout save recovers from a failed write and survives a reload', a
   await editDashboard(page);
   await expect
     .poll(async () => (await storedViews(book))[0].configuration.widgetConfig.length)
-    .toBe(4);
+    .toBe(3);
   await reloadTimeline(page);
   await expect(page.locator('app-dashboard-item')).toHaveCount(4);
 });
@@ -81,16 +81,16 @@ test('rapid dashboard edits persist the last layout without sending intermediate
     for (const count of [3, 4, 5]) {
       await editDashboard(page);
       await expect(page.locator('app-dashboard-item')).toHaveCount(count);
-      if (count === 3) await expect.poll(() => sizes).toEqual([3]);
+      if (count === 3) await expect.poll(() => sizes).toEqual([2]);
     }
-    expect(sizes).toEqual([3]);
+    expect(sizes).toEqual([2]);
   } finally {
     release();
   }
   await expect
     .poll(async () => (await storedViews(book))[0].configuration.widgetConfig.length)
-    .toBe(5);
-  expect(sizes).toEqual([3, 5]);
+    .toBe(4);
+  expect(sizes).toEqual([2, 4]);
 });
 
 async function storedViews(book: LiveBook) {
@@ -149,7 +149,7 @@ test('a layout changed before the profile arrives goes to the existing personal 
   }
   await expect
     .poll(async () => (await storedViews(book))[0].configuration.widgetConfig.length)
-    .toBe(3);
+    .toBe(2);
   expect(writes).toEqual([apiURL + 'views/' + personal.id]);
 });
 
@@ -222,13 +222,6 @@ test('retry after losing a successful creation response reuses the server ID', a
 });
 
 test('removing a feed leaves no tag editor reading a missing widget', async ({ page, book }) => {
-  const [personal] = await storedViews(book);
-  personal.configuration.widgetConfig.reverse();
-  await expect(
-    await book.api.patch('views/' + personal.id, {
-      data: { configuration: personal.configuration },
-    }),
-  ).toBeOK();
   const errors: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error' && msg.text().includes('TypeError')) errors.push(msg.text());
@@ -239,7 +232,7 @@ test('removing a feed leaves no tag editor reading a missing widget', async ({ p
   await expect(page.locator('app-tag-editor')).toHaveCount(0);
   await expect
     .poll(async () => (await storedViews(book))[0].configuration.widgetConfig.length)
-    .toBe(1);
+    .toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -281,6 +274,8 @@ test('reopening settings and changing the dashboard cannot alter a pending named
   book,
 }) => {
   const [personal] = await storedViews(book);
+  const expectedWidgets = personal.configuration.widgetConfig;
+  expect(expectedWidgets.length).toBeGreaterThan(0);
   const response = await book.api.post('views', {
     data: {
       name: 'Shift',
@@ -288,7 +283,7 @@ test('reopening settings and changing the dashboard cannot alter a pending named
       parentId: book.id,
       configuration: {
         ...personal.configuration,
-        widgetConfig: personal.configuration.widgetConfig.slice(0, 1),
+        widgetConfig: [],
       },
     },
   });
@@ -311,8 +306,9 @@ test('reopening settings and changing the dashboard cannot alter a pending named
   await dialog.getByText('Replace its layout with the current dashboard').click();
   let release: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
+  const viewURL = apiURL + 'views/' + id;
   await page.route(
-    apiURL + 'views/' + id,
+    viewURL,
     async (route) => {
       const committed = await route.fetch();
       await held;
@@ -321,7 +317,11 @@ test('reopening settings and changing the dashboard cannot alter a pending named
     { times: 1 },
   );
   try {
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    const [patch] = await Promise.all([
+      page.waitForRequest((request) => request.url() === viewURL && request.method() === 'PATCH'),
+      dialog.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    expect(patch.postDataJSON().configuration?.widgetConfig).toEqual(expectedWidgets);
     await expect
       .poll(async () => (await storedViews(book)).find((v) => v.id === id)?.name)
       .toBe('Night');
@@ -338,7 +338,7 @@ test('reopening settings and changing the dashboard cannot alter a pending named
   await menu.click();
   await page.getByRole('menuitemradio', { name: 'Night' }).click();
   await expect(page.locator('app-dashboard-item')).toHaveCount(2);
-  expect(
-    (await storedViews(book)).find((v) => v.id === id).configuration.widgetConfig,
-  ).toHaveLength(2);
+  expect((await storedViews(book)).find((v) => v.id === id).configuration.widgetConfig).toEqual(
+    expectedWidgets,
+  );
 });

@@ -62,7 +62,7 @@ export class LogbookComponent implements OnInit, OnDestroy {
     { type: 'scicatViewer', icon: 'dataset', label: 'SciCat' },
   ];
   readonly widgetsByType = computed(() =>
-    groupBy(this.views.widgetConfigs(), (widget) => widget.config.general.type),
+    groupBy(this.views.dashboardPanels(), (widget) => widget.config.general.type),
   );
   subscriptions: Subscription[] = [];
 

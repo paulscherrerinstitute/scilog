@@ -1,8 +1,9 @@
+import { MAX_EXACTLY_ONE_TAGS } from '@shared/tag-filter';
 import { ChangeStreamNotification } from './changestreamnotification.model';
 import * as z from 'zod/mini';
 
 /** Version required when a connection authenticates. */
-export const WEBSOCKET_PROTOCOL_VERSION = 1;
+export const WEBSOCKET_PROTOCOL_VERSION = 2;
 
 /** Nonempty identifiers used by logbooks and addressed subscriptions. */
 export const subscriptionIdSchema = z.string().check(
@@ -18,9 +19,25 @@ export const websocketConfigSchema = z.looseObject({
   filter: z.optional(
     z.nullable(
       z.looseObject({
-        tags: optionalStrings,
+        tagConditions: z.optional(
+          z.array(
+            z
+              .strictObject({
+                mode: z.enum(['any', 'all', 'none', 'exactlyOne']),
+                tags: z.array(z.string()),
+              })
+              .check(
+                z.refine(
+                  (rule) =>
+                    rule.mode !== 'exactlyOne' || new Set(rule.tags).size <= MAX_EXACTLY_ONE_TAGS,
+                ),
+              ),
+          ),
+        ),
+        // Reject v1 fields rather than silently subscribing without a filter.
+        tags: z.optional(z.never()),
         snippetType: optionalStrings,
-        excludeTags: optionalStrings,
+        excludeTags: z.optional(z.never()),
       }),
     ),
   ),

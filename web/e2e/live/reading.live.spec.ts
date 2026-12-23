@@ -926,10 +926,11 @@ async function showFeeds(book: LiveBook, feeds: { title: string; tags: string[] 
   const view = `views/${book.viewId}`;
   const { configuration } = await (await book.api.get(view)).json();
   const [{ config }] = configuration.widgetConfig;
-  configuration.widgetConfig = feeds.map(({ title, tags }) => ({
+  configuration.widgetConfig = feeds.map(({ title, tags }, index) => ({
+    id: `feed-${index}`,
     config: {
       general: { ...config.general, title },
-      filter: { ...config.filter, tags },
+      filter: { ...config.filter, tagConditions: [{ mode: 'any', tags }] },
       view: { ...config.view, order: ['defaultOrder DESC'] },
     },
   }));

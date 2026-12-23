@@ -1,3 +1,4 @@
+import type { viewConfig } from '@model/views';
 import { ViewDataService } from '@shared/remote-data.service';
 import { of } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -71,11 +72,57 @@ describe('DashboardComponent', () => {
     const visibleIds = fixture.debugElement
       .queryAll(By.directive(DashboardItemComponent))
       .map((item) => item.componentInstance.widgetId());
-    expect(visibleIds).toEqual(['0', '2']);
+    expect(visibleIds).toEqual([views.dashboardPanels()[3].id, '0', '2']);
     const remove = fixture.nativeElement.querySelector('button[mat-button]');
     expect(remove.textContent).toContain('Remove graph');
-    expect(fixture.nativeElement.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelectorAll('[role="tab"]')).toHaveLength(3);
   });
+
+  for (const width of [390, 1400]) {
+    it(`opens Tasks at ${width}px with no regular panels even if the sidebar was collapsed`, async () => {
+      window.innerWidth = width;
+      window.dispatchEvent(new Event('resize'));
+      const views = TestBed.inject(ViewsService);
+      const saved = vi.spyOn(views, 'updateLayout');
+      const configuration = {
+        isTemplate: false,
+        widgetConfig: [],
+        dockviewLayout: {
+          grid: {
+            root: { type: 'branch', data: [], size: 800 },
+            width: 1200,
+            height: 800,
+            orientation: 'HORIZONTAL',
+          },
+          panels: {
+            sidebar: {
+              id: 'sidebar',
+              contentComponent: 'widget',
+              tabComponent: 'widget',
+              title: 'Tasks',
+              renderer: 'onlyWhenVisible',
+            },
+          },
+          edgeGroups: {
+            left: {
+              size: 350,
+              visible: false,
+              group: { id: 'tasks', activeView: 'sidebar', views: ['sidebar'] },
+            },
+          },
+        },
+      } as viewConfig;
+      vi.spyOn(TestBed.inject(ViewDataService), 'getViews$').mockReturnValue(
+        of([{ id: 'view', name: 'Empty', configuration }]),
+      );
+      views.setLogbook({ id: 'A' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(TestBed.inject(DashboardState).activeId()).toBe('sidebar');
+      expect(fixture.nativeElement.querySelector('app-tasks')).toBeTruthy();
+      expect(saved).not.toHaveBeenCalled();
+    });
+  }
 
   it('disables desktop sidebar actions on mobile and on teardown', async () => {
     const edit = TestBed.inject(DashboardState);
@@ -152,7 +199,7 @@ describe('DashboardComponent', () => {
     fixture.autoDetectChanges();
     views.setLogbook({ id: 'A' });
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelectorAll('app-dashboard-item')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelectorAll('app-dashboard-item')).toHaveLength(2);
     views.setLogbook({ id: 'B' });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('app-dashboard-item')).toHaveLength(0);

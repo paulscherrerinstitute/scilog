@@ -33,7 +33,9 @@ describe('ChangeStreamService shared connection', () => {
   let visibilityListener: EventListenerOrEventListenerObject;
   let reload: ReturnType<typeof vi.fn>;
   const firstConfig = { filter: { snippetType: ['task'] } } as WidgetItemConfig;
-  const secondConfig = { filter: { tags: ['alignment'] } } as WidgetItemConfig;
+  const secondConfig = {
+    filter: { tagConditions: [{ mode: 'any' as const, tags: ['alignment'] }] },
+  } as WidgetItemConfig;
   const run = (body: () => void | Promise<void>) => async () => {
     try {
       await body();
@@ -112,18 +114,18 @@ describe('ChangeStreamService shared connection', () => {
       const socket = TestSocket.instances[0];
       socket.open();
       expect(messages(socket)).toEqual([
-        { type: 'authenticate', token: 'session-token', version: 1 },
+        { type: 'authenticate', token: 'session-token', version: 2 },
       ]);
       socket.receive({ type: 'ping' });
       expect(joins(socket)).toEqual([]);
-      socket.receive({ type: 'authenticated', version: 1 });
+      socket.receive({ type: 'authenticated', version: 2 });
       expect(joins(socket).map((join) => [join.logbookId, join.config])).toEqual([
         ['book-a', firstConfig],
         ['book-b', secondConfig],
         ['book-a', secondConfig],
       ]);
       expect(new Set(joins(socket).map((join) => join.subscriptionId)).size).toBe(3);
-      socket.receive({ type: 'authenticated', version: 1 });
+      socket.receive({ type: 'authenticated', version: 2 });
       expect(joins(socket)).toHaveLength(3);
     }),
   );
@@ -413,7 +415,7 @@ describe('ChangeStreamService shared connection', () => {
       expect(messages(replacement)[0]).toEqual({
         type: 'authenticate',
         token: 'new-token',
-        version: 1,
+        version: 2,
       });
     }),
   );
@@ -425,7 +427,7 @@ describe('ChangeStreamService shared connection', () => {
       subscribe('book-a', firstConfig, {}, undefined, error);
       const socket = TestSocket.instances[0];
       socket.open();
-      socket.receive({ type: 'authenticated', version: 2 });
+      socket.receive({ type: 'authenticated', version: 1 });
       expect(error.mock.calls.at(-1)[0].code).toBe('PROTOCOL_MISMATCH');
       expect(snackbar.showProtocolMismatchMessage).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(120_000);
@@ -709,7 +711,7 @@ describe('ChangeStreamService shared connection', () => {
       expect(messages(replacement)[0]).toEqual({
         type: 'authenticate',
         token: 'new-token',
-        version: 1,
+        version: 2,
       });
     }),
   );

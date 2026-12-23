@@ -6,13 +6,37 @@ import {
 import {expect} from '@loopback/testlab';
 
 describe('Websocket protocol', () => {
+  it('limits only exactlyOne and counts distinct tags per group', () => {
+    const tags = ['a', 'b', 'c', 'd', 'e'];
+    const config = {
+      filter: {
+        tagConditions: [
+          {mode: 'exactlyOne', tags: [...tags, 'a']},
+          {mode: 'exactlyOne', tags: ['f']},
+          {mode: 'any', tags: [...tags, 'f']},
+        ],
+      },
+    };
+    const message = {
+      type: 'subscribe',
+      subscriptionId: 'channel',
+      logbookId: 'book',
+      config,
+    };
+    expect(parseWebsocketMessage(JSON.stringify(message))).to.eql({
+      status: 'valid',
+      message,
+    });
+  });
   for (const message of [
-    {type: 'authenticate', token: 'jwt', version: 1},
+    {type: 'authenticate', token: 'jwt', version: 2},
     {
       type: 'subscribe',
       subscriptionId: 'channel',
       logbookId: 'book',
-      config: {filter: {tags: ['one']}},
+      config: {
+        filter: {tagConditions: [{mode: 'any' as const, tags: ['one']}]},
+      },
     },
     {
       type: 'subscribe',
@@ -42,7 +66,7 @@ describe('Websocket protocol', () => {
     {type: ['subscribe']},
     {type: 'authenticate', token: 'jwt'},
     {type: 'authenticate', token: 'jwt', version: 0},
-    {type: 'authenticate', token: 'jwt', version: 2},
+    {type: 'authenticate', token: 'jwt', version: 1},
   ]) {
     it('rejects unsupported protocol ' + JSON.stringify(message), () => {
       const result = parseWebsocketMessage(JSON.stringify(message));
@@ -56,7 +80,17 @@ describe('Websocket protocol', () => {
   for (const config of [
     [],
     {filter: []},
-    {filter: {tags: [1]}},
+    {filter: {tagConditions: [{mode: 'any' as const, tags: [1]}]}},
+    {
+      filter: {
+        tagConditions: [
+          {mode: 'exactlyOne', tags: ['a', 'b', 'c', 'd', 'e', 'f']},
+        ],
+      },
+    },
+    {filter: {tags: ['old']}},
+    {filter: {excludeTags: []}},
+    {filter: {tagConditions: [{mode: 'unknown', tags: ['test']}]}},
     {filter: {snippetType: 'task'}},
   ]) {
     it('rejects malformed addressed filters ' + JSON.stringify(config), () => {
@@ -87,7 +121,10 @@ describe('WebSocket schemas', () => {
 
   it('preserves widget configuration without accepting mixed commands', () => {
     const config = {
-      filter: {tags: ['tag'], customFilter: true},
+      filter: {
+        tagConditions: [{mode: 'any' as const, tags: ['tag']}],
+        customFilter: true,
+      },
       view: {expanded: true},
     };
     expect(websocketClientMessageSchema.parse({...subscribe, config})).to.eql({
@@ -111,7 +148,7 @@ describe('WebSocket schemas', () => {
 
   for (const frame of [
     {type: 'error', code: 'UNKNOWN_ERROR', message: 'failure'},
-    {type: 'authenticated', version: 2},
+    {type: 'authenticated', version: 1},
     {type: 'joined', subscriptionId: 'channel'},
     {type: 'ping', authenticated: true},
     {

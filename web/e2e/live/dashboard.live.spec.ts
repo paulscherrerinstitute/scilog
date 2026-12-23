@@ -547,7 +547,11 @@ test('first save keeps the personal view selected and remembers collapsed Tasks'
   );
   const tasks = page.getByRole('button', { name: /^Tasks/ });
   await tasks.click();
-  expect((await saved).ok()).toBeTruthy();
+  const response = await saved;
+  expect(response.ok()).toBeTruthy();
+  const { configuration } = response.request().postDataJSON();
+  expect(configuration.widgetConfig).toMatchObject([{ config: { general: { type: 'logbook' } } }]);
+  expect(configuration.dockviewLayout.edgeGroups.left.visible).toBe(false);
   await page.getByRole('button', { name: 'Views', exact: true }).click();
   await expect(page.getByRole('menuitemradio')).toHaveAttribute('aria-checked', 'true');
   await reloadTimeline(page);
@@ -628,7 +632,7 @@ test('Tasks and widget order survive grouping, reordering and closing tabs', asy
       (response) =>
         response.request().method() === 'PATCH' &&
         response.url().endsWith('/views/' + book.viewId) &&
-        response.request().postDataJSON().configuration.widgetConfig.length === 3,
+        response.request().postDataJSON().configuration.widgetConfig.length === 2,
     );
     await dialog.getByRole('button', { name: 'Remove widget' }).click();
     await expect(tabs).toHaveText(['Logbook 2', 'Logbook view']);
@@ -711,7 +715,7 @@ test('returning to desktop restores the selected tab and its draft', async ({ pa
   await expect(editable).toHaveText('Unfinished measurement');
 });
 
-test('duplicated saved widget IDs keep titles, drafts and removal actions separate', async ({
+test('reject duplicate widget IDs and keep titles, drafts and removal actions separate', async ({
   page,
   book,
 }) => {
@@ -723,6 +727,9 @@ test('duplicated saved widget IDs keep titles, drafts and removal actions separa
   const another = structuredClone(original);
   another.config.general.title = 'Another logbook';
   configuration.widgetConfig.push(another);
+  const duplicate = await book.api.patch('views/' + book.viewId, { data: { configuration } });
+  expect(duplicate.status()).toBe(422);
+  another.id = 'another';
   await expect(await book.api.patch('views/' + book.viewId, { data: { configuration } })).toBeOK();
   await page.goto('/logbooks/' + book.id + '/dashboard');
   const editors = page.locator('app-logbook-item .ck-editor__editable:visible');
@@ -763,7 +770,7 @@ test('Add widget shortcut respects preferences and search', async ({ page, book 
   await expect(page.getByRole('tab', { name: 'Logbook 2' })).toBeVisible();
 });
 
-test('an empty phone view explains how to recover', async ({ page, book }) => {
+test('an empty phone view opens Tasks directly', async ({ page, book }) => {
   await expect(
     await book.api.patch('views/' + book.viewId, {
       data: { configuration: { isTemplate: false, widgetConfig: [] } },
@@ -771,10 +778,30 @@ test('an empty phone view explains how to recover', async ({ page, book }) => {
   ).toBeOK();
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/logbooks/' + book.id + '/dashboard');
-  await expect(page.getByText('No widgets in this view')).toBeVisible();
-  await expect(page.getByText(/Choose another view/)).toBeVisible();
+  await expect(page.locator('app-tasks')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Views', exact: true }).click();
   await expect(page.getByRole('menuitemradio')).toBeVisible();
+});
+
+test('removing the last feed reopens collapsed Tasks on desktop', async ({ page, book }) => {
+  await page.goto('/logbooks/' + book.id + '/dashboard');
+  const tasks = page.locator('app-tasks');
+  await expect(tasks).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse Tasks' }).click();
+  await expect(tasks).toBeHidden();
+  await page.getByRole('button', { name: 'Remove widget' }).click();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      response.url().includes('/views/') &&
+      response.request().postDataJSON().configuration?.widgetConfig.length === 0,
+  );
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove widget' }).click();
+  expect((await saved).ok()).toBeTruthy();
+  await expect(tasks).toBeVisible();
+  await page.reload();
+  await expect(tasks).toBeVisible();
 });
 
 test('only dragging the Tasks divider saves a new width', async ({ page, book }) => {

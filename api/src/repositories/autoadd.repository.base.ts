@@ -22,6 +22,7 @@ import {
 import {BasesnippetRepository} from './basesnippet.repository';
 import _ from 'lodash';
 import {HttpErrors} from '@loopback/rest';
+import {validateViewConfiguration} from '../utils/view-configuration';
 
 export class AutoAddRepository<
   T extends Entity,
@@ -303,6 +304,17 @@ export class AutoAddRepository<
   definePersistedModel(entityClass: typeof Model) {
     const modelClass = super.definePersistedModel(entityClass);
     modelClass.observe('before save', async ctx => {
+      // Generic snippet PATCH requests can update a view without including its type.
+      if (
+        entityClass === Basesnippet ||
+        ctx.instance?.snippetType === 'view' ||
+        ctx.data?.snippetType === 'view'
+      ) {
+        validateViewConfiguration(
+          ctx.data ?? ctx.instance,
+          ctx.isNewInstance && ctx.instance?.snippetType === 'view',
+        );
+      }
       // console.log("=============== before save:", entityClass.modelName, JSON.stringify(ctx, null, 3))
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let currentUser: any;

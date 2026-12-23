@@ -44,7 +44,7 @@ describe('WebSocket change delivery registration boundary', () => {
       'test-secret',
     );
     await session.handleMessage(
-      JSON.stringify({type: 'authenticate', token, version: 1}),
+      JSON.stringify({type: 'authenticate', token, version: 2}),
     );
     await register(session);
     return {session, sent};
@@ -139,7 +139,9 @@ describe('WebSocket change delivery registration boundary', () => {
         type: 'subscribe',
         subscriptionId: 'one',
         logbookId: String(bookId),
-        config: {filter: {tags: ['selected']}},
+        config: {
+          filter: {tagConditions: [{mode: 'any' as const, tags: ['selected']}]},
+        },
       }),
     );
     await dispatcher.deliver(change);
@@ -240,7 +242,12 @@ describe('WebSocket change delivery registration boundary', () => {
         type: 'subscribe',
         subscriptionId: 'one',
         logbookId: String(bookId),
-        config: {filter: {tags: ['old'], snippetType: ['paragraph']}},
+        config: {
+          filter: {
+            tagConditions: [{mode: 'any' as const, tags: ['old']}],
+            snippetType: ['paragraph'],
+          },
+        },
       }),
     );
     subscriber.sent.length = 0;

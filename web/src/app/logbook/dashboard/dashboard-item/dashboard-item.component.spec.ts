@@ -85,7 +85,7 @@ describe('DashboardItemComponent and a widget with nothing to show', () => {
         { provide: LogbookInfoService, useValue: { currentLogbookInfo: of({ id: 'book' }) } },
         {
           provide: ViewsService,
-          useValue: { widgetConfigs: widgetsOfView, updateWidgetConfig },
+          useValue: { dashboardPanels: widgetsOfView, updateWidgetConfig },
         },
         { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => closed }) } },
       ],
