@@ -1,14 +1,20 @@
-import {expect, givenHttpServerConfig, sinon} from '@loopback/testlab';
+import {
+  createRestAppClient,
+  expect,
+  givenHttpServerConfig,
+  sinon,
+} from '@loopback/testlab';
 import {Suite} from 'mocha';
 import {juggler} from '@loopback/repository';
 import {SciLogDbApplication, SciLogApplicationConfig} from '../..';
-import {clearDatabase, setupApplication} from './test-helper';
+import {clearDatabase, createUserToken, setupApplication} from './test-helper';
 import {ParagraphRepository} from '../../repositories';
 import ParagraphSearchTextMigration from '../../migrations/001-paragraph-search-text';
 import ImageSizesMigration from '../../migrations/002-image-sizes';
 import {migrations} from '../../migrations/registry.generated';
 import {runMigrations} from '../../migrations/runner';
 import FileMetadataMigration from '../../migrations/003-file-metadata';
+import {createHash} from 'node:crypto';
 import {strict as assert} from 'assert';
 import {Db, ObjectId, GridFSBucket} from 'mongodb';
 import fs from 'fs';
@@ -55,6 +61,7 @@ describe('Migrate', function (this: Suite) {
 
     it('checks the database before listening without applying any migrations', async () => {
       const candidate = await startupApp('manual');
+      const listen = sinon.spy(candidate.restServer, 'start');
       const history = db.collection<{
         _id: number;
         name: string;
@@ -98,12 +105,52 @@ describe('Migrate', function (this: Suite) {
         await history.deleteOne({_id: 2});
         await assert.rejects(candidate.start(), /Unexpected migration 3/);
         await history.insertOne(current[1]);
+        assert.equal(listen.callCount, 0);
         await candidate.start();
+        assert.equal(listen.callCount, 1);
         assert.deepEqual(
           await history.find().sort({_id: 1}).toArray(),
           current,
         );
       } finally {
+        listen.restore();
+        await candidate.stop();
+      }
+    });
+
+    it('rejects manual startup if an upgrade finishes after reading history', async () => {
+      await app.migrateSchema();
+      const candidate = await startupApp('manual');
+      const locks = db.collection('MigrationLock');
+      const collection = sinon.stub(db, 'collection').callThrough();
+      collection.withArgs('MigrationLock').returns(locks);
+      // Let a newer runner finish between the history and lock reads.
+      const read = sinon.stub(locks, 'findOne').callThrough();
+      read.onFirstCall().callsFake(async () => {
+        await runMigrations(db, async () => {
+          await db
+            .collection<{
+              _id: number;
+              name: string;
+              status: string;
+              breaking: boolean;
+            }>('Migration')
+            .insertOne({
+              _id: migrations.length + 1,
+              name: 'future',
+              status: 'completed',
+              breaking: true,
+            });
+        });
+        return null;
+      });
+      try {
+        await assert.rejects(candidate.start(), /changed during startup/);
+        assert.equal(read.callCount, 1);
+        await assert.rejects(candidate.start(), /newer breaking migration/);
+      } finally {
+        read.restore();
+        collection.restore();
         await candidate.stop();
       }
     });
@@ -460,11 +507,21 @@ Run "npm run migrate" before starting SciLog.`,
       const candidate = await startupApp();
       const locks = db.collection<{_id: string}>('MigrationLock');
       const history = db.collection('Migration');
+      const snippets = db.collection('Basesnippet');
+      const legacy = {
+        textcontent: '<img title="h1">',
+        files: [{fileHash: 'h1', style: {width: '50%'}}],
+      };
+      const {insertedId} = await snippets.insertOne(legacy);
       await locks.insertOne({_id: 'schema'});
       try {
         process.env.MIGRATION_MODE = 'all';
         await assert.rejects(candidate.start(), /MigrationLock/);
         assert.equal(await history.countDocuments(), 0);
+        assert.deepEqual(await snippets.findOne({_id: insertedId}), {
+          _id: insertedId,
+          ...legacy,
+        });
         await locks.deleteOne({_id: 'schema'});
         await db
           .collection<{_id: string; status: string}>('MigrationState')
@@ -475,8 +532,16 @@ Run "npm run migrate" before starting SciLog.`,
           migrations.length,
         );
         assert.equal(
-          await history.countDocuments({breaking: true, name: 'image-sizes'}),
+          await history.countDocuments({
+            breaking: true,
+            name: 'image-sizes',
+            processed: 1,
+          }),
           1,
+        );
+        assert.equal(
+          (await snippets.findOne({_id: insertedId}))?.textcontent,
+          '<img title="h1" style="width: 50%;" class="image_resized">',
         );
       } finally {
         if (previous === undefined) delete process.env.MIGRATION_MODE;
@@ -583,6 +648,46 @@ Run "npm run migrate" before starting SciLog.`,
       assert.deepEqual(
         await history.find().sort({_id: 1}).toArray(),
         completed,
+      );
+    });
+
+    it('skips file placeholders and derives metadata when bytes arrive later', async () => {
+      const client = createRestAppClient(app);
+      const auth = 'Bearer ' + (await createUserToken(app, client));
+      const created = await client
+        .post('/filesnippet')
+        .set('Authorization', auth)
+        .send({ownerGroup: 'p12345', name: 'Pending upload'})
+        .expect(200);
+      const url = '/filesnippet/' + created.body.id;
+      const snippets = db.collection('Basesnippet');
+      const key = {_id: new ObjectId(created.body.id)};
+      const before = await snippets.findOne(key);
+      assert.equal(before?.snippetType, 'image');
+      assert.equal(before?._fileId, undefined);
+      await snippets.insertOne({snippetType: 'image', _fileId: null});
+      assert.equal(await new FileMetadataMigration().wouldChange(db), false);
+      await app.migrateSchema({guardBreaking: true});
+      assert.deepEqual(await snippets.findOne(key), before);
+      assert.equal(
+        await db.collection('Migration').countDocuments({
+          name: 'file-metadata',
+          status: 'completed',
+          processed: 0,
+        }),
+        1,
+      );
+      const bytes = Buffer.from('uploaded later');
+      await client
+        .patch(url + '/files')
+        .set('Authorization', auth)
+        .attach('file', bytes, 'later.txt')
+        .expect(204);
+      const saved = await snippets.findOne(key);
+      assert.equal(saved?.contentSize, bytes.length);
+      assert.equal(
+        saved?.contentSha256,
+        createHash('sha256').update(bytes).digest('hex'),
       );
     });
 

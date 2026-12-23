@@ -194,11 +194,12 @@ describe('CreateFunctionalAccountsObserver', function (this: Suite) {
     expect((await snippets.findOne({_id: insertedId}))?.readACL).to.eql(
       undefined,
     );
-    await app.migrateSchema();
-    await app.migrateSchema();
-    expect((await snippets.findOne({_id: insertedId}))?.readACL).to.eql([
-      'unxGroup2',
-    ]);
+    for (let run = 0; run < 2; run++) {
+      await app.migrateSchema();
+      expect((await snippets.findOne({_id: insertedId}))?.readACL).to.eql([
+        'unxGroup2',
+      ]);
+    }
   });
 
   it('migrateUnxGroup', async () => {

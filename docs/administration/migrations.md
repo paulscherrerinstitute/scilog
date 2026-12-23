@@ -30,6 +30,10 @@ Wait for both commands to exit successfully. The second preview should list no p
 
 The explicit command runs independently of `MIGRATION_MODE`. It applies all pending steps, including breaking ones. Each run also updates functional account permissions and database indexes, even when no numbered steps remain.
 
+### Changing functional account permissions
+
+The migration command reads functional accounts from MongoDB. The API applies changes from `functionalAccounts.json` when it starts. For a new account, startup also grants access to existing entries. For an existing account with a changed group or location, let the API load the new configuration first. Then pause writers and run `npm run migrate` again to grant access to existing entries. This adds permissions and does not revoke earlier grants.
+
 ## Run with Docker Compose
 
 The [local Compose setup](docker-compose.md) runs a migration service before starting the API in `manual` mode. For an existing development stack, stop the API and any other writers, back up MongoDB and leave MongoDB running. From the repository root, use the new release to preview and apply the upgrade.

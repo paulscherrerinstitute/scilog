@@ -25,6 +25,7 @@ function migrationHistory(db: Db) {
 function migrationState(db: Db) {
   return db.collection<{
     _id: string;
+    runId: ObjectId;
     status: 'running' | 'completed' | 'failed';
     startedAt: Date;
     finishedAt?: Date;
@@ -131,14 +132,16 @@ async function checkAutomaticMigration(db: Db, pending: typeof migrations) {
 }
 
 export async function checkMigrations(db: Db) {
+  // A runner may acquire and release the lock while we read history.
+  // Only trust history bracketed by the same completed run.
+  const before = await migrationState(db).findOne({_id: 'schema'});
   const pending = await pendingMigrations(db);
   if (await migrationLocks(db).findOne({_id: 'schema'})) {
     throw new Error(
       'MigrationLock is held. Wait for the migration to finish or check for an interrupted run before starting SciLog.',
     );
   }
-  if (pending === null) return;
-  if (pending.length) {
+  if (pending?.length) {
     const current = migrations[migrations.length - pending.length - 1];
     throw new Error(
       [
@@ -154,16 +157,22 @@ export async function checkMigrations(db: Db) {
       ].join('\n'),
     );
   }
-  await requireCompletedRun(db);
+  const after = await requireCompletedRun(db);
+  if (before?.status !== 'completed' || !after.runId.equals(before.runId)) {
+    throw new Error(
+      'Database migration changed during startup. Retry startup.',
+    );
+  }
 }
 
 async function requireCompletedRun(db: Db) {
   const state = await migrationState(db).findOne({_id: 'schema'});
-  if (state?.status !== 'completed') {
+  if (state?.status !== 'completed' || !(state.runId instanceof ObjectId)) {
     throw new Error(
       'Database migration did not finish successfully. Run "npm run migrate" before starting SciLog.',
     );
   }
+  return state;
 }
 
 export async function runMigrations(
@@ -201,7 +210,7 @@ export async function runMigrations(
       : undefined;
     await state.replaceOne(
       {_id: 'schema'},
-      {status: 'running', startedAt: new Date()},
+      {runId: lock.owner, status: 'running', startedAt: new Date()},
       {upsert: true},
     );
     try {
