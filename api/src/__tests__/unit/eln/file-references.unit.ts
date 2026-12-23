@@ -52,4 +52,21 @@ describe('resolveFileReferences', () => {
       '<img src="pasted-relative.png" title="keep">';
     expect(resolveFileReferences(html, fileMap)).to.equal(html);
   });
+
+  it('fills missing image dimensions without changing explicit sizes', () => {
+    const files = new Map([
+      [
+        'photo.jpg',
+        {fileHash: 'hash', imageDimensions: {width: 800, height: 600}},
+      ],
+    ]);
+    expect(
+      resolveFileReferences(
+        '<img src="photo.jpg"><img src="photo.jpg" width="320">',
+        files,
+      ),
+    ).to.equal(
+      '<img src="photo.jpg" title="hash" width="800" height="600"><img src="photo.jpg" width="320" title="hash">',
+    );
+  });
 });

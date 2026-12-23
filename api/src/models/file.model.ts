@@ -1,3 +1,4 @@
+import type {ImageDimensions} from '../utils/image-dimensions';
 import {hasMany, model, property} from '@loopback/repository';
 import {Basesnippet} from './basesnippet.model';
 import {Image} from './image.model';
@@ -36,6 +37,20 @@ export class Filesnippet extends Basesnippet {
     description: 'Name of the file',
   })
   filename?: string;
+
+  @property({
+    type: 'object',
+    description: 'Intrinsic image dimensions in pixels after EXIF rotation',
+    jsonSchema: {
+      nullable: true,
+      required: ['width', 'height'],
+      properties: {
+        width: {type: 'integer', minimum: 1},
+        height: {type: 'integer', minimum: 1},
+      },
+    },
+  })
+  imageDimensions?: ImageDimensions | null;
 
   @property({
     type: 'number',

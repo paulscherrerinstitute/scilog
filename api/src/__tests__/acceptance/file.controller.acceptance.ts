@@ -421,4 +421,58 @@ describe('File controller services', function (this: Suite) {
         expect(result.body.readACL).to.be.eql(['test@loopback.io']);
       });
   });
+
+  it('returns and persists dimensions derived from the upload and clears them on replacement', async () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jY1kAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const auth = 'Bearer ' + token;
+    const response = await client
+      .post('/filesnippet/files')
+      .set('Authorization', auth)
+      .field(
+        'fields',
+        JSON.stringify({imageDimensions: {width: 10, height: 20}}),
+      )
+      .attach('file', png, 'image.png')
+      .expect(200);
+    expect(response.body.imageDimensions).to.eql({width: 1, height: 1});
+    const url = '/filesnippet/' + response.body.id;
+    const original = await client
+      .get(url)
+      .set('Authorization', auth)
+      .expect(200);
+    expect(original.body.imageDimensions).to.eql({width: 1, height: 1});
+    await client
+      .patch(url + '/files')
+      .set('Authorization', auth)
+      .attach('file', Buffer.from('unreadable'), 'broken.png')
+      .expect(204);
+    const replaced = await client
+      .get(url)
+      .set('Authorization', auth)
+      .expect(200);
+    expect(replaced.body.imageDimensions).to.eql(null);
+  });
+
+  it('reads rotated JPEG dimensions across upload chunks', async () => {
+    // EXIF orientation 6, then a full APP2 segment before the 120 x 80 frame.
+    const jpeg = Buffer.concat([
+      Buffer.from(
+        'ffd8ffe1002245786966000049492a0008000000010012010300010000000600000000000000',
+        'hex',
+      ),
+      Buffer.from('ffe2ffff', 'hex'),
+      Buffer.alloc(65533),
+      Buffer.from('ffc0000b080050007801011100ffd9', 'hex'),
+    ]);
+    const response = await client
+      .post('/filesnippet/files')
+      .set('Authorization', 'Bearer ' + token)
+      .attach('file', jpeg, 'rotated.jpg')
+      .expect(200);
+    expect(response.body.imageDimensions).to.eql({width: 80, height: 120});
+    expect(response.body.contentSize).to.equal(jpeg.length);
+  });
 });

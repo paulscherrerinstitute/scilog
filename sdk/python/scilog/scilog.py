@@ -27,6 +27,12 @@ ACLS = ["createACL", "readACL", "updateACL", "deleteACL", "shareACL", "adminACL"
 logger = logging.getLogger(__name__)
 
 
+def _image_tag(file_hash: str, uploaded: Filesnippet | None = None) -> str:
+    size = uploaded.imageDimensions if uploaded else None
+    dimensions = f' width="{size.width}" height="{size.height}"' if size else ""
+    return f'<img src="" title="{file_hash}"{dimensions}>'
+
+
 def pinned_to_logbook(logbook_keys, include_none=False):
     """
     Decorator to pin methods to the currently selected logbook.
@@ -207,6 +213,13 @@ class SciLogCore:
             file["fileId"] = filesnippet.id
             file["accessHash"] = filesnippet.accessHash
             file.pop("filepath")
+            # Only replace the SDK placeholder for this upload. Preserve surrounding
+            # HTML, including the display width on the figure.
+            if filesnippet.imageDimensions and file.get("fileHash") and payload.get("textcontent"):
+                key = file["fileHash"]
+                payload["textcontent"] = payload["textcontent"].replace(
+                    _image_tag(key), _image_tag(key, filesnippet)
+                )
         return payload
 
     def _post_filesnippet(self, filepath: str, **kwargs) -> Filesnippet:
@@ -345,7 +358,7 @@ class SciLogCore:
                 figure = f'<figure class="image image_resized" style="width:{width};">'
             else:
                 figure = '<figure class="image">'
-            textcontent = f'{figure}<img src="" title="{file_hash}"></figure>'
+            textcontent = f"{figure}{_image_tag(file_hash, fsnippet)}</figure>"
             file_info = {
                 "fileHash": file_hash,
                 "filepath": filepath,
@@ -363,6 +376,8 @@ class SciLogCore:
                 "fileId": file_id,
                 "accessHash": access_hash,
             }
+        if file_id:
+            file_info.pop("filepath")
         return (file_info, textcontent)
 
     def patch_snippet(self, snippet: T, **kwargs) -> T:
