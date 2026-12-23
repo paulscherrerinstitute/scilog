@@ -13,6 +13,7 @@ import {JSDOM} from 'jsdom';
 import {Db, ObjectId} from 'mongodb';
 import type {Migration} from './migration';
 import {planUpdates} from './apply-updates';
+import {imageFigure} from './image-figure';
 
 type FileStyle = Filecontainer['style'];
 type SnippetDoc = {
@@ -178,15 +179,6 @@ function planImageMigration(
     }
     return changed;
   };
-}
-
-// The closest `<figure class="image">` around the image, as the editor
-// writes a block image.
-function imageFigure(img: HTMLImageElement): HTMLElement | undefined {
-  for (let el = img.parentElement; el; el = el.parentElement) {
-    if (el.localName === 'figure' && el.classList.contains('image')) return el;
-  }
-  return undefined;
 }
 
 // Sets the width as the editor does: `style="width:…"` and `image_resized`.
