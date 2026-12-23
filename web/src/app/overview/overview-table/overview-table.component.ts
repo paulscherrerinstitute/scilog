@@ -8,19 +8,8 @@ import {
   AfterViewInit,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import {
-  MatTableDataSource,
-  MatTable,
-  MatColumnDef,
-  MatHeaderCellDef,
-  MatHeaderCell,
-  MatCellDef,
-  MatCell,
-  MatHeaderRowDef,
-  MatHeaderRow,
-  MatRowDef,
-  MatRow,
-} from '@angular/material/table';
+import { Grid, GridCell, GridCellWidget, GridRow } from '@angular/aria/grid';
+import { MatTableDataSource } from '@angular/material/table';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatSort, MatSortHeader } from '@angular/material/sort';
 import { CdkDragDrop, moveItemInArray, CdkDropList, CdkDrag } from '@angular/cdk/drag-drop';
@@ -33,6 +22,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { BrandMarkComponent } from 'src/app/core/brand/brand-mark.component';
 import { CalendarDatePipe, FullDateTimePipe, TimeAgoPipe } from 'src/app/core/format/when.pipe';
 import { toneOf } from 'src/app/core/format/people';
+import { GridKeysDirective } from 'src/app/core/grid/grid-keys.directive';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -41,21 +31,16 @@ import { toneOf } from 'src/app/core/format/people';
   styleUrls: ['./overview-table.component.scss'],
   host: { '[class.is-empty]': 'isEmpty' },
   imports: [
-    MatTable,
+    Grid,
+    GridRow,
+    GridCell,
+    GridCellWidget,
+    GridKeysDirective,
     MatSort,
-    CdkDropList,
-    MatColumnDef,
-    MatHeaderCellDef,
-    MatHeaderCell,
-    CdkDrag,
     MatSortHeader,
-    MatCellDef,
-    MatCell,
+    CdkDropList,
+    CdkDrag,
     ActionsMenuComponent,
-    MatHeaderRowDef,
-    MatHeaderRow,
-    MatRowDef,
-    MatRow,
     MatPaginator,
     MatTooltip,
     RouterLink,

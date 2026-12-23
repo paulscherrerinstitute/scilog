@@ -1,99 +1,134 @@
 <div class="sheet">
-  <div class="sheet__scroll" tabindex="0" role="region" aria-label="Logbooks">
+  <div class="sheet__scroll">
+    <!-- A grid for the keyboard: up and down go from logbook to logbook, left and right between its
+         title and its menu, and Enter opens either. -->
     <table
-      mat-table
-      [dataSource]="dataSource"
+      ngGrid
+      appGridKeys
+      aria-label="Logbooks"
+      focusMode="activedescendant"
+      rowWrap="nowrap"
+      colWrap="nowrap"
       matSort
       cdkDropList
       cdkDropListOrientation="horizontal"
       (cdkDropListDropped)="drop($event)"
       (matSortChange)="onSortChange()"
     >
-      <ng-container matColumnDef="thumbnail">
-        <th mat-header-cell cdkDrag *matHeaderCellDef class="col-cover">
-          <span class="sl-sr-only">Cover</span>
-        </th>
-        <td mat-cell *matCellDef="let row" class="col-cover">
-          <span class="thumb" [attr.data-tone]="toneFor(row)">
-            @if (row.thumbnail) {
-              <img [src]="getImage(row.thumbnail)" alt="" loading="lazy" />
-            } @else {
-              <app-brand-mark [tile]="false" />
+      <thead role="rowgroup">
+        <tr role="row">
+          @for (column of displayedColumns; track column) {
+            @switch (column) {
+              @case ('thumbnail') {
+                <th role="columnheader" cdkDrag class="col-cover">
+                  <span class="sl-sr-only">Cover</span>
+                </th>
+              }
+              @case ('name') {
+                <th role="columnheader" cdkDrag mat-sort-header="name" class="col-name">Title</th>
+              }
+              @case ('description') {
+                <th role="columnheader" cdkDrag mat-sort-header="description" class="col-desc">
+                  Description
+                </th>
+              }
+              @case ('ownerGroup') {
+                <th role="columnheader" cdkDrag mat-sort-header="ownerGroup" class="col-group">
+                  Owner group
+                </th>
+              }
+              @case ('touchedAt') {
+                <th role="columnheader" cdkDrag mat-sort-header="touchedAt" class="col-when">
+                  Last opened
+                </th>
+              }
+              @case ('createdAt') {
+                <th role="columnheader" cdkDrag mat-sort-header="createdAt" class="col-created">
+                  Created
+                </th>
+              }
+              @case ('actions') {
+                <th role="columnheader" class="col-actions">
+                  <span class="sl-sr-only">Actions</span>
+                </th>
+              }
             }
-          </span>
-        </td>
-      </ng-container>
-
-      <ng-container matColumnDef="name">
-        <th mat-header-cell cdkDrag *matHeaderCellDef mat-sort-header class="col-name">Title</th>
-        <td mat-cell *matCellDef="let row" class="col-name">
-          <a
-            class="title"
-            [routerLink]="['/logbooks', row.id, 'dashboard']"
-            (click)="$event.stopPropagation(); logbookSelected(row.id)"
-            >{{ row.name }}</a
-          >
-        </td>
-      </ng-container>
-
-      <ng-container matColumnDef="description">
-        <th mat-header-cell cdkDrag *matHeaderCellDef mat-sort-header class="col-desc">
-          Description
-        </th>
-        <td mat-cell *matCellDef="let row" class="col-desc">
-          <span class="clamp">{{ row.description }}</span>
-        </td>
-      </ng-container>
-
-      <ng-container matColumnDef="ownerGroup">
-        <th mat-header-cell cdkDrag *matHeaderCellDef mat-sort-header class="col-group">
-          Owner group
-        </th>
-        <td mat-cell *matCellDef="let row" class="col-group">
-          <span class="sl-id">{{ row.ownerGroup }}</span>
-        </td>
-      </ng-container>
-
-      <ng-container matColumnDef="touchedAt">
-        <th mat-header-cell cdkDrag *matHeaderCellDef mat-sort-header class="col-when">
-          Last opened
-        </th>
-        <td mat-cell *matCellDef="let row" class="col-when">
-          @if (row.touchedAt) {
-            <span [matTooltip]="row.touchedAt | fullDateTime">{{ row.touchedAt | timeAgo }}</span>
           }
-        </td>
-      </ng-container>
-
-      <ng-container matColumnDef="createdAt">
-        <th mat-header-cell cdkDrag *matHeaderCellDef mat-sort-header class="col-created">
-          Created
-        </th>
-        <td mat-cell *matCellDef="let row" class="col-created">
-          {{ row.createdAt | calendarDate }}
-        </td>
-      </ng-container>
-
-      <ng-container matColumnDef="actions">
-        <th mat-header-cell *matHeaderCellDef class="col-actions">
-          <span class="sl-sr-only">Actions</span>
-        </th>
-        <td mat-cell *matCellDef="let row" class="col-actions" (click)="$event.stopPropagation()">
-          <app-actions-menu
-            [logbook]="row"
-            (logbookEdit)="editLogbook($event)"
-            (logbookDelete)="deleteLogbook($event)"
-          ></app-actions-menu>
-        </td>
-      </ng-container>
-
-      <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
-      <tr
-        mat-row
-        class="logbooks"
-        *matRowDef="let row; columns: displayedColumns"
-        (click)="openLogbook(row.id)"
-      ></tr>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        @for (row of dataSource?.data; track row) {
+          <tr ngGridRow class="logbooks" (click)="openLogbook(row.id)">
+            @for (column of displayedColumns; track column) {
+              @switch (column) {
+                @case ('thumbnail') {
+                  <td role="gridcell" class="col-cover">
+                    <span class="thumb" [attr.data-tone]="toneFor(row)">
+                      @if (row.thumbnail) {
+                        <img [src]="getImage(row.thumbnail)" alt="" loading="lazy" />
+                      } @else {
+                        <app-brand-mark [tile]="false" />
+                      }
+                    </span>
+                  </td>
+                }
+                @case ('name') {
+                  <td ngGridCell [colIndex]="$index + 1" class="col-name">
+                    <a
+                      class="title"
+                      ngGridCellWidget
+                      [routerLink]="['/logbooks', row.id, 'dashboard']"
+                      (activated)="openLogbook(row.id)"
+                      (click)="$event.stopPropagation(); logbookSelected(row.id)"
+                      >{{ row.name }}</a
+                    >
+                  </td>
+                }
+                @case ('description') {
+                  <td role="gridcell" class="col-desc">
+                    <span class="clamp">{{ row.description }}</span>
+                  </td>
+                }
+                @case ('ownerGroup') {
+                  <td role="gridcell" class="col-group">
+                    <span class="sl-id">{{ row.ownerGroup }}</span>
+                  </td>
+                }
+                @case ('touchedAt') {
+                  <td role="gridcell" class="col-when">
+                    @if (row.touchedAt) {
+                      <span [matTooltip]="row.touchedAt | fullDateTime">{{
+                        row.touchedAt | timeAgo
+                      }}</span>
+                    }
+                  </td>
+                }
+                @case ('createdAt') {
+                  <td role="gridcell" class="col-created">{{ row.createdAt | calendarDate }}</td>
+                }
+                @case ('actions') {
+                  <td
+                    ngGridCell
+                    [colIndex]="$index + 1"
+                    class="col-actions"
+                    (click)="$event.stopPropagation()"
+                  >
+                    <app-actions-menu
+                      #actions
+                      ngGridCellWidget
+                      [logbook]="row"
+                      [tabStop]="false"
+                      (activated)="actions.open()"
+                      (logbookEdit)="editLogbook($event)"
+                      (logbookDelete)="deleteLogbook($event)"
+                    ></app-actions-menu>
+                  </td>
+                }
+              }
+            }
+          </tr>
+        }
+      </tbody>
     </table>
   </div>
 

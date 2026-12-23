@@ -9,6 +9,10 @@ import {
   afterNextRender,
   OnDestroy,
   ChangeDetectionStrategy,
+  computed,
+  effect,
+  signal,
+  viewChild,
 } from '@angular/core';
 import { WidgetConfig, WidgetItemConfig } from '@model/config';
 import { Subscription } from 'rxjs';
@@ -17,18 +21,34 @@ import { LogbookInfoService } from '@shared/logbook-info.service';
 import { TagService } from '@shared/tag.service';
 import { Hotkeys } from '@shared/hotkeys.service';
 import { SearchScrollService } from 'src/app/core/search-scroll.service';
-import { FormsModule } from '@angular/forms';
+import { Combobox, ComboboxPopup, ComboboxWidget } from '@angular/aria/combobox';
+import { Listbox, Option } from '@angular/aria/listbox';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { SearchComponent } from '../search/search.component';
+
+/** A tag or an author at the end of what is typed, with or without a minus in front. */
+const UNFINISHED = /(?:^|\s)(-?)([#@])(\S*)$/;
+const MOST_SUGGESTIONS = 6;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-search-window',
   templateUrl: './search-window.component.html',
   styleUrls: ['./search-window.component.css'],
-  imports: [FormsModule, MatTooltip, MatButton, MatIconButton, MatIcon, SearchComponent],
+  imports: [
+    Combobox,
+    ComboboxPopup,
+    ComboboxWidget,
+    Listbox,
+    Option,
+    MatTooltip,
+    MatButton,
+    MatIconButton,
+    MatIcon,
+    SearchComponent,
+  ],
 })
 export class SearchWindowComponent implements OnInit, OnDestroy {
   @Input()
@@ -47,6 +67,14 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
   @Output() overviewSearch = new EventEmitter<string>();
 
   @ViewChild('searchSnippets') searchSnippets: ElementRef;
+  @ViewChild(SearchComponent) private results?: SearchComponent;
+  private readonly box = viewChild.required(Combobox);
+
+  /** What is in front of the caret. */
+  private readonly typed = signal('');
+  protected readonly suggestions = computed(() => this.suggestionsFor(this.typed()));
+  /** The key that is down was meant for the suggestions; the search does not act on it as well. */
+  private keyTaken = false;
 
   _searchString: string = '';
   searchSnippetIndex: string = '';
@@ -64,6 +92,11 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
     private searchScrollService: SearchScrollService,
   ) {
     afterNextRender({ read: () => this.searchSnippets.nativeElement.focus() });
+    // The field opens its list on every key; there is one only if there is something to suggest.
+    effect(() => {
+      const { expanded } = this.box();
+      if (expanded() && !this.suggestions().length) expanded.set(false);
+    });
   }
 
   async ngOnInit(): Promise<void> {
@@ -76,6 +109,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
       this.hotkeys
         .addShortcut({ keys: 'esc', description: { label: 'Close search', group: 'General' } })
         .subscribe(() => {
+          if (this.isKeyTaken()) return;
           this.closeSearch();
         }),
     );
@@ -83,6 +117,7 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
       this.hotkeys
         .addShortcut({ keys: 'enter', description: { label: 'Run the search', group: 'General' } })
         .subscribe(() => {
+          if (this.isKeyTaken()) return;
           this.submitSearch();
         }),
     );
@@ -91,6 +126,60 @@ export class SearchWindowComponent implements OnInit, OnDestroy {
       this.searchString = this.query;
       this.submitSearch();
     }
+  }
+
+  protected onType(text: string) {
+    this.searchString = text;
+    this.typed.set(text.slice(0, this.searchSnippets.nativeElement.selectionStart ?? text.length));
+  }
+
+  protected onKey(event: KeyboardEvent) {
+    const suggesting = this.suggestions().length > 0;
+    this.keyTaken = suggesting && (event.key === 'Enter' || event.key === 'Escape');
+    if (suggesting) {
+      if (event.key === 'Escape') this.typed.set('');
+    } else if (event.key === 'ArrowDown' && this.results) {
+      event.preventDefault();
+      this.results.focus();
+    }
+  }
+
+  /** Shortcuts come when a key goes up again. */
+  private isKeyTaken() {
+    const taken = this.keyTaken;
+    this.keyTaken = false;
+    return taken;
+  }
+
+  /** Completes the tag or the author being typed. */
+  protected pick(suggestion?: string) {
+    if (!suggestion) return;
+    const before = this.typed();
+    const start = before.replace(UNFINISHED, (found) => (/^\s/.test(found) ? found[0] : ''));
+    const rest = (this.searchString ?? '').slice(before.length).trimStart();
+    const completed = `${start}${suggestion} `;
+    this.searchString = completed + rest;
+    this.typed.set('');
+    const input: HTMLInputElement = this.searchSnippets.nativeElement;
+    input.value = this.searchString;
+    input.setSelectionRange(completed.length, completed.length);
+    input.focus();
+  }
+
+  private suggestionsFor(text: string): string[] {
+    const [, minus, sign, start] = UNFINISHED.exec(text) ?? [];
+    if (!sign || !this.logbookId) return [];
+    const names = sign === '#' ? (this.tags ?? []) : [this._sample_user];
+    const wanted = start.toLowerCase();
+    if (names.some((name) => name.toLowerCase() === wanted)) return [];
+    return names
+      .filter((name) => name.toLowerCase().includes(wanted))
+      .sort(
+        (a, b) =>
+          Number(b.toLowerCase().startsWith(wanted)) - Number(a.toLowerCase().startsWith(wanted)),
+      )
+      .slice(0, MOST_SUGGESTIONS)
+      .map((name) => minus + sign + name);
   }
 
   submitSearch() {

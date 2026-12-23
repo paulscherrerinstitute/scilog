@@ -2,7 +2,6 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { MatDialogModule } from '@angular/material/dialog';
 import { RouterTestingModule } from '@angular/router/testing';
-import { MatMenuModule } from '@angular/material/menu';
 
 import { ToolbarComponent } from './toolbar.component';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -35,7 +34,7 @@ describe('ToolbarComponent', () => {
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
-      imports: [RouterTestingModule, MatDialogModule, MatMenuModule, ToolbarComponent],
+      imports: [RouterTestingModule, MatDialogModule, ToolbarComponent],
       providers: [
         { provide: AppConfigService, useValue: { getConfig } },
         provideHttpClient(withInterceptorsFromDi()),
@@ -135,5 +134,17 @@ describe('ToolbarComponent', () => {
 
       expect(component.showSearch).toBeFalse();
     });
+  });
+
+  it('gives the focus back when the search closes', () => {
+    component.isLogbookOpen = true;
+    fixture.detectChanges();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.searchButton');
+    button.focus();
+    component.openSearch();
+    fixture.detectChanges();
+    button.blur();
+    component.closeSearch();
+    expect(document.activeElement).toBe(button);
   });
 });

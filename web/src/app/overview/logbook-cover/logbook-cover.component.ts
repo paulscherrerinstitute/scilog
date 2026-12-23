@@ -34,6 +34,11 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
   @Input()
   logbook: Logbooks;
 
+  /** In the grid of the overview: the grid is what Tab goes to, not each of its cards. */
+  @Input() inGrid = false;
+  /** The card the grid's keyboard is at; Tab goes on to its menu. */
+  @Input() isActive = false;
+
   @ViewChild('cardHeader') cardHeader: ElementRef;
 
   imageToShow: any;
@@ -84,6 +89,11 @@ export class LogbookWidgetComponent implements OnInit, AfterViewInit {
     let data = await this.logbookItemDataService.getImage(this.logbook.thumbnail);
     this.createImageFromBlob(data);
     this.isImageLoading = false;
+  }
+
+  /** Opens the logbook as a click on its title does. */
+  open() {
+    this.cardHeader.nativeElement.click();
   }
 
   selection() {

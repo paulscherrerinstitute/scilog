@@ -5,7 +5,6 @@ import {
   MatDialogRef,
   MatDialogConfig,
 } from '@angular/material/dialog';
-import { MatMenuModule } from '@angular/material/menu';
 import { SnippetComponent } from './snippet.component';
 import { Paragraphs, LinkType } from '@model/paragraphs';
 import { LogbookItemDataService } from '@shared/remote-data.service';
@@ -62,7 +61,7 @@ describe('SnippetComponent', () => {
   const returnEmpty = () => ({});
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
-      imports: [MatDialogModule, MatMenuModule, BrowserAnimationsModule, SnippetComponent],
+      imports: [MatDialogModule, BrowserAnimationsModule, SnippetComponent],
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: {} },
         { provide: MatDialogRef, useValue: {} },
@@ -356,7 +355,7 @@ describe('SnippetComponent', () => {
     function menu(): Map<string, HTMLElement> {
       fixture.nativeElement.querySelector('.entry__more').click();
       fixture.detectChanges();
-      const items = Array.from(document.querySelectorAll<HTMLElement>('.mat-mdc-menu-item'));
+      const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
       return new Map(items.map((item) => [item.querySelector('span').textContent.trim(), item]));
     }
 

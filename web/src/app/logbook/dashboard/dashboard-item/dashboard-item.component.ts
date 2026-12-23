@@ -18,6 +18,7 @@ import { Subscription } from 'rxjs';
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
 import { WidgetItemConfig } from '@model/config';
 import { ComponentCanDeactivate } from '../../core/navigation-guard-service';
+import { Toolbar, ToolbarWidget } from '@angular/aria/toolbar';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
@@ -33,6 +34,8 @@ import { ScicatViewerComponent } from '../../widgets/scicat-viewer/scicat-viewer
   styleUrls: ['./dashboard-item.component.scss'],
   host: { '[class.is-page]': '!dashboardView' },
   imports: [
+    Toolbar,
+    ToolbarWidget,
     MatButton,
     MatIconButton,
     MatTooltip,

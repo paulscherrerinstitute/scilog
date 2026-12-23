@@ -18,7 +18,11 @@
       autocapitalize="off"
       spellcheck="false"
       enterkeyhint="search"
-      [(ngModel)]="searchString"
+      ngCombobox
+      #box="ngCombobox"
+      [value]="searchString ?? ''"
+      (valueChange)="onType($event)"
+      (keydown)="onKey($event)"
     />
     <button mat-flat-button class="search__go" (click)="submitSearch()">
       <mat-icon>search</mat-icon>
@@ -28,6 +32,34 @@
       <mat-icon>close</mat-icon>
     </button>
   </div>
+
+  <!-- While a tag or an author is being typed: what it can be -->
+  <ng-template ngComboboxPopup [combobox]="box">
+    <div
+      ngComboboxWidget
+      ngListbox
+      #list="ngListbox"
+      class="search__suggestions"
+      aria-label="Suggestions"
+      focusMode="activedescendant"
+      selectionMode="explicit"
+      tabindex="-1"
+      [activeDescendant]="list.activeDescendant()"
+      [value]="[]"
+      (valueChange)="pick($event[0])"
+    >
+      @for (suggestion of suggestions(); track suggestion) {
+        <div
+          ngOption
+          class="sl-menu__item search__suggestion"
+          [value]="suggestion"
+          (mousedown)="$event.preventDefault()"
+        >
+          {{ suggestion }}
+        </div>
+      }
+    </div>
+  </ng-template>
 
   @if (logbookId && searched) {
     <app-search [config]="config" (closed)="closeSearch()"></app-search>
@@ -93,6 +125,7 @@
       </section>
     </div>
     <div class="search__foot" aria-hidden="true">
+      <span><kbd class="sl-kbd">#</kbd> tags</span>
       <span><kbd class="sl-kbd">Enter</kbd> search</span>
       <span><kbd class="sl-kbd">Esc</kbd> close</span>
     </div>

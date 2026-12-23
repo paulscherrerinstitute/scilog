@@ -84,34 +84,46 @@
     @if (isLogbookOpen) {
       <button
         mat-icon-button
-        [matMenuTriggerFor]="menuViews"
+        ngMenuTrigger
+        #viewsButton="ngMenuTrigger"
+        [menu]="viewsMenu()"
         matTooltip="Views"
         aria-label="Views"
         data-shot="views"
       >
         <mat-icon>preview</mat-icon>
       </button>
-    }
-    <mat-menu #menuViews="matMenu" xPosition="before">
-      <div class="menu-heading" aria-hidden="true">Views</div>
-      @for (view of views; track view.id; let i = $index) {
-        <button
-          mat-menu-item
-          role="menuitemradio"
-          [attr.aria-checked]="view.id === currentView"
-          [class.is-current]="view.id === currentView"
-          (click)="loadView(i)"
+      <ng-template [appMenuPanel]="viewsButton">
+        <div
+          ngMenu
+          #viewsMenu="ngMenu"
+          class="sl-menu"
+          aria-label="Views"
+          (itemSelected)="onViewsMenu($event)"
         >
-          <mat-icon>{{ view.id === currentView ? 'check' : '' }}</mat-icon>
-          <span>{{ view.name }}</span>
-        </button>
-      }
-      <mat-divider />
-      <button mat-menu-item (click)="openSettings('viewSettings')">
-        <mat-icon>tune</mat-icon>
-        <span>Save or edit views</span>
-      </button>
-    </mat-menu>
+          <div class="menu-heading" aria-hidden="true">Views</div>
+          @for (view of views; track view.id; let i = $index) {
+            <div
+              ngMenuItem
+              class="sl-menu__item"
+              role="menuitemradio"
+              [value]="'' + i"
+              [searchTerm]="view.name"
+              [attr.aria-checked]="view.id === currentView"
+              [class.is-current]="view.id === currentView"
+            >
+              <mat-icon>{{ view.id === currentView ? 'check' : '' }}</mat-icon>
+              <span>{{ view.name }}</span>
+            </div>
+          }
+          <div class="sl-menu__rule" role="separator"></div>
+          <div ngMenuItem class="sl-menu__item" value="settings" searchTerm="Save or edit views">
+            <mat-icon>tune</mat-icon>
+            <span>Save or edit views</span>
+          </div>
+        </div>
+      </ng-template>
+    }
 
     <button
       mat-icon-button
@@ -126,34 +138,50 @@
     <button
       type="button"
       class="bar__account sl-reach"
-      [matMenuTriggerFor]="menu"
+      ngMenuTrigger
+      #accountButton="ngMenuTrigger"
+      [menu]="accountMenu()"
       matTooltip="Account"
       aria-label="Account"
       data-shot="account"
     >
       <span class="sl-avatar" [attr.data-tone]="userTone">{{ userInitials }}</span>
     </button>
-    <!-- a menu may only hold items, so the name is hidden from screen readers and labels the menu instead -->
-    <mat-menu #menu="matMenu" [aria-label]="username" xPosition="before">
-      @if (username) {
-        <div class="menu-user" aria-hidden="true">
-          <span class="sl-avatar" [attr.data-tone]="userTone">{{ userInitials }}</span>
-          <span class="menu-user__text">
-            <span class="menu-user__label">Signed in as</span>
-            <span class="menu-user__name">{{ username }}</span>
-          </span>
+    <ng-template [appMenuPanel]="accountButton">
+      <!-- a menu may only hold items, so the name is hidden from screen readers and labels the menu instead -->
+      <div
+        ngMenu
+        #accountMenu="ngMenu"
+        class="sl-menu"
+        [attr.aria-label]="username || 'Account'"
+        (itemSelected)="onAccountMenu($event)"
+      >
+        @if (username) {
+          <div class="menu-user" aria-hidden="true">
+            <span class="sl-avatar" [attr.data-tone]="userTone">{{ userInitials }}</span>
+            <span class="menu-user__text">
+              <span class="menu-user__label">Signed in as</span>
+              <span class="menu-user__name">{{ username }}</span>
+            </span>
+          </div>
+          <div class="sl-menu__rule" role="separator"></div>
+        }
+        <div
+          ngMenuItem
+          class="sl-menu__item"
+          value="settings"
+          searchTerm="Settings"
+          data-shot="settings"
+        >
+          <mat-icon>settings</mat-icon>
+          <span>Settings</span>
         </div>
-        <mat-divider />
-      }
-      <button mat-menu-item (click)="openSettings('profileSettings')" data-shot="settings">
-        <mat-icon>settings</mat-icon>
-        <span>Settings</span>
-      </button>
-      <button mat-menu-item (click)="logout()">
-        <mat-icon>logout</mat-icon>
-        <span>Sign out</span>
-      </button>
-    </mat-menu>
+        <div ngMenuItem class="sl-menu__item" value="sign-out" searchTerm="Sign out">
+          <mat-icon>logout</mat-icon>
+          <span>Sign out</span>
+        </div>
+      </div>
+    </ng-template>
   </div>
 </header>
 

@@ -1,4 +1,12 @@
+<!-- The cards are a grid for the keyboard: the arrow keys go from card to card, Enter opens one, and
+     Tab goes to the menu of that card. No row is kept for later use: the grid would still count it. -->
 <cdk-virtual-scroll-viewport
+  ngGrid
+  appGridKeys
+  aria-label="Logbooks"
+  focusMode="activedescendant"
+  rowWrap="continuous"
+  colWrap="nowrap"
   [itemSize]="itemSize"
   [minBufferPx]="itemSize * 2"
   [maxBufferPx]="itemSize * 3"
@@ -6,18 +14,32 @@
   (appResized)="onResized($event)"
 >
   <div
-    *cdkVirtualFor="let logbookGroup of logbooks; trackBy: trackByGroupId"
+    *cdkVirtualFor="
+      let logbookGroup of logbooks;
+      trackBy: trackByGroupId;
+      templateCacheSize: 0;
+      let row = index
+    "
+    ngGridRow
+    [rowIndex]="row + 1"
     class="logbook-content"
     [style.--cols]="columns"
   >
     @for (logbook of logbookGroup; track logbook) {
-      <app-logbook-cover
-        [logbook]="logbook"
-        (logbookEdit)="editLogbook($event)"
-        (logbookSelection)="logbookSelected($event)"
-        (logbookDelete)="deleteLogbook($event)"
-      >
-      </app-logbook-cover>
+      <div ngGridCell #cell="ngGridCell" class="logbook-cell">
+        <app-logbook-cover
+          #cover
+          ngGridCellWidget
+          [logbook]="logbook"
+          [inGrid]="true"
+          [isActive]="cell.active()"
+          (activated)="cover.open()"
+          (logbookEdit)="editLogbook($event)"
+          (logbookSelection)="logbookSelected($event)"
+          (logbookDelete)="deleteLogbook($event)"
+        >
+        </app-logbook-cover>
+      </div>
     }
   </div>
 </cdk-virtual-scroll-viewport>

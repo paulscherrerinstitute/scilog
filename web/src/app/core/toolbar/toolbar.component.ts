@@ -9,6 +9,7 @@ import {
   ViewChild,
   ChangeDetectionStrategy,
   inject,
+  viewChild,
 } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { Subscription } from 'rxjs';
@@ -32,8 +33,8 @@ import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
 import { MatTooltip } from '@angular/material/tooltip';
-import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
-import { MatDivider } from '@angular/material/divider';
+import { Menu } from '@angular/aria/menu';
+import { MENU } from '../menu/menu';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -47,10 +48,7 @@ import { MatDivider } from '@angular/material/divider';
     MatIcon,
     SearchWindowComponent,
     MatTooltip,
-    MatMenuTrigger,
-    MatMenu,
-    MatMenuItem,
-    MatDivider,
+    ...MENU,
   ],
 })
 export class ToolbarComponent implements OnInit, OnDestroy {
@@ -58,6 +56,8 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   showMenuIcon: boolean;
 
   protected readonly dashboardEdit = inject(DashboardEditService);
+  protected readonly viewsMenu = viewChild<Menu<string>>('viewsMenu');
+  protected readonly accountMenu = viewChild<Menu<string>>('accountMenu');
 
   searched: string;
   /** What the search looks for as it opens, when something on the page asked for it. */
@@ -68,6 +68,8 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   username: string;
   currentView: string = '';
   showSearch = false;
+  /** Has the keyboard again once the search is closed. */
+  private focusBeforeSearch: HTMLElement | null = null;
   config: WidgetConfig[];
 
   @Output() openMenu = new EventEmitter<any>();
@@ -165,6 +167,7 @@ export class ToolbarComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.showSearch) return;
+    this.focusBeforeSearch = document.activeElement as HTMLElement | null;
     this.query = query;
     this.showSearch = true;
   }
@@ -192,10 +195,23 @@ export class ToolbarComponent implements OnInit, OnDestroy {
 
   closeSearch() {
     this.showSearch = false;
+    this.focusBeforeSearch?.focus({ preventScroll: true });
+    this.focusBeforeSearch = null;
   }
 
   loadView(index: number) {
     this.viewService.setView(index);
+  }
+
+  /** A view is chosen by its place in the list. */
+  protected onViewsMenu(choice: string) {
+    if (choice === 'settings') this.openSettings('viewSettings');
+    else this.loadView(Number(choice));
+  }
+
+  protected onAccountMenu(choice: string) {
+    if (choice === 'settings') this.openSettings('profileSettings');
+    else if (choice === 'sign-out') this.logout();
   }
 
   openHelp() {

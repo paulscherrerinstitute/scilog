@@ -274,4 +274,71 @@ describe('SearchWindowComponent', () => {
       expect(results()).toBeNull();
     });
   });
+
+  describe('suggestions while typing', () => {
+    const input = (): HTMLInputElement => fixture.nativeElement.querySelector('.search__input');
+    const suggested = () =>
+      [...fixture.nativeElement.querySelectorAll('.search__suggestion')].map((option) =>
+        option.textContent.trim(),
+      );
+
+    async function settle() {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    async function type(text: string) {
+      input().focus();
+      input().value = text;
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    }
+
+    async function press(key: string) {
+      input().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await settle();
+    }
+
+    beforeEach(async () => {
+      await settle();
+      component.tags = ['handover', 'beam', 'plan', 'alignment'];
+    });
+
+    it('are the tags that fit, the ones that start like it first', async () => {
+      await type('#a');
+      expect(suggested()).toEqual(['#alignment', '#handover', '#beam', '#plan']);
+    });
+
+    it('come for the last word only, with the minus that leaves entries out', async () => {
+      await type('vacuum -#ha');
+      expect(suggested()).toEqual(['-#handover']);
+    });
+
+    ['alignment', '#alignment', '#nothing'].forEach((text) => {
+      it(`are not there for ${text}`, async () => {
+        await type(text);
+        expect(suggested()).toEqual([]);
+        expect(input().getAttribute('aria-expanded')).toBe('false');
+      });
+    });
+
+    it('complete what is typed on Enter, without searching yet', async () => {
+      const search = spyOn(component['searchScrollService'], 'reset');
+      await type('vacuum #a');
+      await press('ArrowDown');
+      await press('Enter');
+      expect(component.searchString).toBe('vacuum #handover ');
+      expect(input().value).toBe('vacuum #handover ');
+      expect(suggested()).toEqual([]);
+      expect(search).not.toHaveBeenCalled();
+    });
+
+    it('close on Escape and leave the text as it is', async () => {
+      await type('#a');
+      await press('Escape');
+      expect(suggested()).toEqual([]);
+      expect(component.searchString).toBe('#a');
+    });
+  });
 });

@@ -1,7 +1,7 @@
 <div class="results">
   <div class="results__head">
     <span class="sl-eyebrow">Matching entries</span>
-    <span class="results__hint">Select one to jump to it in the logbook</span>
+    <span class="results__hint">Select one, or press ↓, to jump to it in the logbook</span>
   </div>
   @if (!searchScrollService.isLoaded) {
     <div class="results__busy">
@@ -14,9 +14,22 @@
       <p>Check the spelling, or search for fewer words.</p>
     </div>
   }
-  <div class="searchContainer sl-pick">
+  <div
+    class="searchContainer sl-pick"
+    ngListbox
+    #list="ngListbox"
+    aria-label="Matching entries"
+    focusMode="activedescendant"
+    selectionMode="explicit"
+    [wrap]="false"
+    [value]="[]"
+    (valueChange)="pick($event[0])"
+    (keydown)="onKey()"
+  >
     <div
+      ngOption
       class="results__item"
+      [value]="snippet"
       *uiScroll="let snippet of searchScrollService.datasource; let i = index"
     >
       <app-snippet

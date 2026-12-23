@@ -18,3 +18,19 @@
   height: 176px;
   padding: 0 var(--sl-page-pad) 12px;
 }
+
+.logbook-cell {
+  min-width: 0;
+  border-radius: var(--sl-r-card);
+}
+
+/* The focus is on the list as a whole; the ring shows which card it stands for. */
+.logbook-container:focus-visible {
+  outline: none;
+}
+
+.logbook-container:focus-visible .logbook-cell[data-active='true'] {
+  height: 164px;
+  outline: 2px solid var(--sl-focus);
+  outline-offset: -1px;
+}

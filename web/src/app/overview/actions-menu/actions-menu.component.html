@@ -1,30 +1,45 @@
 <button
   mat-icon-button
+  ngMenuTrigger
+  #more="ngMenuTrigger"
   aria-label="Logbook actions"
-  [matMenuTriggerFor]="menu"
+  [menu]="menu()"
   [disabled]="!!isAllowedService.tooltips.edit"
   disabledInteractive
   [matTooltip]="isAllowedService.tooltips.edit || 'Logbook actions'"
 >
   <mat-icon>more_horiz</mat-icon>
 </button>
-<mat-menu #menu="matMenu" xPosition="before">
-  <span [matTooltip]="isAllowedService.tooltips.update">
-    <button mat-menu-item (click)="editLogbook()" [disabled]="!!isAllowedService.tooltips.update">
+<ng-template [appMenuPanel]="more">
+  <div
+    ngMenu
+    #menu="ngMenu"
+    class="sl-menu"
+    aria-label="Logbook actions"
+    (itemSelected)="onMenu($event)"
+  >
+    <div
+      ngMenuItem
+      class="sl-menu__item"
+      value="edit"
+      searchTerm="Edit"
+      [disabled]="!!isAllowedService.tooltips.update"
+      [matTooltip]="isAllowedService.tooltips.update"
+    >
       <mat-icon>edit</mat-icon>
       <span>Edit</span>
-    </button>
-  </span>
-  <mat-divider />
-  <span [matTooltip]="isAllowedService.tooltips.delete">
-    <button
-      mat-menu-item
-      class="sl-danger"
-      (click)="deleteLogbook()"
+    </div>
+    <div class="sl-menu__rule" role="separator"></div>
+    <div
+      ngMenuItem
+      class="sl-menu__item sl-danger"
+      value="delete"
+      searchTerm="Delete"
       [disabled]="!!isAllowedService.tooltips.delete"
+      [matTooltip]="isAllowedService.tooltips.delete"
     >
       <mat-icon>delete</mat-icon>
       <span>Delete</span>
-    </button>
-  </span>
-</mat-menu>
+    </div>
+  </div>
+</ng-template>

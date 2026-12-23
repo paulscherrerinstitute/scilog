@@ -12,6 +12,7 @@
         <a
           #cardHeader
           class="cover__open"
+          [attr.tabindex]="inGrid ? -1 : null"
           [routerLink]="['/logbooks', logbook?.id, 'dashboard']"
           [matTooltip]="isOverflowing ? logbook?.name : ''"
           [matTooltipDisabled]="!isOverflowing"
@@ -30,6 +31,7 @@
       class="cover__actions"
       data-shot="logbook-menu"
       [logbook]="logbook"
+      [tabStop]="!inGrid || isActive"
       (logbookEdit)="editLogbook()"
       (logbookDelete)="deleteLogbook()"
     ></app-actions-menu>

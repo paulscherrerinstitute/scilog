@@ -32,7 +32,7 @@ import { Logbooks } from '@model/logbooks';
 import { Views } from '@model/views';
 import { map, startWith } from 'rxjs/operators';
 import { LogbookDataService, ViewDataService } from '@shared/remote-data.service';
-import { MatTabGroup, MatTab } from '@angular/material/tabs';
+import { Tab, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { AsyncPipe } from '@angular/common';
@@ -80,8 +80,10 @@ export function accessGroupsMemberValidator(groups: string[], chips: string[]): 
   templateUrl: './view-settings.component.html',
   styleUrls: ['./view-settings.component.scss'],
   imports: [
-    MatTabGroup,
-    MatTab,
+    Tabs,
+    TabList,
+    Tab,
+    TabPanel,
     FormsModule,
     ReactiveFormsModule,
     MatFormField,

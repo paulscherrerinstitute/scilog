@@ -24,7 +24,9 @@ import {
   CdkFixedSizeVirtualScroll,
   CdkVirtualForOf,
 } from '@angular/cdk/scrolling';
+import { Grid, GridCell, GridCellWidget, GridRow } from '@angular/aria/grid';
 import { Subscription } from 'rxjs';
+import { GridKeysDirective } from '../../core/grid/grid-keys.directive';
 import { ResizedDirective } from '../../core/directives/resized.directive';
 
 type Sizes = {
@@ -43,6 +45,11 @@ type Sizes = {
     ResizedDirective,
     CdkVirtualForOf,
     LogbookWidgetComponent,
+    Grid,
+    GridRow,
+    GridCell,
+    GridCellWidget,
+    GridKeysDirective,
   ],
 })
 export class OverviewScrollComponent implements AfterViewInit, OnDestroy {

@@ -7,8 +7,12 @@
     </p>
   </header>
 
-  <mat-tab-group class="views__tabs" animationDuration="0ms" mat-stretch-tabs="false">
-    <mat-tab label="Save current view">
+  <div ngTabs class="views__tabs">
+    <div ngTabList class="sl-tabs" aria-label="Views" selectedTab="save">
+      <button type="button" ngTab class="sl-tab" value="save">Save current view</button>
+      <button type="button" ngTab class="sl-tab" value="edit">Edit a view</button>
+    </div>
+    <div ngTabPanel class="sl-tabpanel" value="save">
       <form class="views__form" [formGroup]="viewFormGroup" (submit)="$event.preventDefault()">
         <mat-form-field>
           <mat-label>Name</mat-label>
@@ -163,15 +167,14 @@
           </button>
         </div>
       </form>
-    </mat-tab>
-
-    <mat-tab label="Edit a view">
+    </div>
+    <div ngTabPanel class="sl-tabpanel" value="edit">
       <app-view-edit
         [views]="views"
         [currentView]="viewService.view"
         [logbook]="logbook"
         [availLocations]="availLocations"
       ></app-view-edit>
-    </mat-tab>
-  </mat-tab-group>
+    </div>
+  </div>
 </section>

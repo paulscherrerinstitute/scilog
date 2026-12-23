@@ -1,4 +1,11 @@
-import { Component, OnInit, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  ViewChild,
+  OnDestroy,
+  ChangeDetectionStrategy,
+  viewChild,
+} from '@angular/core';
 import { Logbooks } from '@model/logbooks';
 import { Subscription } from 'rxjs';
 import { UserPreferencesService } from '@shared/user-preferences.service';
@@ -14,7 +21,8 @@ import { OverviewTableComponent } from './overview-table/overview-table.componen
 import { OverviewScrollComponent } from './overview-scroll/overview-scroll.component';
 import { ToolbarComponent } from '../core/toolbar/toolbar.component';
 import { MatButtonToggleGroup, MatButtonToggle } from '@angular/material/button-toggle';
-import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { Menu } from '@angular/aria/menu';
+import { MENU } from '../core/menu/menu';
 import { MatButton } from '@angular/material/button';
 import { FormsModule } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
@@ -45,9 +53,7 @@ export type MatCardType = 'logbook-module' | 'logbook-headline';
   imports: [
     ToolbarComponent,
     MatButtonToggleGroup,
-    MatMenu,
-    MatMenuItem,
-    MatMenuTrigger,
+    ...MENU,
     MatButton,
     FormsModule,
     MatButtonToggle,
@@ -71,6 +77,7 @@ export class OverviewComponent implements OnInit, OnDestroy {
   @ViewChild(OverviewTableComponent) overviewTable: OverviewTableComponent;
   @ViewChild(OverviewScrollComponent) overviewSroll: OverviewScrollComponent;
   @ViewChild(ToolbarComponent) private toolbar?: ToolbarComponent;
+  protected readonly addMenu = viewChild<Menu<string>>('addMenu');
   matCardType: MatCardType = 'logbook-module';
   /** What the list is filtered by, as typed into the app bar. */
   search = '';
@@ -138,6 +145,11 @@ export class OverviewComponent implements OnInit, OnDestroy {
     if (!logbook) return;
     if (action === 'edit') await this.overviewComponent.afterLogbookEdit(logbook);
     if (action === 'add') await this.overviewComponent.reloadLogbooks();
+  }
+
+  protected onAddMenu(choice: string) {
+    if (choice === 'new') this.addCollectionLogbook('logbook');
+    else if (choice === 'import') this.importEln();
   }
 
   addCollectionLogbook(contentType: string) {

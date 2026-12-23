@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { ActionsMenuComponent } from './actions-menu.component';
 import { UserPreferencesService } from 'src/app/core/user-preferences.service';
-import { MatMenuModule } from '@angular/material/menu';
 
 class UserPreferencesMock {
   userInfo = {
@@ -15,7 +14,7 @@ describe('ActionsMenuComponent', () => {
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
-      imports: [MatMenuModule, ActionsMenuComponent],
+      imports: [ActionsMenuComponent],
       providers: [{ provide: UserPreferencesService, useClass: UserPreferencesMock }],
     }).compileComponents();
   }));

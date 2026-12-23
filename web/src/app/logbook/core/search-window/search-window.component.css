@@ -66,6 +66,17 @@
   flex: none;
 }
 
+.search__suggestions {
+  flex: none;
+  padding: 6px;
+  border-bottom: 1px solid var(--sl-border);
+  outline: none;
+}
+
+.search__suggestion {
+  font-family: var(--sl-font-mono);
+}
+
 .search__help {
   display: grid;
   gap: 22px;

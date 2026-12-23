@@ -30,21 +30,41 @@
         ><mat-icon>table_rows</mat-icon></mat-button-toggle
       >
     </mat-button-toggle-group>
-    <button mat-flat-button [matMenuTriggerFor]="addMenu" data-shot="add-logbook">
+    <button
+      mat-flat-button
+      ngMenuTrigger
+      #addButton="ngMenuTrigger"
+      [menu]="addMenu()"
+      data-shot="add-logbook"
+    >
       <mat-icon>add</mat-icon>
       Add logbook
       <mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
     </button>
-    <mat-menu #addMenu xPosition="before">
-      <button mat-menu-item (click)="addCollectionLogbook('logbook')" data-shot="add-logbook-new">
-        <mat-icon>note_add</mat-icon>
-        <span>New logbook</span>
-      </button>
-      <button mat-menu-item (click)="importEln()">
-        <mat-icon>upload_file</mat-icon>
-        <span>Import from ELN</span>
-      </button>
-    </mat-menu>
+    <ng-template [appMenuPanel]="addButton">
+      <div
+        ngMenu
+        #addMenu="ngMenu"
+        class="sl-menu"
+        aria-label="Add logbook"
+        (itemSelected)="onAddMenu($event)"
+      >
+        <div
+          ngMenuItem
+          class="sl-menu__item"
+          value="new"
+          searchTerm="New logbook"
+          data-shot="add-logbook-new"
+        >
+          <mat-icon>note_add</mat-icon>
+          <span>New logbook</span>
+        </div>
+        <div ngMenuItem class="sl-menu__item" value="import" searchTerm="Import from ELN">
+          <mat-icon>upload_file</mat-icon>
+          <span>Import from ELN</span>
+        </div>
+      </div>
+    </ng-template>
   </header>
 
   <div class="page__body">

@@ -13,6 +13,7 @@ import {
   AfterViewChecked,
   OnDestroy,
   ChangeDetectionStrategy,
+  viewChild,
 } from '@angular/core';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
 import { MatDialogConfig, MatDialog, MatDialogRef } from '@angular/material/dialog';
@@ -31,8 +32,8 @@ import { IsAllowedService } from 'src/app/overview/is-allowed.service';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIconButton } from '@angular/material/button';
-import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
-import { MatDivider } from '@angular/material/divider';
+import { Menu } from '@angular/aria/menu';
+import { MENU } from 'src/app/core/menu/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { SearchRequestService } from 'src/app/core/search-request.service';
@@ -46,16 +47,7 @@ import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
   templateUrl: './snippet.component.html',
   styleUrls: ['./snippet.component.scss'],
   providers: [IsAllowedService],
-  imports: [
-    MatIcon,
-    MatTooltip,
-    MatIconButton,
-    MatMenuTrigger,
-    MatMenu,
-    MatMenuItem,
-    MatDivider,
-    SnippetContentComponent,
-  ],
+  imports: [MatIcon, MatTooltip, MatIconButton, ...MENU, SnippetContentComponent],
 })
 export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChecked, OnDestroy {
   @Input()
@@ -105,6 +97,8 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
 
   @Output()
   isLoading = new EventEmitter<boolean>();
+
+  protected readonly menu = viewChild<Menu<string>>('menu');
 
   isSelected = false;
   highlightState = 'default';
@@ -302,6 +296,25 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     // console.log($event);
     this.selected.emit(this.snippet);
     // this.isSelected = !this.isSelected;
+  }
+
+  protected onMenu(choice: string) {
+    switch (choice) {
+      case 'info':
+        return this.showInfo();
+      case 'edit':
+        return this.editSnippet();
+      case 'name':
+        return this.setDashboardName();
+      case 'comment':
+        return this.addComment();
+      case 'reply':
+        return this.addCitation();
+      case 'link':
+        return this.copyLink();
+      case 'delete':
+        return this.deleteSnippet();
+    }
   }
 
   async deleteSnippet() {

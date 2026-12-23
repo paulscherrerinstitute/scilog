@@ -55,7 +55,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatAutocompleteTrigger, MatAutocomplete } from '@angular/material/autocomplete';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
-import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
+import { Tab, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -87,9 +87,10 @@ import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
     MatChipInput,
     MatDialogActions,
     MatButton,
-    MatTab,
-    MatTabGroup,
-    MatTabLabel,
+    Tabs,
+    TabList,
+    Tab,
+    TabPanel,
     AsyncPipe,
   ],
 })

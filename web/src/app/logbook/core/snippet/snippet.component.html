@@ -35,69 +35,84 @@
     @if (showEditButtonsMenu) {
       <button
         mat-icon-button
+        ngMenuTrigger
+        #more="ngMenuTrigger"
         class="entry__more"
-        [matMenuTriggerFor]="menu"
+        [menu]="menu()"
         aria-label="Entry actions"
       >
         <mat-icon>more_horiz</mat-icon>
       </button>
-      <mat-menu #menu="matMenu" xPosition="before">
-        @if (showInfoButton) {
-          <button mat-menu-item (click)="showInfo()">
-            <mat-icon>info</mat-icon>
-            <span>Info</span>
-          </button>
-        }
-        @if (showEditButtons) {
-          <button
-            mat-menu-item
-            (click)="editSnippet()"
-            [disabled]="!enableEdit.update"
-            matTooltip="{{ isActionAllowed.tooltips.update }}"
-          >
-            <mat-icon>edit</mat-icon>
-            <span>Edit</span>
-          </button>
-        }
-        <button
-          mat-menu-item
-          (click)="setDashboardName()"
-          [disabled]="!enableEdit.update"
-          matTooltip="{{ isActionAllowed.tooltips.update }}"
+      <ng-template [appMenuPanel]="more">
+        <div
+          ngMenu
+          #menu="ngMenu"
+          class="sl-menu"
+          aria-label="Entry actions"
+          (itemSelected)="onMenu($event)"
         >
-          <mat-icon>label</mat-icon>
-          <span>Name on the dashboard</span>
-        </button>
-        @if (enableComments) {
-          <button mat-menu-item (click)="addComment()">
-            <mat-icon>add_comment</mat-icon>
-            <span>Add comment</span>
-          </button>
-        }
-        <button mat-menu-item (click)="addCitation()">
-          <mat-icon>reply</mat-icon>
-          <span>Reply</span>
-        </button>
-        @if (canCopyLink) {
-          <button mat-menu-item (click)="copyLink()">
-            <mat-icon>link</mat-icon>
-            <span>Copy link</span>
-          </button>
-        }
-        @if (showEditButtons) {
-          <mat-divider />
-          <button
-            mat-menu-item
-            class="sl-danger"
-            (click)="deleteSnippet()"
-            [disabled]="!enableEdit.delete"
-            matTooltip="{{ isActionAllowed.tooltips.delete }}"
+          @if (showInfoButton) {
+            <div ngMenuItem class="sl-menu__item" value="info" searchTerm="Info">
+              <mat-icon>info</mat-icon>
+              <span>Info</span>
+            </div>
+          }
+          @if (showEditButtons) {
+            <div
+              ngMenuItem
+              class="sl-menu__item"
+              value="edit"
+              searchTerm="Edit"
+              [disabled]="!enableEdit.update"
+              [matTooltip]="isActionAllowed.tooltips.update"
+            >
+              <mat-icon>edit</mat-icon>
+              <span>Edit</span>
+            </div>
+          }
+          <div
+            ngMenuItem
+            class="sl-menu__item"
+            value="name"
+            searchTerm="Name on the dashboard"
+            [disabled]="!enableEdit.update"
+            [matTooltip]="isActionAllowed.tooltips.update"
           >
-            <mat-icon>delete</mat-icon>
-            <span>Delete</span>
-          </button>
-        }
-      </mat-menu>
+            <mat-icon>label</mat-icon>
+            <span>Name on the dashboard</span>
+          </div>
+          @if (enableComments) {
+            <div ngMenuItem class="sl-menu__item" value="comment" searchTerm="Add comment">
+              <mat-icon>add_comment</mat-icon>
+              <span>Add comment</span>
+            </div>
+          }
+          <div ngMenuItem class="sl-menu__item" value="reply" searchTerm="Reply">
+            <mat-icon>reply</mat-icon>
+            <span>Reply</span>
+          </div>
+          @if (canCopyLink) {
+            <div ngMenuItem class="sl-menu__item" value="link" searchTerm="Copy link">
+              <mat-icon>link</mat-icon>
+              <span>Copy link</span>
+            </div>
+          }
+          @if (showEditButtons) {
+            <div class="sl-menu__rule" role="separator"></div>
+            <div
+              ngMenuItem
+              class="sl-menu__item sl-danger"
+              value="delete"
+              searchTerm="Delete"
+              [disabled]="!enableEdit.delete"
+              [matTooltip]="isActionAllowed.tooltips.delete"
+            >
+              <mat-icon>delete</mat-icon>
+              <span>Delete</span>
+            </div>
+          }
+        </div>
+      </ng-template>
     }
   </header>
 

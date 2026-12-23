@@ -3,6 +3,7 @@ import { OverviewTableComponent } from './overview-table.component';
 import { LogbookDataService } from 'src/app/core/remote-data.service';
 import { UserPreferencesService } from 'src/app/core/user-preferences.service';
 import { Logbooks } from 'src/app/core/model/logbooks';
+import { provideRouter } from '@angular/router';
 import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { MatPaginatorModule } from '@angular/material/paginator';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -30,6 +31,7 @@ describe('OverviewTableComponent', () => {
       providers: [
         { provide: LogbookDataService, useValue: logbookDataSpy },
         { provide: UserPreferencesService, useClass: UserPreferencesMock },
+        provideRouter([]),
       ],
     }).compileComponents();
   }));
@@ -134,5 +136,30 @@ describe('OverviewTableComponent', () => {
     const reloadSpy = spyOn(component, 'reloadLogbooks');
     await component.afterLogbookEdit();
     expect(reloadSpy).toHaveBeenCalledOnceWith(false);
+  });
+
+  it('lets the arrow keys go from logbook to logbook', async () => {
+    await component.getLogbooks();
+    component.dataSource.data = [
+      { id: 'a', name: 'First' },
+      { id: 'b', name: 'Second' },
+    ] as Logbooks[];
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await settle();
+    const grid: HTMLElement = fixture.nativeElement.querySelector('[role="grid"]');
+    const active = () =>
+      document.getElementById(grid.getAttribute('aria-activedescendant'))?.textContent.trim();
+    grid.focus();
+    await settle();
+    expect(active()).toBe('First');
+    grid.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+    );
+    await settle();
+    expect(active()).toBe('Second');
   });
 });

@@ -1,0 +1,120 @@
+// The looks of what Angular Aria drives. It brings the keyboard, the focus and the roles of a control
+// and no styles at all, so there is nothing of it to override here.
+
+// Menus ----------------------------------------------------------------------------------------
+
+.sl-menu {
+  box-sizing: border-box;
+  min-width: 184px;
+  max-width: 320px;
+  max-height: calc(100vh - 32px);
+  padding: 6px;
+  overflow-y: auto;
+  border-radius: var(--sl-r-md);
+  outline: none;
+  background: var(--sl-overlay);
+  box-shadow: var(--sl-shadow-2);
+  color: var(--sl-text);
+  animation: sl-menu-in var(--sl-dur-1) var(--sl-ease);
+}
+
+@keyframes sl-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.sl-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 14px 4px 10px;
+  border-radius: var(--sl-r-sm);
+  font-size: var(--sl-fs-md);
+  font-weight: var(--sl-fw-medium);
+  line-height: 1.3;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sl-menu__item .mat-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--sl-text-2);
+  font-size: 20px;
+}
+
+.sl-menu__item[data-active='true'] {
+  background: color-mix(in srgb, var(--sl-text) 8%, transparent);
+}
+
+.sl-menu__item:focus-visible {
+  outline-offset: -2px;
+}
+
+.sl-menu__item[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sl-menu__item.sl-danger,
+.sl-menu__item.sl-danger .mat-icon {
+  color: var(--sl-danger);
+}
+
+.sl-menu__rule {
+  margin: 6px -6px;
+  border-top: 1px solid var(--sl-border);
+}
+
+// Tabs -----------------------------------------------------------------------------------------
+
+.sl-tabs {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--sl-border);
+}
+
+.sl-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 42px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--sl-r-sm) var(--sl-r-sm) 0 0;
+  background: none;
+  color: var(--sl-text-2);
+  font: inherit;
+  font-size: var(--sl-fs-md);
+  font-weight: var(--sl-fw-medium);
+  cursor: pointer;
+}
+
+.sl-tab:hover {
+  background: color-mix(in srgb, var(--sl-text) 8%, transparent);
+}
+
+.sl-tab[aria-selected='true'] {
+  box-shadow: inset 0 -2px var(--sl-primary);
+  color: var(--sl-primary);
+}
+
+.sl-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+// A panel that is not shown is inert; hiding it is left to the page.
+.sl-tabpanel[inert] {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .sl-menu__item,
+  .sl-tab {
+    min-height: 44px;
+  }
+}

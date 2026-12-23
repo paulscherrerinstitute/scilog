@@ -115,13 +115,16 @@ describe('WidgetPreferencesComponent', () => {
         'Entries shown',
         'Writing',
       ]);
-      const all = () => page().textContent;
-      expect(all()).toContain('Newest entries first');
-      expect(all()).not.toContain('Read-only');
+      const shown = () =>
+        [...page().querySelectorAll('[role="tabpanel"]:not([inert])')]
+          .map((panel) => panel.textContent)
+          .join();
+      expect(shown()).toContain('Newest entries first');
+      expect(shown()).not.toContain('Read-only');
       await open('Writing');
-      expect(all()).toContain('Read-only');
-      expect(all()).not.toContain('Newest entries first');
-      expect(all()).toContain('Widget type');
+      expect(shown()).toContain('Read-only');
+      expect(shown()).not.toContain('Newest entries first');
+      expect(page().textContent).toContain('Widget type');
     });
 
     it('mark the tab with what is missing, seen from every tab', async () => {

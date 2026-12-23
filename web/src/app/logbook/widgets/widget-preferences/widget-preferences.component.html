@@ -22,8 +22,28 @@
 
     @switch (widgetType.value) {
       @case ('logbook') {
-        <mat-tab-group class="prefs__tabs" animationDuration="0ms" mat-stretch-tabs="false">
-          <mat-tab label="Display">
+        <div ngTabs class="prefs__tabs">
+          <div
+            ngTabList
+            class="sl-tabs"
+            aria-label="Preferences of the logbook"
+            selectedTab="display"
+          >
+            <button type="button" ngTab class="sl-tab" value="display">Display</button>
+            <button type="button" ngTab class="sl-tab" value="shown">Entries shown</button>
+            <button type="button" ngTab class="sl-tab" value="writing">
+              Writing
+              @if (filterBasics.get('logbook').invalid && filterBasics.get('logbook').dirty) {
+                <mat-icon
+                  class="prefs__missing"
+                  aria-hidden="false"
+                  aria-label="Something is missing here"
+                  >error</mat-icon
+                >
+              }
+            </button>
+          </div>
+          <div ngTabPanel class="sl-tabpanel" value="display">
             <div class="prefs__section">
               <mat-slide-toggle
                 class="sl-switch"
@@ -52,9 +72,8 @@
                 <span class="sl-switch__hint">Entries are listed without their tags.</span>
               </mat-slide-toggle>
             </div>
-          </mat-tab>
-
-          <mat-tab label="Entries shown">
+          </div>
+          <div ngTabPanel class="sl-tabpanel" value="shown">
             <div class="prefs__section">
               <mat-form-field appearance="outline">
                 <mat-label>Also show entries from</mat-label>
@@ -154,20 +173,8 @@
                 <mat-hint>An entry with any of these tags is left out.</mat-hint>
               </mat-form-field>
             </div>
-          </mat-tab>
-
-          <mat-tab>
-            <ng-template mat-tab-label>
-              Writing
-              @if (filterBasics.get('logbook').invalid && filterBasics.get('logbook').dirty) {
-                <mat-icon
-                  class="prefs__missing"
-                  aria-hidden="false"
-                  aria-label="Something is missing here"
-                  >error</mat-icon
-                >
-              }
-            </ng-template>
+          </div>
+          <div ngTabPanel class="sl-tabpanel" value="writing">
             <div class="prefs__section">
               <mat-slide-toggle
                 class="sl-switch"
@@ -206,8 +213,8 @@
                 </mat-form-field>
               }
             </div>
-          </mat-tab>
-        </mat-tab-group>
+          </div>
+        </div>
       }
       @case ('tasks') {
         <p class="prefs__note">A task list shows the tasks of this logbook. It needs no setup.</p>

@@ -28,10 +28,6 @@
   overflow: auto;
 }
 
-.sheet__scroll:focus-visible {
-  outline-offset: -2px;
-}
-
 .sheet__pager {
   flex: none;
   border-top: 1px solid var(--sl-border);
@@ -39,7 +35,38 @@
 
 table {
   width: 100%;
+  border-spacing: 0;
+  outline: none;
   table-layout: fixed;
+}
+
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 40px;
+  border-bottom: 1px solid var(--sl-border);
+  background: var(--sl-table-head);
+  color: var(--sl-text-2);
+  font-size: var(--sl-fs-sm);
+  font-weight: var(--sl-fw-semibold);
+  letter-spacing: var(--sl-label-tracking);
+  text-align: left;
+  text-transform: var(--sl-label-transform);
+}
+
+td {
+  height: 52px;
+  border-bottom: 1px solid var(--sl-border);
+  font-size: var(--sl-fs-md);
+}
+
+// The focus is on the table as a whole; the ring shows which cell it stands for.
+table:focus-visible td[data-active='true'] {
+  border-radius: var(--sl-r-sm);
+  outline: 2px solid var(--sl-focus);
+  outline-offset: -2px;
+  scroll-margin-top: 40px;
 }
 
 .logbooks {
@@ -57,6 +84,7 @@ table {
 
 th,
 td {
+  box-sizing: border-box;
   padding: 6px 12px;
 }
 

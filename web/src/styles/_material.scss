@@ -176,22 +176,6 @@ html {
   --mat-dialog-content-padding: 8px 24px 24px;
   --mat-dialog-with-actions-content-padding: 8px 24px 4px;
   --mat-dialog-actions-padding: 16px 24px 20px;
-  --mat-menu-container-shape: var(--sl-r-md);
-  --mat-menu-container-color: var(--sl-overlay);
-  --mat-menu-container-elevation-shadow: var(--sl-shadow-2);
-  --mat-menu-item-label-text-size: var(--sl-fs-md);
-  --mat-menu-item-label-text-weight: var(--sl-fw-medium);
-  --mat-menu-item-label-text-tracking: 0;
-  --mat-menu-item-icon-size: 20px;
-  --mat-menu-item-icon-color: var(--sl-text-2);
-  --mat-menu-item-spacing: 10px;
-  --mat-menu-item-leading-spacing: 10px;
-  --mat-menu-item-trailing-spacing: 14px;
-  --mat-menu-item-with-icon-leading-spacing: 10px;
-  --mat-menu-item-with-icon-trailing-spacing: 14px;
-  --mat-menu-divider-color: var(--sl-border);
-  --mat-menu-divider-top-spacing: 6px;
-  --mat-menu-divider-bottom-spacing: 6px;
   --mat-select-panel-background-color: var(--sl-overlay);
   --mat-select-container-elevation-shadow: var(--sl-shadow-2);
   --mat-autocomplete-background-color: var(--sl-overlay);
@@ -275,27 +259,11 @@ html {
   --mat-checkbox-unselected-hover-icon-color: var(--sl-text-2);
   --mat-checkbox-unselected-focus-icon-color: var(--sl-text-2);
 
-  --mat-table-background-color: var(--sl-surface);
-  --mat-table-header-headline-color: var(--sl-text-2);
-  --mat-table-header-headline-size: var(--sl-fs-sm);
-  --mat-table-header-headline-weight: var(--sl-fw-semibold);
-  --mat-table-header-headline-tracking: var(--sl-label-tracking);
-  --mat-table-header-container-height: 40px;
-  --mat-table-row-item-container-height: 52px;
-  --mat-table-row-item-label-text-size: var(--sl-fs-md);
-  --mat-table-row-item-label-text-tracking: 0;
-  --mat-table-row-item-outline-color: var(--sl-border);
   --mat-paginator-container-background-color: transparent;
   --mat-paginator-container-text-color: var(--sl-text-2);
   --mat-paginator-container-text-size: var(--sl-fs-sm);
   --mat-paginator-select-trigger-text-size: var(--sl-fs-sm);
   --mat-sort-arrow-color: var(--sl-text-2);
-  --mat-tab-divider-color: var(--sl-border);
-  --mat-tab-label-text-size: var(--sl-fs-md);
-  --mat-tab-label-text-tracking: 0;
-  --mat-tab-inactive-label-text-color: var(--sl-text-2);
-  --mat-tab-active-indicator-height: 2px;
-  --mat-tab-active-indicator-shape: 2px 2px 0 0;
   --mat-divider-color: var(--sl-border);
   --mat-badge-background-color: var(--sl-primary);
   --mat-badge-text-color: var(--sl-on-primary);
@@ -323,37 +291,7 @@ html {
   background: var(--sl-scrim);
 }
 
-// Menus: inset, rounded rows instead of full-bleed 48px ones
-.mat-mdc-menu-panel.mat-mdc-menu-panel {
-  min-width: 184px;
-  max-width: 320px;
-}
-
-.mat-mdc-menu-content.mat-mdc-menu-content {
-  padding: 6px;
-}
-
-.mat-mdc-menu-item.mat-mdc-menu-item {
-  min-height: 36px;
-  border-radius: var(--sl-r-sm);
-}
-
-.mat-mdc-menu-item .mat-icon {
-  font-size: 20px;
-  width: 20px;
-  height: 20px;
-}
-
-.mat-mdc-menu-item.sl-danger,
-.mat-mdc-menu-item.sl-danger .mat-icon {
-  color: var(--sl-danger);
-}
-
-.mat-mdc-menu-content > .mat-divider,
-.mat-mdc-menu-content > mat-divider {
-  margin: 6px -6px;
-}
-
+// Select and autocomplete panels look like the menus (_aria.scss)
 div.mat-mdc-select-panel,
 div.mat-mdc-autocomplete-panel {
   padding: 6px;
@@ -583,21 +521,6 @@ div.mat-mdc-autocomplete-panel {
   border-left: 4px solid var(--sl-success);
 }
 
-.mat-mdc-tab-header {
-  --mat-tab-container-height: 42px;
-}
-
-.mat-mdc-tab.mat-mdc-tab {
-  flex-grow: 0;
-  min-width: 0;
-  padding-inline: 14px;
-}
-
-.mat-mdc-header-cell.mat-mdc-header-cell {
-  background: var(--sl-table-head);
-  text-transform: var(--sl-label-transform);
-}
-
 .mat-mdc-tooltip .mat-mdc-tooltip-surface.mat-mdc-tooltip-surface {
   padding: 5px 9px;
   min-height: 0;
@@ -608,16 +531,11 @@ div.mat-mdc-autocomplete-panel {
   font-variant-numeric: tabular-nums;
 }
 
-// Touch screens: the rows of menus and lists, the tabs and the button that removes a chip are
+// Touch screens: the rows of lists and the button that removes a chip are
 // 44px to hit. This stands last, after the compact sizes above.
 @media (pointer: coarse) {
-  .mat-mdc-menu-item.mat-mdc-menu-item,
   .mat-mdc-option.mat-mdc-option {
     min-height: 44px;
-  }
-
-  .mat-mdc-tab-header {
-    --mat-tab-container-height: 44px;
   }
 
   // The button's own 48px area lies partly under the chip's label; on a touch screen it goes on top.

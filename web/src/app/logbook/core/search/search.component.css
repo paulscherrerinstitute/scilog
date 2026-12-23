@@ -54,3 +54,15 @@
 .results__item {
   padding-bottom: 8px;
 }
+
+/* The focus is on the list as a whole; the ring shows which entry it stands for. */
+.searchContainer:focus-visible {
+  outline: none;
+}
+
+.searchContainer:focus-visible .results__item[data-active='true'] app-snippet {
+  display: block;
+  border-radius: var(--sl-r-card);
+  outline: 2px solid var(--sl-focus);
+  outline-offset: -1px;
+}

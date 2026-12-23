@@ -1,8 +1,16 @@
-import { Component, Input, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  Input,
+  OnInit,
+  OnDestroy,
+  ChangeDetectionStrategy,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { WidgetConfig } from '@model/config';
-import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
+import { Menu } from '@angular/aria/menu';
+import { MENU } from 'src/app/core/menu/menu';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
@@ -10,7 +18,7 @@ import { MatIcon } from '@angular/material/icon';
   selector: 'app-navigation-button',
   templateUrl: './navigation-button.component.html',
   styleUrls: ['./navigation-button.component.scss'],
-  imports: [MatMenuTrigger, MatIcon, MatMenu, MatMenuItem],
+  imports: [MatIcon, ...MENU],
 })
 export class NavigationButtonComponent implements OnInit, OnDestroy {
   @Input()
@@ -27,6 +35,8 @@ export class NavigationButtonComponent implements OnInit, OnDestroy {
 
   @Input()
   badgeNumber: number;
+
+  protected readonly menu = viewChild<Menu<string>>('menu');
 
   iconName: string;
   iconTip: string;

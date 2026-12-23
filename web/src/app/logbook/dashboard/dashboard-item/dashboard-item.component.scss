@@ -36,6 +36,12 @@
   white-space: nowrap;
 }
 
+.frame__tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
 .frame__grow {
   flex: 1 1 auto;
 }
