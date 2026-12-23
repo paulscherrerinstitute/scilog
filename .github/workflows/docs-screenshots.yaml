@@ -10,7 +10,7 @@ jobs:
   capture:
     name: Capture screenshots
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -34,7 +34,7 @@ jobs:
         run: npm run typecheck:e2e
         working-directory: web
       - name: Install desktop and mobile browsers
-        run: npx playwright install --with-deps chromium webkit
+        run: bash e2e/ci-install-browsers.sh chromium webkit
         working-directory: web
       - name: Start isolated production stack
         run: docker compose up --build -d --wait --wait-timeout 180 api-production web-production
