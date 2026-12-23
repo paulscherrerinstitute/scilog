@@ -8,25 +8,9 @@ import { ToolbarComponent } from './toolbar.component';
 import { AppConfigService } from 'src/app/app-config.service';
 import { By } from '@angular/platform-browser';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
-import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
-import { SearchRequestService } from '../search-request.service';
 import { DashboardEditService } from '../dashboard-edit.service';
 
 const getConfig = () => ({});
-
-@Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
-  selector: 'app-search-window',
-  template: '',
-})
-class SearchWindowStubComponent {
-  @Input() configsArray: unknown;
-  @Input() searched: string;
-  @Input() query: string;
-  @Output() closed = new EventEmitter<void>();
-  @Output() overviewSearch = new EventEmitter<string>();
-}
 
 describe('ToolbarComponent', () => {
   let component: ToolbarComponent;
@@ -40,12 +24,7 @@ describe('ToolbarComponent', () => {
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
-    })
-      .overrideComponent(ToolbarComponent, {
-        add: { imports: [SearchWindowStubComponent] },
-        remove: { imports: [SearchWindowComponent] },
-      })
-      .compileComponents();
+    }).compileComponents();
   }));
 
   beforeEach(() => {
@@ -56,15 +35,6 @@ describe('ToolbarComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
-  });
-
-  it('should setSearch', () => {
-    component.showSearch = true;
-    fixture.detectChanges();
-    fixture.debugElement
-      .query(By.css('app-search-window'))
-      .triggerEventHandler('overviewSearch', 'searched');
-    expect(component.searched).toEqual('searched');
   });
 
   describe('the button that edits the dashboard', () => {
@@ -94,45 +64,6 @@ describe('ToolbarComponent', () => {
 
       expect(asked).toHaveBeenCalledTimes(1);
       expect(button().getAttribute('aria-pressed')).toBe('true');
-    });
-  });
-
-  describe('search asked for from the page', () => {
-    const search = (): SearchWindowStubComponent | undefined =>
-      fixture.debugElement.query(By.css('app-search-window'))?.componentInstance;
-
-    beforeEach(() => {
-      component.isLogbookOpen = true;
-    });
-
-    it('opens the search with what to look for', () => {
-      expect(search()).toBeUndefined();
-
-      TestBed.inject(SearchRequestService).open('#handover');
-      fixture.detectChanges();
-
-      expect(search().query).toBe('#handover');
-    });
-
-    it('opens the search empty again for its button and its shortcut', () => {
-      TestBed.inject(SearchRequestService).open('#handover');
-      fixture.detectChanges();
-      search().closed.emit();
-      fixture.detectChanges();
-      expect(search()).toBeUndefined();
-
-      component.openSearch();
-      fixture.detectChanges();
-
-      expect(search().query).toBe('');
-    });
-
-    it('does not listen any more once the bar is gone', () => {
-      fixture.destroy();
-
-      TestBed.inject(SearchRequestService).open('#handover');
-
-      expect(component.showSearch).toBeFalse();
     });
   });
 });

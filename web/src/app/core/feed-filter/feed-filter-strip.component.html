@@ -1,0 +1,49 @@
+@if (feedFilter.active()) {
+  <div class="strip" role="group" aria-label="Filter">
+    <span class="strip__count" role="status">
+      @if (count() !== null) {
+        {{ count() === 1 ? '1 entry' : count() + ' entries' }}
+      }
+    </span>
+    @for (author of feedFilter.filter().authors; track author) {
+      <span class="chip">
+        <mat-icon>person</mat-icon><span class="chip__text">{{ nameOf(author) }}</span>
+        <button
+          type="button"
+          class="chip__remove sl-reach"
+          [attr.aria-label]="'Remove the author ' + nameOf(author)"
+          (click)="feedFilter.removeAuthor(author)"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </span>
+    }
+    @for (tag of feedFilter.filter().tags; track tag) {
+      <span class="chip">
+        <mat-icon>label</mat-icon><span class="chip__text">{{ tag }}</span>
+        <button
+          type="button"
+          class="chip__remove sl-reach"
+          [attr.aria-label]="'Remove the tag ' + tag"
+          (click)="feedFilter.removeTag(tag)"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </span>
+    }
+    @if (feedFilter.filter().text; as text) {
+      <span class="chip">
+        <mat-icon>notes</mat-icon><span class="chip__text">{{ text }}</span>
+        <button
+          type="button"
+          class="chip__remove sl-reach"
+          aria-label="Remove the text"
+          (click)="feedFilter.setText('')"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </span>
+    }
+    <button type="button" class="strip__clear sl-reach" (click)="feedFilter.clear()">Clear</button>
+  </div>
+}

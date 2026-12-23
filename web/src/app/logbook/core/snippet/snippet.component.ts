@@ -13,6 +13,7 @@ import {
   AfterViewChecked,
   OnDestroy,
   ChangeDetectionStrategy,
+  inject,
 } from '@angular/core';
 import { ChangeStreamNotification } from '../changestreamnotification.model';
 import { MatDialogConfig, MatDialog, MatDialogRef } from '@angular/material/dialog';
@@ -35,9 +36,9 @@ import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Clipboard } from '@angular/cdk/clipboard';
-import { SearchRequestService } from 'src/app/core/search-request.service';
 import { domainPart, initialsOf, localPart, toneOf } from 'src/app/core/format/people';
 import { clockTime, dayLabel, fullDateTime } from 'src/app/core/format/time';
+import { FeedFilterService } from 'src/app/core/feed-filter/feed-filter.service';
 import { confirmWith } from 'src/app/core/confirm/confirm-dialog.component';
 
 @Component({
@@ -92,6 +93,12 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   @Input()
   linkBase = '';
 
+  @Input()
+  canFilter = false;
+
+  @Output()
+  showInLogbook = new EventEmitter<void>();
+
   @Output()
   selected = new EventEmitter<ChangeStreamNotification>();
 
@@ -133,6 +140,8 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
   authorTone = 1;
   private _when = { key: '', clock: '', day: '', full: '' };
 
+  protected readonly feedFilter = inject(FeedFilterService);
+
   constructor(
     public dialog: MatDialog,
     private logbookItemDataService: LogbookItemDataService,
@@ -140,7 +149,6 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     protected isActionAllowed: IsAllowedService,
     private clipboard: Clipboard,
     private snackBar: MatSnackBar,
-    private searchRequests: SearchRequestService,
   ) {}
 
   ngOnInit(): void {
@@ -405,13 +413,14 @@ export class SnippetComponent implements OnInit, AfterContentInit, AfterViewChec
     );
   }
 
-  canSearchTag(tag: string): boolean {
-    return !this.pickOnly && /^\S+$/.test(tag ?? '');
+  filterByTag(tag: string, event: Event) {
+    event.stopPropagation();
+    this.feedFilter.addTag(tag);
   }
 
-  searchTag(tag: string, event: Event) {
+  filterByAuthor(event: Event) {
     event.stopPropagation();
-    this.searchRequests.open(`#${tag}`);
+    this.feedFilter.addAuthor(this.snippet.createdBy);
   }
 
   showInfo() {

@@ -12,6 +12,7 @@ import {
   AfterViewInit,
   OnDestroy,
   ChangeDetectionStrategy,
+  inject,
 } from '@angular/core';
 import { ChangeStreamService } from '@shared/change-stream.service';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
@@ -40,7 +41,7 @@ import { TagService } from '@shared/tag.service';
 import { CKeditorConfig } from '@shared/ckeditor/ckeditor-config';
 import { LogbookScrollService } from '@shared/logbook-scroll.service';
 import { ScrollToElementService } from '@shared/scroll-to-element.service';
-import { LinkType } from 'src/app/core/model/paragraphs';
+import { LinkType, Paragraphs } from 'src/app/core/model/paragraphs';
 import { ResizedDirective } from '../../../core/directives/resized.directive';
 import {
   SendShortcutDirective,
@@ -51,6 +52,8 @@ import { UiScrollModule } from 'ngx-ui-scroll';
 import { SnippetComponent as SnippetComponent_1 } from '../../core/snippet/snippet.component';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { FeedFilterService, filterWords } from 'src/app/core/feed-filter/feed-filter.service';
+import { FeedFilterStripComponent } from 'src/app/core/feed-filter/feed-filter-strip.component';
 import { dayHeading } from 'src/app/core/format/time';
 import { MatTooltip } from '@angular/material/tooltip';
 import { CKEditorModule, CKEditorComponent } from '@ckeditor/ckeditor5-angular';
@@ -75,6 +78,7 @@ const READER_SCROLL_MS = 800;
     MatTooltip,
     CKEditorModule,
     TagEditorComponent_1,
+    FeedFilterStripComponent,
   ],
 })
 export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -151,6 +155,10 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
   private linkedEntry: string | null = null;
   private linkedEntrySeen: string | null = null;
   private feedRuns = false;
+  protected readonly feedFilter = inject(FeedFilterService);
+  matchCount: number | null = null;
+  private entryToShow: string | null = null;
+  private feedStart = 0;
 
   @ViewChildren(SnippetComponent) childSnippets: QueryList<SnippetComponent>;
 
@@ -233,6 +241,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       this.route.queryParams.subscribe((params) => this.onLinkedEntry(params?.['entry'])),
     );
 
+    this.subscriptions.push(
+      this.feedFilter.changed$.subscribe(() => this.updateViewSubscription()),
+    );
     this.updateViewSubscription();
 
     this.scrollToElement();
@@ -302,9 +313,10 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private updateEntryLinkBase() {
     const known = !!this.logbookId && Number.isInteger(Number(this.configIndex));
+    const view = this.views.view?.id ? `&view=${encodeURIComponent(this.views.view.id)}` : '';
     this.entryLinkBase = known
       ? new URL(
-          `logbooks/${encodeURIComponent(this.logbookId)}/dashboard-item?id=${Number(this.configIndex)}&entry=`,
+          `logbooks/${encodeURIComponent(this.logbookId)}/dashboard-item?id=${Number(this.configIndex)}${view}&entry=`,
           document.baseURI,
         ).href
       : '';
@@ -324,13 +336,23 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         this.feedRuns = false;
         this.unseen.clear();
         this.updateEntryLinkBase();
-        this.config = config[this.configIndex].config;
+        const start = ++this.feedStart;
+        this.matchCount = null;
+        this.config = this.withReaderFilter(config[this.configIndex].config);
         this.isDescending = this.config?.view?.order[0]?.split(' ')?.[1] === 'DESC';
         this.pinnedToEnd = !this.isDescending;
         this.targetId = this.config.filter.targetId;
         this.isReadOnly = this.config.general.readonly;
+        if (this.config.filter.reader) {
+          await this.addCommented(this.config);
+          if (start !== this.feedStart || this.destroyed) return;
+        }
         await this.logbookScrollService.initialize(this.config);
-        this.logbookCount = (await this.logbookItemDataService.getCount(this.config)).count;
+        if (start !== this.feedStart || this.destroyed) return;
+        const { count } = await this.logbookItemDataService.getCount(this.config);
+        if (start !== this.feedStart || this.destroyed) return;
+        this.logbookCount = count;
+        this.matchCount = count;
         this.logbookScrollService.containerRef = this.snippetContainerRef;
         this.keepPinned();
         this.followFirstVisible();
@@ -338,8 +360,32 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
         this.startNotificationManager();
         this.feedRuns = true;
         void this.openLinkedEntry();
+        if (this.entryToShow) {
+          const id = this.entryToShow;
+          this.entryToShow = null;
+          void this.jumpToEntry(id, this.config);
+        }
       }
     });
+  }
+
+  private withReaderFilter(config: WidgetItemConfig): WidgetItemConfig {
+    if (!this.feedFilter.active()) return config;
+    return { ...config, filter: { ...config.filter, reader: this.feedFilter.filter() } };
+  }
+
+  private async addCommented({ filter }: WidgetItemConfig) {
+    try {
+      const commented = await this.logbookItemDataService.getCommented(this.config);
+      filter.reader = { ...filter.reader, commented };
+    } catch (error) {
+      console.error('Failed to look into the comments', error);
+    }
+  }
+
+  showInLogbook(id: string) {
+    this.entryToShow = id;
+    this.feedFilter.clear();
   }
 
   startNotificationManager() {
@@ -436,6 +482,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
               console.log('deleting snippet:', updatePos);
               this.logbookScrollService.remove(notification.id);
               this.logbookCount -= 1;
+              if (this.matchCount) this.matchCount -= 1;
             }
           } else if (notification.content.parentId) {
             // if the parentID changed, we have to get the snippet from the DB
@@ -476,8 +523,12 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
           // first check if the incoming message satisfies the current filters
           let snippetsFiltered = this.applyFilters([notification.content]);
           console.log('SnippetsFiltered:', snippetsFiltered);
+          if (snippetsFiltered.length === 0 && this.feedFilter.active() && this.forceScrollToEnd) {
+            this.sayHidden();
+          }
           if (snippetsFiltered.length > 0) {
             if (!['quote', 'comment'].includes(notification.content.linkType)) {
+              if (this.matchCount !== null) this.matchCount += 1;
               for (const [id, pending] of this.pendingSubsnippets) {
                 if (pending.snippet.parentId !== notification.content.id) continue;
                 this.attachSubsnippet(notification.content, pending.snippet);
@@ -513,6 +564,8 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                   // console.log(pos);
                   console.log(notification.content);
                   let _descending = this.isDescending;
+                  const sent = this.forceScrollToEnd;
+                  this.forceScrollToEnd = false;
                   const firstOrder = this.snippetAtFeedEnd('first').snippet.defaultOrder;
                   const lastOrder = this.snippetAtFeedEnd('last').snippet.defaultOrder;
                   let _bof = _descending
@@ -523,12 +576,16 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                     : notification.content.defaultOrder > lastOrder;
                   if (this.logbookScrollService.isBOF && _bof) {
                     console.log('prepending to BOF');
-                    await this.logbookScrollService.prependToBOF(notification.content);
-                    // let autoScrollEnabled = ((this.snippetContainerRef.nativeElement.scrollHeight - this.snippetContainerRef.nativeElement.scrollTop - this.snippetContainerRef.nativeElement.clientHeight < this.autoScrollFraction*this.snippetContainerRef.nativeElement.clientHeight))? true: false;
-                    if (true) {
-                      setTimeout(() => {
-                        this.snippetContainerRef.nativeElement.scrollTop = 0;
-                      }, 50);
+                    const feed: HTMLElement = this.snippetContainerRef.nativeElement;
+                    const follow =
+                      sent ||
+                      this.isAt('start', 0, this.autoScrollFraction * (feed.clientHeight ?? 0));
+                    if (follow) {
+                      await this.logbookScrollService.prependToBOF(notification.content);
+                      setTimeout(() => this.scrollWindowTo('start'), 50);
+                    } else {
+                      await this.logbookScrollService.prependInPlace(notification.content);
+                      if (_descending) this.unseen.add(notification.content.id);
                     }
                   } else if (this.logbookScrollService.isEOF && _eof) {
                     console.log('appending to EOF');
@@ -536,7 +593,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                     await this.logbookScrollService.appendToEOF(notification.content);
                     let autoScrollEnabled = this.isAt('end', this.autoScrollFraction, 0);
                     console.log('autoscroll: ', autoScrollEnabled);
-                    if (autoScrollEnabled || this.forceScrollToEnd) {
+                    if (autoScrollEnabled || sent) {
                       console.log('scheduling scrolling to EOF');
                       this.logbookScrollService.scrollToEnd = true;
                       // await this.logbookScrollService.isLoaded$;
@@ -554,9 +611,9 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
                     ) {
                       console.log('inserting between rendered items');
                     }
-                    if (this.forceScrollToEnd) {
+                    if (sent) {
                       console.log('scrolling to new item');
-                      await this.scrollTo('end');
+                      await this.scrollTo(_descending ? 'start' : 'end');
                     } else {
                       await this.logbookScrollService.appendToEOF(notification.content);
                       this.unseen.add(notification.content.id);
@@ -581,6 +638,32 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       default:
         break;
     }
+  }
+
+  private sayHidden() {
+    this.forceScrollToEnd = false;
+    this.snackBar
+      .open('Your entry was sent. The filter hides it.', 'Clear filter', {
+        duration: 8000,
+        verticalPosition: 'top',
+      })
+      .onAction()
+      .subscribe(() => this.feedFilter.clear());
+  }
+
+  private matchesReader(snippet: Basesnippets): boolean {
+    const reader = this.config.filter.reader;
+    if (!reader) return true;
+    if (!reader.tags.every((tag) => snippet.tags?.includes(tag))) return false;
+    if (reader.authors.length > 0 && !reader.authors.includes(snippet.createdBy)) return false;
+    const words = filterWords(reader.text);
+    if (words.length === 0) return true;
+    const page = new DOMParser().parseFromString(
+      (snippet as Paragraphs).textcontent ?? '',
+      'text/html',
+    );
+    const text = page.body.textContent.toLowerCase();
+    return words.every((word) => text.includes(word.toLowerCase()));
   }
 
   private bufferSubsnippet(snippet: Basesnippets) {
@@ -613,7 +696,6 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
     const request = this.searchJumpRequest;
     let positionIndex = 0;
     if (position === 'end') {
-      this.forceScrollToEnd = false;
       positionIndex = (await this.logbookItemDataService.getCount(this.config)).count - 1;
     }
     if (request !== this.searchJumpRequest) return;
@@ -755,6 +837,7 @@ export class LogbookItemComponent implements OnInit, AfterViewInit, OnDestroy {
       if (snippet.linkType && (snippet.linkType == 'comment' || snippet.linkType == 'quote')) {
         return includeSnippet;
       }
+      if (!this.matchesReader(snippet)) return false;
       if (this.config.filter.tags?.length > 0) {
         this.config.filter.tags.forEach((tag) => {
           if (!snippet.tags.includes(tag)) {

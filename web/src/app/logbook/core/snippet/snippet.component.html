@@ -12,9 +12,22 @@
       authorInitials
     }}</span>
     <div class="entry__meta">
-      <span class="entry__author" [matTooltip]="snippet.createdBy" matTooltipShowDelay="700"
-        >{{ authorName }}<span class="entry__domain">{{ authorDomain }}</span></span
-      >
+      @if (canFilter) {
+        <button
+          type="button"
+          class="entry__author entry__author--button"
+          [attr.aria-label]="'Show only entries by ' + authorName"
+          matTooltip="Show only entries by {{ snippet.createdBy }}"
+          matTooltipShowDelay="700"
+          (click)="filterByAuthor($event)"
+        >
+          {{ authorName }}<span class="entry__domain">{{ authorDomain }}</span>
+        </button>
+      } @else {
+        <span class="entry__author" [matTooltip]="snippet.createdBy" matTooltipShowDelay="700"
+          >{{ authorName }}<span class="entry__domain">{{ authorDomain }}</span></span
+        >
+      }
       <time class="entry__time" [attr.datetime]="snippet.createdAt" [matTooltip]="when.full"
         >{{ when.clock }} · {{ when.day }}</time
       >
@@ -42,6 +55,13 @@
         <mat-icon>more_horiz</mat-icon>
       </button>
       <mat-menu #menu="matMenu" xPosition="before">
+        @if (canFilter && feedFilter.active()) {
+          <button mat-menu-item (click)="showInLogbook.emit()">
+            <mat-icon>filter_list_off</mat-icon>
+            <span>Show among all entries</span>
+          </button>
+          <mat-divider />
+        }
         @if (showInfoButton) {
           <button mat-menu-item (click)="showInfo()">
             <mat-icon>info</mat-icon>
@@ -120,14 +140,14 @@
       <ul class="entry__tags" aria-label="Tags">
         @for (tag of snippet.tags; track $index) {
           <li>
-            @if (canSearchTag(tag)) {
+            @if (canFilter) {
               <button
                 type="button"
                 class="sl-tag"
-                [attr.aria-label]="'Search for the tag ' + tag"
-                matTooltip="Show the entries with this tag"
+                [attr.aria-label]="'Show only entries with the tag ' + tag"
+                matTooltip="Show only entries with this tag"
                 matTooltipShowDelay="700"
-                (click)="searchTag(tag, $event)"
+                (click)="filterByTag(tag, $event)"
               >
                 {{ tag }}
               </button>

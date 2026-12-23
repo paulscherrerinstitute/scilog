@@ -114,6 +114,32 @@ describe('LoginPhotosComponent', () => {
     expect(component.paused()).toBeTrue();
   });
 
+  it('shows another photo when the first one fails, also without motion', async () => {
+    calm = true;
+    create();
+    component.failed(0);
+    fixture.detectChanges();
+    expect(all('.photo').length).toBe(2);
+
+    await component.loaded(1, image());
+    fixture.detectChanges();
+    expect(component.shown()).toBe(1);
+    expect(all('.photo')[1].classList).toContain('photo--on');
+    expect(all('.caption')[0].textContent).toContain(PHOTOS[1].caption);
+
+    await component.loaded(2, image());
+    expect(component.shown()).toBe(1);
+  });
+
+  it('looks further when the second one fails as well', async () => {
+    calm = true;
+    create();
+    await component.loaded(0, image(false));
+    component.failed(1);
+    await component.loaded(2, image());
+    expect(component.shown()).toBe(2);
+  });
+
   it('shows a single photo without a button', () => {
     create([{ ...PHOTOS[0], credit: 'Somebody', focus: '20% 80%', srcset: 'data:,x 1200w' }]);
     const [image] = all<HTMLImageElement>('.photo--on');

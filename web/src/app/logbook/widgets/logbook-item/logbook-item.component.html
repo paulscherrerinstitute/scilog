@@ -1,4 +1,5 @@
 <div class="feed" [class.feed--tile]="dashboardView" (appResized)="onResized()">
+  <app-feed-filter-strip [count]="matchCount" />
   <div class="feed__viewport">
     <div
       #snippetContainer
@@ -20,7 +21,9 @@
           [updatedAt]="snippet.updatedAt"
           [index]="i + 1"
           [config]="config"
-          [indexOrdered]="_indexOrder(i)"
+          [indexOrdered]="feedFilter.active() ? undefined : _indexOrder(i)"
+          [canFilter]="true"
+          (showInLogbook)="showInLogbook(snippet.id)"
           [linkBase]="entryLinkBase"
           (isLoading)="logbookScrollService.setItemStatus(snippet.id, $event)"
         >
@@ -30,10 +33,16 @@
 
     @if (isEmpty) {
       <div class="sl-empty feed__empty">
-        <mat-icon>edit_note</mat-icon>
-        <p class="sl-empty__title">No entries yet</p>
-        @if (!isReadOnly) {
-          <p>Write the first one below.</p>
+        @if (feedFilter.active()) {
+          <mat-icon>filter_list</mat-icon>
+          <p class="sl-empty__title">No entries match</p>
+          <p>Remove a part of the filter to see more.</p>
+        } @else {
+          <mat-icon>edit_note</mat-icon>
+          <p class="sl-empty__title">No entries yet</p>
+          @if (!isReadOnly) {
+            <p>Write the first one below.</p>
+          }
         }
       </div>
     }

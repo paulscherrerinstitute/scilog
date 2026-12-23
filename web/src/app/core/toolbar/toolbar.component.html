@@ -1,4 +1,8 @@
-<header class="bar" [class.bar--compact]="showMenuIcon">
+<header
+  class="bar"
+  [class.bar--compact]="showMenuIcon"
+  [class.bar--filtering]="showMenuIcon && filterOpen"
+>
   @if (showMenuIcon) {
     <a class="bar__back sl-reach" routerLink="/overview" aria-label="Back to all logbooks">
       <mat-icon>arrow_back</mat-icon>
@@ -25,21 +29,23 @@
   <span class="bar__grow"></span>
 
   @if (isLogbookOpen) {
-    <button
-      type="button"
-      class="bar__search searchButton sl-reach"
-      aria-label="Search this logbook"
-      data-shot="search"
-      aria-haspopup="dialog"
-      [attr.aria-expanded]="showSearch"
-      (click)="openSearch()"
-    >
-      <mat-icon>search</mat-icon>
-      <span class="bar__search-label">Search this logbook</span>
-      <span class="bar__keys" aria-hidden="true">
-        <kbd class="sl-kbd">Ctrl</kbd><kbd class="sl-kbd">Shift</kbd><kbd class="sl-kbd">F</kbd>
-      </span>
-    </button>
+    @if (showMenuIcon && !filterOpen) {
+      <button
+        type="button"
+        class="bar__search sl-reach"
+        aria-label="Filter this logbook"
+        data-shot="search"
+        (click)="openFilter()"
+      >
+        <mat-icon>filter_list</mat-icon>
+      </button>
+    } @else {
+      <app-feed-filter-field
+        [logbookId]="logbookId"
+        [compact]="showMenuIcon"
+        (left)="filterOpen = false"
+      />
+    }
   } @else {
     <label class="bar__search bar__search--field sl-reach" data-shot="search">
       <mat-icon>search</mat-icon>
@@ -155,19 +161,3 @@
     </mat-menu>
   </div>
 </header>
-
-@if (showSearch) {
-  <div class="search-layer">
-    <div class="search-layer__scrim" (click)="closeSearch()"></div>
-    <div class="search-layer__panel">
-      <app-search-window
-        #searchWindow
-        [configsArray]="config"
-        [searched]="searched"
-        [query]="query"
-        (closed)="closeSearch()"
-        (overviewSearch)="setSearch($event)"
-      ></app-search-window>
-    </div>
-  </div>
-}

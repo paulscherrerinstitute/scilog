@@ -115,6 +115,61 @@ describe('LogbookItemDataService', () => {
     });
   });
 
+  it('narrows the entries to what the reader filters by', () => {
+    const filter = service['_prepareFilters']({
+      general: {},
+      filter: {
+        targetId: 'target',
+        reader: { tags: ['a', 'b'], authors: ['mara'], text: 'beam (lost)' },
+      },
+      view: {},
+    });
+    expect(filter['where']['and'].slice(3)).toEqual([
+      { tags: 'a' },
+      { tags: 'b' },
+      { createdBy: { inq: ['mara'] } },
+      { htmlTextcontent: { like: 'beam', options: 'i' } },
+      { htmlTextcontent: { like: '\\(lost\\)', options: 'i' } },
+    ]);
+  });
+
+  it('finds the entries that match through a comment', async () => {
+    const asked: any[] = [];
+    spyOn<any>(service, 'getSnippets').and.callFake((_path: string, options: any) => {
+      const { where } = JSON.parse(options.params.get('filter'));
+      asked.push(where.and);
+      return of(
+        where.and[0].linkType
+          ? [
+              { id: 'c1', parentId: 'here' },
+              { id: 'c2', parentId: 'here' },
+              { id: 'c3', parentId: 'elsewhere' },
+            ]
+          : [{ id: 'here' }],
+      );
+    });
+    const config = {
+      general: {},
+      filter: { targetId: 'target', reader: { tags: ['a'], authors: [], text: 'slits' } },
+      view: {},
+    } as WidgetItemConfig;
+    const commented = await service.getCommented(config);
+    expect(commented).toEqual([['here']]);
+    expect(asked).toEqual([
+      [
+        { linkType: 'comment' },
+        { deleted: false },
+        { htmlTextcontent: { like: 'slits', options: 'i' } },
+      ],
+      [{ id: { inq: ['here', 'elsewhere'] } }, { parentId: { inq: ['target'] } }],
+    ]);
+    config.filter.reader.commented = commented;
+    expect(service['_prepareFilters'](config)['where']['and'].slice(3)).toEqual([
+      { tags: 'a' },
+      { or: [{ htmlTextcontent: { like: 'slits', options: 'i' } }, { id: { inq: ['here'] } }] },
+    ]);
+  });
+
   it('should include paragraph targetIds and tags', () => {
     let config = {
       general: {

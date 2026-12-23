@@ -14,6 +14,7 @@ import { Images } from '@model/images';
 import _ from 'lodash';
 import { TagsStat } from '@model/tags';
 import { firstValueFrom } from 'rxjs';
+import { filterWords } from './feed-filter/feed-filter.service';
 
 interface Count {
   count: number;
@@ -120,6 +121,7 @@ export class RemoteDataService {
         ...this.staticFilters(),
         ...this.tagsFilter(config.filter),
         ...this.parentFilter(config.filter),
+        ...this.readerFilter(config.filter),
       ],
     };
 
@@ -153,6 +155,26 @@ export class RemoteDataService {
     );
     if (parentIds.length === 0) return [];
     return [{ parentId: { inq: parentIds } }];
+  }
+
+  private readerFilter(configFilter: WidgetItemConfig['filter']) {
+    const reader = configFilter?.reader;
+    if (!reader) return [];
+    return [
+      ...reader.tags.map((tag) => ({ tags: tag })),
+      ...this.readerParts(reader).map((part, i) =>
+        reader.commented?.[i]?.length ? { or: [part, { id: { inq: reader.commented[i] } }] } : part,
+      ),
+    ];
+  }
+
+  protected readerParts(reader: WidgetItemConfig['filter']['reader']) {
+    return [
+      ...(reader.authors.length > 0 ? [{ createdBy: { inq: reader.authors } }] : []),
+      ...filterWords(reader.text).map((word) => ({
+        htmlTextcontent: { like: _.escapeRegExp(word), options: 'i' },
+      })),
+    ];
   }
 
   protected addIncludeScope(configFilter?: { tags?: string[]; excludeTags?: string[] }): object {
@@ -220,6 +242,57 @@ export class LogbookItemDataService extends RemoteDataService {
     if (tags.length === 0) return scope;
     scope.scope.where = { or: [{ snippetType: 'edit' }, { and: tags }] };
     return scope;
+  }
+
+  async getCommented(config: WidgetItemConfig): Promise<string[][]> {
+    const { targetId, additionalLogbooks = [] } = config.filter;
+    const logbooks = [targetId, ...additionalLogbooks].filter(Boolean);
+    const ask = (fields: string[], limit: number, ...where: object[]) => {
+      const filter = { fields, limit, order: ['createdAt DESC'], where: { and: where } };
+      const params = new HttpParams().set('filter', JSON.stringify(filter));
+      return firstValueFrom(this.getSnippets<Basesnippets[]>('basesnippets', { params }));
+    };
+    return Promise.all(
+      this.readerParts(config.filter.reader).map(async (part) => {
+        const comments = await ask(
+          ['id', 'parentId'],
+          500,
+          { linkType: LinkType.COMMENT },
+          { deleted: false },
+          part,
+        );
+        const parents = _.uniq(comments.map(({ parentId }) => parentId));
+        const entries = await Promise.all(
+          _.chunk(parents, 100).map((ids) =>
+            ask(['id'], 100, { id: { inq: ids } }, { parentId: { inq: logbooks } }),
+          ),
+        );
+        return entries
+          .flat()
+          .map(({ id }) => id)
+          .slice(0, 100);
+      }),
+    );
+  }
+
+  async getAuthors(logbookId: string): Promise<string[]> {
+    const filter = {
+      fields: ['id', 'createdBy'],
+      order: ['createdAt DESC'],
+      limit: 1000,
+      where: {
+        and: [
+          { snippetType: { inq: ['paragraph', 'image'] } },
+          { deleted: false },
+          { parentId: logbookId },
+        ],
+      },
+    };
+    const params = new HttpParams().set('filter', JSON.stringify(filter));
+    const entries = await firstValueFrom(
+      this.getSnippets<Basesnippets[]>('basesnippets', { params }),
+    );
+    return [...new Set(entries.map(({ createdBy }) => createdBy).filter(Boolean))];
   }
 
   getFile(imageSnippetUrl: string): Promise<Blob> {

@@ -1,0 +1,60 @@
+<label
+  class="field sl-reach"
+  data-shot="search"
+  matAutocompleteOrigin
+  #origin="matAutocompleteOrigin"
+>
+  <mat-icon>filter_list</mat-icon>
+  <input
+    #field
+    type="search"
+    placeholder="Filter: text, #tag or &#64;author"
+    aria-label="Filter this logbook by text, #tag or &#64;author"
+    autocomplete="off"
+    autocapitalize="off"
+    spellcheck="false"
+    [matAutocomplete]="offers"
+    [matAutocompleteConnectedTo]="origin"
+    (focus)="onFocus()"
+    (blur)="onBlur()"
+    (input)="onInput(field.value)"
+    (keydown.enter)="onEnter()"
+    (keydown.escape)="empty()"
+  />
+  @if (written()) {
+    <button
+      type="button"
+      class="field__clear sl-reach"
+      aria-label="Clear the text"
+      (click)="empty()"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  } @else if (!compact()) {
+    <span class="field__keys" aria-hidden="true">
+      <kbd class="sl-kbd">Ctrl</kbd><kbd class="sl-kbd">Shift</kbd><kbd class="sl-kbd">F</kbd>
+    </span>
+  }
+</label>
+<mat-autocomplete
+  #offers="matAutocomplete"
+  class="app-feed-filter-offers"
+  [autoActiveFirstOption]="picking()"
+  [displayWith]="keepWritten"
+  (optionSelected)="pick($event)"
+>
+  @if (offeredTags().length) {
+    <mat-optgroup label="Tags">
+      @for (tag of offeredTags(); track tag.value) {
+        <mat-option [value]="tag">{{ tag.label }}</mat-option>
+      }
+    </mat-optgroup>
+  }
+  @if (offeredAuthors().length) {
+    <mat-optgroup label="Written by">
+      @for (author of offeredAuthors(); track author.value) {
+        <mat-option [value]="author">{{ author.label }}</mat-option>
+      }
+    </mat-optgroup>
+  }
+</mat-autocomplete>

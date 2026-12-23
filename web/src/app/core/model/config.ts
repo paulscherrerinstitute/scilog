@@ -20,6 +20,12 @@ export interface WidgetItemConfig {
     ownerGroup?: string;
     accessGroups?: string[];
     snippetType?: string[];
+    reader?: {
+      tags: string[];
+      authors: string[];
+      text: string;
+      commented?: string[][];
+    };
   };
   view: {
     order?: string[];

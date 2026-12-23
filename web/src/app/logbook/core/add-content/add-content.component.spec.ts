@@ -1,10 +1,10 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, TestBed, tick, waitForAsync } from '@angular/core/testing';
 import { By, EventManager } from '@angular/platform-browser';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AddContentComponent } from './add-content.component';
 import { AddContentService } from '@shared/add-content.service';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { ChangeStreamNotification } from '@shared/changestreamnotification.model';
 import { LinkType, Paragraphs } from '@model/paragraphs';
 import { AppConfigService } from 'src/app/app-config.service';
@@ -37,12 +37,14 @@ class CKEditorStubComponent {
   data = input<string>();
 }
 
+const opened = new Subject<void>();
+
 function configureTestingModule(dialogData: object) {
   return TestBed.configureTestingModule({
     imports: [MatDialogModule, TagEditorStubComponent, AddContentComponent],
     providers: [
       { provide: MAT_DIALOG_DATA, useValue: dialogData },
-      { provide: MatDialogRef, useValue: {} },
+      { provide: MatDialogRef, useValue: { afterOpened: () => opened } },
       { provide: AddContentService, useClass: AddContentServiceMock },
       { provide: AppConfigService, useValue: { getConfig } },
       provideHttpClient(withInterceptorsFromDi()),
@@ -111,6 +113,14 @@ describe('AddContentComponent', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
+
+  it('puts the mark of the editor in its place once the dialog stands', fakeAsync(() => {
+    const update = jasmine.createSpy('update');
+    component.editor = { ui: { update } };
+    opened.next();
+    tick(100);
+    expect(update).toHaveBeenCalled();
+  }));
 
   it('should create', () => {
     expect(component).toBeTruthy();

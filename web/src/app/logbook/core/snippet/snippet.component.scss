@@ -52,6 +52,19 @@
   white-space: nowrap;
 }
 
+.entry__author--button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--sl-r-xs);
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.entry__author--button:hover {
+  text-decoration: underline;
+}
+
 .entry__domain {
   color: var(--sl-text-3);
   font-weight: var(--sl-fw-regular);

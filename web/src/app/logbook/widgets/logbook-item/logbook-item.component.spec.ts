@@ -681,6 +681,59 @@ describe('LogbookItemComponent', () => {
     expect(component.applyFilters([notificationMock[0].content]).length).toBe(1);
   });
 
+  describe("the reader's filter", () => {
+    const entry = (change = {}) => ({
+      id: '123',
+      parentId: '12345parentID',
+      snippetType: 'paragraph',
+      linkType: 'paragraph',
+      createdBy: 'mara@psi.ch',
+      tags: ['plan', 'S1'],
+      textcontent: '<p>The <b>Beam</b> was lost</p>',
+      ...change,
+    });
+    const shown = (change = {}) => component.applyFilters([entry(change)] as any).length === 1;
+
+    beforeEach(() => {
+      component['logbookItemDataService'].getCommented = async () => [];
+    });
+
+    it('narrows the feed and leaves the view as it is', async () => {
+      const start = spyOn(component['logbookScrollService'], 'initialize').and.resolveTo();
+      component['feedFilter'].addTag('plan');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(start.calls.mostRecent().args[0].filter.reader.tags).toEqual(['plan']);
+      expect(defaultConfig[1].config.filter.reader).toBeUndefined();
+      component['feedFilter'].clear();
+      expect(start.calls.mostRecent().args[0]).toBe(defaultConfig[1].config);
+    });
+
+    it('also decides about the entries that arrive', () => {
+      spyOn(component['logbookScrollService'], 'initialize').and.resolveTo();
+      component['feedFilter'].addTag('plan');
+      component['feedFilter'].addAuthor('mara@psi.ch');
+      component['feedFilter'].setText('beam LOST');
+      expect(shown()).toBeTrue();
+      expect(shown({ tags: ['S1'] })).toBeFalse();
+      expect(shown({ createdBy: 'bec' })).toBeFalse();
+      expect(shown({ textcontent: '<p>The beam is back</p>' })).toBeFalse();
+      expect(shown({ linkType: 'comment', tags: [] })).toBeTrue();
+    });
+
+    it('tells the reader when it hides the entry they sent', async () => {
+      spyOn(component['logbookScrollService'], 'initialize').and.resolveTo();
+      const toast = spyOn(component['snackBar'], 'open').and.returnValue({
+        onAction: () => of(undefined),
+      } as any);
+      component['feedFilter'].addTag('other');
+      component.forceScrollToEnd = true;
+      await component.parseNotification({ operationType: 'insert', content: entry() } as any);
+      expect(toast).toHaveBeenCalled();
+      expect(component['feedFilter'].active()).toBeFalse();
+      expect(component.forceScrollToEnd).toBeFalse();
+    });
+  });
+
   it('should not filter quotes', () => {
     let notificationMock: ChangeStreamNotification[] = [
       {
@@ -1619,6 +1672,86 @@ describe('LogbookItemComponent', () => {
       expect(component.newEntries).toBe(0);
     }));
 
+    it('counts again after the entry the reader has sent', fakeAsync(() => {
+      spyOn<any>(component, 'scrollWindowTo');
+      component.forceScrollToEnd = true;
+
+      void arrives('own', 5);
+      flushMicrotasks();
+      tick(50);
+      void arrives('other', 6);
+      flushMicrotasks();
+      tick(50);
+
+      expect(component.newEntries).toBe(1);
+    }));
+
+    describe('with the newest entry on top', () => {
+      let prepend: jasmine.Spy;
+      let prependInPlace: jasmine.Spy;
+      let loadedToStart: jasmine.Spy;
+      let top: jasmine.Spy;
+
+      const newer = (id: string) => {
+        void arrives(id, 5);
+        flushMicrotasks();
+        tick(50);
+      };
+
+      beforeEach(() => {
+        const scroll = component['logbookScrollService'];
+        component.isDescending = true;
+        (component.childSnippets.toArray as jasmine.Spy).and.returnValue(
+          [...rendered].reverse() as any,
+        );
+        loadedToStart = Object.getOwnPropertyDescriptor(scroll, 'isBOF').get as jasmine.Spy;
+        loadedToStart.and.returnValue(true);
+        prepend = spyOn(scroll, 'prependToBOF').and.resolveTo();
+        prependInPlace = spyOn(scroll, 'prependInPlace').and.resolveTo();
+        top = spyOn<any>(component, 'scrollWindowTo');
+      });
+
+      it('counts an entry and leaves a reader further down where they are', fakeAsync(() => {
+        newer('one');
+
+        expect(prependInPlace).toHaveBeenCalledTimes(1);
+        expect(top).not.toHaveBeenCalled();
+        expect(component.newEntries).toBe(1);
+      }));
+
+      it('follows for a reader who is near the top', fakeAsync(() => {
+        near = true;
+        prepend.and.callFake(async () => {
+          near = false;
+        });
+
+        newer('one');
+
+        expect(top).toHaveBeenCalledOnceWith('start');
+        expect(component.newEntries).toBe(0);
+      }));
+
+      it('goes to the entry the reader has just sent', fakeAsync(() => {
+        component.forceScrollToEnd = true;
+
+        newer('own');
+
+        expect(top).toHaveBeenCalledOnceWith('start');
+        expect(component.newEntries).toBe(0);
+      }));
+
+      it('goes to the top for an own entry sent from far below', fakeAsync(() => {
+        loadedToStart.and.returnValue(false);
+        loadedToEnd.and.returnValue(false);
+        const scrollTo = spyOn<any>(component, 'scrollTo').and.resolveTo();
+        component.forceScrollToEnd = true;
+
+        newer('own');
+
+        expect(scrollTo).toHaveBeenCalledOnceWith('start');
+      }));
+    });
+
     it('takes an entry out of the count when it is deleted before the reader saw it', async () => {
       spyOn(component['logbookScrollService'], 'remove');
       await arrives('one', 5);
@@ -1779,6 +1912,18 @@ describe('LogbookItemComponent', () => {
 
       expect(component.entryLinkBase).toBe(
         new URL('logbooks/logbook%201/dashboard-item?id=1&entry=', document.baseURI).href,
+      );
+    }));
+
+    it('names the view in that address', fakeAsync(() => {
+      component.logbookId = 'logbook 1';
+      component['views'] = { ...component['views'], view: { id: 'view 2' } } as any;
+
+      loadView();
+
+      expect(component.entryLinkBase).toBe(
+        new URL('logbooks/logbook%201/dashboard-item?id=1&view=view%202&entry=', document.baseURI)
+          .href,
       );
     }));
 

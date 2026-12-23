@@ -353,6 +353,10 @@ div.mat-mdc-autocomplete-panel {
   border-radius: var(--sl-r-md);
 }
 
+div.mat-mdc-autocomplete-panel.app-feed-filter-offers {
+  max-height: min(520px, 60vh);
+}
+
 .mat-mdc-option.mat-mdc-option {
   min-height: 36px;
   border-radius: var(--sl-r-sm);

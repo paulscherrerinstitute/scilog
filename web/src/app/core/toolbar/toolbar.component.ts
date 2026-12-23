@@ -1,5 +1,6 @@
 import {
   Component,
+  ChangeDetectorRef,
   EventEmitter,
   Input,
   OnInit,
@@ -23,14 +24,14 @@ import { SettingsComponent } from '@shared/settings/settings.component';
 import { WidgetConfig } from '@model/config';
 import { AppConfigService, AppConfig } from 'src/app/app-config.service';
 import { CookiesService } from '../cookies.service';
-import { SearchRequestService } from '../search-request.service';
 import { DashboardEditService } from '../dashboard-edit.service';
 import { RouterLink } from '@angular/router';
 import { BrandMarkComponent } from '../brand/brand-mark.component';
 import { initialsOf, toneOf } from '../format/people';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { SearchWindowComponent } from '../../logbook/core/search-window/search-window.component';
+import { FeedFilterFieldComponent } from '../feed-filter/feed-filter-field.component';
+import { FeedFilterService } from '../feed-filter/feed-filter.service';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
@@ -45,7 +46,7 @@ import { MatDivider } from '@angular/material/divider';
     BrandMarkComponent,
     MatIconButton,
     MatIcon,
-    SearchWindowComponent,
+    FeedFilterFieldComponent,
     MatTooltip,
     MatMenuTrigger,
     MatMenu,
@@ -58,20 +59,23 @@ export class ToolbarComponent implements OnInit, OnDestroy {
   showMenuIcon: boolean;
 
   protected readonly dashboardEdit = inject(DashboardEditService);
+  protected readonly feedFilter = inject(FeedFilterService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   searched: string;
-  query = '';
   subscriptions: Subscription[] = [];
   logbookName: string;
   isLogbookOpen = false;
   username: string;
   currentView: string = '';
-  showSearch = false;
+  filterOpen = false;
+  logbookId: string | null = null;
   config: WidgetConfig[];
 
   @Output() openMenu = new EventEmitter<any>();
   @Output() overviewSearch = new EventEmitter<string>();
 
+  @ViewChild(FeedFilterFieldComponent) private filterField?: FeedFilterFieldComponent;
   @ViewChild('overviewInput') private overviewInput?: ElementRef<HTMLInputElement>;
   private overviewSearchTimer?: ReturnType<typeof setTimeout>;
 
@@ -87,7 +91,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     private viewService: ViewsService,
     private hotkeys: Hotkeys,
     private cookie: CookiesService,
-    private searchRequests: SearchRequestService,
   ) {}
 
   ngOnInit(): void {
@@ -99,6 +102,8 @@ export class ToolbarComponent implements OnInit, OnDestroy {
         } else {
           this.isLogbookOpen = false;
         }
+        this.logbookId = logbook?.id ?? null;
+        this.feedFilter.openLogbook(this.logbookId);
       }),
     );
     this.subscriptions.push(
@@ -122,14 +127,11 @@ export class ToolbarComponent implements OnInit, OnDestroy {
       this.hotkeys
         .addShortcut({
           keys: 'shift.control.f',
-          description: { label: 'Search this logbook', group: 'General' },
+          description: { label: 'Filter this logbook', group: 'General' },
         })
         .subscribe(() => {
-          this.openSearch();
+          this.openFilter();
         }),
-    );
-    this.subscriptions.push(
-      this.searchRequests.requests.subscribe((query) => this.openSearch(query)),
     );
   }
 
@@ -157,14 +159,14 @@ export class ToolbarComponent implements OnInit, OnDestroy {
     this.dialog.open(SettingsComponent, dialogConfig);
   }
 
-  openSearch(query = '') {
+  openFilter() {
     if (!this.isLogbookOpen) {
       this.overviewInput?.nativeElement.focus();
       return;
     }
-    if (this.showSearch) return;
-    this.query = query;
-    this.showSearch = true;
+    this.filterOpen = true;
+    this.cdr.detectChanges();
+    this.filterField?.focus();
   }
 
   onOverviewSearch(value: string) {
@@ -184,10 +186,6 @@ export class ToolbarComponent implements OnInit, OnDestroy {
 
   get userTone() {
     return toneOf(this.username);
-  }
-
-  closeSearch() {
-    this.showSearch = false;
   }
 
   loadView(index: number) {
