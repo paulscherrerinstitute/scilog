@@ -170,15 +170,9 @@
     outline: none;
   }
 
-  figure.image,
   .image {
-    margin: 0.5em 0 0.9em;
-    text-align: left;
-  }
-
-  .image.image-style-align-center,
-  .image.image-style-block-align-center {
-    margin-inline: auto;
+    // CKEditor uses automatic horizontal margins for its default centered block.
+    margin-block: 0.5em 0.9em;
   }
 
   .image-inline {
@@ -277,6 +271,15 @@
   width: auto;
   max-width: 100%;
   overflow-x: auto;
+
+  // The scroll container spans the entry, so align the table inside it.
+  &.table-style-align-center > table {
+    margin-inline: auto;
+  }
+
+  &.table-style-block-align-right > table {
+    margin-left: auto;
+  }
 }
 
 .ck-content.ck-content:not(.ck-editor__editable)

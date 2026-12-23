@@ -28,7 +28,7 @@ export class LogbookFeed implements OnDestroy {
   // A count response may already include delayed inserts. Batch structural changes
   // and read absolute totals in the same queue as reloads.
   private readonly recounts = new Subject<'recount'>();
-  private readonly retries = new Subject<ChangeStreamNotification>();
+  private readonly localUpdates = new Subject<ChangeStreamNotification>();
   private readonly cancel = new Subject<void>();
   private active?: Subscription;
   private generation = 0;
@@ -105,7 +105,12 @@ export class LogbookFeed implements OnDestroy {
 
   /** Serialize retries with live changes for the active query. */
   retry(): void {
-    this.retries.next({ operationType: 'replace' });
+    this.localUpdates.next({ operationType: 'replace' });
+  }
+
+  /** Refresh a saved entry in delivery order with live updates and edit locks. */
+  refreshSavedEdit(id: string): void {
+    this.localUpdates.next({ operationType: 'saved', id });
   }
 
   /** Catch up after registration and serialize updates from every selected logbook. */
@@ -115,7 +120,7 @@ export class LogbookFeed implements OnDestroy {
     const current = this.captureVisit();
     this.active = merge(
       this.recounts.pipe(auditTime(200)),
-      this.retries,
+      this.localUpdates,
       feedUpdates(this.changes, this.config),
     )
       .pipe(
@@ -212,11 +217,27 @@ export class LogbookFeed implements OnDestroy {
     }
     const id = event.id ?? event.content?.id;
     let patch: Basesnippets = event.operationType === 'delete' ? { deleted: true } : event.content;
-    if (!patch) return;
+    if (!patch && event.operationType !== 'saved') return;
     const rows = await this.scroll.bufferedRows();
     if (!current()) return;
     const row = rows.find((item) => item.id === id);
     const parent = rows.find((item) => item.subsnippets?.some((child) => child.id === id));
+    if (event.operationType === 'saved') {
+      const entry = row ?? parent?.subsnippets.find((child) => child.id === id);
+      if (!entry) return;
+      // An unrelated update can advance updatedAt even if the save notification was lost.
+      const saved = await firstValueFrom(
+        this.data.getBasesnippet$(id, config.filter).pipe(takeUntil(this.cancel)),
+        { defaultValue: undefined },
+      );
+      if (!current() || !saved) return;
+      if (saved.parentId !== entry.parentId) return this.apply({ operationType: 'replace' });
+      // Preserve the feed's nested replies and lock history.
+      const { subsnippets, parentId, ...fields } = saved;
+      // Only a change in tags needs to reconcile the filtered timeline.
+      if (isEqual(fields.tags, entry.tags)) delete fields.tags;
+      return this.apply({ operationType: 'update', id, content: fields });
+    }
     if (event.operationType === 'update' && patch.parentId && !patch.deleted) {
       this.removePendingSubsnippet(id);
       const restored = await firstValueFrom(
