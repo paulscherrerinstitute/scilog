@@ -12,6 +12,20 @@ docker compose up
 
 The API will be available at `http://localhost:3000/api/v1/explorer`.
 
+## Logbook search
+
+Pass `fuzzy=true&logbookId=<id>` to `GET /basesnippets/search={search}` to search one readable logbook, including replies and nested comments. Literal substring search remains the default.
+
+```http
+GET /basesnippets/search=beem%20alignmnt?fuzzy=true&logbookId=64e898e65b05b2003e22c2e4
+```
+
+Every whitespace-separated search word must match the same entry, reply or comment, in any order. Words may occur in different fields (name, description or entry text). For example, `beem alignmnt` matches “alignment of the beam”. Matching uses the defaults of `fast-fuzzy`. Digits participate in fuzzy matching, so `Si111` can match `Si110`. Tag and access-list selectors remain exact. You can set `caseSensitive=true`. Combining fuzzy and regex modes returns HTTP 400.
+
+The API follows readable `subsnippets` from the selected logbook’s timeline entries. It skips deleted records, edit history and nested logbooks. A matching comment returns its timeline entry once, even when several comments match. Quoted replies are separate timeline entries. Use `filter.include` to load comments with the results.
+
+Before deploying fuzzy search to an existing database, ensure the MongoDB index from `createIndexCommands.txt` exists. Run `db.Basesnippet.createIndex({parentId: 1})` in the SciLog database if needed. The Compose seed and schema migration create this index. MongoDB uses this index to fetch entries and their children in batches.
+
 ## Docker Compose services
 
 | Service           | Description                                                        | Profile      |

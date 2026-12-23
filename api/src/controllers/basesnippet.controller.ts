@@ -178,12 +178,14 @@ export class BasesnippetController {
     filter?: Filter<Basesnippet>,
     @param.query.boolean('regex') regex = false,
     @param.query.boolean('caseSensitive') caseSensitive = false,
+    @param.query.boolean('fuzzy') fuzzy = false,
+    @param.query.string('logbookId') logbookId?: string,
   ): Promise<Basesnippet[]> {
     const snippetsFiltered = await this.basesnippetRepository.findWithSearch(
       search,
       this.user,
       filter,
-      {regex, caseSensitive},
+      {regex, caseSensitive, fuzzy, logbookId},
     );
     return snippetsFiltered;
   }

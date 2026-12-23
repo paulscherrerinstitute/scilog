@@ -1,3 +1,5 @@
+db.Basesnippet.createIndex({parentId: 1});
+
 db.Basesnippet.bulkWrite([
   {
     updateOne: {
