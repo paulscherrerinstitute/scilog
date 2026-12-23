@@ -58,7 +58,7 @@ export class CreateFunctionalAccountsObserver implements LifeCycleObserver {
       accounts = JSON.parse(contents);
     }
 
-    accounts.forEach(async (account: User) => {
+    for (const account of accounts as User[]) {
       const accountExists = await this.userRepository.findOne({
         where: {email: account.email},
       });
@@ -85,7 +85,7 @@ export class CreateFunctionalAccountsObserver implements LifeCycleObserver {
           .userCredentials(savedUser.id)
           .create({password});
       }
-    });
+    }
   }
 
   private async addAclsToDescendants(locationId: string, unxGroup: string) {

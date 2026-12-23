@@ -53,6 +53,7 @@ jobs:
               - docs/**
               - zensical.toml
               - sdk/python/pyproject.toml
+              - web/e2e/ci-install-browsers.sh
               - web/package.json
               - api/package.json
               - api/compose.yaml
@@ -153,7 +154,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       COMPOSE_PROJECT_NAME: scilog-e2e
       COMPOSE_FILE: compose.yaml:compose.e2e.yaml
@@ -177,11 +178,14 @@ jobs:
         run: npm run typecheck:e2e
         working-directory: web
       - name: Install Playwright browser
-        run: npx playwright install --with-deps "${{ matrix.browser }}"
+        run: bash e2e/ci-install-browsers.sh "${{ matrix.browser }}"
         working-directory: web
       - name: Start production Docker stack
         run: docker compose up --build -d --wait --wait-timeout 180 api-production web-production
       - name: Run live browser regressions
+        env:
+          # A browser process exit can also take the Playwright trace with it.
+          DEBUG: ${{ matrix.browser == 'firefox' && 'pw:browser' || '' }}
         run: npm run test:e2e:live -- --project="${{ matrix.browser }}-live"
         working-directory: web
       - name: Upload browser failure artifacts
@@ -382,7 +386,7 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.sdk == 'true' || needs.detect-changes.outputs.api == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:

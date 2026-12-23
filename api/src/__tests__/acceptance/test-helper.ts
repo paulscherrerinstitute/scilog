@@ -53,11 +53,13 @@ export async function setupApplication<T extends SciLogDbApplication>(
   const app = new appClass({
     rest: givenHttpServerConfig(),
     sessionSecret: 'test-session-secret',
+    migrationMode: 'manual',
     ...options,
   }) as T;
   await app.boot();
   app.dataSource(testdb);
   if (!options.dirtyDb) await clearDatabase(app);
+  if (app.options.migrationMode === 'manual') await app.migrateSchema();
   await app.start();
   const client = createRestAppClient(app);
   return {app, client};

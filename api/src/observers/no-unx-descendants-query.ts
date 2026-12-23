@@ -16,15 +16,7 @@ export function noUnxDescendantsQuery(locationId: string, unxGroup: string) {
         connectToField: 'parentId',
         as: 'descendants',
         restrictSearchWithMatch: {
-          snippetType: {$nin: ['history', 'update']},
-          $or: [
-            {createACL: {$ne: unxGroup}},
-            {readACL: {$ne: unxGroup}},
-            {shareACL: {$ne: unxGroup}},
-            {updateACL: {$ne: unxGroup}},
-            {deleteACL: {$ne: unxGroup}},
-            {adminACL: {$ne: unxGroup}},
-          ],
+          snippetType: {$nin: ['history', 'update', 'updated']},
         },
       },
     },

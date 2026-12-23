@@ -2,7 +2,7 @@ import {
   test,
   expect,
   openTimeline,
-  reloadTimeline,
+  reloadTimelineForEdit,
   apiURL,
   frontendURL,
   principal,
@@ -116,7 +116,8 @@ test('the settings keep the open widget and its draft, and are one step for Back
   await closed();
   expect(asked).toEqual([]);
 
-  await reloadTimeline(page);
+  // Let the subscription refresh finish before Back tears down the dashboard.
+  await reloadTimelineForEdit(page);
   await expect(feed).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/overview$/);
