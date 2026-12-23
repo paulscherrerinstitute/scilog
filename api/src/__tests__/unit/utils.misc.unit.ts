@@ -9,7 +9,6 @@ import {
   arrayOfUniqueFrom,
   filterEmptySubsnippets,
   standardiseIncludes,
-  setHtmlTextcontent,
 } from '../../utils/misc';
 
 describe('Utils unit tests', function (this: Suite) {
@@ -258,39 +257,6 @@ describe('Utils unit tests', function (this: Suite) {
   ].forEach((t, i) => {
     it(`Should test standardiseIncludes ${i}`, () => {
       standardiseIncludes(t.input);
-      expect(t.input).to.be.eql(t.expected);
-    });
-  });
-
-  [
-    {input: undefined, expected: undefined},
-    {input: {textcontent: undefined}, expected: {textcontent: undefined}},
-    {input: {textcontent: '<p></p>'}, expected: {textcontent: '<p></p>'}},
-    {
-      input: {textcontent: '<p>a</p>'},
-      expected: {textcontent: '<p>a</p>', htmlTextcontent: 'a'},
-    },
-    {
-      input: {textcontent: '<p><div>abc</div>def</p>'},
-      expected: {
-        textcontent: '<p><div>abc</div>def</p>',
-        htmlTextcontent: 'abcdef',
-      },
-    },
-    {
-      input: {textcontent: '<p>def</p><div>ghi</div>'},
-      expected: {
-        textcontent: '<p>def</p><div>ghi</div>',
-        htmlTextcontent: 'defghi',
-      },
-    },
-    {
-      input: {textcontent: '<p>h &hearts;</p>'},
-      expected: {textcontent: '<p>h &hearts;</p>', htmlTextcontent: 'h ♥'},
-    },
-  ].forEach((t, i) => {
-    it(`Should test setHtmlTextcontent ${i}`, () => {
-      setHtmlTextcontent(t.input);
       expect(t.input).to.be.eql(t.expected);
     });
   });

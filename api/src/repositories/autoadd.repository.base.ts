@@ -14,11 +14,8 @@ import {
 } from '@loopback/repository';
 import {Location, Logbook, User} from '../models';
 import {Basesnippet} from '../models/basesnippet.model';
-import {
-  arrayOfUniqueFrom,
-  defaultSequentially,
-  setHtmlTextcontent,
-} from '../utils/misc';
+import {arrayOfUniqueFrom, defaultSequentially} from '../utils/misc';
+import {prepareEntryContent} from '../utils/entry-html';
 import {BasesnippetRepository} from './basesnippet.repository';
 import _ from 'lodash';
 import {HttpErrors} from '@loopback/rest';
@@ -315,6 +312,8 @@ export class AutoAddRepository<
         currentUser = ctx.options.currentUser;
       }
       // console.log(`going to save ${ctx.Model.modelName} ${ctx}`);
+      // Admin patches skip the ACL checks below, but must use the same HTML policy.
+      prepareEntryContent(ctx.data ?? ctx.instance);
       // PATCH case
       if (ctx.data) {
         // console.log("PATCH case")
@@ -393,7 +392,6 @@ export class AutoAddRepository<
       await baseSnippetRepository.updateParentTagsOnComment(
         ctx.data ?? ctx.instance,
       );
-      setHtmlTextcontent(ctx.data ?? ctx.instance);
       console.log('going to save:' + JSON.stringify(ctx, null, 3));
     });
 

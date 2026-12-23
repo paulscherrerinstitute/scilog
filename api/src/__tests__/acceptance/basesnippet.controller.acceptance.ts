@@ -32,7 +32,7 @@ describe('Basesnippet', function (this: Suite) {
     versionable: true,
     name: 'aSearchableName',
     description: 'aSearchableDescription',
-    textcontent: '<p>aSearchable TextContent &hearts;</p>',
+    textcontent: '<p>aSearchable TextContent ♥</p>',
   };
 
   before('setupApplication', async () => {
@@ -56,7 +56,10 @@ describe('Basesnippet', function (this: Suite) {
       .post('/basesnippets')
       .set('Authorization', 'Bearer ' + token)
       .set('Content-Type', 'application/json')
-      .send(baseSnippet)
+      .send({
+        ...baseSnippet,
+        textcontent: '<p>aSearchable TextContent &hearts;</p>',
+      })
       .expect(200)
       .then(
         result => (
@@ -230,7 +233,7 @@ describe('Basesnippet', function (this: Suite) {
           result => (
             expect(result.body.length).to.be.eql(1),
             expect(result.body[0].textcontent).to.be.eql(
-              '<p>aSearchable TextContent &hearts;</p>',
+              '<p>aSearchable TextContent ♥</p>',
             )
           ),
         )
