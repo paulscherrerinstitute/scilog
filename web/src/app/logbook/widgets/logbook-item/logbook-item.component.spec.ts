@@ -204,7 +204,7 @@ describe('LogbookItemComponent', () => {
     expect(fixture.nativeElement.querySelector('button.float')).toBeNull();
   });
 
-  it('subscribes to a superset of matching tags and checks precise conditions locally', () => {
+  it('subscribes with the same tag conditions used for local matching', () => {
     const join = vi.fn().mockReturnValue(new Subject<ChangeStreamNotification>());
     component.feed['changes'].getNotification = join;
     component.feed.config = {
@@ -218,7 +218,9 @@ describe('LogbookItemComponent', () => {
       },
     };
     component.feed.start();
-    expect(join.mock.calls[0][1].filter.tags).toEqual(['red', 'blue']);
+    expect(join.mock.calls[0][1].filter.tagConditions).toEqual(
+      component.feed.config.filter.tagConditions,
+    );
     const filter = component.feed.config.filter;
     expect(matchesFeed(filter, { parentId: 'a', tags: ['red', 'blue'] })).toBe(false);
     expect(matchesFeed(filter, { parentId: 'a', tags: ['blue'] })).toBe(true);

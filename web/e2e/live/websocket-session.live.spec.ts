@@ -54,7 +54,8 @@ test('one admin session socket isolates restricted entries and survives widget r
         const filter = message.config.filter;
         active.set(
           message.subscriptionId,
-          filter.tags?.[0] ?? (filter.snippetType?.includes('task') ? 'tasks' : 'tags'),
+          filter.tagConditions?.[0]?.tags[0] ??
+            (filter.snippetType?.includes('task') ? 'tasks' : 'tags'),
         );
       }
       if (message?.type === 'unsubscribe') {

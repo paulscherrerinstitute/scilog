@@ -113,7 +113,7 @@ it('continues delivering after a lookup failure and ignores cyclic parents and c
       'test',
     );
     socket.send(
-      JSON.stringify({type: 'authenticate', token: token, version: 1}),
+      JSON.stringify({type: 'authenticate', token: token, version: 2}),
     );
     await acknowledged;
     await verified;

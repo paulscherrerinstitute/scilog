@@ -50,12 +50,25 @@ const invalidTags = fc.oneof(
   fc.string(),
   fc.array(fc.integer(), {minLength: 1, maxLength: 8}),
 );
-const invalidConfig = invalidTags.map(tags => ({filter: {tags}}));
+const invalidConfig = invalidTags.map(tags => ({
+  filter: {tagConditions: [{mode: 'any', tags}]},
+}));
 const config = fc.record({
   filter: fc.record({
-    tags: fc.option(fc.array(fc.string(), {maxLength: 8})),
+    tagConditions: fc.array(
+      fc.oneof(
+        fc.record({
+          mode: fc.constantFrom('any', 'all', 'none'),
+          tags: fc.array(fc.string(), {maxLength: 8}),
+        }),
+        fc.record({
+          mode: fc.constant('exactlyOne'),
+          tags: fc.array(fc.string(), {maxLength: 5}),
+        }),
+      ),
+      {maxLength: 4},
+    ),
     snippetType: fc.option(fc.array(fc.string(), {maxLength: 8})),
-    excludeTags: fc.option(fc.array(fc.string(), {maxLength: 8})),
   }),
   metadata: json,
 });
@@ -63,7 +76,7 @@ const validCommand = fc.oneof(
   fc.record({
     type: fc.constant('authenticate'),
     token: fc.string().map(value => 'token-' + value),
-    version: fc.constant(1),
+    version: fc.constant(2),
   }),
   fc.record({
     type: fc.constant('subscribe'),
@@ -77,12 +90,12 @@ const invalidCommand = fc.oneof(
   fc.record({
     type: fc.constant('authenticate'),
     token: fc.oneof(fc.integer(), fc.boolean(), fc.constant(null)),
-    version: fc.constant(1),
+    version: fc.constant(2),
   }),
   fc.record({
     type: fc.constant('authenticate'),
     token: fc.constant('jwt'),
-    version: fc.integer().filter(version => version !== 1),
+    version: fc.integer().filter(version => version !== 2),
   }),
   fc.record({
     type: fc.constant('subscribe'),
@@ -174,7 +187,7 @@ for (const seed of seeds) {
           if (
             message.type === 'authenticate' &&
             'version' in message &&
-            message.version !== 1
+            message.version !== 2
           )
             expect(result).to.containEql({
               code: 'PROTOCOL_MISMATCH',
@@ -212,7 +225,7 @@ for (const seed of seeds) {
           const send = (message: object) =>
             session.handleMessage(JSON.stringify(message));
           try {
-            await send({type: 'authenticate', token, version: 1});
+            await send({type: 'authenticate', token, version: 2});
             await send({
               type: 'subscribe',
               subscriptionId: 'one',
