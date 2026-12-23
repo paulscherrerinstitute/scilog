@@ -48,6 +48,7 @@
     "@loopback/service-proxy": "8.0.15",
     "archiver": "8.0.0",
     "connect-mongo": "6.0.0",
+    "dompurify": "3.5.1",
     "express-session": "1.19.0",
     "formidable": "3.5.4",
     "isemail": "3.2.0",
