@@ -1,2 +1,3 @@
 dist
 *.json
+src/migrations/registry.generated.ts

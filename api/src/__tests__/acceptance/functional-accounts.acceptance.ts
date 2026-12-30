@@ -8,6 +8,8 @@ import {Suite} from 'mocha';
 import {SciLogDbApplication} from '../..';
 import {clearDatabase, createUserToken, setupApplication} from './test-helper';
 import {BasesnippetRepository} from '../../repositories';
+import {Collection, Db} from 'mongodb';
+import {testdb} from '../testdb.datasource';
 import fs from 'fs';
 import {Basesnippet, Location, Logbook, Paragraph} from '../../models';
 
@@ -58,10 +60,11 @@ class TestFunctionalAccountsApp extends SciLogDbApplication {
     return snippet.id;
   }
 
-  async migrateSchema() {
+  async start() {
     for (const location of this.locations) {
       await this.createLocationSnippets(location);
     }
+    await super.start();
   }
 }
 
@@ -123,7 +126,7 @@ describe('CreateFunctionalAccountsObserver', function (this: Suite) {
   before('setupApplication', async () => {
     createFunctionalAccountsFile();
     ({app, client} = await setupApplication<TestFunctionalAccountsApp>(
-      {databaseSeeding: true},
+      {},
       TestFunctionalAccountsApp,
     ));
     restoreFunctionalAccounts();
@@ -175,6 +178,30 @@ describe('CreateFunctionalAccountsObserver', function (this: Suite) {
       });
   });
 
+  it('reaches children below a parent that already has every ACL', async () => {
+    const db: Db = testdb.connector!.db;
+    const snippets = db.collection('Basesnippet');
+    const parent = await snippets.findOne({
+      snippetType: 'paragraph',
+      readACL: 'unxGroup2',
+    });
+    expect(parent).to.be.ok();
+    const {insertedId} = await snippets.insertOne({
+      snippetType: 'paragraph',
+      parentId: parent!._id,
+    });
+    await app.migrateSchema({dryRun: true});
+    expect((await snippets.findOne({_id: insertedId}))?.readACL).to.eql(
+      undefined,
+    );
+    for (let run = 0; run < 2; run++) {
+      await app.migrateSchema();
+      expect((await snippets.findOne({_id: insertedId}))?.readACL).to.eql([
+        'unxGroup2',
+      ]);
+    }
+  });
+
   it('migrateUnxGroup', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const createFunctionalAccountsObserver: any = await app.get(
@@ -194,16 +221,8 @@ describe('CreateFunctionalAccountsObserver', function (this: Suite) {
       unxGroup: 'unxGroup2',
       location: 'location2',
     });
-    const updateAllSpy = sandbox.spy(
-      createFunctionalAccountsObserver.basesnippetRepository,
-      'updateAll',
-    );
-    const updateDescendantsAclsSpy = sandbox.spy(
-      createFunctionalAccountsObserver,
-      'updateDescendantsAcls',
-    );
+    const writes = sandbox.spy(Collection.prototype, 'updateMany');
     await createFunctionalAccountsObserver.migrateUnxGroup();
-    expect(updateDescendantsAclsSpy.callCount).to.eql(1);
-    expect(updateAllSpy.callCount).to.eql(0);
+    expect(writes.callCount).to.eql(0);
   });
 });

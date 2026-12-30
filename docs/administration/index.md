@@ -14,6 +14,7 @@ Choose a setup based on what you need to run.
 | --- | --- |
 | Try SciLog or test an integration with sample data | [Run locally with Docker Compose](docker-compose.md) |
 | Run the API and web app separately against a local MongoDB replica set | [Run without containers](run-without-containers.md) |
+| Upgrade an existing database or retry a failed upgrade | [Run database migrations](migrations.md) |
 | Run SciLog on a Kubernetes cluster | [Plan a Kubernetes deployment](kubernetes.md) |
 
 <div id="understanding-the-components"></div><div id="backend"></div><div id="frontend"></div>
@@ -44,6 +45,7 @@ Use the linked templates as starting points. The API reads its configuration fil
 | [`oidc.json`](https://github.com/paulscherrerinstitute/scilog/blob/main/api/oidc.example.json) | Institutional login, callback URL and group claims |
 | [`config.json`](https://github.com/paulscherrerinstitute/scilog/blob/main/web/config.example.json) | Public API URL, sign-in options and branding |
 | `BASE_PATH` | API route prefix, such as `/api/v1` |
+| `MIGRATION_MODE` | `auto` (default) applies compatible changes and records breaking steps that would change nothing. It stops if a breaking step needs to modify existing data. In that case run `npm run migrate` explicitly. `all` runs even breaking migrations on startup. `manual` only checks the database. `skip` bypasses both and can serve incompatible data. Use `manual` with a separate migration job for multiple replicas. |
 | `SESSION_SECRET` | Signs session cookies |
 | `JWT_SECRET` | Signs API tokens |
 

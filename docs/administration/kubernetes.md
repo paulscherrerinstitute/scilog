@@ -13,4 +13,6 @@ PSI maintains its deployment configuration in [scilog-ci](https://github.com/pau
 
 ## Before rollout
 
+[Run database migrations](migrations.md#run-on-kubernetes) once per database before deploying the new API pods.
+
 [Check API readiness and live updates](index.md#check-a-running-instance) through the public routes. Sign in as a regular user and confirm that the expected locations and logbooks are visible.

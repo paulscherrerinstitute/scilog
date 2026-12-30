@@ -49,8 +49,12 @@ npm ci
 export BASE_PATH=/api/v1
 export SESSION_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
 export JWT_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+npm run build
+npm run migrate
 npm run dev
 ```
+
+For subsequent upgrades, follow [Run database migrations](migrations.md) to preview and apply changes with writers stopped.
 
 The generated values last for this shell session. Leave the API running and check that the [API explorer](http://localhost:3000/api/v1/explorer) opens.
 

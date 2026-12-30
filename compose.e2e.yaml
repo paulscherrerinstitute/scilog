@@ -13,12 +13,14 @@ services:
       retries: 30
   mongo-seed:
     container_name: !reset null
-  api-production:
-    container_name: !reset null
+  api-migrate-production:
     profiles: !reset []
     depends_on:
       mongo-seed:
         condition: service_completed_successfully
+  api-production:
+    container_name: !reset null
+    profiles: !reset []
     ports: !override
       - "127.0.0.1:3300:3000"
     volumes: !override

@@ -19,13 +19,31 @@ services:
     command: ["mongosh", "mongo:27017/scilog", "/tmp/seed.js"]
     restart: "no"
 
+  api-migrate:
+    build:
+      context: .
+      target: production
+    command: ["npm", "run", "migrate"]
+    healthcheck:
+      disable: true
+    depends_on:
+      mongo-seed:
+        condition: service_completed_successfully
+    volumes:
+      - type: bind
+        source: ./datasource.json
+        target: /home/node/app/datasource.json
+        read_only: true
+        bind:
+          create_host_path: false
+
   api-development:
     build:
       context: .
       target: development
     container_name: api-development
     depends_on:
-      mongo-seed:
+      api-migrate:
         condition: service_completed_successfully
     ports:
       - 3000:3000
@@ -37,6 +55,7 @@ services:
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/v1/health/live').then(r => { if (!r.ok) throw r.status })"]
     environment:
+      MIGRATION_MODE: manual
       JWT_SECRET: my-super-secret-key
       SESSION_SECRET: my-super-secret-session-key
       BASE_PATH: /api/v1
@@ -51,17 +70,32 @@ services:
         condition: service_healthy
     profiles: [test]
 
+  api-migrate-production:
+    build:
+      context: .
+      target: production
+    command: ["npm", "run", "migrate"]
+    healthcheck:
+      disable: true
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - ./datasource.example.json:/home/node/app/datasource.json:ro
+    profiles: [production]
+
   api-production:
     build:
       context: .
       target: production
     container_name: api-production
     depends_on:
-      mongo:
-        condition: service_healthy
+      api-migrate-production:
+        condition: service_completed_successfully
     ports:
       - 3000:3000
     environment:
+      MIGRATION_MODE: manual
       JWT_SECRET: my-super-secret-key
       SESSION_SECRET: my-super-secret-session-key
       BASE_PATH: /api/v1

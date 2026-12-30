@@ -67,3 +67,4 @@ functionalAccounts.json
 
 # Cache used by TypeScript's incremental build
 *.tsbuildinfo
+src/migrations/registry.generated.ts
