@@ -269,15 +269,23 @@ class RichTextEditor {
     await this.expectText(options.expectedText ?? (before.model ?? '') + text);
   }
 
+  private async chooseFiles(name: string, files: Files): Promise<void> {
+    const button = this.scope.getByRole('button', { name, exact: true });
+    // CKEditor groups trailing tools when the editor or edit dialog is narrow.
+    const more = this.scope.getByRole('button', { name: 'Show more items', exact: true });
+    await expect(button.or(more).first()).toBeVisible();
+    if (!(await button.isVisible())) await more.click();
+    const [chooser] = await Promise.all([this.page.waitForEvent('filechooser'), button.click()]);
+    await chooser.setFiles(files);
+  }
+
   async appendFiles(files: Files): Promise<void> {
     const selected = Array.isArray(files) ? files : [files];
     if (!selected.length) return;
     const names = selected.map((file) => (typeof file === 'string' ? basename(file) : file.name));
     await this.moveToEnd({ newParagraph: true });
     const before = await this.snapshot();
-    const chooser = this.page.waitForEvent('filechooser');
-    await this.scope.getByRole('button', { name: 'Insert file', exact: true }).click();
-    await (await chooser).setFiles(files);
+    await this.chooseFiles('Insert file', files);
     await expect
       .poll(() => this.snapshot(), {
         message: 'File insertion preserves existing content and appends the selected filenames',
@@ -293,11 +301,7 @@ class RichTextEditor {
   async appendImage(path: string): Promise<void> {
     await this.moveToEnd({ newParagraph: true });
     const before = await this.snapshot();
-    const chooser = this.page.waitForEvent('filechooser');
-    await this.scope
-      .getByRole('button', { name: 'Upload image from computer', exact: true })
-      .click();
-    await (await chooser).setFiles(path);
+    await this.chooseFiles('Upload image from computer', path);
     await expect
       .poll(() => this.snapshot(), {
         message: 'Image upload is committed to the editor model',
