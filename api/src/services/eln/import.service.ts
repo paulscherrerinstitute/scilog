@@ -4,6 +4,7 @@ import {SecurityBindings, UserProfile} from '@loopback/security';
 import crypto from 'node:crypto';
 import {unlink} from 'node:fs/promises';
 import {Readable} from 'node:stream';
+import type {ImageDimensions} from '../../utils/image-dimensions';
 import {Logbook} from '../../models';
 import {Filecontainer, Location} from '../../models/location.model';
 import {
@@ -25,7 +26,7 @@ import {FileStorageService} from '../file-storage.service';
 /** Per-file identity captured after creating the Filesnippet. */
 type CreatedFile = Required<
   Pick<Filecontainer, 'fileId' | 'fileHash' | 'accessHash' | 'fileExtension'>
->;
+> & {imageDimensions?: ImageDimensions};
 
 @injectable({scope: BindingScope.REQUEST})
 export class ElnImportService {
@@ -103,7 +104,15 @@ export class ElnImportService {
     const html = draft.fields.textcontent;
     const textcontent = html ? resolveFileReferences(html, files) : html;
     const created = await this.paragraphRepository.create(
-      {...draft.fields, textcontent, files: [...files.values()], parentId},
+      {
+        ...draft.fields,
+        textcontent,
+        files: Array.from(
+          files.values(),
+          ({imageDimensions, ...reference}) => reference,
+        ),
+        parentId,
+      },
       {currentUser: this.user},
     );
     for (const child of draft.paragraphs) {
@@ -134,12 +143,17 @@ export class ElnImportService {
       // checked it against these bytes. contentSize is never verified against
       // the bytes, so store the size upload derived from them. Bare openBIS
       // files declare neither and fall back to both derived values.
-      const {fileId, contentSize, contentSha256} =
-        await this.fileStorage.upload(Readable.from(bytes), filename);
+      const {fileId, contentSize, contentSha256, imageDimensions} =
+        await this.fileStorage.upload(
+          Readable.from(bytes),
+          filename,
+          file.fields.contentType,
+        );
       const created = await this.fileRepository.create(
         {
           ...file.fields,
           _fileId: fileId,
+          imageDimensions,
           accessHash,
           contentSize,
           contentSha256: file.fields.contentSha256 ?? contentSha256,
@@ -149,6 +163,7 @@ export class ElnImportService {
       );
       byElnId.set(file.elnId, {
         fileId: created.id,
+        imageDimensions,
         fileHash: crypto.randomUUID(),
         accessHash,
         fileExtension: file.fields.fileExtension ?? '',

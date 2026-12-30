@@ -524,6 +524,38 @@ describe('LogbookItemDataService', () => {
     await expect(heartbeat).rejects.toThrow('Missing edit marker ID');
   });
 
+  it('applies upload dimensions to matching images without changing the display width or draft', async () => {
+    const draft = {
+      textcontent:
+        '<img title="second"><figure style="width: 35%;"><img title="first" width="2" height="3" style="aspect-ratio:2/3"></figure><img title="old">',
+      files: ['first', 'second', 'old'].map((fileHash) => ({
+        fileHash,
+        file: new File(['abc'], 'photo.png'),
+        fileExtension: 'image/png',
+      })),
+    };
+    vi.spyOn<LogbookItemDataService, any>(service, 'postFilesnippet')
+      .mockResolvedValueOnce({ id: 'a', imageDimensions: { width: 1920, height: 1080 } })
+      .mockResolvedValueOnce({ id: 'b', imageDimensions: { width: 600, height: 800 } })
+      .mockResolvedValueOnce({ id: 'c' });
+    const post = vi
+      .spyOn<LogbookItemDataService, any>(service, 'postJson')
+      .mockResolvedValue({ id: 'entry' });
+    await service.uploadParagraph(draft);
+    const payload = post.mock.calls[0][1] as { textcontent: string; files: unknown[] };
+    const html = new DOMParser().parseFromString(payload.textcontent, 'text/html');
+    expect(html.querySelector('figure').style.width).toBe('35%');
+    const first = html.querySelector<HTMLImageElement>('img[title="first"]');
+    expect(first.style.aspectRatio.replaceAll(' ', '')).toBe('1920/1080');
+    expect(Array.from(html.images, (img) => [img.title, img.width, img.height])).toEqual([
+      ['second', 600, 800],
+      ['first', 1920, 1080],
+      ['old', 0, 0],
+    ]);
+    expect(payload.files[0]).not.toHaveProperty('imageDimensions');
+    expect(draft.textcontent).toContain('width="2"');
+  });
+
   it('reuses a completed upload only for a retry in the same session and permission scope', async () => {
     const token = vi.spyOn(service['session'], 'token', 'get').mockReturnValue('A');
     const file = new File(['abc'], 'draft.png');

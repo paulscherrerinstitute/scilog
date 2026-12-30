@@ -1,3 +1,4 @@
+import type {ImageDimensions} from '../../utils/image-dimensions';
 import {JSDOM} from 'jsdom';
 
 /**
@@ -20,7 +21,10 @@ import {JSDOM} from 'jsdom';
  */
 export function resolveFileReferences(
   html: string,
-  fileMap: ReadonlyMap<string, {fileHash: string}>,
+  fileMap: ReadonlyMap<
+    string,
+    {fileHash: string; imageDimensions?: ImageDimensions}
+  >,
 ): string {
   const {document} = new JSDOM(html).window;
 
@@ -28,9 +32,18 @@ export function resolveFileReferences(
     const entry = fileMap.get(link.getAttribute('href') ?? '');
     if (entry) link.setAttribute('href', `file:${entry.fileHash}`);
   }
-  for (const img of document.querySelectorAll('img[src]')) {
+  for (const img of document.querySelectorAll<HTMLImageElement>('img[src]')) {
     const entry = fileMap.get(img.getAttribute('src') ?? '');
-    if (entry) img.setAttribute('title', entry.fileHash);
+    if (!entry) continue;
+    img.setAttribute('title', entry.fileHash);
+    if (
+      entry.imageDimensions &&
+      !img.hasAttribute('width') &&
+      !img.hasAttribute('height')
+    ) {
+      img.width = entry.imageDimensions.width;
+      img.height = entry.imageDimensions.height;
+    }
   }
 
   return document.body.innerHTML;

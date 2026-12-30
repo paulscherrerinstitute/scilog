@@ -280,6 +280,28 @@ describe('SnippetContentComponent', () => {
       return fixture.nativeElement.querySelector('.snippet-content');
     }
 
+    it.each(['load', 'error'])('reserves table image space only until %s', (event) => {
+      const image = '<img src="image.png" width="918" height="747" style="width: 80%;">';
+      const content = show(`<table><tr><td>${image}</td></tr></table>${image}`);
+      const [inside, outside] = Array.from(content.querySelectorAll('img'));
+      expect(decodeURIComponent(inside.style.content)).toContain('width="918" height="747"');
+      expect(inside.getAttribute('src')).toBe('image.png');
+      expect(component.content).not.toContain('data:image/svg');
+      expect(outside.style.content).toBe('');
+      inside.dispatchEvent(new Event(event));
+      expect(inside.style.content).toBe('');
+      expect(inside.style.width).toBe('80%');
+    });
+
+    it('skips table images without valid intrinsic dimensions', () => {
+      const content = show(
+        '<table><tr><td><img src="a.png" width="50%" height="100"><img src="b.png" width="100"></td></tr></table>',
+      );
+      for (const image of Array.from(content.querySelectorAll('img'))) {
+        expect(image.style.content).toBe('');
+      }
+    });
+
     function click(target: Element, init: MouseEventInit = {}): boolean {
       let kept = false;
       const guard = (event: Event) => {

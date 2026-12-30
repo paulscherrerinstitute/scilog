@@ -106,9 +106,7 @@ export class FileController {
       200: {
         content: {
           'application/json': {
-            schema: {
-              type: 'object',
-            },
+            schema: getModelSchemaRef(Filesnippet),
           },
         },
         description: 'Files and fields',
@@ -128,15 +126,15 @@ export class FileController {
     request: Request,
   ): Promise<Filesnippet> {
     const formData = await this.parseFormData(request);
-    const {fileId, contentSize, contentSha256} = await this.fileStorage.upload(
+    const {fileId, ...metadata} = await this.fileStorage.upload(
       createReadStream(formData.file.filepath),
       formData.file.originalFilename ?? formData.file.filepath,
+      formData.fields.contentType,
     );
     const fields = {
       ...formData.fields,
       _fileId: fileId,
-      contentSize,
-      contentSha256,
+      ...metadata,
       accessHash: crypto.randomBytes(64).toString('hex'),
     };
     const filesnippet = await this.fileRepository.create(
@@ -337,15 +335,17 @@ export class FileController {
     request: Request,
   ): Promise<void> {
     const formData = await this.parseFormData(request);
-    const {fileId, contentSize, contentSha256} = await this.fileStorage.upload(
+    const {fileId, ...metadata} = await this.fileStorage.upload(
       createReadStream(formData.file.filepath),
       formData.file.originalFilename ?? formData.file.filepath,
+      formData.fields.contentType,
     );
     const fields = {
       ...formData.fields,
       _fileId: fileId,
-      contentSize,
-      contentSha256,
+      ...metadata,
+      // A replacement may no longer be an image. Clear the previous dimensions.
+      imageDimensions: metadata.imageDimensions ?? null,
     };
     await this.fileRepository.updateById(id, _.omit(fields, ['id']), {
       currentUser: this.user,

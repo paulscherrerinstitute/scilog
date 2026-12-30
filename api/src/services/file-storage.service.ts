@@ -5,12 +5,17 @@ import crypto from 'node:crypto';
 import {Readable, Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {FileRepository} from '../repositories/file.repository';
+import {ImageDimensions, readImageDimensions} from '../utils/image-dimensions';
+
+// Match the first GridFS chunk used by the migration, including large JPEG headers.
+const HEADER_LIMIT = 255 * 1024;
 
 /** Byte-derived metadata produced while streaming a file into storage. */
 export type StoredFile = {
   fileId: string;
   contentSize: number;
   contentSha256: string;
+  imageDimensions?: ImageDimensions;
 };
 
 /**
@@ -33,11 +38,23 @@ export class FileStorageService {
    * callers don't have to trust (or separately recompute) a client-supplied
    * size or hash.
    */
-  async upload(source: Readable, filename: string): Promise<StoredFile> {
+  async upload(
+    source: Readable,
+    filename: string,
+    contentType?: string,
+  ): Promise<StoredFile> {
     const hash = crypto.createHash('sha256');
     let contentSize = 0;
+    const header: Buffer[] = [];
+    // Some archive entries and generic uploads supply only a filename.
+    const isImage =
+      contentType?.startsWith('image/') === true ||
+      /\.(png|jpe?g|gif|webp|avif)$/i.test(filename);
     const meter = new Transform({
       transform(chunk: Buffer, _encoding, callback) {
+        if (isImage && contentSize < HEADER_LIMIT) {
+          header.push(chunk.subarray(0, HEADER_LIMIT - contentSize));
+        }
         contentSize += chunk.length;
         hash.update(chunk);
         callback(null, chunk);
@@ -51,6 +68,11 @@ export class FileStorageService {
       fileId: uploadStream.id.toString(),
       contentSize,
       contentSha256: hash.digest('hex'),
+      imageDimensions: header.length
+        ? readImageDimensions(
+            header.length === 1 ? header[0] : Buffer.concat(header),
+          )
+        : undefined,
     };
   }
 

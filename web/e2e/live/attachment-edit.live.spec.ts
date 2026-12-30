@@ -141,3 +141,64 @@ for (const resize of [false, true]) {
     }
   });
 }
+
+test('direct photo uploads save intrinsic dimensions without an editor', async ({ page, book }) => {
+  await openTimeline(page, book);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith('/basesnippets'),
+  );
+  await page
+    .locator('app-logbook-item .quick input[type=file]')
+    .setInputFiles(join(__dirname, '../assets/attachment-edit.png'));
+  const response = await saved;
+  expect(response.ok()).toBeTruthy();
+  const entry = await response.json();
+  expect(entry.textcontent).toContain('width="1000"');
+  expect(entry.textcontent).toContain('height="600"');
+  expect(entry.files[0]).not.toHaveProperty('imageDimensions');
+});
+
+test('a table keeps its layout while a percentage-width image loads', async ({ page, book }) => {
+  await openTimeline(page, book);
+  let release: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/table-detector.svg', async (route) => {
+    await pending;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"/>',
+    });
+  });
+
+  const image = page.locator('app-snippet-content td img[src="/table-detector.svg"]');
+  const geometry = () =>
+    image.evaluate((img: HTMLImageElement) => {
+      const cell = img.closest('td')!;
+      return [img.width, img.height, cell.offsetWidth, cell.offsetHeight];
+    });
+  let before: number[];
+  try {
+    const response = await book.api.post('basesnippets', {
+      data: {
+        snippetType: 'paragraph',
+        parentId: book.id,
+        ownerGroup: 'admin',
+        textcontent:
+          '<figure class="table"><table><tbody><tr><td>' +
+          '<img src="/table-detector.svg" width="400" height="200" style="width:80%">' +
+          '</td><td>Detector</td></tr></tbody></table></figure>',
+      },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    await expect(image).toBeVisible();
+    await expect(image).toHaveJSProperty('complete', false);
+    before = await geometry();
+  } finally {
+    release();
+  }
+  await expect(image).toHaveJSProperty('naturalWidth', 400);
+  await expect(image).toHaveJSProperty('complete', true);
+  expect(await geometry()).toEqual(before);
+});

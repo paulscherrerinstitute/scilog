@@ -15,7 +15,7 @@ import requests
 
 from scilog import SciLog
 
-# A valid 1x1 PNG, avoiding an imaging dependency in the SDK tests.
+# A valid 1x1 PNG.
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jY1kAAAAASUVORK5CYII="
 )
@@ -79,6 +79,7 @@ def test_atlas_mixed_ingestion_multiple_targets(live_api, tmp_path, dimensions, 
                 < snippet.textcontent.index("<img")
                 < snippet.textcontent.index("after")
             )
+            assert 'width="1" height="1"' in snippet.textcontent
             if expected_width:
                 assert f"width:{expected_width}" in snippet.textcontent.replace(" ", "")
             assert (
