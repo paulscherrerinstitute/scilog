@@ -1,3 +1,9 @@
+## [6.16.2](https://github.com/paulscherrerinstitute/scilog/compare/v6.16.1...v6.16.2) (2026-12-30)
+
+### Bug Fixes
+
+* **deps:** update dependency tar to v8.2.1 [security] ([#1144](https://github.com/paulscherrerinstitute/scilog/issues/1144)) ([9a738e7](https://github.com/paulscherrerinstitute/scilog/commit/9a738e7cf9bf3f8db32eaaaa5ec7b93cf1cba072))
+
 ## [6.16.1](https://github.com/paulscherrerinstitute/scilog/compare/v6.16.0...v6.16.1) (2026-12-30)
 
 ### Bug Fixes
