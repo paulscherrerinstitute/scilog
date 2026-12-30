@@ -1,5 +1,5 @@
 import {expect} from '@loopback/testlab';
-import {sanitizeEntryHtml} from '../../utils/entry-html';
+import {prepareEntryContent, sanitizeEntryHtml} from '../../utils/entry-html';
 
 describe('Entry HTML', () => {
   it('preserves CKEditor alignment on text, cells, tables and images', () => {
@@ -105,5 +105,65 @@ describe('Entry HTML', () => {
       const html = `<oembed url="${url}"></oembed>`;
       expect(sanitizeEntryHtml(html).textcontent).to.equal('');
     }
+  });
+
+  it('rejects malformed comparisons only on writes and leaves the input intact', () => {
+    const html = '<p>Range: 1<x<10 cm</p>';
+    const data = {textcontent: html};
+    expect(() => prepareEntryContent(data)).to.throw(/Malformed HTML/);
+    expect(data).to.eql({textcontent: html});
+    expect(sanitizeEntryHtml(html).htmlTextcontent).to.match(/^Range: 1/);
+  });
+
+  it('accepts escaped comparisons and literal angle brackets in attribute values', () => {
+    const textcontent = '<p title="a<b">1&lt;x&lt;10 cm</p>';
+    const data = {textcontent};
+    prepareEntryContent(data);
+    expect(data).to.eql({textcontent, htmlTextcontent: '1<x<10 cm'});
+  });
+
+  it('discards a supplied search field on metadata patches and clears it with the HTML', () => {
+    const data = {htmlTextcontent: 'old'};
+    prepareEntryContent(data);
+    expect(data).to.eql({});
+    const cleared = {...data, textcontent: null};
+    prepareEntryContent(cleared);
+    expect(cleared.htmlTextcontent).to.equal('');
+  });
+
+  [
+    {input: undefined, expected: undefined},
+    {input: {textcontent: undefined}, expected: {textcontent: undefined}},
+    {
+      input: {textcontent: '<p></p>'},
+      expected: {textcontent: '<p></p>', htmlTextcontent: ''},
+    },
+    {
+      input: {textcontent: '<p>a</p>'},
+      expected: {textcontent: '<p>a</p>', htmlTextcontent: 'a'},
+    },
+    {
+      input: {textcontent: '<p><div>abc</div>def</p>'},
+      expected: {
+        textcontent: '<p></p><div>abc</div>def<p></p>',
+        htmlTextcontent: 'abcdef',
+      },
+    },
+    {
+      input: {textcontent: '<p>def</p><div>ghi</div>'},
+      expected: {
+        textcontent: '<p>def</p><div>ghi</div>',
+        htmlTextcontent: 'defghi',
+      },
+    },
+    {
+      input: {textcontent: '<p>h &hearts;</p>'},
+      expected: {textcontent: '<p>h ♥</p>', htmlTextcontent: 'h ♥'},
+    },
+  ].forEach((t, i) => {
+    it(`Should test prepareEntryContent ${i}`, () => {
+      prepareEntryContent(t.input);
+      expect(t.input).to.be.eql(t.expected);
+    });
   });
 });
