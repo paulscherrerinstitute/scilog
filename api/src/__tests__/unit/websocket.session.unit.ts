@@ -35,7 +35,7 @@ describe('Websocket session', () => {
   };
   const authenticate = async (session: WebsocketSession) =>
     session.handleMessage(
-      frame({type: 'authenticate', token: token(), version: 1}),
+      frame({type: 'authenticate', token: token(), version: 2}),
     );
   const subscribe = async (
     session: WebsocketSession,
@@ -62,15 +62,19 @@ describe('Websocket session', () => {
     const {session, sent} = connection();
     await authenticate(session);
     await subscribe(session);
-    await subscribe(session, 'two', 'other', {filter: {tags: ['tag']}});
+    await subscribe(session, 'two', 'other', {
+      filter: {tagConditions: [{mode: 'any' as const, tags: ['tag']}]},
+    });
     expect(verify.callCount).to.equal(1);
     expect(sent).to.eql([
-      {type: 'authenticated', version: 1},
+      {type: 'authenticated', version: 2},
       {subscriptionId: 'one', type: 'joined', logbookId: 'book'},
       {subscriptionId: 'two', type: 'joined', logbookId: 'other'},
     ]);
     expect(registry.book[0].config).to.eql({filter: {}});
-    expect(registry.other[0].config).to.eql({filter: {tags: ['tag']}});
+    expect(registry.other[0].config).to.eql({
+      filter: {tagConditions: [{mode: 'any' as const, tags: ['tag']}]},
+    });
   });
 
   it('replaces the same ID without accumulating duplicate delivery', async () => {
@@ -79,9 +83,13 @@ describe('Websocket session', () => {
     await subscribe(session);
     await subscribe(session, 'one', 'other');
     expect(Object.keys(registry)).to.eql(['other']);
-    await subscribe(session, 'one', 'other', {filter: {tags: ['new']}});
+    await subscribe(session, 'one', 'other', {
+      filter: {tagConditions: [{mode: 'any' as const, tags: ['new']}]},
+    });
     expect(registry.other).to.have.length(1);
-    expect(registry.other[0].config).to.eql({filter: {tags: ['new']}});
+    expect(registry.other[0].config).to.eql({
+      filter: {tagConditions: [{mode: 'any' as const, tags: ['new']}]},
+    });
   });
 
   it('does not confuse the same subscription ID on separate connections', async () => {
@@ -125,7 +133,9 @@ describe('Websocket session', () => {
     const {session, socket, sent} = connection();
     await authenticate(session);
     await subscribe(session);
-    await subscribe(session, 'bad', 'book', {filter: {tags: [3]}});
+    await subscribe(session, 'bad', 'book', {
+      filter: {tagConditions: [{mode: 'any' as const, tags: [3]}]},
+    });
     expect(registry.book).to.have.length(1);
     expect(sent[sent.length - 1]).to.containEql({
       code: 'INVALID_SUBSCRIPTION',
@@ -137,7 +147,7 @@ describe('Websocket session', () => {
   it('expires the entire session and removes all logbook registrations', async () => {
     const {session, socket, sent} = connection();
     await session.handleMessage(
-      frame({type: 'authenticate', token: token(2), version: 1}),
+      frame({type: 'authenticate', token: token(2), version: 2}),
     );
     await subscribe(session);
     await subscribe(session, 'two', 'other');
@@ -153,7 +163,7 @@ describe('Websocket session', () => {
   it('does not overflow the timer for a distant expiry', async () => {
     const {session} = connection();
     await session.handleMessage(
-      frame({type: 'authenticate', token: token(4_000_000), version: 1}),
+      frame({type: 'authenticate', token: token(4_000_000), version: 2}),
     );
     clock.tick(2_147_483_647);
     expect(session.isAuthenticated()).to.equal(true);
@@ -169,7 +179,7 @@ describe('Websocket session', () => {
     verify.resolves(user);
     const second = connection();
     await second.session.handleMessage(
-      frame({type: 'authenticate', token: jwt.sign({}, 'secret'), version: 1}),
+      frame({type: 'authenticate', token: jwt.sign({}, 'secret'), version: 2}),
     );
     expect(second.session.isAuthenticated()).to.equal(false);
   });

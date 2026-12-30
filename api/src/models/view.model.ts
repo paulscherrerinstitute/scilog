@@ -1,4 +1,6 @@
-import {model, property} from '@loopback/repository';
+import * as z from 'zod/mini';
+import {ViewConfiguration, viewConfigurationSchema} from './view-configuration';
+import {JsonSchemaWithExtensions, model, property} from '@loopback/repository';
 import {Basesnippet} from './basesnippet.model';
 
 @model({
@@ -43,9 +45,12 @@ export class View extends Basesnippet {
     type: 'object',
     required: true,
     description:
-      'JSON object defining the details of the view, e.g. which filter parameters to be used in navigation and which presentation types, like table, grid etc should be used.',
+      'Saved dashboard widgets, filters and optional Dockview placement.',
+    jsonSchema: z.toJSONSchema(viewConfigurationSchema, {
+      target: 'openapi-3.0',
+    }) as JsonSchemaWithExtensions,
   })
-  configuration: object;
+  configuration: ViewConfiguration;
 
   constructor(data?: Partial<View>) {
     super(data);

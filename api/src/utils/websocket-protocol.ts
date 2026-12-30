@@ -1,7 +1,8 @@
+import {widgetFilterSchema} from '../models/view-configuration';
 import * as z from 'zod/mini';
 
 /** Version required when a connection authenticates. */
-export const WEBSOCKET_PROTOCOL_VERSION = 1;
+export const WEBSOCKET_PROTOCOL_VERSION = 2;
 
 /** Nonempty identifiers used by logbooks and addressed subscriptions. */
 export const subscriptionIdSchema = z.string().check(
@@ -10,19 +11,8 @@ export const subscriptionIdSchema = z.string().check(
   z.refine(value => value.trim().length > 0),
 );
 
-const optionalStrings = z.optional(z.nullable(z.array(z.string())));
-
-/** Widget configuration preserves additional fields; empty filters impose no restriction. */
 export const websocketConfigSchema = z.looseObject({
-  filter: z.optional(
-    z.nullable(
-      z.looseObject({
-        tags: optionalStrings,
-        snippetType: optionalStrings,
-        excludeTags: optionalStrings,
-      }),
-    ),
-  ),
+  filter: z.optional(z.nullable(widgetFilterSchema)),
 });
 
 /** Commands accepted from clients; authentication must precede subscriptions. */

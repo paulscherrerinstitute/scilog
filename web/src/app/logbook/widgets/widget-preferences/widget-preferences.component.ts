@@ -407,8 +407,6 @@ export class WidgetPreferencesComponent implements OnInit {
           .map((log) => log.id)
           .filter((id) => id !== this.data.filter.targetId);
         this.data.filter.tagConditions = tagConditions({ tagConditions: this.rules() });
-        delete this.data.filter.tags;
-        delete this.data.filter.excludeTags;
         break;
       }
       case 'snippetViewer':

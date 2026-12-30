@@ -121,17 +121,11 @@ export const test = base.extend<{ book: LiveBook }>({
       ({ id } = await created.json());
       const widgets = [
         {
+          id: 'logbook',
           config: {
             general: { type: 'logbook', title: 'Logbook view' },
-            filter: { targetId: id, additionalLogbooks: [], tags: [], excludeTags: [] },
+            filter: { targetId: id, additionalLogbooks: [], tagConditions: [] },
             view: { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false },
-          },
-        },
-        {
-          config: {
-            general: { type: 'tasks', title: 'Tasks' },
-            filter: { targetId: id },
-            view: {},
           },
         },
       ];

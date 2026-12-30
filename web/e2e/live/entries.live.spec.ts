@@ -241,7 +241,7 @@ test('open logbook views receive only entries matching their filters', async ({ 
     config: {
       ...original.config,
       general: { ...original.config.general, title: 'Analysis entries' },
-      filter: { ...original.config.filter, tags: ['analysis'] },
+      filter: { ...original.config.filter, tagConditions: [{ mode: 'any', tags: ['analysis'] }] },
     },
   });
   await expect(

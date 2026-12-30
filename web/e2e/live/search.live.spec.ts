@@ -203,9 +203,9 @@ test('phone search reaches an old entry in a newly opened feed after its initial
 }) => {
   const { configuration } = await (await book.api.get('views/' + book.viewId)).json();
   const first = configuration.widgetConfig[0];
-  configuration.widgetConfig.push(structuredClone(first));
+  configuration.widgetConfig.push({ ...structuredClone(first), id: 'second' });
   first.config.general.title = 'Shift notes';
-  first.config.filter.tags = ['shift'];
+  first.config.filter.tagConditions = [{ mode: 'any', tags: ['shift'] }];
   await expect(await book.api.patch('views/' + book.viewId, { data: { configuration } })).toBeOK();
   for (let i = 0; i < 150; ++i) {
     await expect(
@@ -251,8 +251,10 @@ test('a renamed widget keeps its tag filters when searching for another tag', as
   const { configuration } = await (await book.api.get('views/' + book.viewId)).json();
   const { general, filter } = configuration.widgetConfig[0].config;
   general.title = 'Shift notes';
-  filter.tags = ['shift'];
-  filter.excludeTags = ['archived'];
+  filter.tagConditions = [
+    { mode: 'any', tags: ['shift'] },
+    { mode: 'none', tags: ['archived'] },
+  ];
   await expect(await book.api.patch('views/' + book.viewId, { data: { configuration } })).toBeOK();
   for (const tags of [
     ['analysis'],

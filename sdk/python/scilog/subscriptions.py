@@ -190,6 +190,11 @@ def _timeout(value: float) -> float:
     return value
 
 
+def _tag_conditions(tags: list[str] | None) -> list[dict]:
+    """Encode the SDK's any-of filter as a WebSocket v2 condition."""
+    return [{"mode": "any", "tags": tags}] if tags else []
+
+
 def _filters(values: Sequence[str] | None) -> list[str] | None:
     """Validate and copy an optional sequence of filter values.
 
@@ -268,7 +273,7 @@ class Subscription:
         self._callback = callback
         self._on_error = on_error
         self._on_reconnect = on_reconnect
-        self._filter = {"tags": tags or [], "snippetType": snippet_types or []}
+        self._filter = {"tagConditions": _tag_conditions(tags), "snippetType": snippet_types or []}
         self._closed = False
         self._error: Exception | None = None
         self._revision = 0
@@ -320,7 +325,7 @@ class Subscription:
         with self._manager._condition:
             self._check_open()
             if tags is not None:
-                self._filter["tags"] = tags
+                self._filter["tagConditions"] = _tag_conditions(tags)
             if snippet_types is not None:
                 self._filter["snippetType"] = snippet_types
             self._revision += 1
@@ -798,7 +803,7 @@ class _Connection:
             ConnectionClosed: The peer closes the connection during socket I/O.
             OSError: Socket I/O fails.
         """
-        socket.send(json.dumps({"type": "authenticate", "token": self.token, "version": 1}))
+        socket.send(json.dumps({"type": "authenticate", "token": self.token, "version": 2}))
         deadline = time.monotonic() + 10
         while not self._stop.is_set():
             if time.monotonic() >= deadline:
@@ -815,7 +820,7 @@ class _Connection:
                 continue
             if isinstance(frame, _Error):
                 raise SubscriptionError(frame.message, frame.code)
-            if not isinstance(frame, _Authenticated) or frame.version != 1:
+            if not isinstance(frame, _Authenticated) or frame.version != 2:
                 raise SubscriptionError("Unsupported WebSocket protocol", "PROTOCOL_MISMATCH")
             break
         last_message = time.monotonic()

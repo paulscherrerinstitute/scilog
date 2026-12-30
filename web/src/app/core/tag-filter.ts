@@ -13,12 +13,9 @@ export const tagModeLabels: Record<TagCondition['mode'], string> = {
   none: 'None of',
 };
 
-/** Read old views without mutating the stored filters. Empty rows have no effect. */
+/* Empty groups have no effect. */
 export function tagConditions(filter?: Filter): TagCondition[] {
-  const rules: TagCondition[] = filter?.tagConditions ?? [
-    { mode: 'any', tags: filter?.tags ?? [] },
-    { mode: 'none', tags: filter?.excludeTags ?? [] },
-  ];
+  const rules = filter?.tagConditions ?? [];
   return rules
     .filter((rule) => rule.tags.length)
     .map(({ mode, tags }) => {

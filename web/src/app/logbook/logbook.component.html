@@ -56,11 +56,6 @@
         <button mat-menu-item (click)="dashboard.addWidget.next('snippetViewer')">
           <mat-icon>pageview</mat-icon>Single entry
         </button>
-        @if (!widgetsByType().tasks) {
-          <button mat-menu-item (click)="dashboard.addWidget.next('tasks')">
-            <mat-icon>checklist</mat-icon>Tasks
-          </button>
-        }
         @if (scicatEnabled) {
           <button mat-menu-item (click)="dashboard.addWidget.next('scicatViewer')">
             <mat-icon>dataset</mat-icon>SciCat datasets

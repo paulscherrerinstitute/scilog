@@ -77,10 +77,14 @@ describe('RemoteDataService', () => {
   });
 
   it('combines include and exclude tag clauses', () => {
-    expect(tagClauses({ tags: ['a', 'b'], excludeTags: ['c', 'd'] })).toEqual([
-      { tags: { inq: ['a', 'b'] } },
-      { tags: { nin: ['c', 'd'] } },
-    ]);
+    expect(
+      tagClauses({
+        tagConditions: [
+          { mode: 'any' as const, tags: ['a', 'b'] },
+          { mode: 'none' as const, tags: ['c', 'd'] },
+        ],
+      }),
+    ).toEqual([{ tags: { inq: ['a', 'b'] } }, { tags: { nin: ['c', 'd'] } }]);
   });
 
   it('should test parentFilter', () => {
@@ -253,7 +257,7 @@ describe('Remote requests', () => {
 
   const config: WidgetItemConfig = {
     general: {},
-    filter: { targetId: 'book', tags: ['red'] },
+    filter: { targetId: 'book', tagConditions: [{ mode: 'any' as const, tags: ['red'] }] },
     view: { order: ['createdAt ASC'] },
   };
 
@@ -355,7 +359,7 @@ describe('Remote requests', () => {
     );
     await expectGet(
       'basesnippets/one',
-      items.getBasesnippet$('one', { tags: ['red'] }),
+      items.getBasesnippet$('one', { tagConditions: [{ mode: 'any' as const, tags: ['red'] }] }),
       { id: 'one' },
       {
         include: [
@@ -720,7 +724,7 @@ describe('LogbookItemDataService', () => {
       filter: {
         targetId: 'target',
         additionalLogbooks: [],
-        tags: [],
+        tagConditions: [],
       },
       view: {
         order: ['defaultOrder ASC'],
@@ -747,8 +751,10 @@ describe('LogbookItemDataService', () => {
       filter: {
         targetId: 'target',
         additionalLogbooks: ['target2'],
-        tags: ['a', 'b'],
-        excludeTags: ['c', 'd'],
+        tagConditions: [
+          { mode: 'any' as const, tags: ['a', 'b'] },
+          { mode: 'none' as const, tags: ['c', 'd'] },
+        ],
       },
       view: {
         order: ['defaultOrder ASC'],
@@ -800,7 +806,7 @@ describe('LogbookItemDataService', () => {
       filter: {
         targetId: 'target',
         additionalLogbooks: [],
-        tags: ['includeTag1'],
+        tagConditions: [{ mode: 'any' as const, tags: ['includeTag1'] }],
       },
       view: {
         order: ['defaultOrder ASC'],
@@ -809,7 +815,7 @@ describe('LogbookItemDataService', () => {
       },
     };
     let filter = service['_prepareFilters'](config);
-    expect(filter['where'].and[2]).toEqual({ tags: { inq: config.filter.tags } });
+    expect(filter['where'].and[2]).toEqual({ tags: { inq: config.filter.tagConditions[0].tags } });
   });
 
   it('should include tag filter with multiple tags', () => {
@@ -821,7 +827,7 @@ describe('LogbookItemDataService', () => {
       filter: {
         targetId: 'target',
         additionalLogbooks: [],
-        tags: ['includeTag1', 'includeTag2'],
+        tagConditions: [{ mode: 'any' as const, tags: ['includeTag1', 'includeTag2'] }],
       },
       view: {
         order: ['defaultOrder ASC'],
@@ -830,7 +836,7 @@ describe('LogbookItemDataService', () => {
       },
     };
     let filter = service['_prepareFilters'](config);
-    expect(filter['where'].and[2]).toEqual({ tags: { inq: config.filter.tags } });
+    expect(filter['where'].and[2]).toEqual({ tags: { inq: config.filter.tagConditions[0].tags } });
   });
 
   it('should include excludeTags filter', () => {
@@ -842,8 +848,10 @@ describe('LogbookItemDataService', () => {
       filter: {
         targetId: 'target',
         additionalLogbooks: [],
-        tags: ['includeTag1'],
-        excludeTags: ['excludeTag1'],
+        tagConditions: [
+          { mode: 'any' as const, tags: ['includeTag1'] },
+          { mode: 'none' as const, tags: ['excludeTag1'] },
+        ],
       },
       view: {
         order: ['defaultOrder ASC'],
@@ -852,7 +860,7 @@ describe('LogbookItemDataService', () => {
       },
     };
     let filter = service['_prepareFilters'](config);
-    expect(filter['where'].and[3]).toEqual({ tags: { nin: config.filter.excludeTags } });
+    expect(filter['where'].and[3]).toEqual({ tags: { nin: config.filter.tagConditions[1].tags } });
   });
 
   it('should include multiple excludeTags filter', () => {
@@ -864,8 +872,10 @@ describe('LogbookItemDataService', () => {
       filter: {
         targetId: 'target',
         additionalLogbooks: [],
-        tags: ['includeTag1'],
-        excludeTags: ['excludeTag1', 'excludeTag2'],
+        tagConditions: [
+          { mode: 'any' as const, tags: ['includeTag1'] },
+          { mode: 'none' as const, tags: ['excludeTag1', 'excludeTag2'] },
+        ],
       },
       view: {
         order: ['defaultOrder ASC'],
@@ -874,8 +884,8 @@ describe('LogbookItemDataService', () => {
       },
     };
     let filter = service['_prepareFilters'](config);
-    expect(filter['where'].and[2]).toEqual({ tags: { inq: config.filter.tags } });
-    expect(filter['where'].and[3]).toEqual({ tags: { nin: config.filter.excludeTags } });
+    expect(filter['where'].and[2]).toEqual({ tags: { inq: config.filter.tagConditions[0].tags } });
+    expect(filter['where'].and[3]).toEqual({ tags: { nin: config.filter.tagConditions[1].tags } });
   });
 
   [
@@ -889,7 +899,12 @@ describe('LogbookItemDataService', () => {
       },
     },
     {
-      input: { tags: ['a', 'b'], excludeTags: ['c', 'd'] },
+      input: {
+        tagConditions: [
+          { mode: 'any' as const, tags: ['a', 'b'] },
+          { mode: 'none' as const, tags: ['c', 'd'] },
+        ],
+      },
       expected: {
         scope: {
           include: [{ relation: 'subsnippets', scope: { where: { snippetType: 'edit' } } }],
@@ -905,7 +920,7 @@ describe('LogbookItemDataService', () => {
       },
     },
     {
-      input: { tags: ['a', 'b'] },
+      input: { tagConditions: [{ mode: 'any' as const, tags: ['a', 'b'] }] },
       expected: {
         scope: {
           include: [{ relation: 'subsnippets', scope: { where: { snippetType: 'edit' } } }],
@@ -918,7 +933,7 @@ describe('LogbookItemDataService', () => {
       },
     },
     {
-      input: { excludeTags: ['c', 'd'] },
+      input: { tagConditions: [{ mode: 'none' as const, tags: ['c', 'd'] }] },
       expected: {
         scope: {
           include: [{ relation: 'subsnippets', scope: { where: { snippetType: 'edit' } } }],
@@ -1025,8 +1040,10 @@ describe('SearchDataService', () => {
       filter: {
         targetId: 'target',
         additionalLogbooks: ['target2'],
-        tags: ['a', 'b'],
-        excludeTags: ['c', 'd'],
+        tagConditions: [
+          { mode: 'any' as const, tags: ['a', 'b'] },
+          { mode: 'none' as const, tags: ['c', 'd'] },
+        ],
       },
       view: {
         order: ['defaultOrder ASC'],

@@ -254,14 +254,16 @@ test('two steps back in the history show the logbook of that address, nothing of
 });
 
 const feedOf = (parentId: string, title = 'Logbook view', tags: string[] = []) => ({
+  id: 'logbook',
   config: {
     general: { type: 'logbook', title },
-    filter: { targetId: parentId, additionalLogbooks: [], tags, excludeTags: [] },
+    filter: {
+      targetId: parentId,
+      additionalLogbooks: [],
+      tagConditions: tags.length ? [{ mode: 'any', tags }] : [],
+    },
     view: { order: ['defaultOrder ASC'], hideMetadata: false, showSnippetHeader: false },
   },
-});
-const tasksOf = (parentId: string) => ({
-  config: { general: { type: 'tasks', title: 'Tasks' }, filter: { targetId: parentId }, view: {} },
 });
 const showing = (...widgetConfig: unknown[]) => ({
   configuration: { isTemplate: false, widgetConfig },
@@ -295,7 +297,7 @@ test('another view does not take away an entry that was not sent', async ({ page
   await addView(book, {
     name: 'Night shift',
     parentId: book.id,
-    ...showing(feedOf(book.id), tasksOf(book.id)),
+    ...showing(feedOf(book.id)),
   });
   const questions = answerQuestions(page);
   const feed = page.locator('app-logbook-item');
@@ -364,18 +366,18 @@ test('a layout is saved as it was made, whatever view is opened meanwhile', asyn
   await expect(page.locator('app-tasks')).toBeVisible();
   await addWidget(page);
   await addWidget(page);
-  await expect.poll(() => sent).toEqual([3]);
+  await expect.poll(() => sent).toEqual([2]);
   await chooseView(page, 'Night shift');
   await expect(page.locator('app-logbook-item')).toHaveCount(1);
-  await expect(page.locator('app-tasks')).toHaveCount(0);
+  await expect(page.locator('app-tasks')).toBeVisible();
   answer!();
-  await expect.poll(() => sent).toEqual([3, 4]);
+  await expect.poll(() => sent).toEqual([2, 3]);
   await expect
     .poll(async () => {
       const personal = (await viewsOf(book)).find(({ name }) => name.endsWith('_personal'));
       return personal?.configuration.widgetConfig.length;
     })
-    .toBe(4);
+    .toBe(3);
   expect(questions.asked).toEqual([]);
 });
 
@@ -411,14 +413,14 @@ test('a first layout that is saved late stays in its own logbook', async ({ page
         await page.getByRole('link', { name: 'Logbooks', exact: true }).click();
       }
     }
-    await expect.poll(() => layoutsOf(second)).toEqual([3]);
+    await expect.poll(() => layoutsOf(second)).toEqual([2]);
     expect(questions.asked).toHaveLength(1);
     expect(await layoutsOf(first)).toEqual([]);
     answer!();
-    await expect.poll(() => layoutsOf(first)).toEqual([3]);
+    await expect.poll(() => layoutsOf(first)).toEqual([2]);
     await addWidget(page);
-    await expect.poll(() => layoutsOf(second)).toEqual([4]);
-    expect(await layoutsOf(first)).toEqual([3]);
+    await expect.poll(() => layoutsOf(second)).toEqual([3]);
+    expect(await layoutsOf(first)).toEqual([2]);
   } finally {
     for (const id of [first, second])
       await expect(await book.api.delete(`logbooks/${id}`)).toBeOK();

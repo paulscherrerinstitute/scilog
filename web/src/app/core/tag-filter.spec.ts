@@ -2,7 +2,12 @@ import { matchesTags, tagClauses, tagConditions } from './tag-filter';
 
 describe('logbook tags', () => {
   it('requires any included tag and gives exclusions precedence', () => {
-    const filter = { tags: ['red', 'blue'], excludeTags: ['blue', 'test'] };
+    const filter = {
+      tagConditions: [
+        { mode: 'any' as const, tags: ['red', 'blue'] },
+        { mode: 'none' as const, tags: ['blue', 'test'] },
+      ],
+    };
     expect(matchesTags(filter, ['red'])).toBe(true);
     expect(matchesTags(filter, ['red', 'test'])).toBe(false);
     expect(matchesTags(filter, ['blue'])).toBe(false);
@@ -10,8 +15,10 @@ describe('logbook tags', () => {
   });
 
   it('includes untagged entries unless a positive condition is present', () => {
-    expect(tagClauses({ tags: [], excludeTags: [] })).toEqual([]);
-    expect(matchesTags({ excludeTags: ['test'] }, undefined)).toBe(true);
+    expect(tagClauses({ tagConditions: [] })).toEqual([]);
+    expect(
+      matchesTags({ tagConditions: [{ mode: 'none' as const, tags: ['test'] }] }, undefined),
+    ).toBe(true);
   });
 });
 

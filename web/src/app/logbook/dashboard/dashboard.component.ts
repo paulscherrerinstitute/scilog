@@ -48,7 +48,7 @@ export class DashboardComponent implements ComponentCanDeactivate {
   private readonly items = viewChildren(DashboardItemComponent);
 
   @ViewChild('phone', { static: true }) private phone: ElementRef<HTMLElement>;
-  protected readonly widgets = this.views.widgetConfigs;
+  protected readonly widgets = this.views.dashboardPanels;
   private layout?: DockviewLayout;
   private suspendedLayout?: SerializedDockview;
   private readonly mounted = new Map<string, EmbeddedViewRef<{ $implicit: WidgetConfig }>>();
@@ -122,7 +122,10 @@ export class DashboardComponent implements ComponentCanDeactivate {
   private mount(mobile: boolean) {
     const panels = this.widgets().filter((w) => w.config.general.type !== 'graph');
     if (mobile) {
-      const first = panels.find((w) => w.config.general.type === 'logbook') ?? panels[0];
+      const first =
+        panels.find((w) => w.config.general.type === 'logbook') ??
+        panels.find((w) => w.config.general.type !== 'tasks') ??
+        panels[0];
       if (first) this.show(first);
       return;
     }
@@ -142,6 +145,17 @@ export class DashboardComponent implements ComponentCanDeactivate {
     this.layout = layout;
     layout.restore(panels, this.suspendedLayout ?? this.views.view().configuration.dockviewLayout);
     this.suspendedLayout = undefined;
+    this.ensureContent(this.views.widgetConfigs());
+  }
+
+  /** A collapsed sidebar must not leave a dashboard with no visible content. */
+  private ensureContent(widgets: WidgetConfig[]) {
+    if (
+      !this.layout.visibleTasksId &&
+      !widgets.some((item) => item.config.general.type !== 'graph')
+    ) {
+      this.layout.setTasksVisible(true);
+    }
     this.dashboard.activeId.set(this.layout.visibleTasksId);
   }
 
@@ -192,10 +206,9 @@ export class DashboardComponent implements ComponentCanDeactivate {
     this.layout.panel(item.id)?.close();
     this.mounted.get(item.id)?.destroy();
     this.mounted.delete(item.id);
-    this.views.updateAllWidgets(
-      this.widgets().filter((w) => w !== item),
-      this.layout.snapshot(),
-    );
+    const remaining = this.views.widgetConfigs().filter((w) => w !== item);
+    this.ensureContent(remaining);
+    this.views.updateAllWidgets(remaining, this.layout.snapshot());
   }
 
   private async addWidget(type: WidgetType) {
@@ -203,12 +216,10 @@ export class DashboardComponent implements ComponentCanDeactivate {
     if (!this.layout || !view) return;
     const titles = {
       logbook: 'Logbook',
-      tasks: 'Tasks',
       snippetViewer: 'Single entry',
       scicatViewer: 'SciCat datasets',
     };
     const existing = this.widgets().filter((item) => item.config.general.type === type);
-    if (type === 'tasks' && existing.length) return;
     let suffix = existing.length + 1;
     let title = existing.length ? titles[type] + ' ' + suffix : titles[type];
     while (existing.some((item) => item.config.general.title === title)) {
@@ -227,7 +238,7 @@ export class DashboardComponent implements ComponentCanDeactivate {
 
     this.render(item);
     this.layout.add(item);
-    this.views.updateAllWidgets([...this.widgets(), item], this.layout.snapshot());
+    this.views.updateAllWidgets([...this.views.widgetConfigs(), item], this.layout.snapshot());
     this.dashboard.activeId.set(this.layout.visibleTasksId);
   }
 

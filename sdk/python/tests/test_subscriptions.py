@@ -29,7 +29,7 @@ class Peer:
         self.frames = queue.Queue()
         self.registered = queue.Queue()
         self.auto_join = True
-        self.auth_response = {"type": "authenticated", "version": 1}
+        self.auth_response = {"type": "authenticated", "version": 2}
 
     def handle(self, socket):
         self.connections.append(socket)
@@ -116,11 +116,14 @@ def test_shared_connection_snapshot_filters_and_document(peer):
     assert len(server.connections) == 1
     assert registration["logbookId"] == "book"
     assert other["logbookId"] == "second"
-    assert registration["config"]["filter"] == {"tags": ["one"], "snippetType": ["paragraph"]}
+    assert registration["config"]["filter"] == {
+        "tagConditions": [{"mode": "any", "tags": ["one"]}],
+        "snippetType": ["paragraph"],
+    }
     assert server.frames.get(timeout=2) == {
         "type": "authenticate",
         "token": "test-token",
-        "version": 1,
+        "version": 2,
     }
     server.notify(socket, registration)
     change = changes.get(timeout=2)
@@ -146,7 +149,7 @@ def test_filter_replacement_ignores_late_frames_and_does_not_reconnect(peer):
     sub.update_filters(tags=[])
     _, new = server.registered.get(timeout=2)
     assert new["subscriptionId"] != old["subscriptionId"]
-    assert new["config"]["filter"] == {"tags": [], "snippetType": ["paragraph"]}
+    assert new["config"]["filter"] == {"tagConditions": [], "snippetType": ["paragraph"]}
     server.notify(socket, old, "stale")
     server.notify(
         socket,
@@ -246,7 +249,7 @@ def test_scoped_error_leaves_peer_subscription_alive(peer):
     "frame",
     [
         {"type": "error", "code": "AUTHENTICATION_FAILED", "message": "expired"},
-        {"type": "authenticated", "version": 2},
+        {"type": "authenticated", "version": 1},
         {"type": "authenticated", "version": True},
         {"type": "invalid"},
     ],
@@ -512,7 +515,7 @@ def test_authentication_failure_removes_cache_and_new_client_reauthenticates(
         return "Bearer fresh-token"
 
     monkeypatch.setattr(type(log.http_client), "authenticate", authenticate)
-    server.auth_response = {"type": "authenticated", "version": 1}
+    server.auth_response = {"type": "authenticated", "version": 2}
     with SciLog(log.http_client.address, options=options) as replacement:
         replacement.subscribe(lambda change: None, logbook="book")
         assert calls == [("scientist", "test-password")]

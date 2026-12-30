@@ -172,11 +172,11 @@ describe('LogbookScrollService', () => {
   });
   describe('initialization', () => {
     const firstConfig = {
-      filter: { tags: ['first'] },
+      filter: { tagConditions: [{ mode: 'any' as const, tags: ['first'] }] },
       view: { order: ['defaultOrder ASC'] },
     } as WidgetItemConfig;
     const nextConfig = {
-      filter: { tags: ['next'] },
+      filter: { tagConditions: [{ mode: 'any' as const, tags: ['next'] }] },
       view: { order: ['defaultOrder ASC'] },
     } as WidgetItemConfig;
     let reset: ReturnType<typeof vi.fn>;

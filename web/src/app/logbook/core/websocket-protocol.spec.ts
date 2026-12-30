@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { inject } from 'vitest';
 import * as z from 'zod/mini';
-import { parseNotification, parseServerMessage } from './websocket-protocol';
+import { parseNotification, parseServerMessage, websocketConfigSchema } from './websocket-protocol';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -54,7 +54,7 @@ const event = id.chain((documentId) =>
 );
 const validMessage = fc.oneof(
   fc.constant({ type: 'ping' }),
-  fc.constant({ type: 'authenticated', version: 1 }),
+  fc.constant({ type: 'authenticated', version: 2 }),
   fc.record({ type: fc.constant('joined'), subscriptionId: id, logbookId: id }),
   fc.record({ type: fc.constant('unsubscribed'), subscriptionId: id }),
   fc.record({ type: fc.constant('notification'), subscriptionId: id, event }),
@@ -81,7 +81,7 @@ const invalidMessage = fc.oneof(
   fc.record({ type: fc.string().map((value) => 'unknown-' + value) }),
   fc.record({
     type: fc.constant('authenticated'),
-    version: fc.integer().filter((version) => version !== 1),
+    version: fc.integer().filter((version) => version !== 2),
   }),
   fc.record({ type: fc.constant('joined'), subscriptionId: invalidId, logbookId: id }),
   fc.record({ type: fc.constant('ping'), extra: json }),
@@ -224,3 +224,12 @@ for (const seed of seeds) {
     });
   });
 }
+
+it('allows five distinct exactlyOne tags per subscription group without limiting other modes', () => {
+  const valid = (mode: string, tags: string[]) =>
+    websocketConfigSchema.safeParse({ filter: { tagConditions: [{ mode, tags }] } }).success;
+  const five = ['a', 'b', 'c', 'd', 'e'];
+  expect(valid('exactlyOne', [...five, 'a'])).toBe(true);
+  expect(valid('exactlyOne', [...five, 'f'])).toBe(false);
+  expect(valid('all', [...five, 'f'])).toBe(true);
+});

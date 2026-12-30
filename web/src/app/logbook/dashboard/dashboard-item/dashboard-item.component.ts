@@ -50,7 +50,7 @@ export class DashboardItemComponent {
   );
   readonly widgetId = input.required<string>();
   readonly config = computed(
-    () => this.views.widgetConfigs().find((item) => item.id === this.widgetId())?.config,
+    () => this.views.dashboardPanels().find((item) => item.id === this.widgetId())?.config,
   );
 
   readonly mobilePage = input(false);

@@ -45,7 +45,7 @@ export const joins = (socket: TestSocket): Join[] =>
   messages(socket).filter((message) => message.type === 'subscribe');
 export const authenticate = (socket = TestSocket.instances.at(-1)): TestSocket => {
   socket.open();
-  socket.receive({ type: 'authenticated', version: 1 });
+  socket.receive({ type: 'authenticated', version: 2 });
   return socket;
 };
 export const acknowledge = (socket: TestSocket, join: Join) =>

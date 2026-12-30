@@ -252,7 +252,7 @@ function hasRoles(user: UserProfile): user is WebsocketUser {
  *
  * Edit snippets always match. A field also matches when its filter is empty or
  * MongoDB reports that field as updated or removed, so clients can reconcile it.
- * Both tag and snippet-type conditions must match. excludeTags is not applied.
+ * All tag groups and the snippet-type restriction must match.
  *
  * @param snippet - Current snippet values.
  * @param config - Subscription filters.
@@ -265,23 +265,41 @@ export function matchesFilterSettings(
   changeUpdate?: UpdateDescription<Basesnippet>,
 ): boolean {
   if (snippet.snippetType === 'edit') return true;
-  const tagCondition =
-    matchFilterField(config, changeUpdate, 'tags') ||
-    (config.filter?.tags?.some(tag => snippet.tags?.includes(tag)) ?? false);
-  const snippetTypeCondition =
-    matchFilterField(config, changeUpdate, 'snippetType') ||
-    (config.filter?.snippetType?.includes(snippet.snippetType) ?? false);
-  return tagCondition && snippetTypeCondition;
+  const {tagConditions = [], snippetType} = config.filter ?? {};
+  if (
+    snippetType?.length &&
+    !changed(changeUpdate, 'snippetType') &&
+    !snippetType.includes(snippet.snippetType)
+  )
+    return false;
+  if (!tagConditions.length || changed(changeUpdate, 'tags')) return true;
+  const values = new Set(snippet.tags);
+  return tagConditions.every(({mode, tags}) => {
+    if (!tags.length) return true;
+    switch (mode) {
+      case 'any':
+        return tags.some(tag => values.has(tag));
+      case 'all':
+        return tags.every(tag => values.has(tag));
+      case 'none':
+        return !tags.some(tag => values.has(tag));
+      case 'exactlyOne':
+        return [...new Set(tags)].filter(tag => values.has(tag)).length === 1;
+    }
+  });
 }
 
-function matchFilterField(
-  config: WebsocketConfig,
-  changeUpdate: UpdateDescription<Basesnippet> | undefined,
+// MongoDB may describe an array edit as tags.0 or as a truncation.
+// Deliver membership changes even when the new values no longer match.
+function changed(
+  update: UpdateDescription<Basesnippet> | undefined,
   field: FilterField,
 ): boolean {
+  if (!update) return false;
+  const affects = (key: string) => key === field || key.startsWith(field + '.');
   return (
-    !config.filter?.[field]?.length ||
-    changeUpdate?.removedFields?.includes(field) === true ||
-    changeUpdate?.updatedFields?.[field] !== undefined
+    Object.keys(update.updatedFields ?? {}).some(affects) ||
+    !!update.removedFields?.some(affects) ||
+    !!update.truncatedArrays?.some(item => affects(item.field))
   );
 }
