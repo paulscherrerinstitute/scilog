@@ -53,14 +53,18 @@ log.select_logbook(logbooks[0])
 
 ### Sending messages
 
+Use `add_text("1<x<10 cm")` for literal text and `add_html("Value <strong>10</strong>")`
+for markup. For compatibility, `add_text` still accepts a message starting with an HTML tag.
+Move mixed text and inline markup to `add_html` to retain its formatting.
+
 Messages can be composed with the `LogbookMessage` builder, which provides a fluent API for constructing content. Once ready, the message can be sent to the currently selected logbook.
 
 ```python
 # Compose a new message with HTML content and send it to the currently selected logbook
-log.new().add_text("<p>Run started</p>").send()
+log.new().add_html("<p>Run started</p>").send()
 
 # Alternatively, create a message and send it later
-msg = log.new().add_text("<p>Run completed</p>")
+msg = log.new().add_html("<p>Run completed</p>")
 # ... do other things ...
 msg.send()
 ```
@@ -76,9 +80,9 @@ The builder also respects the order of operations, so you can build up the messa
 
 ```python
 msg = log.new()
-msg.add_text("<p>Scan number 20</p>")
+msg.add_html("<p>Scan number 20</p>")
 msg.add_file("/path/to/log.txt")
-msg.add_text("<p>Sample name: Test Sample</p>")
+msg.add_html("<p>Sample name: Test Sample</p>")
 msg.send()
 ```
 
