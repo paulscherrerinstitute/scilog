@@ -2,6 +2,8 @@ import { PLUGINS } from './editor';
 
 export let CKeditorConfig = {
   plugins: PLUGINS,
+  // The title carries the fileHash for each occurrence of an uploaded image.
+  htmlSupport: { allow: [{ name: 'img', attributes: ['title'] }] },
   licenseKey: 'GPL',
   // Mirror https://cdn.ckeditor.com/ckeditor5/data/emoji/16/en.json for offline use.
   emoji: { definitionsUrl: new URL('assets/emoji-16.json', document.baseURI).href },

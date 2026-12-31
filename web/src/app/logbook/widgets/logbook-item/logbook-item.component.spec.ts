@@ -1476,7 +1476,7 @@ describe('LogbookItemComponent', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('should submit PATCH message', () => {
+  it('keeps permissions and the parent out of a content PATCH', () => {
     vi.spyOn(component['logbookItemDataService'], 'uploadParagraph').mockReturnValue(undefined);
 
     let notificationMock: ChangeStreamNotification = {
@@ -1494,9 +1494,9 @@ describe('LogbookItemComponent', () => {
     };
     component.submitContent(notificationMock);
     expect(component['logbookItemDataService'].uploadParagraph).toHaveBeenCalledWith(
-      expect.objectContaining({ snippetType: 'paragraph', isPrivate: false }),
+      { tags: [], id_session: localStorage.getItem('id_session') },
       '123',
-      undefined,
+      component['logbookInfo'].logbookInfo,
     );
   });
 

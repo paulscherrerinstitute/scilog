@@ -315,7 +315,8 @@ export class AutoAddRepository<
         currentUser = ctx.options.currentUser;
       }
       // console.log(`going to save ${ctx.Model.modelName} ${ctx}`);
-      // PATCH case
+      // Admin edits skip ACL filtering below, but must still refresh the search text.
+      setHtmlTextcontent(ctx.data ?? ctx.instance);
       if (ctx.data) {
         // console.log("PATCH case")
         if (!ctx.options.touched) {
@@ -393,7 +394,6 @@ export class AutoAddRepository<
       await baseSnippetRepository.updateParentTagsOnComment(
         ctx.data ?? ctx.instance,
       );
-      setHtmlTextcontent(ctx.data ?? ctx.instance);
       console.log('going to save:' + JSON.stringify(ctx, null, 3));
     });
 

@@ -553,6 +553,29 @@ describe('LogbookItemDataService', () => {
     expect(upload).toHaveBeenCalledTimes(4);
   });
 
+  it('uploads edit attachments with the entry permissions without patching those permissions', async () => {
+    const file = new File(['plot'], 'plot.png');
+    const draft = { files: [{ file, fileExtension: 'image/png' }] };
+    const permissions = { ownerGroup: 'owner', accessGroups: ['reader'], isPrivate: true };
+    const upload = vi
+      .spyOn<LogbookItemDataService, any>(service, 'postFilesnippet')
+      .mockResolvedValueOnce({ id: 'first' })
+      .mockResolvedValueOnce({ id: 'second' });
+    const patch = vi
+      .spyOn<LogbookItemDataService, any>(service, 'patchJson')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(undefined);
+    await expect(service.uploadParagraph(draft, 'entry', permissions)).rejects.toThrow('offline');
+    expect(upload).toHaveBeenCalledWith({ ...permissions, fileExtension: 'png' }, file);
+
+    const changed = { ...permissions, accessGroups: ['other-reader'] };
+    await service.uploadParagraph(draft, 'entry', changed);
+    expect(upload).toHaveBeenLastCalledWith({ ...changed, fileExtension: 'png' }, file);
+    expect(patch.mock.calls[1][1]).toEqual({
+      files: [{ fileExtension: 'image/png', fileId: 'second' }],
+    });
+  });
+
   it('rechecks the edit lock after attachment upload and before patching', async () => {
     const slow = deferred<{ id: string }>();
     const draft = {
@@ -565,13 +588,13 @@ describe('LogbookItemDataService', () => {
       .spyOn<LogbookItemDataService, any>(service, 'patchJson')
       .mockResolvedValue(undefined);
     let current = true;
-    const pending = service.uploadParagraph(draft, 'entry', () => current);
+    const pending = service.uploadParagraph(draft, 'entry', { canPatch: () => current });
     expect(upload).toHaveBeenCalledTimes(1);
     current = false;
     slow.resolve({ id: 'image' });
     await expect(pending).rejects.toThrow('edit lock has expired');
     expect(patch).not.toHaveBeenCalled();
-    await service.uploadParagraph(draft, 'entry', () => true);
+    await service.uploadParagraph(draft, 'entry', { canPatch: () => true });
     expect(upload).toHaveBeenCalledTimes(1);
     expect(patch).toHaveBeenCalledTimes(1);
   });

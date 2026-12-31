@@ -907,4 +907,39 @@ describe('Basesnippet', function (this: Suite) {
         throw err;
       });
   });
+
+  for (const role of ['admin', 'editor']) {
+    it(`refreshes search after ${role} edits and clears text for image-only entries`, async () => {
+      const auth = 'Bearer ' + (role === 'admin' ? adminToken : token);
+      const {body: entry} = await client
+        .post('/basesnippets')
+        .set('Authorization', 'Bearer ' + token)
+        .send({
+          ...baseSnippet,
+          snippetType: 'paragraph',
+          textcontent: '<p>originalword</p>',
+        })
+        .expect(200);
+      const edit = (textcontent: string) =>
+        client
+          .patch('/basesnippets/' + entry.id)
+          .set('Authorization', auth)
+          .send({textcontent})
+          .expect(204);
+      const matches = async (word: string) => {
+        const response = await client
+          .get('/basesnippets/search=' + word)
+          .set('Authorization', 'Bearer ' + token)
+          .expect(200);
+        return response.body.some((item: {id: string}) => item.id === entry.id);
+      };
+
+      expect(await matches('originalword')).to.equal(true);
+      await edit('<p>replacementword</p>');
+      expect(await matches('originalword')).to.equal(false);
+      expect(await matches('replacementword')).to.equal(true);
+      await edit('<figure><img src="" title="plot"></figure>');
+      expect(await matches('replacementword')).to.equal(false);
+    });
+  }
 });

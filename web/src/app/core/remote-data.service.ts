@@ -59,6 +59,7 @@ function pageRange(index: number, count: number): { limit?: number; skip?: numbe
   return { ...(count < Infinity ? { limit: count } : {}), ...(index > 0 ? { skip: index } : {}) };
 }
 
+type AttachmentPermissions = Pick<Basesnippets, 'ownerGroup' | 'accessGroups' | 'isPrivate'>;
 type UploadedFile = Filesnippet & { id: string };
 
 interface Count {
@@ -293,7 +294,8 @@ export class LogbookItemDataService extends BufferedDataService {
   private readonly uploads = new WeakMap<File, { scope: string; result: Promise<UploadedFile> }>();
 
   private async uploadAttachments(
-    { files, ownerGroup, accessGroups, isPrivate, parentId }: ChangeStreamNotification,
+    { files, parentId }: ChangeStreamNotification,
+    { ownerGroup, accessGroups, isPrivate }: AttachmentPermissions,
     id?: string,
   ): Promise<void> {
     if (!files?.length) return;
@@ -331,7 +333,7 @@ export class LogbookItemDataService extends BufferedDataService {
   async uploadParagraph(
     message: ChangeStreamNotification,
     id?: string,
-    canPatch?: () => boolean,
+    edit?: AttachmentPermissions & { canPatch?: () => boolean },
   ): Promise<void | EditMarker> {
     const token = this.session.token;
     if (message.snippetType === 'edit' && message.toDelete) {
@@ -343,9 +345,10 @@ export class LogbookItemDataService extends BufferedDataService {
     };
     const { subsnippets, ...payload } = message;
     if (payload.files) payload.files = payload.files.map((file) => ({ ...file }));
-    await this.uploadAttachments(payload, id);
+    // A content PATCH must not change sharing. Only new files inherit the entry's permissions.
+    await this.uploadAttachments(payload, edit ?? payload, id);
     checkSession();
-    if (id && canPatch && !canPatch()) throw new Error('The edit lock has expired');
+    if (id && edit?.canPatch && !edit.canPatch()) throw new Error('The edit lock has expired');
     const parent = id
       ? await this.patchJson('basesnippets/' + id, payload, utf8)
       : await this.postJson<Basesnippets>('basesnippets', payload, utf8);

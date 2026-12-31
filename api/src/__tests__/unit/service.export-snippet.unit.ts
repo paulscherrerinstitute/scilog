@@ -78,6 +78,23 @@ describe('Export service unit', function (this: Suite) {
     expect(element.outerHTML).to.be.eql(`<div>${textcontent}</div>`);
   });
 
+  it('restores every occurrence of a shared image reference in PDF HTML', () => {
+    const repeated = new Paragraph({
+      ...paragraph,
+      textcontent:
+        '<figure><img title="123" src=""></figure>' +
+        '<p>Again <img title="123" src=""></p>',
+      files: [{fileHash: '123', accessHash: 'abc'}],
+    });
+    exportService['paragraphToHTML'](repeated);
+
+    const images = exportService.body.querySelectorAll('img');
+    expect(Array.from(images, image => image.src)).to.eql([
+      'http://localhost:3000/images/abc',
+      'http://localhost:3000/images/abc',
+    ]);
+  });
+
   it('figure', () => {
     const figure = exportService['figure'](paragraph, textElement);
     expect(figure.innerHTML).to.be.eql(
