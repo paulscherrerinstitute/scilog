@@ -10,7 +10,7 @@ describe('Edit', function (this: Suite) {
   let app: SciLogDbApplication;
   let client: Client;
   let token: string;
-  const parentId = new ObjectId(123);
+  const parentId = new ObjectId();
   const editSnippet = {
     ownerGroup: 'editAcceptance',
     createACL: ['editAcceptance'],
@@ -75,7 +75,7 @@ describe('Edit', function (this: Suite) {
   });
 
   it(`should delete all edit snippets with parentId=${parentId}`, async () => {
-    const newParentId = new ObjectId(456);
+    const newParentId = new ObjectId();
     await client
       .post('/basesnippets')
       .set('Authorization', 'Bearer ' + token)
