@@ -1,7 +1,6 @@
 import {UserRepository} from '@loopback/authentication-jwt';
 import {Getter} from '@loopback/core';
 import {
-  AndClause,
   BelongsToAccessor,
   Condition,
   DefaultCrudRepository,
@@ -516,18 +515,9 @@ export class AutoAddRepository<
     where: Where<Basesnippet>,
     additionalCondition: Condition<Basesnippet>,
   ) {
-    let outWhere: Where<Basesnippet>;
-    if (!where || Object.keys(where).length === 0) {
-      outWhere = additionalCondition;
-    } else if (!(where as AndClause<Basesnippet>).and) {
-      outWhere = {
-        and: [where, additionalCondition],
-      };
-    } else {
-      outWhere = {
-        and: (where as AndClause<Basesnippet>).and.concat(additionalCondition),
-      };
-    }
-    return outWhere;
+    if (!where || Object.keys(where).length === 0) return additionalCondition;
+    // LoopBack can add a relation's parentId alongside an existing AND.
+    // Carry the whole filter forward so the ACL cannot drop that constraint.
+    return {and: [where, additionalCondition]};
   }
 }

@@ -149,7 +149,7 @@ export class Basesnippet extends Entity {
     () => Basesnippet,
     {}, //relation metadata goes in here
     {
-      // property definition goes in here
+      index: true,
       mongodb: {dataType: 'ObjectId'},
     },
   )

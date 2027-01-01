@@ -5,16 +5,14 @@ import {
   Filter,
   Options,
   Where,
-  WhereBuilder,
-  FilterBuilder,
   Inclusion,
-  Condition,
   InclusionFilter,
 } from '@loopback/repository';
 import {Basesnippet, Logbook, Paragraph} from '../models';
 import {UserProfile} from '@loopback/security';
 import {HttpErrors, Response} from '@loopback/rest';
 import _ from 'lodash';
+import {fuzzySearch, searchFields} from '../utils/fuzzy-search';
 import {EXPORT_SERVICE} from '../keys';
 import {ExportService} from '../services/export-snippets.service';
 import {
@@ -279,12 +277,14 @@ function UpdateAndDeleteRepositoryMixin<
 export interface SearchOptions {
   regex?: boolean;
   caseSensitive?: boolean;
+  fuzzy?: boolean;
+  logbookId?: string;
 }
 
 /** Search for literal occurrences unless regular expressions are explicitly enabled. */
 export function createSearchRegExp(
   text: string,
-  {regex = false, caseSensitive = false}: SearchOptions = {},
+  {regex = false, caseSensitive = false}: Omit<SearchOptions, 'fuzzy'> = {},
 ): RegExp {
   const pattern = regex ? text : text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   try {
@@ -295,35 +295,40 @@ export function createSearchRegExp(
 }
 
 function FindWithSearchRepositoryMixin<
-  M extends Entity & {id: ID; tags?: string[]},
+  M extends Basesnippet & {id: ID},
   ID,
   Relations extends {subsnippets: M},
   R extends MixinTarget<DefaultCrudRepository<M, ID, Relations>>,
 >(superClass: R) {
   class Mixed extends superClass {
-    user: UserProfile;
-
     async recursivelyApplySearchCondition(
+      user: UserProfile,
       fullFilter: Filter<M> | undefined,
-      condition: Condition<M>,
+      condition: Where<M>,
       filter: Filter<M> | undefined,
       snippets: {[id: string]: Basesnippet} = {},
       depth = 0,
     ) {
-      const whereCopy = JSON.parse(JSON.stringify(filter?.where ?? {}));
-      this.addSearchToFilter(filter, condition);
-      const snippet = await this.find(fullFilter, {currentUser: this.user});
+      const original = filter?.where;
+      if (filter && !_.isEmpty(condition))
+        filter.where = original ? {and: [original, condition]} : condition;
+      let snippet;
+      try {
+        snippet = await this.find(fullFilter, {currentUser: user});
+      } finally {
+        if (filter) filter.where = original;
+      }
       const fakeFirstLevel = {subsnippets: snippet} as unknown as Basesnippet;
       depth += 1;
       filterEmptySubsnippets(fakeFirstLevel, depth);
       fakeFirstLevel.subsnippets?.map(snip => {
         if (!_.has(snippets, snip.id)) snippets[snip.id] = snip;
       });
-      if (filter) filter.where = whereCopy;
       if (!filter?.include || filter.include.length === 0) return snippets;
       for (const relation of filter?.include as Inclusion[]) {
         relation.scope = relation.scope ?? {};
         await this.recursivelyApplySearchCondition(
+          user,
           fullFilter,
           condition,
           relation.scope as Filter<M>,
@@ -341,13 +346,34 @@ function FindWithSearchRepositoryMixin<
     ): Promise<Basesnippet[]> {
       delete filter?.fields;
       standardiseIncludes(filter);
-      const searchCondition = this.buildAdditionalConditions(
+      const {searchCondition, fuzzy} = this.buildAdditionalConditions(
         search,
         searchOptions,
       );
-      this.user = user;
+      const {logbookId} = searchOptions;
+      if (fuzzy && !logbookId?.trim())
+        throw new HttpErrors.BadRequest('Fuzzy search requires a logbookId.');
+      if (logbookId) {
+        const [book] = await this.find(
+          {
+            where: {
+              id: logbookId,
+              snippetType: 'logbook',
+              deleted: {neq: true},
+            } as Where<M>,
+            fields: {id: true} as Filter<M>['fields'],
+            limit: 1,
+          },
+          {currentUser: user},
+        );
+        if (!book) throw new HttpErrors.NotFound('Logbook not found.');
+        const scope = {parentId: book.id} as Where<M>;
+        filter.where = filter.where ? {and: [scope, filter.where]} : scope;
+      }
+      if (fuzzy) return this.findFuzzyPage(user, filter, fuzzy);
       const snippets: {[id: string]: Basesnippet} = {};
       await this.recursivelyApplySearchCondition(
+        user,
         filter,
         searchCondition,
         filter,
@@ -361,100 +387,156 @@ function FindWithSearchRepositoryMixin<
       );
     }
 
-    private addSearchToFilter(
-      filter: Filter<M> | undefined,
-      additionalConditions: Condition<M>,
-    ) {
-      if (!_.isEmpty(additionalConditions))
-        this._addSearchCondition(filter, additionalConditions);
-    }
-
-    private _addSearchCondition(
-      filter: Filter<M> | undefined,
-      includeOrs: Where<M>,
-    ) {
-      const searchCondition = new WhereBuilder(filter?.where)
-        .and(includeOrs)
-        .build();
-      return new FilterBuilder(filter).where(searchCondition).build();
-    }
-
-    private _additionalConditionBuilder(commonSearchableFields: Condition<M>) {
-      return {
-        and: Object.entries(commonSearchableFields).flatMap(([k, v]) => {
-          return {[k]: v} as Where<M>;
-        }),
-      } as Condition<M>;
-    }
-
-    private buildAdditionalConditions(
-      search: string,
-      searchOptions: SearchOptions,
-    ) {
-      const additionalConditions: Where<M> & {or?: Condition<M>[]} = {};
-      let searchText = '';
-      search.split(' ').map(searchTerms => {
-        searchTerms = this._searchPrefixToIncludeCondition(
-          additionalConditions,
-          searchTerms,
-          '#',
-          'tags' as keyof Where<M>,
-        );
-        searchTerms = this._searchPrefixToIncludeCondition(
-          additionalConditions,
-          searchTerms,
-          '@',
-          'readACL' as keyof Where<M>,
-        );
-        searchText += ` ${searchTerms}`;
-        searchText = searchText.trim();
-      });
-      this.addSearchOr(searchText, additionalConditions, searchOptions);
-      if (
-        (additionalConditions.or != null &&
-          Object.keys(additionalConditions).length > 2) ||
-        Object.keys(additionalConditions).length > 1
-      )
-        return this._additionalConditionBuilder(additionalConditions);
-      return additionalConditions;
-    }
-
-    private _searchPrefixToIncludeCondition(
-      additionalCondition: Where<M>,
-      searchTerm: string,
-      prefix: string,
-      field: keyof Where<M>,
-    ) {
-      if (!searchTerm) return '';
-      let term = searchTerm;
-      const condition = searchTerm.startsWith('-')
-        ? (term = searchTerm.slice(1)) && 'nin'
-        : 'inq';
-      if (!term.startsWith(prefix)) return searchTerm;
-      if (!additionalCondition[field])
-        (additionalCondition[field] as object) = {};
-      if (!additionalCondition[field][condition])
-        (additionalCondition[field][condition] as string[]) = [];
-      (additionalCondition[field][condition] as string[]).push(term.slice(1));
-      return '';
-    }
-
-    private addSearchOr(
-      searchText: string,
-      additionalConditions: Where<M> & {or?: {}[]},
-      searchOptions: SearchOptions,
-    ) {
-      if (!searchText) return;
-      searchText = searchText.trimStart();
-      const searchRegex = {
-        regexp: createSearchRegExp(searchText, searchOptions),
+    private async findFuzzyPage(
+      user: UserProfile,
+      filter: Filter<M>,
+      match: ReturnType<typeof fuzzySearch>,
+    ): Promise<Basesnippet[]> {
+      const where: Where<M> = {
+        and: [
+          filter.where!,
+          {
+            snippetType: {inq: ['paragraph', 'image']},
+            deleted: {neq: true},
+          } as Where<M>,
+        ],
       };
-      const searchCondition = [
-        {name: searchRegex},
-        {description: searchRegex},
-        {htmlTextcontent: searchRegex},
-      ];
-      additionalConditions.or = searchCondition;
+      const childScope = (filter.include as Inclusion[] | undefined)?.find(
+        item => item.relation === 'subsnippets',
+      )?.scope?.where as Where<M> | undefined;
+      // Keep ties stable across candidate batches and the final fetch.
+      const order = [...(filter.order ?? [])];
+      if (!order.some(key => /^id(?:\s|$)/.test(key))) order.push('id ASC');
+      const deadline = performance.now() + 1000;
+      const remaining = () => {
+        const ms = Math.ceil(deadline - performance.now());
+        if (ms <= 0)
+          throw new HttpErrors.GatewayTimeout('Fuzzy search timed out.');
+        return ms;
+      };
+      // Only readable entries in the selected logbook can be parents of matches.
+      // Page in timeline order so a thread occupies one slot regardless of hit count.
+      const ids: ID[] = [];
+      let offset = filter.skip ?? filter.offset ?? 0;
+      const limit = filter.limit ?? Infinity;
+      const batchSize = 1024;
+      const fields = [
+        'id',
+        'parentId',
+        ...searchFields,
+        'tags',
+        'readACL',
+      ] as unknown as Filter<M>['fields'];
+      const children = this.inclusionResolvers.get('subsnippets')!;
+      const inclusion = {
+        relation: 'subsnippets',
+        scope: {
+          fields,
+          where: {
+            and: [
+              {snippetType: 'paragraph', deleted: {neq: true}},
+              ...(childScope ? [childScope] : []),
+            ],
+          },
+        },
+      };
+      for (let skip = 0; ids.length < limit; skip += batchSize) {
+        const entries = await this.find(
+          {
+            where,
+            order,
+            skip,
+            limit: batchSize,
+            fields,
+          },
+          {currentUser: user, maxTimeMS: remaining(), hint: {parentId: 1}},
+        );
+        if (!entries.length) break;
+        const hits = new Set<string>();
+        let level: {row: M; root: string}[] = entries.map(row => ({
+          row,
+          root: String(row.id),
+        }));
+        while (level.length) {
+          const matched = new Set(match(level.map(item => item.row)));
+          for (const {row, root} of level) if (matched.has(row)) hits.add(root);
+          const pending = level.filter(item => !hits.has(item.root));
+          if (!pending.length) break;
+          // Resolve one level for all remaining threads, preserving each timeline root.
+          const groups = (await children(
+            pending.map(item => item.row),
+            inclusion,
+            {currentUser: user, maxTimeMS: remaining(), hint: {parentId: 1}},
+          )) as (M[] | undefined)[];
+          level = groups.flatMap((group, i) =>
+            (group ?? []).map(row => ({row, root: pending[i].root})),
+          );
+        }
+        for (const {id} of entries) {
+          if (!hits.has(String(id))) continue;
+          if (offset > 0) offset--;
+          else ids.push(id);
+          if (ids.length === limit) break;
+        }
+        if (entries.length < batchSize) break;
+      }
+      if (!ids.length) return [];
+      // Reapply the original scope and permissions when hydrating matches.
+      return this.find(
+        {
+          ...filter,
+          order,
+          skip: 0,
+          offset: 0,
+          where: {and: [where, {id: {inq: ids}} as Where<M>]},
+        },
+        {currentUser: user, maxTimeMS: remaining()},
+      ) as unknown as Promise<Basesnippet[]>;
+    }
+
+    private buildAdditionalConditions(search: string, options: SearchOptions) {
+      if (options.fuzzy && options.regex)
+        throw new HttpErrors.BadRequest('Choose fuzzy search or regex search.');
+
+      const selectors: Record<string, {inq?: string[]; nin?: string[]}> = {};
+      const words: string[] = [];
+      for (const part of search.split(options.fuzzy ? /\s+/ : ' ')) {
+        const selector = /^(-?)([#@])/.exec(part);
+        if (!selector) {
+          const word = part.trimEnd();
+          if (word) words.push(word);
+          continue;
+        }
+        const field = selector[2] === '#' ? 'tags' : 'readACL';
+        const operator = selector[1] ? 'nin' : 'inq';
+        const values = (selectors[field] ??= {});
+        (values[operator] ??= []).push(part.slice(selector[0].length));
+      }
+
+      if (options.fuzzy) {
+        return {
+          searchCondition: {} as Where<M>,
+          fuzzy: fuzzySearch(
+            [...new Set(words)],
+            options.caseSensitive,
+            selectors,
+          ),
+        };
+      }
+      const clauses: Where<M>[] = Object.entries(selectors).map(
+        ([field, value]) => ({[field]: value}) as Where<M>,
+      );
+      const addPattern = (regexp: RegExp) => {
+        clauses.push({
+          or: searchFields.map(field => ({[field]: {regexp}}) as Where<M>),
+        });
+      };
+      if (words.length)
+        addPattern(createSearchRegExp(words.join(' ').trimStart(), options));
+      return {
+        searchCondition:
+          clauses.length > 1 ? {and: clauses} : (clauses[0] ?? {}),
+      };
     }
 
     async findIndexInBuffer(
